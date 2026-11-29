@@ -130,6 +130,7 @@ describe('job detail', () => {
         { id: 1, old_status: null, new_status: 'pending', changed_by: { id: 2, name: 'Ravi Employee' }, reason: null, changed_at: '2026-11-28T05:00:00Z' },
       ],
       'GET /api/v1/users': page([employeeUser, adminUser]),
+      'GET /api/v1/jobs/21/payments': { items: [], summary: { fees_total: '250.00', paid: '0.00', balance: '250.00', state: 'unpaid' } },
       ...extra,
     }
   }
@@ -142,7 +143,7 @@ describe('job detail', () => {
     expect(screen.getByText('05-12-2026')).toBeTruthy()
     expect((await screen.findAllByText('₹250.00')).length).toBeGreaterThan(0)
     expect(await screen.findByText('28-11-2026 10:30')).toBeTruthy() // 05:00Z is 10:30 in India
-    expect(screen.getByText(/Recording payments and receipts comes in a later step/)).toBeTruthy()
+    expect(await screen.findByText('No payments recorded yet.')).toBeTruthy()
   })
 
   it('shows a not-found message for a job the employee cannot see', async () => {
@@ -377,6 +378,7 @@ describe('job detail rules', () => {
     'GET /api/v1/jobs/21/fees': { items: [], totals: { service: '0.00', third_party: '0.00', department: '0.00', total: '0.00' } },
     'GET /api/v1/jobs/21/status-history': [],
     'GET /api/v1/users': page([employeeUser, adminUser]),
+    'GET /api/v1/jobs/21/payments': { items: [], summary: { fees_total: '0.00', paid: '0.00', balance: '0.00', state: 'no_fees' } },
     ...extra,
   })
 

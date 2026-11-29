@@ -83,3 +83,23 @@ export function formatRelative(value: string | null | undefined, now: Date = new
   const days = Math.floor(hours / 24)
   return `${days} ${days === 1 ? 'day' : 'days'} ago`
 }
+
+const isoDay = new Intl.DateTimeFormat('en-CA', { timeZone: TIME_ZONE, year: 'numeric', month: '2-digit', day: '2-digit' })
+
+/** Today's calendar date in India as YYYY-MM-DD. */
+export function todayInIndia(now: Date = new Date()): string {
+  return isoDay.format(now)
+}
+
+const PAYMENT_METHOD_LABELS: Record<string, string> = {
+  cash: 'Cash',
+  upi: 'UPI',
+  card: 'Card',
+  bank_transfer: 'Bank transfer',
+  cheque: 'Cheque',
+  other: 'Other',
+}
+export const PAYMENT_METHODS = Object.keys(PAYMENT_METHOD_LABELS)
+export function paymentMethodLabel(method: string): string {
+  return PAYMENT_METHOD_LABELS[method] ?? method
+}

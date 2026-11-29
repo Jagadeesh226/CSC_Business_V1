@@ -6,7 +6,8 @@ import { formatDate, statusLabel } from '../lib/format'
 import { AssigneesPanel } from '../components/AssigneesPanel'
 import { ChecklistPanel } from '../components/ChecklistPanel'
 import { FeesPanel } from '../components/FeesPanel'
-import { PaymentSummaryView, StatusHistory } from '../components/JobPanels'
+import { StatusHistory } from '../components/JobPanels'
+import { PaymentsPanel } from '../components/PaymentsPanel'
 import { hasReceivedPayment, isClosed } from '../lib/jobs'
 import { StatusPanel } from '../components/StatusPanel'
 import { ErrorNotice, Loading } from '../components/Status'
@@ -41,6 +42,8 @@ export function JobDetailPage() {
   const paid = hasReceivedPayment(j)
   // Admins correct fees on any job, closed ones included.
   const canAddFee = isAdmin || (!closed && !paid)
+  // The same rule as the server: an admin, or an employee assigned to this job.
+  const canRecord = isAdmin || j.assignees.some((a) => a.id === me.data?.id)
   const feeBlocked = closed
     ? 'This job is closed, so fees cannot be added.'
     : paid
@@ -111,8 +114,8 @@ export function JobDetailPage() {
       </section>
 
       <section className="section card" aria-labelledby="pay-heading">
-        <h2 id="pay-heading">Payment</h2>
-        <PaymentSummaryView job={j} />
+        <h2 id="pay-heading">Payments</h2>
+        <PaymentsPanel key={j.id} job={j} isAdmin={isAdmin} canRecord={canRecord} />
       </section>
 
       <section className="section card" aria-labelledby="history-heading">

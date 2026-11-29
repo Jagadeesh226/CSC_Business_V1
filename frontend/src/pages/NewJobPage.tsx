@@ -297,7 +297,7 @@ function Wizard({ onAnother }: { onAnother: () => void }) {
               </div>
             )}
             <p id="pay-note" className="hint">
-              Recording payments comes in a later step.
+              Payments are recorded on the job page, once fees are added.
             </p>
           </section>
         </>
