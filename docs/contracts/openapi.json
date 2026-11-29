@@ -3055,6 +3055,19 @@
             "title": "Accept Changes",
             "type": "boolean"
           },
+          "document_version": {
+            "anyOf": [
+              {
+                "maximum": 2147483647.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Document Version"
+          },
           "values": {
             "additionalProperties": {
               "anyOf": [
@@ -4023,6 +4036,19 @@
           },
           "decision": {
             "$ref": "#/components/schemas/ReviewDecision"
+          },
+          "document_version": {
+            "anyOf": [
+              {
+                "maximum": 2147483647.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Document Version"
           },
           "fields": {
             "additionalProperties": {
@@ -5029,6 +5055,19 @@
       "RejectRequest": {
         "additionalProperties": false,
         "properties": {
+          "document_version": {
+            "anyOf": [
+              {
+                "maximum": 2147483647.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Document Version"
+          },
           "reason": {
             "maxLength": 1000,
             "minLength": 1,
@@ -7082,6 +7121,27 @@
           "kind"
         ],
         "title": "VehiclesExportRequest",
+        "type": "object"
+      },
+      "VerifyRequest": {
+        "additionalProperties": false,
+        "description": "Optional body of POST /documents/{id}/verify.",
+        "properties": {
+          "document_version": {
+            "anyOf": [
+              {
+                "maximum": 2147483647.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Document Version"
+          }
+        },
+        "title": "VerifyRequest",
         "type": "object"
       },
       "VoidRequest": {
@@ -9396,6 +9456,23 @@
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/VerifyRequest"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Payload"
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "content": {
