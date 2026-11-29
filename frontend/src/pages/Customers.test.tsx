@@ -3,6 +3,7 @@ import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { adminUser, employeeUser, jsonResponse, renderApp, stubFetch } from '../test/utils'
 import { customer, customerSummary, page } from '../test/fixtures'
+import { formatDate } from '../lib/format'
 import { debounceConfig } from '../lib/hooks'
 
 beforeEach(() => {
@@ -37,34 +38,106 @@ describe('customers page', () => {
     expect(await screen.findByText(/No customers yet/)).toBeTruthy()
   })
 
-  it('creates a customer and shows possible duplicates without merging', async () => {
-    let posted: unknown
+  const conflict = {
+    detail: 'This customer may already exist. Use the existing customer, or confirm it is a different person.',
+    possible_duplicates: [customerSummary],
+  }
+
+  async function fillNewCustomer() {
+    await userEvent.click(await screen.findByRole('button', { name: 'New customer' }))
+    await userEvent.type(screen.getByLabelText('Name'), 'Ravi K')
+    await userEvent.type(screen.getByLabelText('Mobile number'), '98765 43210')
+    await userEvent.click(screen.getByRole('button', { name: 'Save customer' }))
+  }
+
+  it('409 shows the matches, creates nothing and can open the existing customer', async () => {
+    const posts: unknown[] = []
     stubFetch({
       'GET /api/v1/auth/me': employeeUser,
       'GET /api/v1/customers': page([]),
       'POST /api/v1/customers': (_url, init) => {
-        posted = JSON.parse(String(init.body))
-        return jsonResponse(201, {
-          customer: { ...customer, id: 8, name: 'Ravi K' },
-          possible_duplicates: [customerSummary],
-        })
+        posts.push(JSON.parse(String(init.body)))
+        return jsonResponse(409, conflict)
       },
       'GET /api/v1/customers/7': customer,
       'GET /api/v1/jobs': page([]),
     })
     renderApp('/customers')
-    await userEvent.click(await screen.findByRole('button', { name: 'New customer' }))
-    await userEvent.type(screen.getByLabelText('Name'), 'Ravi K')
-    await userEvent.type(screen.getByLabelText('Mobile number'), '98765 43210')
-    await userEvent.click(screen.getByRole('button', { name: 'Save customer' }))
+    await fillNewCustomer()
 
-    expect(await screen.findByText('This customer may already exist')).toBeTruthy()
-    expect(posted).toMatchObject({ name: 'Ravi K', phone: '98765 43210', email: null })
-    expect(screen.getByText(/Nothing has\s+been merged/)).toBeTruthy()
+    const heading = await screen.findByRole('heading', { name: 'This customer may already exist' })
+    await waitFor(() => expect(document.activeElement).toBe(heading))
+    expect(screen.getByRole('alert')).toBeTruthy()
+    expect(screen.getByText(/Nothing has been saved yet/)).toBeTruthy()
     expect(screen.getByText(/XXXXXX3210/)).toBeTruthy()
+    expect(screen.getByText(/customer ID 7/)).toBeTruthy()
+    expect(screen.getByText(new RegExp(`added ${formatDate(customerSummary.created_at)}`))).toBeTruthy()
+    expect(posts).toHaveLength(1)
+    expect(posts[0]).toMatchObject({ name: 'Ravi K', phone: '98765 43210', allow_duplicate: false })
 
-    await userEvent.click(screen.getByRole('button', { name: /Use this customer instead/ }))
+    await userEvent.click(screen.getByRole('button', { name: /Use this customer/ }))
     expect(await screen.findByRole('heading', { name: 'Ravi Kumar' })).toBeTruthy()
+    expect(posts).toHaveLength(1)
+  })
+
+  it('"create anyway" resends the same data once with allow_duplicate and opens the new customer', async () => {
+    const posts: Array<Record<string, unknown>> = []
+    stubFetch({
+      'GET /api/v1/auth/me': employeeUser,
+      'GET /api/v1/customers': page([]),
+      'POST /api/v1/customers': (_url, init) => {
+        const body = JSON.parse(String(init.body)) as Record<string, unknown>
+        posts.push(body)
+        return body.allow_duplicate
+          ? jsonResponse(201, { customer: { ...customer, id: 8, name: 'Ravi K' }, possible_duplicates: [customerSummary] })
+          : jsonResponse(409, conflict)
+      },
+      'GET /api/v1/customers/8': { ...customer, id: 8, name: 'Ravi K' },
+      'GET /api/v1/jobs': page([]),
+    })
+    renderApp('/customers')
+    await fillNewCustomer()
+    await screen.findByRole('heading', { name: 'This customer may already exist' })
+    await userEvent.click(screen.getByRole('button', { name: /different person/ }))
+
+    // Even though the 201 still lists a duplicate, there is no further prompt.
+    expect(await screen.findByRole('heading', { name: 'Ravi K' })).toBeTruthy()
+    expect(posts).toHaveLength(2)
+    expect(posts[1]).toEqual({ ...posts[0], allow_duplicate: true })
+  })
+
+  it('a normal 201 without duplicates opens the new customer', async () => {
+    const posts: unknown[] = []
+    stubFetch({
+      'GET /api/v1/auth/me': employeeUser,
+      'GET /api/v1/customers': page([]),
+      'POST /api/v1/customers': (_url, init) => {
+        posts.push(JSON.parse(String(init.body)))
+        return jsonResponse(201, { customer: { ...customer, id: 8, name: 'Ravi K' }, possible_duplicates: [] })
+      },
+      'GET /api/v1/customers/8': { ...customer, id: 8, name: 'Ravi K' },
+      'GET /api/v1/jobs': page([]),
+    })
+    renderApp('/customers')
+    await fillNewCustomer()
+    expect(await screen.findByRole('heading', { name: 'Ravi K' })).toBeTruthy()
+    expect(posts).toHaveLength(1)
+    expect(screen.queryByText('This customer may already exist')).toBeNull()
+  })
+
+  it.each([
+    [422, { detail: [{ loc: ['body', 'email'], msg: 'Enter a valid email', type: 'x' }] }, /Enter a valid email/],
+    [500, { detail: 'Server broke' }, /Server broke/],
+  ])('%i on create still shows its message', async (status, body, text) => {
+    stubFetch({
+      'GET /api/v1/auth/me': employeeUser,
+      'GET /api/v1/customers': page([]),
+      'POST /api/v1/customers': jsonResponse(status, body),
+    })
+    renderApp('/customers')
+    await fillNewCustomer()
+    expect(await screen.findByText(text)).toBeTruthy()
+    expect(screen.queryByText('This customer may already exist')).toBeNull()
   })
 
   it('validates the form before sending', async () => {

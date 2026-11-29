@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { ApiError, api, setApiHandlers } from './api'
+import { ApiError, api, asDuplicateConflict, setApiHandlers } from './api'
 import { jsonResponse } from '../test/utils'
 
 function lastCall(fn: ReturnType<typeof vi.fn>) {
@@ -78,6 +78,28 @@ describe('api client', () => {
     const err = (await api.get('/api/v1/dashboard').catch((e: unknown) => e)) as ApiError
     expect(err.status).toBe(status)
     expect(err.message).toBe('Server says no.')
+  })
+
+  it('409 keeps the parsed body and narrows to the duplicate conflict', async () => {
+    const body = {
+      detail: 'This customer may already exist.',
+      possible_duplicates: [{ id: 7, name: 'Ravi Kumar', phone_masked: 'XXXXXX3210', created_at: '2026-11-01T00:00:00Z' }],
+    }
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse(409, body)))
+    const err = (await api
+      .post('/api/v1/customers', { body: { name: 'Ravi', allow_duplicate: false } })
+      .catch((e: unknown) => e)) as ApiError
+    expect(err.message).toBe('This customer may already exist.')
+    expect(err.body).toEqual(body)
+    expect(asDuplicateConflict(err)?.possible_duplicates[0].id).toBe(7)
+  })
+
+  it('a 409 without matches, or another status, is not a duplicate conflict', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse(409, { detail: 'Job is closed.' })))
+    const err = (await api.get('/api/v1/dashboard').catch((e: unknown) => e)) as ApiError
+    expect(asDuplicateConflict(err)).toBeNull()
+    expect(asDuplicateConflict(new Error('x'))).toBeNull()
+    expect(asDuplicateConflict(new ApiError('http', 500, 'x', {}, undefined, { possible_duplicates: [{}] }))).toBeNull()
   })
 
   it('422 maps validation items to field messages', async () => {

@@ -155,6 +155,57 @@ describe('new job wizard', () => {
     expect(posted).toMatchObject({ name: 'New Person', phone: '9000000001' })
   })
 
+  it('409 in the wizard shows matches; Use this customer selects them without creating', async () => {
+    const { routes } = wizardRoutes()
+    const posts: unknown[] = []
+    stubFetch({
+      ...routes,
+      'GET /api/v1/customers': page([]),
+      'POST /api/v1/customers': (_u: URL, init: RequestInit) => {
+        posts.push(JSON.parse(String(init.body)))
+        return jsonResponse(409, { detail: 'This customer may already exist.', possible_duplicates: [customerSummary] })
+      },
+    })
+    renderApp('/jobs/new')
+    await user.type(await screen.findByLabelText('Customer mobile number'), '9876543210')
+    await screen.findByText('No existing customer matches.')
+    await user.click(screen.getByRole('button', { name: 'Create new customer' }))
+    await user.type(screen.getByLabelText('Name'), 'Ravi K')
+    await user.click(screen.getByRole('button', { name: 'Save customer' }))
+    await screen.findByRole('heading', { name: 'This customer may already exist' })
+    await user.click(screen.getByRole('button', { name: /Use this customer/ }))
+    expect(await screen.findByText(/Ravi Kumar/)).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Change customer' })).toBeTruthy()
+    expect(posts).toHaveLength(1)
+  })
+
+  it('409 in the wizard: create anyway resends once with allow_duplicate and selects the new customer', async () => {
+    const { routes } = wizardRoutes()
+    const posts: Array<Record<string, unknown>> = []
+    stubFetch({
+      ...routes,
+      'GET /api/v1/customers': page([]),
+      'POST /api/v1/customers': (_u: URL, init: RequestInit) => {
+        const body = JSON.parse(String(init.body)) as Record<string, unknown>
+        posts.push(body)
+        return body.allow_duplicate
+          ? jsonResponse(201, { customer: { ...customer, id: 9, name: 'New Person' }, possible_duplicates: [customerSummary] })
+          : jsonResponse(409, { detail: 'This customer may already exist.', possible_duplicates: [customerSummary] })
+      },
+    })
+    renderApp('/jobs/new')
+    await user.type(await screen.findByLabelText('Customer mobile number'), '9876543210')
+    await screen.findByText('No existing customer matches.')
+    await user.click(screen.getByRole('button', { name: 'Create new customer' }))
+    await user.type(screen.getByLabelText('Name'), 'New Person')
+    await user.click(screen.getByRole('button', { name: 'Save customer' }))
+    await screen.findByRole('heading', { name: 'This customer may already exist' })
+    await user.click(screen.getByRole('button', { name: /different person/ }))
+    expect(await screen.findByText(/New Person/)).toBeTruthy()
+    expect(posts).toHaveLength(2)
+    expect(posts[1]).toEqual({ ...posts[0], allow_duplicate: true })
+  })
+
   it('fills in the customer from the URL', async () => {
     const { routes } = wizardRoutes()
     stubFetch({ ...routes, 'GET /api/v1/customers/7': customer })

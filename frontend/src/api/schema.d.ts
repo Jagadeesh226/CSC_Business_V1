@@ -102,7 +102,11 @@ export interface paths {
         /** List Customers */
         get: operations["list_customers_api_v1_customers_get"];
         put?: never;
-        /** Create Customer */
+        /**
+         * Create Customer
+         * @description Create a customer, checking first for one with the same name or
+         *     phone number.
+         */
         post: operations["create_customer_api_v1_customers_post"];
         delete?: never;
         options?: never;
@@ -1725,6 +1729,11 @@ export interface components {
         CustomerCreate: {
             /** Address */
             address?: string | null;
+            /**
+             * Allow Duplicate
+             * @default false
+             */
+            allow_duplicate: boolean;
             /** Email */
             email?: string | null;
             /** Name */
@@ -1737,6 +1746,16 @@ export interface components {
         /** CustomerCreated */
         CustomerCreated: {
             customer: components["schemas"]["CustomerRead"];
+            /** Possible Duplicates */
+            possible_duplicates: components["schemas"]["CustomerSummary"][];
+        };
+        /**
+         * CustomerDuplicateConflict
+         * @description 409 from POST /customers: nothing was created.
+         */
+        CustomerDuplicateConflict: {
+            /** Detail */
+            detail: string;
             /** Possible Duplicates */
             possible_duplicates: components["schemas"]["CustomerSummary"][];
         };
@@ -4032,6 +4051,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description May already exist; nothing was created. Use the existing customer, or send allow_duplicate=true to create anyway. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CustomerDuplicateConflict"];
                 };
             };
             /** @description Validation Error */
