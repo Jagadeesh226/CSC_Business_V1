@@ -249,6 +249,24 @@ async function request(method: string, path: string, opts: RequestOptions = {}):
   }
 }
 
+/** A file (not JSON) from a GET path, sent with the session cookie. */
+export async function getBlob(path: string, opts: RequestOptions = {}): Promise<Blob> {
+  const url = buildUrl(path, opts)
+  let res: Response
+  try {
+    res = await fetch(url, { method: 'GET', credentials: 'include', signal: opts.signal })
+  } catch (err) {
+    if (err instanceof DOMException && err.name === 'AbortError') throw err
+    throw new ApiError('network', 0, NETWORK_MESSAGE)
+  }
+  if (!res.ok) {
+    const error = await toError(res, opts)
+    if (error.kind === 'session_ended') handlers.onSessionEnded?.(error.message)
+    throw error
+  }
+  return res.blob()
+}
+
 export const api = {
   get<P extends GetPath>(
     path: P,

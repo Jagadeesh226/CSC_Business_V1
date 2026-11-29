@@ -440,7 +440,7 @@ describe('vehicle intake on the review page', () => {
       extra: { 'GET /api/v1/documents/90/vehicle-intake': intake },
     })
     renderApp('/documents/90')
-    await screen.findByText(/could not be read with confidence/)
+    await screen.findByText(/vehicle details are not used/)
     expect(screen.queryByRole('button', { name: 'Save vehicle details' })).toBeNull()
   })
 
@@ -904,5 +904,86 @@ describe('document_version on review actions', () => {
     await user.click(within(dialog).getByRole('button', { name: 'Replace file' }))
     await user.click(await screen.findByRole('button', { name: 'Verify document' }))
     await waitFor(() => expect(bodies).toEqual([{ document_version: 2 }]))
+  })
+})
+
+describe('PDF preview', () => {
+  const pdfDoc = (over: Record<string, unknown> = {}) => {
+    const v = { ...makeDoc().versions[0], content_type: 'application/pdf', original_filename: 'a.pdf' }
+    return makeDoc({ content_type: 'application/pdf', filename: 'a.pdf', versions: [v], ...over })
+  }
+  function stubUrls() {
+    let n = 0
+    const create = vi.fn(() => `blob:pdf-${++n}`)
+    const revoke = vi.fn()
+    vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: create, revokeObjectURL: revoke }))
+    return { create, revoke }
+  }
+  afterEach(() => {
+    delete (URL as unknown as Record<string, unknown>).createObjectURL
+    delete (URL as unknown as Record<string, unknown>).revokeObjectURL
+  })
+
+  it('fetches the PDF with the session, shows it from a blob address and revokes it afterwards', async () => {
+    const { create, revoke } = stubUrls()
+    const inits: RequestInit[] = []
+    const v = pdfDoc().versions[0]
+    setup({
+      doc: pdfDoc({ current_version: 2, versions: [v, { ...v, version: 2 }] }),
+      ocr: makeOcr({ document_version: 2 }),
+      extra: {
+        'GET /api/v1/documents/90/preview': (url: URL, init: RequestInit) => {
+          inits.push(init)
+          return new Response(`%PDF-${url.searchParams.get('version') ?? 'cur'}`, { status: 200, headers: { 'Content-Type': 'application/pdf' } })
+        },
+      },
+    })
+    const { unmount } = renderApp('/documents/90')
+    const obj = await waitFor(() => {
+      const el = document.querySelector('object[type="application/pdf"]')
+      if (!el) throw new Error('no object yet')
+      return el
+    })
+    expect(obj.getAttribute('data')).toBe('blob:pdf-1')
+    expect(obj.getAttribute('aria-label')).toMatch(/Preview of a.pdf/)
+    expect(inits[0].credentials).toBe('include')
+    expect(revoke).not.toHaveBeenCalled()
+
+    // Another version: the old address is released and a new one made.
+    await user.selectOptions(screen.getByLabelText('Version'), '1')
+    await waitFor(() => expect(document.querySelector('object')?.getAttribute('data')).toBe('blob:pdf-2'))
+    expect(revoke).toHaveBeenCalledWith('blob:pdf-1')
+    expect(create).toHaveBeenCalledTimes(2)
+
+    unmount()
+    expect(revoke).toHaveBeenCalledWith('blob:pdf-2')
+  })
+
+  it('shows an error and keeps the download link when the PDF cannot be fetched', async () => {
+    stubUrls()
+    setup({ doc: pdfDoc(), extra: { 'GET /api/v1/documents/90/preview': jsonResponse(500, { detail: 'x' }) } })
+    renderApp('/documents/90')
+    expect((await screen.findByText(/preview could not be loaded/)).getAttribute('role')).toBe('alert')
+    expect(document.querySelector('object')).toBeNull()
+    expect(screen.getByRole('link', { name: /Download this file/ })).toBeTruthy()
+  })
+})
+
+describe('vehicle block of an unusable document', () => {
+  it('shows a neutral line and no reveal for a rejected RC', async () => {
+    setup({
+      doc: makeDoc({ status: 'rejected', rejection_reason: 'Blurred' }),
+      extra: {
+        'GET /api/v1/documents/90/vehicle-intake': {
+          document_id: 90, document_version: 1, status: 'needs_check', vehicle: null,
+          check_fields: [{ key: 'chassis_number', reason: 'low_confidence', read_value: null }],
+          pending_changes: [], values_masked: true, created_at: '2026-11-28T05:00:00Z', resolved_by: null, resolved_at: null,
+        },
+      },
+    })
+    renderApp('/documents/90')
+    expect(await screen.findByText('This document was rejected, so its vehicle details are not used.')).toBeTruthy()
+    expect(screen.queryByText(/A person needs to check/)).toBeNull()
+    expect(screen.queryByRole('button', { name: /Reveal chassis/ })).toBeNull()
   })
 })

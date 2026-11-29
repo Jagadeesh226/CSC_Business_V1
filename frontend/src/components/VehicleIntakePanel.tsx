@@ -71,17 +71,22 @@ export function VehicleIntakePanel({ doc, enabled }: { doc: DocumentDetail; enab
 
   const shown = full.data ?? intake.data
   // A rejected or archived document must not change the vehicle.
+  const unusable = !!doc.archived_at || doc.status === 'rejected'
   const canResolve = !doc.archived_at && (doc.status === 'needs_review' || doc.status === 'verified')
   return (
     <section className="section" aria-labelledby={`intake-${doc.id}`}>
       <h2 id={`intake-${doc.id}`}>Vehicle from this document</h2>
-      <p role="status">{STATUS_TEXT[shown.status] ?? shown.status}</p>
+      <p role="status">
+        {unusable
+          ? `This document was ${doc.archived_at ? 'archived' : 'rejected'}, so its vehicle details are not used.`
+          : (STATUS_TEXT[shown.status] ?? shown.status)}
+      </p>
       {shown.vehicle && (
         <p>
           Vehicle: <Link to={`/vehicles/${shown.vehicle.id}`}>{shown.vehicle.registration_number}</Link>
         </p>
       )}
-      {shown.values_masked ? (
+      {unusable ? null : shown.values_masked ? (
         <p>
           <button type="button" className="btn" disabled={full.pending} onClick={() => void full.reveal()}>
             {full.pending ? 'Revealing...' : 'Reveal chassis and engine numbers'}
