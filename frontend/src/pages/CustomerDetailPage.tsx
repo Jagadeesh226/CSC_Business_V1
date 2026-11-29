@@ -418,13 +418,15 @@ function CustomerReceipts({ customerId }: { customerId: number }) {
           <tbody>
             {receipts.data.items.map((r) => (
               <tr key={r.id}>
-                <td>{r.receipt_number}</td>
+                <td>
+                  <Link to={`/receipts/${r.id}`}>{r.receipt_number}</Link>
+                </td>
                 <td>{formatDate(r.issued_at)}</td>
                 <td>
                   <Link to={`/jobs/${r.job_id}`}>{r.job_number}</Link>
                 </td>
                 <td className="num">{formatMoney(r.amount)}</td>
-                <td>{r.status === 'cancelled' ? 'Cancelled' : 'Issued'}</td>
+                <td>{r.status === 'cancelled' ? <span className="status-cancelled">Cancelled</span> : 'Issued'}</td>
               </tr>
             ))}
           </tbody>

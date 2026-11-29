@@ -11,14 +11,15 @@ import { DocumentsPage } from './pages/DocumentsPage'
 import { DocumentReviewPage } from './pages/DocumentReviewPage'
 import { JobsPage } from './pages/JobsPage'
 import { JobDetailPage } from './pages/JobDetailPage'
+import { ReceiptsPage } from './pages/ReceiptsPage'
+import { ReceiptDetailPage } from './pages/ReceiptDetailPage'
+import { ReportsPage } from './pages/ReportsPage'
 import { NewJobPage } from './pages/NewJobPage'
 import { NotFoundPage } from './pages/NotFoundPage'
 
 const PLACEHOLDERS: { path: string; title: string }[] = [
   { path: 'vehicles', title: 'Vehicles & Expiries' },
   { path: 'vehicles/:id', title: 'Vehicle' },
-  { path: 'receipts', title: 'Receipts' },
-  { path: 'reports', title: 'Reports & Exports' },
 ]
 const ADMIN_PLACEHOLDERS: { path: string; title: string }[] = [
   { path: 'services', title: 'Services' },
@@ -46,6 +47,9 @@ export function AppRoutes() {
             <Route path="jobs" element={<JobsPage />} />
             <Route path="jobs/new" element={<NewJobPage />} />
             <Route path="jobs/:id" element={<JobDetailPage />} />
+            <Route path="receipts" element={<ReceiptsPage />} />
+            <Route path="receipts/:id" element={<ReceiptDetailPage />} />
+            <Route path="reports" element={<ReportsPage />} />
             {PLACEHOLDERS.map((p) => (
               <Route key={p.path} path={p.path} element={<Placeholder title={p.title} />} />
             ))}

@@ -1,0 +1,97 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { fireEvent, screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { adminUser, employeeUser, jsonResponse, renderApp, stubFetch } from '../test/utils'
+
+const user = userEvent.setup({ applyAccept: false })
+
+const report = {
+  label: 'Collections',
+  note: 'Money received from customers in this period. This is collections, not profit.',
+  date_from: '2026-11-01',
+  date_to: '2026-11-29',
+  count: 3,
+  total: '1500.00',
+  by_method: [
+    { method: 'cash', count: 2, total: '1000.00' },
+    { method: 'upi', count: 1, total: '500.00' },
+  ],
+  by_day: [{ date: '2026-11-28', count: 3, total: '1500.00', by_method: [{ method: 'cash', count: 2, total: '1000.00' }] }],
+  by_receiver: [{ received_by: { id: 2, name: 'Ravi Employee' }, count: 3, total: '1500.00' }],
+  voided: { count: 1, total: '200.00' },
+  voids_in_period: { count: 2, total: '300.00' },
+}
+
+beforeEach(() => vi.useRealTimers())
+afterEach(() => vi.unstubAllGlobals())
+
+describe('reports page', () => {
+  it('shows employees a note and never asks for the report', async () => {
+    const fn = stubFetch({ 'GET /api/v1/auth/me': employeeUser })
+    renderApp('/reports')
+    expect(await screen.findByText(/Reports are for admins/)).toBeTruthy()
+    expect(fn.mock.calls.some(([u]) => String(u).includes('collections'))).toBe(false)
+  })
+
+  it('shows collections for admins, labelled Collections, never profit', async () => {
+    const queries: URLSearchParams[] = []
+    stubFetch({
+      'GET /api/v1/auth/me': adminUser,
+      'GET /api/v1/reports/collections': (url: URL) => {
+        queries.push(url.searchParams)
+        return jsonResponse(200, report)
+      },
+    })
+    const { container } = renderApp('/reports')
+    expect(await screen.findByRole('heading', { name: 'Collections' })).toBeTruthy()
+    expect(await screen.findByText('₹1,500.00', { selector: 'dd' })).toBeTruthy()
+    expect(screen.getByText(/This is collections, not profit/)).toBeTruthy()
+    expect(screen.getByText('1 (₹200.00)')).toBeTruthy()
+    expect(screen.getByText('2 (₹300.00)')).toBeTruthy()
+    expect(screen.getByText('Ravi Employee')).toBeTruthy()
+    expect(screen.getByText('UPI')).toBeTruthy()
+    // the only place the word appears is the server's own note saying it is not profit
+    const text = (container.textContent ?? '').toLowerCase().replace(report.note.toLowerCase(), '')
+    expect(text).not.toContain('profit')
+    // default is this month, starting on the 1st
+    expect(queries[0].get('date_from')).toMatch(/^\d{4}-\d{2}-01$/)
+    expect(queries[0].get('date_to')).toMatch(/^\d{4}-\d{2}-\d{2}$/)
+  })
+
+  it('refuses a period longer than 366 days or outside 2000-2099 without asking the server', async () => {
+    const fn = stubFetch({ 'GET /api/v1/auth/me': adminUser, 'GET /api/v1/reports/collections': jsonResponse(200, report) })
+    renderApp('/reports')
+    await screen.findByRole('heading', { name: 'Collections' })
+    const calls = () => fn.mock.calls.filter(([u]) => String(u).includes('collections')).length
+    await screen.findByText(/Total collected/)
+    const before = calls()
+
+    fireEvent.change(screen.getByLabelText('From'), { target: { value: '2025-01-01' } })
+    fireEvent.change(screen.getByLabelText('To'), { target: { value: '2026-01-02' } })
+    await user.click(screen.getByRole('button', { name: 'Show collections' }))
+    expect(await screen.findByText(/at most 366 days/)).toBeTruthy()
+
+    fireEvent.change(screen.getByLabelText('From'), { target: { value: '1999-12-31' } })
+    fireEvent.change(screen.getByLabelText('To'), { target: { value: '2026-01-02' } })
+    await user.click(screen.getByRole('button', { name: 'Show collections' }))
+    expect(await screen.findByText(/between 2000 and 2099/)).toBeTruthy()
+
+    fireEvent.change(screen.getByLabelText('From'), { target: { value: '2026-01-10' } })
+    fireEvent.change(screen.getByLabelText('To'), { target: { value: '2026-01-02' } })
+    await user.click(screen.getByRole('button', { name: 'Show collections' }))
+    expect(await screen.findByText(/on or after the first day/)).toBeTruthy()
+    expect(calls()).toBe(before)
+
+    // exactly 366 days is allowed
+    fireEvent.change(screen.getByLabelText('From'), { target: { value: '2025-01-01' } })
+    fireEvent.change(screen.getByLabelText('To'), { target: { value: '2026-01-01' } })
+    await user.click(screen.getByRole('button', { name: 'Show collections' }))
+    await waitFor(() => expect(calls()).toBe(before + 1))
+  })
+
+  it('shows the server message when it refuses', async () => {
+    stubFetch({ 'GET /api/v1/auth/me': adminUser, 'GET /api/v1/reports/collections': jsonResponse(422, { detail: 'Choose a period of at most 366 days.' }) })
+    renderApp('/reports')
+    expect(await screen.findByText('Choose a period of at most 366 days.')).toBeTruthy()
+  })
+})

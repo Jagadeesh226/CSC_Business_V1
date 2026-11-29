@@ -1,0 +1,176 @@
+import { Link, useSearchParams } from 'react-router-dom'
+import { keepPreviousData, useQuery } from '@tanstack/react-query'
+import { api, type GetQuery } from '../lib/api'
+import { PAYMENT_METHODS, formatDate, formatMoney, paymentMethodLabel } from '../lib/format'
+import { KEEP_INPUT, debounceConfig, useDebounced, useTypedText } from '../lib/hooks'
+import { Field } from '../components/Field'
+import { Pagination } from '../components/Pagination'
+import { Empty, ErrorNotice, Loading } from '../components/Status'
+
+type ReceiptQuery = NonNullable<GetQuery<'/api/v1/receipts'>>
+
+const PAGE_SIZE = 20
+const STATUSES: [string, string][] = [
+  ['issued', 'Issued'],
+  ['cancelled', 'Cancelled'],
+]
+const DATE = /^\d{4}-\d{2}-\d{2}$/
+
+export function ReceiptsPage() {
+  const [params, setParams] = useSearchParams()
+  const get = (k: string) => params.get(k) ?? ''
+  const [text, setText] = useTypedText()
+  const search = useDebounced(text.trim(), debounceConfig.ms)
+  const page = Math.max(1, Number(params.get('page')) || 1)
+  const dateFrom = DATE.test(get('date_from')) ? get('date_from') : ''
+  const dateTo = DATE.test(get('date_to')) ? get('date_to') : ''
+  const rangeError = dateFrom && dateTo && dateFrom > dateTo ? 'The "from" date must be on or before the "to" date.' : ''
+
+  const update = (changes: Record<string, string>) =>
+    setParams(
+      (prev) => {
+        const next = new URLSearchParams(prev)
+        for (const [k, v] of Object.entries(changes)) {
+          if (v) next.set(k, v)
+          else next.delete(k)
+        }
+        if (!('page' in changes)) next.delete('page')
+        return next
+      },
+      { replace: true, state: KEEP_INPUT },
+    )
+
+  const query: ReceiptQuery = {
+    page,
+    page_size: PAGE_SIZE,
+    search: search || undefined,
+    method: (get('method') || undefined) as ReceiptQuery['method'],
+    status: (get('status') || undefined) as ReceiptQuery['status'],
+    date_from: dateFrom || undefined,
+    date_to: dateTo || undefined,
+  }
+  const list = useQuery({
+    queryKey: ['receipts', query],
+    queryFn: () => api.get('/api/v1/receipts', { query }),
+    placeholderData: keepPreviousData,
+    enabled: !rangeError,
+  })
+
+  const filtered = search !== '' || ['method', 'status', 'date_from', 'date_to'].some((k) => get(k))
+  const select = (key: string, label: string, options: [string, string][]) => (
+    <Field label={label}>
+      {(p) => (
+        <select {...p} value={get(key)} onChange={(e) => update({ [key]: e.target.value })}>
+          <option value="">Any</option>
+          {options.map(([v, l]) => (
+            <option key={v} value={v}>
+              {l}
+            </option>
+          ))}
+        </select>
+      )}
+    </Field>
+  )
+
+  return (
+    <div>
+      <div className="page-head">
+        <h1>Receipts</h1>
+      </div>
+
+      <form className="filters card section" aria-label="Filter receipts" onSubmit={(e) => e.preventDefault()}>
+        <Field label="Search receipts" hint="Receipt number, job number or customer name.">
+          {(p) => (
+            <input
+              {...p}
+              type="search"
+              value={text}
+              maxLength={100}
+              autoComplete="off"
+              onChange={(e) => {
+                setText(e.target.value)
+                if (params.has('page')) update({})
+              }}
+            />
+          )}
+        </Field>
+        {select('method', 'Method', PAYMENT_METHODS.map((m) => [m, paymentMethodLabel(m)]))}
+        {select('status', 'Status', STATUSES)}
+        <Field label="Issued from">
+          {(p) => <input {...p} type="date" value={dateFrom} onChange={(e) => update({ date_from: e.target.value })} />}
+        </Field>
+        <Field label="Issued to" error={rangeError || undefined}>
+          {(p) => <input {...p} type="date" value={dateTo} onChange={(e) => update({ date_to: e.target.value })} />}
+        </Field>
+        {filtered && (
+          <div className="field">
+            <button
+              type="button"
+              className="btn"
+              onClick={() => {
+                setText('')
+                setParams({}, { replace: true })
+              }}
+            >
+              Clear filters
+            </button>
+          </div>
+        )}
+      </form>
+
+      {!rangeError && list.isPending && <Loading label="Loading receipts..." />}
+      {!rangeError && list.isError && <ErrorNotice error={list.error} onRetry={() => void list.refetch()} />}
+      {!rangeError && list.data && list.data.items.length === 0 && (
+        <Empty>{filtered ? 'No receipts match these filters.' : 'No receipts yet. They appear when a payment is recorded.'}</Empty>
+      )}
+      {!rangeError && list.data && list.data.items.length > 0 && (
+        <>
+          <div className="table-wrap">
+            <table>
+              <caption className="visually-hidden">Receipts</caption>
+              <thead>
+                <tr>
+                  <th scope="col">Receipt</th>
+                  <th scope="col">Issued</th>
+                  <th scope="col">Customer</th>
+                  <th scope="col">Job</th>
+                  <th scope="col">Method</th>
+                  <th scope="col" className="num">
+                    Amount
+                  </th>
+                  <th scope="col">Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                {list.data.items.map((r) => (
+                  <tr key={r.id}>
+                    <td>
+                      <Link to={`/receipts/${r.id}`}>{r.receipt_number}</Link>
+                    </td>
+                    <td>{formatDate(r.issued_at)}</td>
+                    <td>
+                      <Link to={`/customers/${r.customer_id}`}>{r.customer_name}</Link>
+                    </td>
+                    <td>
+                      <Link to={`/jobs/${r.job_id}`}>{r.job_number}</Link>
+                    </td>
+                    <td>{paymentMethodLabel(r.method)}</td>
+                    <td className="num">{formatMoney(r.amount)}</td>
+                    <td>{r.status === 'cancelled' ? <span className="status-cancelled">Cancelled</span> : 'Issued'}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <Pagination
+            page={list.data.page}
+            totalPages={list.data.total_pages}
+            total={list.data.total}
+            onPage={(p) => update({ page: String(p) })}
+            label="Receipt pages"
+          />
+        </>
+      )}
+    </div>
+  )
+}
