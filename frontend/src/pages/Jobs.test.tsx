@@ -154,7 +154,7 @@ describe('job detail', () => {
 
   describe('roles', () => {
     it('gives admins assignment, fee edit/remove and cancel', async () => {
-      stubFetch(detailRoutes(adminUser, makeJob({ allowed_next_statuses: ['waiting_for_documents', 'submitted', 'cancelled'] })))
+      stubFetch(detailRoutes(adminUser, makeJob()))
       renderApp('/jobs/21')
       expect(await screen.findByLabelText('Assign to')).toBeTruthy()
       expect(await screen.findByRole('button', { name: /Edit/ })).toBeTruthy()
@@ -164,7 +164,7 @@ describe('job detail', () => {
     })
 
     it('hides those from employees, who can still add fees before a payment', async () => {
-      stubFetch(detailRoutes(employeeUser, makeJob({ allowed_next_statuses: ['waiting_for_documents', 'submitted', 'cancelled'] })))
+      stubFetch(detailRoutes(employeeUser, makeJob()))
       renderApp('/jobs/21')
       await screen.findByText('Service charge')
       expect(screen.queryByLabelText('Assign to')).toBeNull()
@@ -266,7 +266,7 @@ describe('job detail', () => {
     it('cancels only with a reason, as an admin', async () => {
       let body: unknown
       stubFetch(
-        detailRoutes(adminUser, makeJob({ allowed_next_statuses: ['waiting_for_documents', 'cancelled'] }), {
+        detailRoutes(adminUser, makeJob(), {
           'POST /api/v1/jobs/21/cancel': (_u: URL, init: RequestInit) => {
             body = JSON.parse(String(init.body))
             return jsonResponse(200, makeJob({ status: 'cancelled', allowed_next_statuses: [] }))
@@ -283,6 +283,34 @@ describe('job detail', () => {
       await user.click(screen.getByRole('button', { name: 'Cancel this job' }))
       await waitFor(() => expect(body).toEqual({ reason: 'Customer withdrew' }))
       expect(await screen.findByText(/No further status changes are possible/)).toBeTruthy()
+    })
+  })
+
+  describe('cancel control', () => {
+    const cases: [string, string[]][] = [
+      ['pending', ['in_progress']],
+      ['in_progress', ['waiting_for_documents', 'submitted']],
+      ['waiting_for_documents', ['in_progress']],
+      ['submitted', ['completed']],
+    ]
+    it.each(cases)('admins can cancel a %s job; employees cannot', async (status, next) => {
+      const job = makeJob({ status, allowed_next_statuses: next as never })
+      stubFetch(detailRoutes(adminUser, job))
+      const { unmount } = renderApp('/jobs/21')
+      expect(await screen.findByRole('button', { name: 'Cancel job' })).toBeTruthy()
+      unmount()
+      vi.unstubAllGlobals()
+      stubFetch(detailRoutes(employeeUser, job))
+      renderApp('/jobs/21')
+      await screen.findByRole('group', { name: 'Change status' })
+      expect(screen.queryByRole('button', { name: 'Cancel job' })).toBeNull()
+    })
+
+    it.each(['completed', 'cancelled'])('nobody can cancel a %s job', async (status) => {
+      stubFetch(detailRoutes(adminUser, makeJob({ status, allowed_next_statuses: [] })))
+      renderApp('/jobs/21')
+      await screen.findByText(/No further status changes are possible/)
+      expect(screen.queryByRole('button', { name: 'Cancel job' })).toBeNull()
     })
   })
 
