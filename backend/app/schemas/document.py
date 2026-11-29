@@ -5,7 +5,7 @@ from typing import Annotated
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 from app.schemas.catalogue import DocumentTypeRef, Sensitivity
-from app.schemas.job import AssigneeRef
+from app.schemas.job import MAX_DB_INT, AssigneeRef
 
 Reason = Annotated[
     str, StringConstraints(strip_whitespace=True, min_length=1, max_length=1000)
@@ -65,6 +65,23 @@ class RejectRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     reason: Reason
+    # The version the person reviewed (review 6.3 H2). If a newer version
+    # was uploaded meanwhile the request is refused with 409, so values
+    # read from one version are never confirmed for another. Optional for
+    # older clients.
+    document_version: int | None = Field(default=None, ge=1, le=MAX_DB_INT)
+
+
+class VerifyRequest(BaseModel):
+    """Optional body of POST /documents/{id}/verify."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    # The version the person reviewed (review 6.3 H2). If a newer version
+    # was uploaded meanwhile the request is refused with 409, so values
+    # read from one version are never confirmed for another. Optional for
+    # older clients.
+    document_version: int | None = Field(default=None, ge=1, le=MAX_DB_INT)
 
 
 class ArchiveRequest(BaseModel):

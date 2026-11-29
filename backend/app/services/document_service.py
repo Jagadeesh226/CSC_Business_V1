@@ -132,6 +132,16 @@ def ensure_can_review(db: Session, document: Document, user: User) -> None:
         )
 
 
+def ensure_version(document: Document, version: int | None) -> None:
+    """Refuse an action made on a version that is no longer the current
+    one (a new file was uploaded while someone was reviewing)."""
+    if version is not None and version != document.current_version:
+        raise ConflictError(
+            f"A newer version of this document was uploaded (version "
+            f"{document.current_version}). Reload and review that one."
+        )
+
+
 def ensure_no_closed_job(jobs: list[Job], user: User, action: str) -> None:
     """Documents of completed/cancelled jobs are a record; employees cannot
     change them (admins can, to correct mistakes)."""
@@ -505,8 +515,11 @@ def apply_verify(db: Session, document: Document, jobs: list[Job], actor: User) 
     )
 
 
-def verify(db: Session, document_id: int, actor: User) -> DocumentDetail:
+def verify(
+    db: Session, document_id: int, actor: User, version: int | None = None
+) -> DocumentDetail:
     document, jobs = lock_for_write(db, document_id, actor)
+    ensure_version(document, version)
     ensure_can_review(db, document, actor)
     # A document read by OCR is verified through the OCR review, so its
     # extracted values are always looked at (review L-6).
@@ -569,8 +582,15 @@ def apply_reject(
     _audit(db, "document_rejected", document.id, actor, reason=reason)
 
 
-def reject(db: Session, document_id: int, reason: str, actor: User) -> DocumentDetail:
+def reject(
+    db: Session,
+    document_id: int,
+    reason: str,
+    actor: User,
+    version: int | None = None,
+) -> DocumentDetail:
     document, jobs = lock_for_write(db, document_id, actor)
+    ensure_version(document, version)
     apply_reject(db, document, jobs, reason, actor)
     db.commit()
     return _detail(db, document)
