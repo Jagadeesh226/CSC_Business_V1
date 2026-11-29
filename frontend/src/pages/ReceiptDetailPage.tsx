@@ -165,7 +165,7 @@ export function ReceiptDetailPage() {
 
       <section className="section card" aria-labelledby="rc-print">
         <h2 id="rc-print">Print</h2>
-        <ReceiptPrint receiptId={r.id} receiptNumber={r.receipt_number} />
+        <ReceiptPrint receiptId={r.id} receiptNumber={r.receipt_number} printCount={r.print_count} />
       </section>
     </div>
   )

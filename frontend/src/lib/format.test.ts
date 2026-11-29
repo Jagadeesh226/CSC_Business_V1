@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { formatDate, formatDateTime, statusLabel } from './format'
+import { formatDate, formatDateTime, statusLabel, todayInIndia } from './format'
 
 describe('formatting', () => {
   it('shows a UTC time just before midnight as the next day in India', () => {
@@ -53,5 +53,12 @@ describe('formatRelative', () => {
     expect(formatRelative('2026-11-28T10:00:00Z', now)).toBe('1 day ago')
     expect(formatRelative('2026-11-28T10:01:00Z', now)).toBe('23 hours ago')
     expect(formatRelative(null, now)).toBe('-')
+  })
+})
+
+describe('todayInIndia', () => {
+  it('uses the India calendar, not UTC, near midnight', () => {
+    expect(todayInIndia(new Date('2026-11-30T19:00:00Z'))).toBe('2026-12-01')
+    expect(todayInIndia(new Date('2026-11-30T17:00:00Z'))).toBe('2026-11-30')
   })
 })

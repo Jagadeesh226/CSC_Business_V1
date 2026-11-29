@@ -91,6 +91,21 @@ describe('receipts list', () => {
     await waitFor(() => expect(queries[queries.length - 1].get('page')).toBe('2'))
   })
 
+  it('ignores unknown method and status values in the URL', async () => {
+    const queries: URLSearchParams[] = []
+    stubFetch({
+      'GET /api/v1/auth/me': employeeUser,
+      'GET /api/v1/receipts': (url: URL) => {
+        queries.push(url.searchParams)
+        return jsonResponse(200, page([]))
+      },
+    })
+    renderApp('/receipts?method=bitcoin&status=weird')
+    await screen.findByText(/No receipts yet/)
+    expect(queries[0].get('method')).toBeNull()
+    expect(queries[0].get('status')).toBeNull()
+  })
+
   it('does not search when the date range is backwards', async () => {
     const queries: URLSearchParams[] = []
     stubFetch({
@@ -144,6 +159,44 @@ describe('receipt detail and printing', () => {
     await waitFor(() => expect(revoked).toContain('blob:fake-1'))
     unmount()
     expect(revoked).toContain('blob:fake-2')
+  })
+
+  it('says a receipt printed before will print as a duplicate', async () => {
+    stubFetch({ 'GET /api/v1/auth/me': employeeUser, 'GET /api/v1/receipts/61': detail({ print_count: 2 }) })
+    renderApp('/receipts/61')
+    expect(await screen.findByText(/next print will say DUPLICATE COPY/)).toBeTruthy()
+    expect(screen.getByRole('button', { name: /Print another copy/ })).toBeTruthy()
+  })
+
+  it('refreshes the receipt after printing and calls the first print the original', async () => {
+    let gets = 0
+    stubFetch({
+      'GET /api/v1/auth/me': employeeUser,
+      'GET /api/v1/receipts/61': () => jsonResponse(200, detail({ print_count: gets++ > 0 ? 1 : 0 })),
+      'POST /api/v1/receipts/61/print': () => new Response('%PDF', { status: 200 }),
+    })
+    renderApp('/receipts/61')
+    await user.click(await screen.findByRole('button', { name: /Print receipt/ }))
+    expect(await screen.findByText('Original receipt ready to print.')).toBeTruthy()
+    await waitFor(() => expect(gets).toBeGreaterThan(1))
+  })
+
+  it('aborts a print in flight when leaving, and keeps no object URL', async () => {
+    let signal: AbortSignal | null | undefined
+    stubFetch({
+      'GET /api/v1/auth/me': employeeUser,
+      'GET /api/v1/receipts/61': detail(),
+      'POST /api/v1/receipts/61/print': (_u: URL, init: RequestInit) => {
+        signal = init.signal
+        return new Promise<Response>(() => {})
+      },
+    })
+    const { unmount } = renderApp('/receipts/61')
+    await user.click(await screen.findByRole('button', { name: /Print receipt/ }))
+    await waitFor(() => expect(signal).toBeTruthy())
+    unmount()
+    expect(signal?.aborted).toBe(true)
+    expect(URL.createObjectURL).not.toHaveBeenCalled()
   })
 
   it('shows CANCELLED clearly with the reason', async () => {

@@ -14,6 +14,7 @@ const STATUSES: [string, string][] = [
   ['issued', 'Issued'],
   ['cancelled', 'Cancelled'],
 ]
+const oneOf = (value: string, allowed: string[]) => (allowed.includes(value) ? value : '')
 const DATE = /^\d{4}-\d{2}-\d{2}$/
 
 export function ReceiptsPage() {
@@ -22,6 +23,8 @@ export function ReceiptsPage() {
   const [text, setText] = useTypedText()
   const search = useDebounced(text.trim(), debounceConfig.ms)
   const page = Math.max(1, Number(params.get('page')) || 1)
+  const method = oneOf(get('method'), PAYMENT_METHODS)
+  const status = oneOf(get('status'), STATUSES.map(([v]) => v))
   const dateFrom = DATE.test(get('date_from')) ? get('date_from') : ''
   const dateTo = DATE.test(get('date_to')) ? get('date_to') : ''
   const rangeError = dateFrom && dateTo && dateFrom > dateTo ? 'The "from" date must be on or before the "to" date.' : ''
@@ -44,8 +47,8 @@ export function ReceiptsPage() {
     page,
     page_size: PAGE_SIZE,
     search: search || undefined,
-    method: (get('method') || undefined) as ReceiptQuery['method'],
-    status: (get('status') || undefined) as ReceiptQuery['status'],
+    method: (method || undefined) as ReceiptQuery['method'],
+    status: (status || undefined) as ReceiptQuery['status'],
     date_from: dateFrom || undefined,
     date_to: dateTo || undefined,
   }
@@ -56,11 +59,11 @@ export function ReceiptsPage() {
     enabled: !rangeError,
   })
 
-  const filtered = search !== '' || ['method', 'status', 'date_from', 'date_to'].some((k) => get(k))
-  const select = (key: string, label: string, options: [string, string][]) => (
+  const filtered = search !== '' || Boolean(method || status || dateFrom || dateTo)
+  const select = (key: string, value: string, label: string, options: [string, string][]) => (
     <Field label={label}>
       {(p) => (
-        <select {...p} value={get(key)} onChange={(e) => update({ [key]: e.target.value })}>
+        <select {...p} value={value} onChange={(e) => update({ [key]: e.target.value })}>
           <option value="">Any</option>
           {options.map(([v, l]) => (
             <option key={v} value={v}>
@@ -94,8 +97,8 @@ export function ReceiptsPage() {
             />
           )}
         </Field>
-        {select('method', 'Method', PAYMENT_METHODS.map((m) => [m, paymentMethodLabel(m)]))}
-        {select('status', 'Status', STATUSES)}
+        {select('method', method, 'Method', PAYMENT_METHODS.map((m) => [m, paymentMethodLabel(m)]))}
+        {select('status', status, 'Status', STATUSES)}
         <Field label="Issued from">
           {(p) => <input {...p} type="date" value={dateFrom} onChange={(e) => update({ date_from: e.target.value })} />}
         </Field>

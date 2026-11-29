@@ -77,7 +77,7 @@ describe('record payment', () => {
     const [call] = postsTo(fn)
     expect(keyOf(call)).toMatch(/^[A-Za-z0-9._:-]{8,100}$/)
     expect((call[1].headers as Record<string, string>)['X-CSRF-Token']).toBe('tok')
-    expect(JSON.parse(String(call[1].body))).toEqual({ amount: '400', method: 'upi', reference_number: 'UTR123', notes: null })
+    expect(JSON.parse(String(call[1].body))).toEqual({ amount: '400.00', method: 'upi', reference_number: 'UTR123', notes: null })
     expect(screen.getByRole('button', { name: /Print receipt/ })).toBeTruthy()
     expect(screen.getByRole('link', { name: /Open receipt RCP-2026-000001/ }).getAttribute('href')).toBe('/receipts/61')
     // nothing was printed automatically
@@ -98,8 +98,8 @@ describe('record payment', () => {
     renderApp('/jobs/21')
     await screen.findByLabelText('Amount received (INR)')
     await user.click(screen.getByRole('button', { name: 'Record payment' }))
-    expect(await screen.findByText(/Can't reach the server/)).toBeTruthy()
-    expect(screen.getByText(/will not be recorded twice/)).toBeTruthy()
+    expect(await screen.findByText(/We couldn't confirm this payment/)).toBeTruthy()
+    expect(screen.getByText(/won't record it twice/)).toBeTruthy()
     await user.click(screen.getByRole('button', { name: 'Record payment' }))
     await screen.findByText(/Payment of ₹400\.00 recorded/)
     const [first, second] = postsTo(fn)
@@ -130,24 +130,116 @@ describe('record payment', () => {
     expect(postsTo(fn).length).toBe(1)
   })
 
-  it('uses a new key when the amount changes after a refusal', async () => {
+  it('uses a fresh key after a definite refusal (nothing was recorded)', async () => {
     const fn = stubFetch(
       routes(employeeUser, undefined, {
         'POST /api/v1/jobs/21/payments': jsonResponse(422, { detail: 'The amount is more than the balance due (Rs 600.00).' }),
       }),
     )
     renderApp('/jobs/21')
-    const amount = await screen.findByLabelText('Amount received (INR)')
+    await screen.findByLabelText('Amount received (INR)')
     await user.click(screen.getByRole('button', { name: 'Record payment' }))
     expect(await screen.findByText('The amount is more than the balance due (Rs 600.00).')).toBeTruthy()
     await user.click(screen.getByRole('button', { name: 'Record payment' }))
     await waitFor(() => expect(postsTo(fn).length).toBe(2))
-    expect(keyOf(postsTo(fn)[1])).toBe(keyOf(postsTo(fn)[0]))
-    await user.clear(amount)
-    await user.type(amount, '500')
+    expect(keyOf(postsTo(fn)[1])).not.toBe(keyOf(postsTo(fn)[0]))
+  })
+
+  it('keeps the key after a lost response even when the person edits the notes (S1)', async () => {
+    let n = 0
+    const fn = stubFetch(
+      routes(employeeUser, undefined, {
+        'POST /api/v1/jobs/21/payments': () => {
+          n += 1
+          if (n === 1) throw new TypeError('network down')
+          return jsonResponse(201, recordedBody())
+        },
+      }),
+    )
+    renderApp('/jobs/21')
+    await screen.findByLabelText('Amount received (INR)')
     await user.click(screen.getByRole('button', { name: 'Record payment' }))
-    await waitFor(() => expect(postsTo(fn).length).toBe(3))
-    expect(keyOf(postsTo(fn)[2])).not.toBe(keyOf(postsTo(fn)[0]))
+    await screen.findByText(/We couldn't confirm this payment/)
+    await user.type(screen.getByLabelText('Notes (optional)'), 'paid at counter')
+    await user.click(screen.getByRole('button', { name: 'Record payment' }))
+    await screen.findByText(/Payment of/)
+    expect(keyOf(postsTo(fn)[1])).toBe(keyOf(postsTo(fn)[0]))
+  })
+
+  it('keeps the key and the typed values when a refetch changes the balance after a lost response (B1)', async () => {
+    let n = 0
+    let balanceNow: typeof unpaid | typeof afterPay = unpaid
+    const fn = stubFetch(
+      routes(employeeUser, undefined, {
+        'GET /api/v1/jobs/21': () => jsonResponse(200, makeJob({ payment_summary: balanceNow })),
+        'GET /api/v1/jobs/21/payments': () => jsonResponse(200, { items: [], summary: balanceNow }),
+        'POST /api/v1/jobs/21/payments': () => {
+          n += 1
+          if (n === 1) {
+            balanceNow = afterPay // the server did record it, we just never heard back
+            throw new TypeError('network down')
+          }
+          return jsonResponse(200, recordedBody({ replayed: true }))
+        },
+      }),
+    )
+    renderApp('/jobs/21')
+    const amount = await screen.findByLabelText('Amount received (INR)')
+    await user.clear(amount)
+    await user.type(amount, '400')
+    await user.click(screen.getByRole('button', { name: 'Record payment' }))
+    await screen.findByText(/We couldn't confirm this payment/)
+    // the refetch brought the new balance; the form must not have been reset
+    await screen.findByText('Balance due: ₹600.00')
+    expect((screen.getByLabelText('Amount received (INR)') as HTMLInputElement).value).toBe('400')
+    expect(screen.getByText(/We couldn't confirm this payment/)).toBeTruthy()
+    await user.click(screen.getByRole('button', { name: 'Record payment' }))
+    await screen.findByText(/already recorded earlier/)
+    expect(keyOf(postsTo(fn)[1])).toBe(keyOf(postsTo(fn)[0]))
+  })
+
+  it('keeps the key after a server error (5xx)', async () => {
+    let n = 0
+    const fn = stubFetch(
+      routes(employeeUser, undefined, {
+        'POST /api/v1/jobs/21/payments': () => (++n === 1 ? jsonResponse(500, { detail: 'boom' }) : jsonResponse(201, recordedBody())),
+      }),
+    )
+    renderApp('/jobs/21')
+    await user.click(await screen.findByRole('button', { name: 'Record payment' }))
+    await screen.findByText(/We couldn't confirm this payment/)
+    await user.click(screen.getByRole('button', { name: 'Record payment' }))
+    await screen.findByText(/Payment of/)
+    expect(keyOf(postsTo(fn)[1])).toBe(keyOf(postsTo(fn)[0]))
+  })
+
+  it('on 409 says it was already recorded, refetches, and clears the key (S2)', async () => {
+    let n = 0
+    const fn = stubFetch(
+      routes(employeeUser, undefined, {
+        'POST /api/v1/jobs/21/payments': () => {
+          n += 1
+          if (n === 1) return jsonResponse(409, { detail: 'This Idempotency-Key was already used for a different payment request.' })
+          return jsonResponse(201, recordedBody())
+        },
+      }),
+    )
+    renderApp('/jobs/21')
+    await user.click(await screen.findByRole('button', { name: 'Record payment' }))
+    expect(await screen.findByText('This payment was already recorded. Check the payments list below.')).toBeTruthy()
+    expect(screen.queryByText(/Idempotency/)).toBeNull()
+    await waitFor(() => expect(fn.mock.calls.filter(([u, i]) => String(u).endsWith('/jobs/21/payments') && (i as RequestInit).method === 'GET').length).toBeGreaterThan(1))
+    await user.click(screen.getByRole('button', { name: 'Record payment' }))
+    await screen.findByText(/Payment of/)
+    expect(keyOf(postsTo(fn)[1])).not.toBe(keyOf(postsTo(fn)[0]))
+  })
+
+  it('moves focus to the amount after "Record another payment"', async () => {
+    stubFetch(routes(employeeUser, undefined, { 'POST /api/v1/jobs/21/payments': jsonResponse(201, recordedBody()) }))
+    renderApp('/jobs/21')
+    await user.click(await screen.findByRole('button', { name: 'Record payment' }))
+    await user.click(await screen.findByRole('button', { name: 'Record another payment' }))
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText('Amount received (INR)')))
   })
 
   it('requires a reference for every method except cash', async () => {

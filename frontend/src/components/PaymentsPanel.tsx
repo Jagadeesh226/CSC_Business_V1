@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ApiError, api } from '../lib/api'
 import { useOnce } from '../lib/hooks'
+import { newIdempotencyKey } from '../lib/ids'
 import { PAYMENT_METHODS, formatDateTime, formatMoney, paymentMethodLabel, paymentStateLabel } from '../lib/format'
 import type { Job, Payment, PaymentMethod, PaymentRecorded } from '../lib/types'
 import { Field } from './Field'
@@ -38,6 +39,18 @@ export function PaymentsPanel({ job, isAdmin, canRecord }: { job: Job; isAdmin: 
   const [recorded, setRecorded] = useState<PaymentRecorded | null>(null)
   const [voiding, setVoiding] = useState<Payment | null>(null)
   const notice = useRef<HTMLDivElement>(null)
+  // The key of a payment attempt whose outcome we may not know. It lives here, not in
+  // the form, so a refetch that remounts the form can never lose it.
+  const attemptKey = useRef<string | null>(null)
+  const attempt = {
+    // The key of the payment being attempted: made once, reused until its outcome is known.
+    get: () => (attemptKey.current ??= newIdempotencyKey()),
+    clear: () => {
+      attemptKey.current = null
+    },
+  }
+  const [outcomeNotice, setOutcomeNotice] = useState('')
+  const [focusAmount, setFocusAmount] = useState(false)
 
   useEffect(() => {
     if (recorded) notice.current?.focus()
@@ -99,17 +112,26 @@ export function PaymentsPanel({ job, isAdmin, canRecord }: { job: Job; isAdmin: 
           {recorded.status === 'voided' && <p>This payment has since been voided.</p>}
           {recorded.receipt && (
             <>
-              <ReceiptPrint receiptId={recorded.receipt.id} receiptNumber={recorded.receipt.receipt_number} />
+              <ReceiptPrint receiptId={recorded.receipt.id} receiptNumber={recorded.receipt.receipt_number} printCount={0} />
               <p>
                 <Link to={`/receipts/${recorded.receipt.id}`}>Open receipt {recorded.receipt.receipt_number}</Link>
               </p>
             </>
           )}
           {canRecord && !cancelled && due && (
-            <button type="button" className="btn" onClick={() => setRecorded(null)}>
+            <button type="button" className="btn" onClick={() => {
+                setRecorded(null)
+                setFocusAmount(true)
+              }}>
               Record another payment
             </button>
           )}
+        </div>
+      )}
+
+      {outcomeNotice && (
+        <div role="alert" className="notice notice-warning">
+          {outcomeNotice}
         </div>
       )}
 
@@ -185,10 +207,17 @@ export function PaymentsPanel({ job, isAdmin, canRecord }: { job: Job; isAdmin: 
 
       {showForm && (
         <RecordPaymentForm
-          key={balance}
           jobId={job.id}
           balance={balance}
+          attempt={attempt}
+          focusOnMount={focusAmount}
+          onOutcome={(text) => {
+            setOutcomeNotice(text)
+            if (text) refresh()
+          }}
           onRecorded={(r) => {
+            setOutcomeNotice('')
+            setFocusAmount(false)
             setRecorded(r)
             refresh()
           }}
@@ -219,24 +248,44 @@ export function PaymentsPanel({ job, isAdmin, canRecord }: { job: Job; isAdmin: 
   )
 }
 
+const UNKNOWN_NOTICE =
+  "We couldn't confirm this payment. Check the payments list below before trying again; trying again is safe and won't record it twice."
+const DUPLICATE_NOTICE = 'This payment was already recorded. Check the payments list below.'
+
+/** The server may or may not have recorded the payment (no answer, or a server fault). */
+function outcomeUnknown(err: unknown): boolean {
+  if (!(err instanceof ApiError)) return true
+  return err.kind === 'network' || err.status >= 500
+}
+
 function RecordPaymentForm({
   jobId,
   balance,
+  attempt,
+  focusOnMount,
+  onOutcome,
   onRecorded,
 }: {
   jobId: number
   balance: string
+  attempt: { get: () => string; clear: () => void }
+  focusOnMount: boolean
+  onOutcome: (notice: string) => void
   onRecorded: (r: PaymentRecorded) => void
 }) {
   const once = useOnce()
-  const [amount, setAmount] = useState(Number(balance) > 0 ? Number(balance).toFixed(2) : '')
+  // null = the person has not typed an amount, so it follows the balance.
+  const [typedAmount, setTypedAmount] = useState<string | null>(null)
+  const amount = typedAmount ?? (Number(balance) > 0 ? Number(balance).toFixed(2) : '')
   const [method, setMethod] = useState<PaymentMethod>('cash')
   const [reference, setReference] = useState('')
   const [notes, setNotes] = useState('')
   const [touched, setTouched] = useState(false)
-  // One key per payment attempt. It is reused for every retry of the same
-  // details, so a retry can never record the payment twice.
-  const attempt = useRef<{ key: string; sig: string } | null>(null)
+  const amountInput = useRef<HTMLInputElement>(null)
+
+  useEffect(() => {
+    if (focusOnMount) amountInput.current?.focus()
+  }, [focusOnMount])
 
   const mutation = useMutation({
     mutationFn: (v: { key: string; amount: string; method: PaymentMethod; reference: string; notes: string }) =>
@@ -251,16 +300,26 @@ function RecordPaymentForm({
         },
       }),
     onSuccess: (result) => {
-      attempt.current = null
-      setAmount('')
+      attempt.clear()
+      setTypedAmount(null)
       setReference('')
       setNotes('')
       setTouched(false)
       onRecorded(result)
     },
     onError: (err) => {
-      // A refused key is never reusable; the next try starts fresh.
-      if (err instanceof ApiError && err.status === 409) attempt.current = null
+      if (outcomeUnknown(err)) {
+        // Keep the key: the next submit is a retry of the same payment, even if details were edited.
+        onOutcome(UNKNOWN_NOTICE)
+      } else if (err instanceof ApiError && err.status === 409) {
+        // The server already holds a payment under this key, so it was recorded.
+        attempt.clear()
+        onOutcome(DUPLICATE_NOTICE)
+      } else {
+        // Refused, nothing recorded: a corrected payment is a new one.
+        attempt.clear()
+        onOutcome('')
+      }
     },
   })
 
@@ -269,19 +328,34 @@ function RecordPaymentForm({
     e.preventDefault()
     setTouched(true)
     if (errors.amount || errors.reference) return
-    const values = { amount: amount.trim(), method, reference: reference.trim(), notes: notes.trim() }
-    const sig = JSON.stringify(values)
-    if (!attempt.current || attempt.current.sig !== sig) attempt.current = { key: crypto.randomUUID(), sig }
-    const key = attempt.current.key
+    const values = {
+      amount: Number(amount.trim()).toFixed(2),
+      method,
+      reference: reference.trim(),
+      notes: notes.trim(),
+    }
+    const key = attempt.get()
     void once(() => mutation.mutateAsync({ key, ...values }))
   }
+
+  const showError = mutation.isError && !outcomeUnknown(mutation.error) && !(mutation.error instanceof ApiError && mutation.error.status === 409)
 
   return (
     <form onSubmit={submit} noValidate aria-label="Record a payment" className="section">
       <h3>Record payment</h3>
       <p className="hint">Balance due: {formatMoney(balance)}</p>
       <Field label="Amount received (INR)" error={touched ? errors.amount : undefined}>
-        {(p) => <input {...p} type="text" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} autoComplete="off" />}
+        {(p) => (
+          <input
+            {...p}
+            ref={amountInput}
+            type="text"
+            inputMode="decimal"
+            value={amount}
+            onChange={(e) => setTypedAmount(e.target.value)}
+            autoComplete="off"
+          />
+        )}
       </Field>
       <Field label="Method">
         {(p) => (
@@ -304,12 +378,9 @@ function RecordPaymentForm({
       <Field label="Notes (optional)">
         {(p) => <textarea {...p} rows={2} maxLength={1000} value={notes} onChange={(e) => setNotes(e.target.value)} />}
       </Field>
-      {mutation.isError && (
+      {showError && (
         <div role="alert" className="notice notice-error">
           {message(mutation.error)}
-          {mutation.error instanceof ApiError && mutation.error.kind === 'network' && (
-            <> If you try again, the same payment will not be recorded twice.</>
-          )}
         </div>
       )}
       <div className="actions">
