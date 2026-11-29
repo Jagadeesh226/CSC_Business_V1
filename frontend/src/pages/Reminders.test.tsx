@@ -1,0 +1,106 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { emptyDashboard, emptyQueue, employeeUser, jsonResponse, renderApp, stubFetch } from '../test/utils'
+import { makeReminder, page } from '../test/fixtures'
+
+const user = userEvent.setup({ applyAccept: false })
+
+beforeEach(() => {
+  document.cookie = 'csc_csrf=tok'
+})
+afterEach(() => vi.unstubAllGlobals())
+
+const reminderUrls = (fn: ReturnType<typeof stubFetch>) =>
+  fn.mock.calls.map(([u]) => new URL(String(u), 'http://localhost')).filter((u) => u.pathname === '/api/v1/reminders')
+
+describe('reminders page', () => {
+  it('lists open reminders first, with links, days left and the WhatsApp link', async () => {
+    const fn = stubFetch({
+      'GET /api/v1/auth/me': employeeUser,
+      'GET /api/v1/reminders': page([makeReminder(), makeReminder({ id: 82, expiry_type: 'tax', days_left: 0, valid_until: '2026-11-29', whatsapp_link: null, status: 'pending' })]),
+    })
+    renderApp('/reminders')
+    expect(await screen.findByRole('heading', { name: 'Reminders' })).toBeTruthy()
+    const rows = (await screen.findAllByRole('link', { name: 'KA01AB1234' })).map((l) => l.closest('tr') as HTMLElement)
+    expect(reminderUrls(fn)[0].searchParams.get('status')).toBe('open')
+    expect(within(rows[0]).getByText(/21 days left/)).toBeTruthy()
+    expect(within(rows[1]).getByText(/today/)).toBeTruthy()
+    expect(within(rows[0]).getByRole('link', { name: /Open WhatsApp/ }).getAttribute('rel')).toBe('noopener noreferrer')
+    expect(within(rows[1]).queryByRole('link', { name: /Open WhatsApp/ })).toBeNull()
+    expect(within(rows[1]).getByText(/no valid Indian mobile number/)).toBeTruthy()
+    expect(screen.getAllByRole('link', { name: 'KA01AB1234' })[0].getAttribute('href')).toBe('/vehicles/5')
+  })
+
+  it('sends status, document type and page, and keeps them in the URL', async () => {
+    const fn = stubFetch({
+      'GET /api/v1/auth/me': employeeUser,
+      'GET /api/v1/reminders': () => jsonResponse(200, page([makeReminder()], { total: 40, total_pages: 2 })),
+    })
+    const { router } = renderApp('/reminders')
+    await screen.findByRole('link', { name: 'KA01AB1234' })
+    await user.selectOptions(screen.getByLabelText('Status'), 'done')
+    await waitFor(() => expect(reminderUrls(fn).at(-1)!.searchParams.get('status')).toBe('done'))
+    expect(router.state.location.search).toContain('status=done')
+    await user.selectOptions(screen.getByLabelText('Document'), 'fitness')
+    await waitFor(() => expect(reminderUrls(fn).at(-1)!.searchParams.get('expiry_type')).toBe('fitness'))
+    await user.click(await screen.findByRole('button', { name: 'Next' }))
+    await waitFor(() => expect(reminderUrls(fn).at(-1)!.searchParams.get('page')).toBe('2'))
+    expect(router.state.location.search).toContain('type=fitness')
+    expect(router.state.location.search).toContain('page=2')
+    await user.selectOptions(screen.getByLabelText('Status'), 'all')
+    await waitFor(() => expect(reminderUrls(fn).at(-1)!.searchParams.has('status')).toBe(false))
+    expect(reminderUrls(fn).at(-1)!.searchParams.get('expiry_type')).toBe('fitness')
+    expect(reminderUrls(fn).at(-1)!.searchParams.get('page')).toBe('1') // a new filter starts at page 1
+  })
+
+  it('shows closed reminders without actions and without a link', async () => {
+    stubFetch({
+      'GET /api/v1/auth/me': employeeUser,
+      'GET /api/v1/reminders': page([
+        makeReminder({ status: 'dismissed', whatsapp_link: null, closed_at: '2026-11-28T06:00:00Z', closed_by: { id: 2, name: 'Ravi Employee' }, close_reason: 'Vehicle sold' }),
+      ]),
+    })
+    renderApp('/reminders?status=dismissed')
+    await screen.findByRole('link', { name: 'KA01AB1234' })
+    expect(screen.queryByRole('button', { name: /^Done/ })).toBeNull()
+    expect(screen.queryByRole('button', { name: /^Dismiss/ })).toBeNull()
+    expect(screen.getByText(/Vehicle sold/)).toBeTruthy()
+    expect(screen.getByText('No link (closed)')).toBeTruthy()
+  })
+
+  it('marks done from the list, refreshes it and moves focus to the confirmation', async () => {
+    let closed = false
+    const fn = stubFetch({
+      'GET /api/v1/auth/me': employeeUser,
+      'GET /api/v1/reminders': () => jsonResponse(200, page(closed ? [] : [makeReminder()])),
+      'POST /api/v1/reminders/81/done': () => {
+        closed = true
+        return jsonResponse(200, makeReminder({ status: 'done' }))
+      },
+      'GET /api/v1/work-queue': emptyQueue,
+    })
+    renderApp('/reminders')
+    await user.click(await screen.findByRole('button', { name: /^Done/ }))
+    const dialog = await screen.findByRole('dialog')
+    await user.click(within(dialog).getByRole('button', { name: 'Mark done' }))
+    const status = await screen.findByText('Insurance reminder for KA01AB1234 marked done.')
+    await waitFor(() => expect(document.activeElement).toBe(status))
+    expect(JSON.parse(String(fn.mock.calls.find(([u]) => String(u).endsWith('/done'))![1]!.body))).toEqual({ note: null })
+    expect(await screen.findByText('No reminders match.')).toBeTruthy()
+  })
+
+  it('is linked from the menu and from the dashboard tile', async () => {
+    stubFetch({
+      'GET /api/v1/auth/me': employeeUser,
+      'GET /api/v1/dashboard': emptyDashboard,
+      'GET /api/v1/work-queue': { ...emptyQueue, reminders_to_send: 3 },
+    })
+    renderApp('/')
+    const nav = await screen.findByRole('navigation', { name: 'Main' })
+    expect(within(nav).getByRole('link', { name: 'Reminders' }).getAttribute('href')).toBe('/reminders')
+    const tile = (await screen.findByText('Reminders to send')).closest('li') as HTMLElement
+    expect(within(tile).getByRole('link', { name: 'Reminders to send' }).getAttribute('href')).toBe('/reminders')
+    expect(tile.textContent).toContain('3')
+  })
+})

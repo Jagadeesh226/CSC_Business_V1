@@ -7,7 +7,7 @@ export function WhatsAppLink({ link, regNo, closed = false }: { link: string | n
   if (link) {
     return (
       <a href={link} target="_blank" rel="noopener noreferrer">
-        Open WhatsApp<span className="visually-hidden"> message for {regNo} (opens in a new tab)</span>
+        Open WhatsApp{' '}<span className="visually-hidden">message for {regNo} (opens in a new tab)</span>
       </a>
     )
   }

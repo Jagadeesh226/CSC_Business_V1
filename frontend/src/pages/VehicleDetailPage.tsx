@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useMe } from '../auth/useAuth'
@@ -26,6 +26,10 @@ export function VehicleDetailPage() {
   const savedRef = useRef<HTMLDivElement>(null)
   const [showClosed, setShowClosed] = useState(false)
   const [reminderPage, setReminderPage] = useState(1)
+
+  useEffect(() => {
+    if (saved) savedRef.current?.focus()
+  }, [saved])
 
   const vehicle = useQuery({
     queryKey: ['vehicle', vehicleId],
@@ -184,7 +188,6 @@ export function VehicleDetailPage() {
             void qc.invalidateQueries({ queryKey: ['vehicles'] })
             void qc.invalidateQueries({ queryKey: ['reminders'] })
             setSaved('Vehicle details saved.')
-            setTimeout(() => savedRef.current?.focus(), 0)
           }}
         />
       )}

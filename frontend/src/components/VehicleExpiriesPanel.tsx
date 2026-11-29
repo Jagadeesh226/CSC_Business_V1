@@ -1,4 +1,4 @@
-import { useRef, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from '../lib/api'
 import { formatDate, formatDateTime } from '../lib/format'
@@ -19,6 +19,11 @@ export function VehicleExpiriesPanel({ vehicle }: { vehicle: Vehicle }) {
   const [notice, setNotice] = useState('')
   const noticeRef = useRef<HTMLDivElement>(null)
 
+  // The dialog's opener gets focus back when it closes; the confirmation then takes it.
+  useEffect(() => {
+    if (notice) noticeRef.current?.focus()
+  }, [notice])
+
   const onSaved = (type: ExpiryType, date: string | null) => {
     setEditing(null)
     setNotice(date ? `${expiryLabel(type)} date set to ${formatDate(date)}. The old date is kept in the history.` : `${expiryLabel(type)} date cleared. The old date is kept in the history.`)
@@ -26,7 +31,6 @@ export function VehicleExpiriesPanel({ vehicle }: { vehicle: Vehicle }) {
     void qc.invalidateQueries({ queryKey: ['vehicles'] })
     void qc.invalidateQueries({ queryKey: ['reminders'] })
     void qc.invalidateQueries({ queryKey: ['vehicle-expiries'] })
-    setTimeout(() => noticeRef.current?.focus(), 0)
   }
 
   return (
@@ -71,7 +75,7 @@ export function VehicleExpiriesPanel({ vehicle }: { vehicle: Vehicle }) {
                   <td>
                     <button type="button" className="btn" onClick={() => setEditing(type)}>
                       {has ? 'Change date' : 'Set date'}
-                      <span className="visually-hidden"> for {expiryLabel(type)}</span>
+                      {' '}<span className="visually-hidden">for {expiryLabel(type)}</span>
                     </button>{' '}
                     <button
                       type="button"
@@ -80,7 +84,7 @@ export function VehicleExpiriesPanel({ vehicle }: { vehicle: Vehicle }) {
                       onClick={() => setHistory(history === type ? null : type)}
                     >
                       {history === type ? 'Hide history' : 'History'}
-                      <span className="visually-hidden"> of {expiryLabel(type)}</span>
+                      {' '}<span className="visually-hidden">of {expiryLabel(type)}</span>
                     </button>
                   </td>
                 </tr>

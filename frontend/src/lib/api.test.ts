@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { ApiError, api, asDuplicateConflict, postBlob, setApiHandlers } from './api'
+import { ApiError, api, asDuplicateConflict, getFile, postBlob, setApiHandlers } from './api'
 import { jsonResponse } from '../test/utils'
 
 function lastCall(fn: ReturnType<typeof vi.fn>) {
@@ -216,5 +216,33 @@ describe('api headers and postBlob', () => {
     await expect(postBlob('/api/v1/receipts/{receipt_id}/print', { params: { receipt_id: 5 } })).rejects.toMatchObject({ status: 404, message: 'Receipt not found.' })
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('x')))
     await expect(postBlob('/api/v1/receipts/{receipt_id}/print', { params: { receipt_id: 5 } })).rejects.toMatchObject({ kind: 'network' })
+  })
+
+  it('put sends the body as JSON with CSRF', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(jsonResponse(200, {}))
+    vi.stubGlobal('fetch', fetchMock)
+    await api.put('/api/v1/vehicles/{vehicle_id}/expiries/{expiry_type}', {
+      params: { vehicle_id: 5, expiry_type: 'pucc' },
+      body: { valid_until: '2027-01-15' },
+    })
+    const { url, init, headers } = lastCall(fetchMock)
+    expect(url).toBe('/api/v1/vehicles/5/expiries/pucc')
+    expect(init.method).toBe('PUT')
+    expect(headers['X-CSRF-Token']).toBe('token-123')
+    expect(headers['Content-Type']).toBe('application/json')
+    expect(JSON.parse(String(init.body))).toEqual({ valid_until: '2027-01-15' })
+  })
+
+  it('getFile returns the file and the plain file name the server suggests', async () => {
+    const reply = (disposition?: string) =>
+      vi.fn().mockResolvedValue(new Response('PK', { status: 200, headers: disposition ? { 'Content-Disposition': disposition } : {} }))
+    vi.stubGlobal('fetch', reply('attachment; filename="vehicles-2026.xlsx"'))
+    expect((await getFile('/api/v1/reports/vehicles.xlsx')).filename).toBe('vehicles-2026.xlsx')
+    vi.stubGlobal('fetch', reply('attachment; filename="../../etc/passwd"'))
+    expect((await getFile('/api/v1/reports/vehicles.xlsx')).filename).toBe('passwd')
+    vi.stubGlobal('fetch', reply())
+    const none = await getFile('/api/v1/reports/vehicles.xlsx')
+    expect(none.filename).toBeNull()
+    expect(none.blob.size).toBe(2)
   })
 })
