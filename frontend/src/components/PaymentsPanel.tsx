@@ -49,8 +49,15 @@ export function PaymentsPanel({ job, isAdmin, canRecord }: { job: Job; isAdmin: 
       attemptKey.current = null
     },
   }
+  const [voidedNotice, setVoidedNotice] = useState('')
+  const voidedRef = useRef<HTMLDivElement>(null)
   const [outcomeNotice, setOutcomeNotice] = useState('')
   const [focusAmount, setFocusAmount] = useState(false)
+
+  // The Void button is gone once its payment is voided, so focus moves to the confirmation.
+  useEffect(() => {
+    if (voidedNotice) voidedRef.current?.focus()
+  }, [voidedNotice])
 
   useEffect(() => {
     if (recorded) notice.current?.focus()
@@ -65,8 +72,11 @@ export function PaymentsPanel({ job, isAdmin, canRecord }: { job: Job; isAdmin: 
   const voidMutation = useMutation({
     mutationFn: ({ id, reason }: { id: number; reason: string }) =>
       api.post('/api/v1/payments/{payment_id}/void', { params: { payment_id: id }, body: { reason } }),
-    onSuccess: () => {
+    onSuccess: (result) => {
       setVoiding(null)
+      setVoidedNotice(
+        `Payment of ${formatMoney(result.amount)} voided.${result.receipt ? ` Receipt ${result.receipt.receipt_number} is now cancelled.` : ''}`,
+      )
       refresh()
     },
   })
@@ -129,6 +139,12 @@ export function PaymentsPanel({ job, isAdmin, canRecord }: { job: Job; isAdmin: 
         </div>
       )}
 
+      {voidedNotice && (
+        <div ref={voidedRef} tabIndex={-1} role="status" className="notice">
+          {voidedNotice}
+        </div>
+      )}
+
       {outcomeNotice && (
         <div role="alert" className="notice notice-warning">
           {outcomeNotice}
@@ -184,7 +200,11 @@ export function PaymentsPanel({ job, isAdmin, canRecord }: { job: Job; isAdmin: 
                   {isAdmin && (
                     <td>
                       {p.status === 'received' ? (
-                        <button type="button" className="btn btn-danger" onClick={() => { voidMutation.reset(); setVoiding(p) }}>
+                        <button type="button" className="btn btn-danger" onClick={() => {
+                            voidMutation.reset()
+                            setVoidedNotice('')
+                            setVoiding(p)
+                          }}>
                           Void<span className="visually-hidden"> payment of {formatMoney(p.amount)}</span>
                         </button>
                       ) : (

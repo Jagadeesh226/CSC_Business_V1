@@ -359,6 +359,15 @@ describe('payment list and void', () => {
     expect(screen.queryByRole('button', { name: /Void/ })).toBeNull()
   })
 
+  it('returns focus to the Void button when the dialog is cancelled', async () => {
+    stubFetch(routes(adminUser, undefined, { 'GET /api/v1/jobs/21/payments': { items: [makePayment()], summary: afterPay } }))
+    renderApp('/jobs/21')
+    const button = await screen.findByRole('button', { name: /Void/ })
+    await user.click(button)
+    await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Cancel' }))
+    await waitFor(() => expect(document.activeElement).toBe(button))
+  })
+
   it('lets an admin void with a reason and refreshes', async () => {
     let voided = false
     const fn = stubFetch(
@@ -381,5 +390,8 @@ describe('payment list and void', () => {
     await user.click(within(dialog).getByRole('button', { name: 'Void payment' }))
     await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
     expect(await screen.findByText(/Reason: Mistake/)).toBeTruthy()
+    const notice = screen.getByText(/Payment of ₹400\.00 voided\. Receipt RCP-2026-000001 is now cancelled\./)
+    expect(notice.getAttribute('role')).toBe('status')
+    expect(document.activeElement).toBe(notice)
   })
 })
