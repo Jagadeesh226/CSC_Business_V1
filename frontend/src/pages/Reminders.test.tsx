@@ -104,3 +104,23 @@ describe('reminders page', () => {
     expect(tile.textContent).toContain('3')
   })
 })
+
+describe('reminder links and filters', () => {
+  it('links only to WhatsApp, never to another address the server sends', async () => {
+    stubFetch({
+      'GET /api/v1/auth/me': employeeUser,
+      'GET /api/v1/reminders': page([makeReminder({ whatsapp_link: 'https://evil.example/x' }), makeReminder({ id: 82, whatsapp_link: 'javascript:alert(1)' })]),
+    })
+    renderApp('/reminders')
+    await screen.findAllByRole('link', { name: 'KA01AB1234' })
+    expect(screen.queryByRole('link', { name: /Open WhatsApp/ })).toBeNull()
+    expect(screen.getAllByText(/No link/)).toHaveLength(2)
+  })
+
+  it('ignores an unknown document type in the address', async () => {
+    const fn = stubFetch({ 'GET /api/v1/auth/me': employeeUser, 'GET /api/v1/reminders': page([makeReminder()]) })
+    renderApp('/reminders?type=bogus')
+    await screen.findByRole('link', { name: 'KA01AB1234' })
+    expect(reminderUrls(fn).every((u) => !u.searchParams.has('expiry_type'))).toBe(true)
+  })
+})

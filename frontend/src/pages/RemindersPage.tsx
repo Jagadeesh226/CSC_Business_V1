@@ -7,7 +7,7 @@ import { RemindersPanel } from '../components/RemindersPanel'
 export function RemindersPage() {
   const [params, setParams] = useSearchParams()
   const status = REMINDER_STATUSES.some(([v]) => v === params.get('status')) ? (params.get('status') as string) : 'open'
-  const type = params.get('type') ?? ''
+  const type = EXPIRY_TYPES.some((t) => t === params.get('type')) ? (params.get('type') as string) : ''
   const page = Math.max(1, Number(params.get('page')) || 1)
   const update = (changes: Record<string, string>) =>
     setParams(

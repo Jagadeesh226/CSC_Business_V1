@@ -86,9 +86,21 @@ function AddVehicle({ isAdmin, meId, onClose }: { isAdmin: boolean; meId: number
   )
 }
 
+const VALID_FILTERS: Record<string, (v: string) => boolean> = {
+  category: (v) => CATEGORIES.some(([c]) => c === v),
+  bucket: (v) => BUCKETS.some(([b]) => b === v),
+  type: (v) => (EXPIRY_TYPES as string[]).includes(v),
+  assigned_to: (v) => /^[1-9]\d{0,9}$/.test(v),
+}
+
 function useFilters() {
   const [params, setParams] = useSearchParams()
-  const get = (k: string) => params.get(k) ?? ''
+  // An unknown value in the address (a typo, an old link) means "no filter", never a bad request.
+  const get = (k: string) => {
+    const raw = params.get(k) ?? ''
+    const ok = VALID_FILTERS[k]
+    return ok && !ok(raw) ? '' : raw
+  }
   const update = (changes: Record<string, string>) =>
     setParams(
       (prev) => {

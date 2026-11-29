@@ -201,9 +201,11 @@ describe('checking exports that are still being made', () => {
 
 describe('downloading an export', () => {
   let clicked: { download: string; href: string }[]
+  let revoked: string[]
   beforeEach(() => {
     clicked = []
-    vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: vi.fn(() => 'blob:export-1'), revokeObjectURL: vi.fn() }))
+    revoked = []
+    vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: vi.fn(() => 'blob:export-1'), revokeObjectURL: vi.fn((u: string) => revoked.push(u)) }))
     spies.push(
       vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
         clicked.push({ download: this.download, href: this.href })
@@ -222,6 +224,7 @@ describe('downloading an export', () => {
     expect(await screen.findByText(/vehicles-from-server\.xlsx was downloaded/)).toBeTruthy()
     expect(calls(fn, 'GET', '/api/v1/exports/41/file')).toHaveLength(1)
     expect(clicked).toEqual([{ download: 'vehicles-from-server.xlsx', href: 'blob:export-1' }])
+    await waitFor(() => expect(revoked).toEqual(['blob:export-1'])) // the local copy's address is freed
   })
 
   it('shows the 410 message and offers to request again with the same filters', async () => {
@@ -258,5 +261,28 @@ describe('downloading an export', () => {
     await user.click(await screen.findByRole('button', { name: /^Download/ }))
     expect(await screen.findByText('Export not found.')).toBeTruthy()
     expect(screen.queryByRole('button', { name: /^Request again/ })).toBeNull()
+  })
+})
+
+describe('requesting again', () => {
+  it('does not re-send the WhatsApp column that an earlier export had, and says so', async () => {
+    const fn = stubFetch({
+      ...base,
+      'GET /api/v1/exports': page([
+        makeExport({ id: 7, status: 'expired', filters: { due_within_days: 15, include_inactive: true, customer_id: null, include_whatsapp: true } }),
+      ]),
+      'POST /api/v1/exports': () => jsonResponse(202, makeExport({ id: 8, status: 'queued' })),
+    })
+    renderApp('/reports')
+    expect(await screen.findByText(/leaves out the WhatsApp link column/)).toBeTruthy()
+    await user.click(screen.getByRole('button', { name: /^Request again/ }))
+    await screen.findByText(/Your vehicles export is being made/)
+    expect(bodyOf(calls(fn, 'POST', '/api/v1/exports')[0])).toEqual({
+      kind: 'vehicles',
+      due_within_days: 15,
+      include_inactive: true,
+      customer_id: null,
+      include_whatsapp: false,
+    })
   })
 })

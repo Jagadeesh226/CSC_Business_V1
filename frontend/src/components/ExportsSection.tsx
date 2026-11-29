@@ -3,7 +3,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tansta
 import { ApiError, api, getFile, type PostBody } from '../lib/api'
 import { formatDateTime } from '../lib/format'
 import type { ExportRead } from '../lib/types'
-import { errorText, useNow } from '../lib/vehicles'
+import { errorText, toMillis, useNow } from '../lib/vehicles'
 import { Field } from './Field'
 import { Pagination } from './Pagination'
 import { Empty, ErrorNotice, Loading } from './Status'
@@ -47,7 +47,7 @@ const PAYMENT = [
 ] as const
 
 /** Has the file's day passed (the server also checks; this only hides a button that cannot work)? */
-const pastExpiry = (e: ExportRead, now: number) => e.expires_at !== null && Date.parse(e.expires_at) <= now
+const pastExpiry = (e: ExportRead, now: number) => e.expires_at !== null && toMillis(e.expires_at) <= now
 
 /** Exports are built in the background; this person's own list and a form to ask for one. */
 export function ExportsSection() {
@@ -246,7 +246,11 @@ function ExportRow({ item: e, now, onRequested }: { item: ExportRead; now: numbe
   const running = useRef(false)
 
   const again = useMutation({
-    mutationFn: () => api.post('/api/v1/exports', { body: { kind: e.kind, ...e.filters } as ExportBody }),
+    mutationFn: () =>
+      api.post('/api/v1/exports', {
+        // Never re-send the WhatsApp column (full mobile numbers) unasked: the person ticks it again in the form if wanted.
+        body: { kind: e.kind, ...e.filters, ...(e.kind === 'vehicles' ? { include_whatsapp: false } : {}) } as ExportBody,
+      }),
     onSuccess: onRequested,
   })
 
@@ -317,6 +321,11 @@ function ExportRow({ item: e, now, onRequested }: { item: ExportRead; now: numbe
             {busy ? 'Preparing...' : 'Download'}
             <span className="visually-hidden">: {label}</span>
           </button>
+        )}
+        {(gone || expired || e.status === 'failed') && e.filters.include_whatsapp === true && (
+          <p className="hint" style={{ margin: '0 0 4px' }}>
+            Asking again leaves out the WhatsApp link column. Use the form above to include it.
+          </p>
         )}
         {(gone || expired || e.status === 'failed') && (
           <button type="button" className="btn" disabled={again.isPending} onClick={() => again.mutate()}>

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { api } from '../lib/api'
+import { api, getBlob } from '../lib/api'
 import { formatDate, formatDateTime } from '../lib/format'
 import type { Vehicle, VehicleLookup } from '../lib/types'
 import { errorText, expiryLabel, lookupInProgress, lookupStatusLabel, pollConfig } from '../lib/vehicles'
@@ -16,6 +16,13 @@ export function VehicleLookupsPanel({ vehicle }: { vehicle: Vehicle }) {
   const activeId = useRef<number | null>(null)
   const [notice, setNotice] = useState('')
   const noticeRef = useRef<HTMLDivElement>(null)
+  // CAPTCHAs whose time ran out, by lookup and expiry time: 'ending' while the server is told, then 'done'.
+  const [ended, setEnded] = useState<Record<string, 'ending' | 'done'>>({})
+  const endedRef = useRef(ended)
+  useEffect(() => {
+    endedRef.current = ended
+  })
+  const endedKey = (l: VehicleLookup) => `${l.id}-${l.captcha_expires_at ?? ''}`
 
   const list = useQuery({
     queryKey: key,
@@ -35,7 +42,8 @@ export function VehicleLookupsPanel({ vehicle }: { vehicle: Vehicle }) {
       return res
     },
     // Check often only while something is running. Background tabs are not polled.
-    refetchInterval: (q) => (q.state.data?.items.some((l) => lookupInProgress(l.status)) ? pollConfig.ms : false),
+    refetchInterval: (q) =>
+      q.state.data?.items.some((l) => lookupInProgress(l.status) && !endedRef.current[endedKey(l)]) ? pollConfig.ms : false,
     refetchIntervalInBackground: false,
   })
 
@@ -52,14 +60,30 @@ export function VehicleLookupsPanel({ vehicle }: { vehicle: Vehicle }) {
     onError: () => void qc.invalidateQueries({ queryKey: key }), // "already running": show the running one
   })
 
+  // The server records an expired CAPTCHA only when asked about it: ask once (for the image), then look again.
+  const captchaExpired = (l: VehicleLookup) => {
+    const k = endedKey(l)
+    if (endedRef.current[k]) return
+    endedRef.current = { ...endedRef.current, [k]: 'ending' }
+    setEnded(endedRef.current)
+    getBlob('/api/v1/vehicle-lookups/{lookup_id}/captcha', { params: { lookup_id: l.id } })
+      .catch(() => undefined) // refused because it expired: that is the point
+      .finally(() => {
+        endedRef.current = { ...endedRef.current, [k]: 'done' }
+        setEnded(endedRef.current)
+        void qc.invalidateQueries({ queryKey: key })
+      })
+  }
+
   const items = list.data?.items ?? []
   const running = items.find((l) => lookupInProgress(l.status))
+  const runningEnded = running ? ended[endedKey(running)] : undefined
   const past = items.filter((l) => !lookupInProgress(l.status))
   return (
     <section className="section" aria-labelledby="lookups-heading">
       <h2 id="lookups-heading">Look up details</h2>
       <p className="hint">Asks the vehicle source for the validity dates and pending challans. Nothing is changed that you entered later.</p>
-      <button type="button" className="btn btn-primary" disabled={!vehicle.is_active || start.isPending || !!running} onClick={() => start.mutate()}>
+      <button type="button" className="btn btn-primary" disabled={!vehicle.is_active || start.isPending || (!!running && runningEnded !== 'done')} onClick={() => start.mutate()}>
         {start.isPending ? 'Starting...' : 'Look up details'}
       </button>
       {!vehicle.is_active && <p className="hint">This vehicle is inactive, so it cannot be looked up.</p>}
@@ -87,6 +111,7 @@ export function VehicleLookupsPanel({ vehicle }: { vehicle: Vehicle }) {
           key={`${running.id}-${running.captcha_expires_at ?? ''}`}
           lookup={running}
           onAnswered={() => void qc.invalidateQueries({ queryKey: key })}
+          onExpired={() => captchaExpired(running)}
         />
       )}
 

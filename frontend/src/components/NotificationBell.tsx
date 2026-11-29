@@ -5,7 +5,8 @@ import { useUnreadCount } from '../lib/notifications'
 export function NotificationBell() {
   const unread = useUnreadCount()
   const count = unread.data
-  const name = count === undefined ? 'Notifications' : `Notifications, ${count} unread`
+  // The name starts with the visible text (WCAG 2.5.3).
+  const name = count === undefined ? 'Alerts' : `Alerts, ${count} unread`
   return (
     <Link className="btn bell" to="/notifications" aria-label={name}>
       <span aria-hidden="true">Alerts{count ? <span className="bell-count"> {count > 99 ? '99+' : count}</span> : null}</span>

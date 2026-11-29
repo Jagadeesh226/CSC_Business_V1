@@ -368,6 +368,7 @@ function CustomerVehicles({ customer }: { customer: { id: number; name: string }
           Add vehicle
         </button>
       </p>
+      <p className="hint">Shows active vehicles only. Inactive vehicles are listed under Vehicles with &quot;Show inactive vehicles instead&quot;.</p>
       {vehicles.isPending && <Loading label="Loading vehicles..." />}
       {vehicles.isError && <ErrorNotice error={vehicles.error} onRetry={() => void vehicles.refetch()} />}
       {vehicles.data && vehicles.data.items.length === 0 && <Empty>No vehicles recorded for this customer.</Empty>}

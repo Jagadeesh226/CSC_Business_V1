@@ -270,3 +270,37 @@ describe('add a vehicle from the customer page', () => {
     expect(within(dialog).getByLabelText('Registration number').getAttribute('aria-describedby')).toContain(error.id)
   })
 })
+
+describe('filters in the address', () => {
+  it('ignores values it does not know instead of sending them', async () => {
+    const fn = stubFetch({ 'GET /api/v1/auth/me': adminUser, 'GET /api/v1/vehicles': page([makeVehicle()], { page_size: 20 }), 'GET /api/v1/users': page([adminUser]) })
+    renderApp('/vehicles?category=foo&assigned_to=abc')
+    await screen.findByRole('link', { name: 'KA01AB1234' })
+    const q = urls(fn, 'GET', '/api/v1/vehicles').at(-1)!
+    expect(q.searchParams.has('category')).toBe(false)
+    expect(q.searchParams.has('assigned_to')).toBe(false)
+    expect(urls(fn, 'GET', '/api/v1/vehicles').some((u) => String(u).includes('NaN'))).toBe(false)
+  })
+
+  it('still sends known values', async () => {
+    const fn = stubFetch({ 'GET /api/v1/auth/me': adminUser, 'GET /api/v1/vehicles': page([makeVehicle()], { page_size: 20 }), 'GET /api/v1/users': page([adminUser]) })
+    renderApp('/vehicles?category=commercial&assigned_to=2')
+    await screen.findByRole('link', { name: 'KA01AB1234' })
+    const q = urls(fn, 'GET', '/api/v1/vehicles').at(-1)!
+    expect(q.searchParams.get('category')).toBe('commercial')
+    expect(q.searchParams.get('assigned_to')).toBe('2')
+  })
+
+  it('ignores an unknown expiry bucket or type', async () => {
+    const fn = stubFetch({
+      'GET /api/v1/auth/me': employeeUser,
+      'GET /api/v1/vehicle-expiries': { items: [], total: 0, page: 1, page_size: 20, total_pages: 0, counts: {} },
+    })
+    renderApp('/vehicles?view=expiries&bucket=x&type=y')
+    await screen.findByText(/Employees are reminded/)
+    await waitFor(() => expect(urls(fn, 'GET', '/api/v1/vehicle-expiries').length).toBeGreaterThan(0))
+    const q = urls(fn, 'GET', '/api/v1/vehicle-expiries').at(-1)!
+    expect(q.searchParams.has('bucket')).toBe(false)
+    expect(q.searchParams.has('expiry_type')).toBe(false)
+  })
+})

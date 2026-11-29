@@ -14,7 +14,13 @@ import { VehicleLookupsPanel } from '../components/VehicleLookupsPanel'
 
 const CHALLAN: Record<string, string> = { unknown: 'Not checked yet', none: 'None pending', pending: 'Pending challans' }
 
+/** One instance per vehicle: everything on screen (revealed numbers, notices, dialogs) starts fresh when the vehicle changes. */
 export function VehicleDetailPage() {
+  const { id } = useParams()
+  return <VehicleDetail key={id} />
+}
+
+function VehicleDetail() {
   const { id } = useParams()
   const vehicleId = Number(id)
   const valid = Number.isInteger(vehicleId) && vehicleId > 0
@@ -55,8 +61,10 @@ export function VehicleDetailPage() {
   if (vehicle.isError) return <ErrorNotice error={vehicle.error} onRetry={() => void vehicle.refetch()} />
   const v = vehicle.data
   const canReveal = isAdmin || (me.data != null && v.assigned_to?.id === me.data.id)
-  const shown = full.data ?? v
-  const revealed = full.data !== null
+  // Revealed numbers are shown only for the vehicle they were fetched for.
+  const fullHere = full.data?.id === v.id ? full.data : null
+  const shown = fullHere ?? v
+  const revealed = fullHere !== null
 
   return (
     <div>

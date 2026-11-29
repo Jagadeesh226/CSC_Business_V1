@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { adminUser, employeeUser, jsonResponse, renderApp, stubFetch } from '../test/utils'
 import { makeExpiry, makeLookup, makeReminder, makeVehicle, page } from '../test/fixtures'
@@ -472,5 +472,185 @@ describe('vehicle lookup and CAPTCHA', () => {
     expect(await screen.findByText('No CAPTCHA is waiting for this lookup.')).toBeTruthy()
     await user.click(screen.getByRole('button', { name: 'Load the image again' }))
     expect(await screen.findByAltText('CAPTCHA to type')).toBeTruthy()
+  })
+})
+
+describe('moving between vehicles', () => {
+  const FULL = { chassis_number: 'MA3EXAMPLE654321', engine_number: 'ENG998877', identifiers_masked: false }
+  /** Vehicles 5 and 4 are the employee's own (id 2); vehicle 3 belongs to someone else. */
+  function vehicleRoutes(id: number, over: Record<string, unknown> = {}) {
+    return {
+      [`GET /api/v1/vehicles/${id}`]: (url: URL) =>
+        jsonResponse(200, makeVehicle({ id, registration_number: `KA0${id}XX000${id}`, ...over, ...(url.searchParams.get('reveal') === 'true' ? FULL : {}) })),
+      [`GET /api/v1/vehicles/${id}/lookups`]: { items: [] },
+    }
+  }
+  const routes = () => ({
+    'GET /api/v1/auth/me': employeeUser,
+    'GET /api/v1/reminders': page([]),
+    ...vehicleRoutes(5),
+    ...vehicleRoutes(3, { assigned_to: { id: 99, name: 'Someone Else' } }),
+    ...vehicleRoutes(4),
+  })
+
+  it('never shows the numbers revealed on one vehicle under another', async () => {
+    stubFetch(routes())
+    const { router } = renderApp('/vehicles/5')
+    await user.click(await screen.findByRole('button', { name: 'Reveal chassis and engine numbers' }))
+    expect(await screen.findByText('MA3EXAMPLE654321')).toBeTruthy()
+
+    await act(async () => {
+      await router.navigate('/vehicles/3')
+    })
+    await screen.findByRole('heading', { name: 'KA03XX0003' })
+    expect(screen.queryByText('MA3EXAMPLE654321')).toBeNull()
+    expect(screen.queryByText('ENG998877')).toBeNull()
+    expect(screen.getByText('****4321')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: /Reveal|Hide numbers/ })).toBeNull() // not responsible: no way to reveal
+
+    // a vehicle the employee is responsible for starts hidden, with Reveal offered
+    await act(async () => {
+      await router.navigate('/vehicles/4')
+    })
+    await screen.findByRole('heading', { name: 'KA04XX0004' })
+    expect(screen.queryByText('MA3EXAMPLE654321')).toBeNull()
+    expect(screen.getByText('****4321')).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Reveal chassis and engine numbers' })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Hide numbers' })).toBeNull()
+  })
+
+  it('does not carry a saved notice to the next vehicle', async () => {
+    stubFetch({ ...routes(), 'PATCH /api/v1/vehicles/5': jsonResponse(200, makeVehicle({ owner_name: 'New Owner' })) })
+    const { router } = renderApp('/vehicles/5')
+    await user.click(await screen.findByRole('button', { name: 'Edit vehicle' }))
+    const dialog = await screen.findByRole('dialog')
+    await user.type(within(dialog).getByLabelText('Owner name (optional)'), 'x')
+    await user.click(within(dialog).getByRole('button', { name: 'Save changes' }))
+    await screen.findByText('Vehicle details saved.')
+    await act(async () => {
+      await router.navigate('/vehicles/4')
+    })
+    await screen.findByRole('heading', { name: 'KA04XX0004' })
+    expect(screen.queryByText('Vehicle details saved.')).toBeNull()
+  })
+})
+
+describe('what the vehicle form offers', () => {
+  it('hides the chassis and engine fields from an employee who is not responsible', async () => {
+    stubFetch(base(employeeUser, { 'GET /api/v1/vehicles/5': makeVehicle({ assigned_to: { id: 99, name: 'Someone Else' } }) }))
+    renderApp('/vehicles/5')
+    await user.click(await screen.findByRole('button', { name: 'Edit vehicle' }))
+    const dialog = await screen.findByRole('dialog')
+    expect(within(dialog).getByLabelText('Owner name (optional)')).toBeTruthy()
+    expect(within(dialog).queryByLabelText(/Chassis number/)).toBeNull()
+    expect(within(dialog).queryByLabelText(/Engine number/)).toBeNull()
+  })
+
+  it('offers them to the responsible employee', async () => {
+    stubFetch(base(employeeUser))
+    renderApp('/vehicles/5')
+    await user.click(await screen.findByRole('button', { name: 'Edit vehicle' }))
+    const dialog = await screen.findByRole('dialog')
+    expect(within(dialog).getByLabelText(/Chassis number/)).toBeTruthy()
+    expect(within(dialog).getByLabelText(/Engine number/)).toBeTruthy()
+  })
+
+  it('hides revealed numbers after the details are saved', async () => {
+    stubFetch(
+      base(employeeUser, {
+        'GET /api/v1/vehicles/5': (url: URL) => jsonResponse(200, makeVehicle(url.searchParams.get('reveal') === 'true' ? { chassis_number: 'MA3EXAMPLE654321', engine_number: 'ENG998877', identifiers_masked: false } : {})),
+        'PATCH /api/v1/vehicles/5': jsonResponse(200, makeVehicle({ owner_name: 'New Owner' })),
+      }),
+    )
+    renderApp('/vehicles/5')
+    await user.click(await screen.findByRole('button', { name: 'Reveal chassis and engine numbers' }))
+    await screen.findByText('MA3EXAMPLE654321')
+    await user.click(screen.getByRole('button', { name: 'Edit vehicle' }))
+    const dialog = await screen.findByRole('dialog')
+    await user.type(within(dialog).getByLabelText('Owner name (optional)'), 'x')
+    await user.click(within(dialog).getByRole('button', { name: 'Save changes' }))
+    await screen.findByText('Vehicle details saved.')
+    expect(screen.queryByText('MA3EXAMPLE654321')).toBeNull()
+    expect(screen.queryByText('ENG998877')).toBeNull()
+    expect(screen.getByRole('button', { name: 'Reveal chassis and engine numbers' })).toBeTruthy()
+  })
+})
+
+describe('a CAPTCHA whose time ran out', () => {
+  const png = () => new Response(new Uint8Array([137, 80, 78, 71]), { status: 200, headers: { 'Content-Type': 'image/png' } })
+  beforeEach(() => {
+    vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: vi.fn(() => 'blob:c'), revokeObjectURL: vi.fn() }))
+    pollConfig.ms = 25
+  })
+  afterEach(() => {
+    pollConfig.ms = 2500
+  })
+
+  it('stops polling, enables a new lookup, and tells the server once more by asking for the image', async () => {
+    const expires = new Date(Date.now() + 1200).toISOString()
+    let imageGets = 0
+    const fn = stubFetch(
+      base(employeeUser, {
+        'GET /api/v1/vehicles/5/lookups': { items: [makeLookup({ status: 'waiting_for_captcha', captcha_expires_at: expires })] },
+        'GET /api/v1/vehicle-lookups/91/captcha': () => (++imageGets === 1 ? png() : jsonResponse(404, { detail: 'The CAPTCHA has expired.' })),
+      }),
+    )
+    renderApp('/vehicles/5')
+    await screen.findByText(/Time left/)
+    const start = screen.getByRole('button', { name: 'Look up details' }) as HTMLButtonElement
+    expect(start.disabled).toBe(true) // a CAPTCHA is still being waited for
+    await screen.findByText(/This CAPTCHA has expired\. Start a new lookup\./, undefined, { timeout: 4000 })
+    await waitFor(() => expect(start.disabled).toBe(false))
+    expect(imageGets).toBe(2) // the image was asked for again, which is what makes the server record the expiry
+    await new Promise((r) => setTimeout(r, 40))
+    const count = calls(fn, 'GET', '/api/v1/vehicles/5/lookups').length
+    await new Promise((r) => setTimeout(r, 200)) // many poll intervals
+    expect(calls(fn, 'GET', '/api/v1/vehicles/5/lookups').length).toBe(count)
+    expect(imageGets).toBe(2)
+  }, 10_000)
+
+  it('does not take an answer even if the form is submitted another way', async () => {
+    const fn = stubFetch(
+      base(employeeUser, {
+        'GET /api/v1/vehicles/5/lookups': { items: [makeLookup({ status: 'waiting_for_captcha', captcha_expires_at: new Date(Date.now() - 60_000).toISOString() })] },
+        'GET /api/v1/vehicle-lookups/91/captcha': png,
+      }),
+    )
+    renderApp('/vehicles/5')
+    await screen.findByText(/This CAPTCHA has expired/)
+    const form = (screen.getByLabelText('Characters in the image') as HTMLInputElement).closest('form') as HTMLFormElement
+    fireEvent.submit(form)
+    expect(screen.queryByText('Type the characters you see in the image.')).toBeNull() // returned before even checking the text
+    expect(calls(fn, 'POST', '/api/v1/vehicle-lookups/91/captcha')).toHaveLength(0)
+  })
+})
+
+describe('setting a date twice', () => {
+  it('sends one request when the form is submitted again while saving', async () => {
+    let release: () => void = () => undefined
+    const gate = new Promise<void>((r) => (release = r))
+    const fn = stubFetch(
+      base(employeeUser, {
+        'PUT /api/v1/vehicles/5/expiries/pucc': async () => {
+          await gate
+          return jsonResponse(200, makeVehicle())
+        },
+      }),
+    )
+    renderApp('/vehicles/5')
+    await screen.findByRole('heading', { name: 'KA01AB1234' })
+    const row = screen.getByRole('rowheader', { name: 'PUCC' }).closest('tr') as HTMLElement
+    await user.click(within(row).getByRole('button', { name: /Set date/ }))
+    const dialog = await screen.findByRole('dialog', { name: 'PUCC valid until' })
+    await user.type(within(dialog).getByLabelText('Valid until'), '2027-01-15')
+    const form = dialog.querySelector('form') as HTMLFormElement
+    fireEvent.submit(form)
+    await waitFor(() => expect(calls(fn, 'PUT', '/api/v1/vehicles/5/expiries/pucc')).toHaveLength(1))
+    fireEvent.submit(form)
+    fireEvent.submit(form)
+    await new Promise((r) => setTimeout(r, 30))
+    expect(calls(fn, 'PUT', '/api/v1/vehicles/5/expiries/pucc')).toHaveLength(1)
+    release()
+    await screen.findByText(/PUCC date set/)
   })
 })

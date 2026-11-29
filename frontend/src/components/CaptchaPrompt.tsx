@@ -13,7 +13,16 @@ const MAX_ATTEMPTS = 5
  * local address is freed when it is replaced or the page is left.
  * Mount with a key that changes for every new CAPTCHA.
  */
-export function CaptchaPrompt({ lookup, onAnswered }: { lookup: VehicleLookup; onAnswered: () => void }) {
+export function CaptchaPrompt({
+  lookup,
+  onAnswered,
+  onExpired,
+}: {
+  lookup: VehicleLookup
+  onAnswered: () => void
+  /** Called once when the time to answer has run out (the server only records that when asked). */
+  onExpired?: () => void
+}) {
   const [image, setImage] = useState<string | null>(null)
   const [imageError, setImageError] = useState('')
   const [attempt, setAttempt] = useState(0)
@@ -55,6 +64,14 @@ export function CaptchaPrompt({ lookup, onAnswered }: { lookup: VehicleLookup; o
   const expiresAt = lookup.captcha_expires_at ? toMillis(lookup.captcha_expires_at) : null
   const left = expiresAt === null ? null : Math.max(0, (expiresAt - now) / 1000)
   const expired = left !== null && left <= 0
+
+  const expiredRef = useRef(onExpired)
+  useEffect(() => {
+    expiredRef.current = onExpired
+  })
+  useEffect(() => {
+    if (expired) expiredRef.current?.()
+  }, [expired])
 
   const submit = (e: FormEvent) => {
     e.preventDefault()

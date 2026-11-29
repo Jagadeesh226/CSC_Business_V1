@@ -28,7 +28,7 @@ describe('notification bell', () => {
       'GET /api/v1/notifications': notificationList([], 3),
     })
     renderApp('/')
-    const bell = await screen.findByRole('link', { name: 'Notifications, 3 unread' })
+    const bell = await screen.findByRole('link', { name: 'Alerts, 3 unread' })
     expect(bell.getAttribute('href')).toBe('/notifications')
     expect(countCalls(fn)[0].searchParams.get('unread')).toBe('true')
   })
@@ -37,11 +37,24 @@ describe('notification bell', () => {
     const shell = { 'GET /api/v1/auth/me': employeeUser, 'GET /api/v1/dashboard': emptyDashboard, 'GET /api/v1/work-queue': emptyQueue }
     stubFetch({ ...shell, 'GET /api/v1/notifications': notificationList([], 0) })
     const first = renderApp('/')
-    expect(await screen.findByRole('link', { name: 'Notifications, 0 unread' })).toBeTruthy()
+    expect(await screen.findByRole('link', { name: 'Alerts, 0 unread' })).toBeTruthy()
     first.unmount()
     stubFetch({ ...shell, 'GET /api/v1/notifications': jsonResponse(500, { detail: 'boom' }) })
     renderApp('/')
-    expect(await within(await screen.findByRole('banner')).findByRole('link', { name: 'Notifications' })).toBeTruthy()
+    expect(await within(await screen.findByRole('banner')).findByRole('link', { name: 'Alerts' })).toBeTruthy()
+  })
+
+  it('shows the visible text in its name, and caps a long count at 99+', async () => {
+    stubFetch({
+      'GET /api/v1/auth/me': employeeUser,
+      'GET /api/v1/dashboard': emptyDashboard,
+      'GET /api/v1/work-queue': emptyQueue,
+      'GET /api/v1/notifications': notificationList([], 250),
+    })
+    renderApp('/')
+    const bell = await screen.findByRole('link', { name: 'Alerts, 250 unread' })
+    expect(bell.textContent).toBe('Alerts 99+') // the real count stays in the name
+    expect(bell.getAttribute('aria-label')?.startsWith(bell.textContent!.split(' ')[0])).toBe(true)
   })
 
   it('refreshes every minute, not before, and stops when the page is left', async () => {
@@ -54,7 +67,7 @@ describe('notification bell', () => {
       'GET /api/v1/notifications': () => jsonResponse(200, notificationList([], unread)),
     })
     const { unmount } = renderApp('/')
-    await screen.findByRole('link', { name: 'Notifications, 1 unread' })
+    await screen.findByRole('link', { name: 'Alerts, 1 unread' })
     expect(UNREAD_POLL_MS).toBe(60_000)
     const first = countCalls(fn).length
     await act(async () => {
@@ -65,7 +78,7 @@ describe('notification bell', () => {
     await act(async () => {
       await vi.advanceTimersByTimeAsync(10_000)
     })
-    await screen.findByRole('link', { name: 'Notifications, 4 unread' })
+    await screen.findByRole('link', { name: 'Alerts, 4 unread' })
     expect(countCalls(fn).length).toBe(first + 1)
     unmount()
     const afterUnmount = countCalls(fn).length
@@ -84,13 +97,13 @@ describe('notification bell', () => {
       'GET /api/v1/notifications': () => jsonResponse(200, notificationList([], unread)),
     })
     renderApp('/')
-    await screen.findByRole('link', { name: 'Notifications, 2 unread' })
+    await screen.findByRole('link', { name: 'Alerts, 2 unread' })
     const before = countCalls(fn).length
     unread = 5
     act(() => {
       window.dispatchEvent(new Event('visibilitychange'))
     })
-    await screen.findByRole('link', { name: 'Notifications, 5 unread' })
+    await screen.findByRole('link', { name: 'Alerts, 5 unread' })
     expect(countCalls(fn).length).toBeGreaterThan(before)
   })
 })
@@ -105,13 +118,13 @@ describe('notification bell on window focus', () => {
       'GET /api/v1/notifications': () => jsonResponse(200, notificationList([], unread)),
     })
     renderApp('/')
-    await screen.findByRole('link', { name: 'Notifications, 1 unread' })
+    await screen.findByRole('link', { name: 'Alerts, 1 unread' })
     const before = countCalls(fn).length
     unread = 6
     act(() => {
       window.dispatchEvent(new Event('focus'))
     })
-    await screen.findByRole('link', { name: 'Notifications, 6 unread' })
+    await screen.findByRole('link', { name: 'Alerts, 6 unread' })
     expect(countCalls(fn).length).toBeGreaterThan(before)
   })
 })
@@ -178,11 +191,11 @@ describe('notifications page', () => {
       },
     })
     renderApp('/notifications')
-    await screen.findByRole('link', { name: 'Notifications, 1 unread' })
+    await screen.findByRole('link', { name: 'Alerts, 1 unread' })
     await user.click(await screen.findByRole('button', { name: /^Mark as read/ }))
     const status = await screen.findByText('"New job for you: JOB-0012" marked as read.')
     await waitFor(() => expect(document.activeElement).toBe(status))
-    expect(await screen.findByRole('link', { name: 'Notifications, 0 unread' })).toBeTruthy()
+    expect(await screen.findByRole('link', { name: 'Alerts, 0 unread' })).toBeTruthy()
     expect(await screen.findByText('You have no unread notifications.')).toBeTruthy()
     expect(fn.mock.calls.filter(([u, i]) => String(u).endsWith('/301/read') && i?.method === 'POST')).toHaveLength(1)
   })
@@ -198,11 +211,11 @@ describe('notifications page', () => {
       },
     })
     renderApp('/notifications')
-    await screen.findByRole('link', { name: 'Notifications, 2 unread' })
+    await screen.findByRole('link', { name: 'Alerts, 2 unread' })
     await user.click(screen.getByRole('button', { name: 'Mark all as read' }))
     const status = await screen.findByText('2 notifications marked as read.')
     await waitFor(() => expect(document.activeElement).toBe(status))
-    expect(await screen.findByRole('link', { name: 'Notifications, 0 unread' })).toBeTruthy()
+    expect(await screen.findByRole('link', { name: 'Alerts, 0 unread' })).toBeTruthy()
     expect((screen.getByRole('button', { name: 'Mark all as read' }) as HTMLButtonElement).disabled).toBe(true)
     expect(fn.mock.calls.filter(([u]) => String(u).endsWith('/read-all'))).toHaveLength(1)
   })

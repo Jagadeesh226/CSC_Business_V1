@@ -4,7 +4,8 @@
  * Opening it sends nothing; a person presses Send in WhatsApp.
  */
 export function WhatsAppLink({ link, regNo, closed = false }: { link: string | null | undefined; regNo: string; closed?: boolean }) {
-  if (link) {
+  // Only a WhatsApp click-to-chat address from the server is ever linked.
+  if (link && link.startsWith('https://wa.me/')) {
     return (
       <a href={link} target="_blank" rel="noopener noreferrer">
         Open WhatsApp{' '}<span className="visually-hidden">message for {regNo} (opens in a new tab)</span>
