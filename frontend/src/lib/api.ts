@@ -111,6 +111,8 @@ interface RequestOptions {
    */
   public?: boolean
   signal?: AbortSignal
+  /** Extra request headers (for example Idempotency-Key). Cannot replace the CSRF header. */
+  headers?: Record<string, string>
 }
 
 function baseUrl(): string {
@@ -211,7 +213,7 @@ async function toError(res: Response, opts: RequestOptions): Promise<ApiError> {
 }
 
 async function request(method: string, path: string, opts: RequestOptions = {}): Promise<unknown> {
-  const headers: Record<string, string> = { Accept: 'application/json' }
+  const headers: Record<string, string> = { Accept: 'application/json', ...opts.headers }
   if (opts.body !== undefined && !opts.form) headers['Content-Type'] = 'application/json'
   if (method !== 'GET') {
     const csrf = readCsrfToken()
@@ -262,6 +264,28 @@ export async function getBlob(path: string, opts: RequestOptions = {}): Promise<
   if (!res.ok) {
     const error = await toError(res, opts)
     if (error.kind === 'session_ended') handlers.onSessionEnded?.(error.message)
+    throw error
+  }
+  return res.blob()
+}
+
+/** A file (not JSON) from a POST path (for example a receipt PDF). Sent with the session and CSRF token. */
+export async function postBlob(path: string, opts: RequestOptions = {}): Promise<Blob> {
+  const url = buildUrl(path, opts)
+  const headers: Record<string, string> = { ...opts.headers }
+  const csrf = readCsrfToken()
+  if (csrf) headers['X-CSRF-Token'] = csrf
+  let res: Response
+  try {
+    res = await fetch(url, { method: 'POST', headers, credentials: 'include', signal: opts.signal })
+  } catch (err) {
+    if (err instanceof DOMException && err.name === 'AbortError') throw err
+    throw new ApiError('network', 0, NETWORK_MESSAGE)
+  }
+  if (!res.ok) {
+    const error = await toError(res, opts)
+    if (error.kind === 'session_ended') handlers.onSessionEnded?.(error.message)
+    if (error.kind === 'password_change_required') handlers.onPasswordChangeRequired?.()
     throw error
   }
   return res.blob()

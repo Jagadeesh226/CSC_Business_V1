@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { ApiError, api, asDuplicateConflict, setApiHandlers } from './api'
+import { ApiError, api, asDuplicateConflict, postBlob, setApiHandlers } from './api'
 import { jsonResponse } from '../test/utils'
 
 function lastCall(fn: ReturnType<typeof vi.fn>) {
@@ -178,5 +178,43 @@ describe('api client', () => {
     const err = await api.get('/api/v1/dashboard').catch((e: unknown) => e)
     expect(err).not.toBeInstanceOf(ApiError)
     expect((err as DOMException).name).toBe('AbortError')
+  })
+})
+
+describe('api headers and postBlob', () => {
+  beforeEach(() => {
+    document.cookie = 'csc_csrf=token-123'
+    setApiHandlers({})
+  })
+  afterEach(() => {
+    document.cookie = 'csc_csrf=; expires=Thu, 01 Jan 1970 00:00:00 GMT'
+    vi.unstubAllGlobals()
+  })
+
+  it('sends extra headers such as Idempotency-Key with the CSRF header', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(jsonResponse(200, {}))
+    vi.stubGlobal('fetch', fetchMock)
+    await api.post('/api/v1/auth/logout', { headers: { 'Idempotency-Key': 'abc-12345' } })
+    const { headers } = lastCall(fetchMock)
+    expect(headers['Idempotency-Key']).toBe('abc-12345')
+    expect(headers['X-CSRF-Token']).toBe('token-123')
+  })
+
+  it('postBlob posts with CSRF and returns the file', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(new Response('%PDF', { status: 200, headers: { 'Content-Type': 'application/pdf' } }))
+    vi.stubGlobal('fetch', fetchMock)
+    const blob = await postBlob('/api/v1/receipts/{receipt_id}/print', { params: { receipt_id: 5 } })
+    const { url, init, headers } = lastCall(fetchMock)
+    expect(url).toBe('/api/v1/receipts/5/print')
+    expect(init.method).toBe('POST')
+    expect(headers['X-CSRF-Token']).toBe('token-123')
+    expect(blob.size).toBe(4)
+  })
+
+  it('postBlob maps errors like the other helpers', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse(404, { detail: 'Receipt not found.' })))
+    await expect(postBlob('/api/v1/receipts/{receipt_id}/print', { params: { receipt_id: 5 } })).rejects.toMatchObject({ status: 404, message: 'Receipt not found.' })
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('x')))
+    await expect(postBlob('/api/v1/receipts/{receipt_id}/print', { params: { receipt_id: 5 } })).rejects.toMatchObject({ kind: 'network' })
   })
 })
