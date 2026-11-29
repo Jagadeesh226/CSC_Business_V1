@@ -1,6 +1,7 @@
 import math
 import re
 
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.core.masking import digits, mask_phone
@@ -16,7 +17,26 @@ from app.schemas.customer import (
     CustomerUpdate,
 )
 from app.services import audit_service
-from app.services.errors import NotFoundError
+from app.services.errors import ConflictError, NotFoundError
+
+# At most this many possible duplicates are listed (and audited).
+MAX_DUPLICATES_SHOWN = 10
+
+
+class PossibleDuplicateCustomer(ConflictError):
+    def __init__(self, duplicates: list[CustomerSummary]) -> None:
+        super().__init__(
+            "This customer may already exist. Use the existing customer, or "
+            "create a new one only if it is a different person."
+        )
+        self.duplicates = duplicates
+
+    def body(self) -> dict:
+        return {
+            "detail": self.detail,
+            "possible_duplicates": [d.model_dump(mode="json") for d in self.duplicates],
+        }
+
 
 # permissions.md: admins and employees view, create and update customers.
 # Phone numbers are sensitive: masked in lists, shown in full on a customer's
@@ -97,6 +117,30 @@ def list_customers(
 
 
 def create_customer(db: Session, data: CustomerCreate, actor: User) -> CustomerCreated:
+    """Check first (owner decision 2026-11-29): a possible duplicate is not
+    created unless ``allow_duplicate`` says staff checked it.
+
+    The check and the insert are serialised per name and per phone number,
+    so two counters entering the same person at once cannot both pass."""
+    phone_last10 = digits(data.phone or "")[-10:] or None
+    # Same normalisation as the duplicate query (spaces collapsed, lower).
+    keys = [f"customer-name:{' '.join(data.name.split()).lower()}"]
+    if phone_last10:
+        keys.append(f"customer-phone:{phone_last10}")
+    for key in sorted(keys):
+        db.execute(select(func.pg_advisory_xact_lock(func.hashtext(key))))
+    found = repo.find_possible_duplicates(
+        db,
+        name=data.name,
+        phone_last10=phone_last10,
+        exclude_id=0,
+        limit=MAX_DUPLICATES_SHOWN + 1,
+    )
+    duplicates, more = found[:MAX_DUPLICATES_SHOWN], len(found) > MAX_DUPLICATES_SHOWN
+    if duplicates and not data.allow_duplicate:
+        summaries = [_summary(c) for c in duplicates]  # before the rollback
+        db.rollback()
+        raise PossibleDuplicateCustomer(summaries)
     customer = repo.add_customer(
         db,
         Customer(
@@ -107,19 +151,17 @@ def create_customer(db: Session, data: CustomerCreate, actor: User) -> CustomerC
             notes=data.notes,
         ),
     )
-    duplicates = repo.find_possible_duplicates(
-        db,
-        name=customer.name,
-        phone_last10=digits(customer.phone)[-10:] or None,
-        exclude_id=customer.id,
-    )
     audit_service.record(
         db,
         action="customer_created",
         entity_type="customer",
         entity_id=customer.id,
         user_id=actor.id,
-        details={"possible_duplicates": [c.id for c in duplicates]}
+        # Created although it may duplicate these, after staff confirmed.
+        details={
+            "confirmed_despite_duplicates": [c.id for c in duplicates],
+            **({"more_not_listed": True} if more else {}),
+        }
         if duplicates
         else None,
     )

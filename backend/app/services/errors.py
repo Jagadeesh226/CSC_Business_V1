@@ -7,6 +7,10 @@ class ServiceError(Exception):
         super().__init__(detail)
         self.detail = detail
 
+    def body(self) -> dict:
+        """The JSON response body; subclasses may add fields."""
+        return {"detail": self.detail}
+
 
 class NotFoundError(ServiceError):
     status_code = 404

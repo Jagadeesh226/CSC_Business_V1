@@ -2,6 +2,7 @@
 by the person who asked, and only by them."""
 
 import io
+import itertools
 from datetime import timedelta
 
 import pytest
@@ -72,8 +73,22 @@ def ask(c, **body):
     return c.post(EXPORTS, json=body)
 
 
+_people = itertools.count()
+
+
 def jobs_for(desk, *titles):
-    customer = desk.new_customer("Kavya Rao", "9876543210")["customer"]
+    """Jobs for a new fake customer (a different person each call: the same
+    name or phone twice would be refused as a possible duplicate)."""
+    n = next(_people)
+    name, phone = (
+        ("Kavya Rao", "9876543210")
+        if n == 0
+        else (
+            f"Customer {n}",
+            f"90000{n:05d}",
+        )
+    )
+    customer = desk.new_customer(name, phone)["customer"]
     return [desk.open_job(customer["id"], title) for title in titles]
 
 

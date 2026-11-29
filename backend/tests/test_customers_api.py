@@ -1,10 +1,10 @@
 import json
 
 import pytest
-from sqlalchemy import select
+from sqlalchemy import func, select
 
 from app.core.masking import mask_phone
-from app.models import AuditLog
+from app.models import AuditLog, Customer
 
 CUSTOMERS = "/api/v1/customers"
 RAVI = {
@@ -47,33 +47,71 @@ def test_employees_can_create_customers(employee_client):
     assert employee_client.post(CUSTOMERS, json={"name": "Asha"}).status_code == 201
 
 
-def test_possible_duplicates_by_phone_and_name(client):
+def count_customers(db_session) -> int:
+    return db_session.scalar(select(func.count()).select_from(Customer))
+
+
+def test_a_possible_duplicate_is_not_created(client, db_session):
+    """Owner decision (2026-11-29): check first, create nothing."""
     first = client.post(CUSTOMERS, json=RAVI).json()["customer"]
-    # Same number written differently: still flagged.
+    before = count_customers(db_session)
+    # Same number written differently: still caught.
     same_phone = client.post(
         CUSTOMERS, json={"name": "Sita Kumar", "phone": "9876543210"}
-    ).json()
-    assert [d["id"] for d in same_phone["possible_duplicates"]] == [first["id"]]
-    assert same_phone["possible_duplicates"][0]["phone_masked"] == "********3210"
+    )
+    assert same_phone.status_code == 409
+    body = same_phone.json()
+    assert body["detail"].startswith("This customer may already exist.")
+    assert [d["id"] for d in body["possible_duplicates"]] == [first["id"]]
+    assert body["possible_duplicates"][0]["phone_masked"] == "********3210"
 
-    same_name = client.post(CUSTOMERS, json={"name": "ravi kumar"}).json()
-    assert [d["id"] for d in same_name["possible_duplicates"]] == [first["id"]]
+    same_name = client.post(CUSTOMERS, json={"name": "ravi kumar"})
+    assert same_name.status_code == 409
+    assert [d["id"] for d in same_name.json()["possible_duplicates"]] == [first["id"]]
+    assert count_customers(db_session) == before
 
-    unrelated = client.post(
-        CUSTOMERS, json={"name": "Meena", "phone": "9000000000"}
-    ).json()
-    assert unrelated["possible_duplicates"] == []
+    unrelated = client.post(CUSTOMERS, json={"name": "Meena", "phone": "9000000000"})
+    assert unrelated.status_code == 201
+    assert unrelated.json()["possible_duplicates"] == []
+
+
+def test_staff_can_create_a_different_person_anyway(client, db_session):
+    first = client.post(CUSTOMERS, json=RAVI).json()["customer"]
+    # A family member sharing the phone: staff confirm it is someone else.
+    created = client.post(
+        CUSTOMERS,
+        json={"name": "Sita Kumar", "phone": RAVI["phone"], "allow_duplicate": True},
+    )
+    assert created.status_code == 201, created.text
+    body = created.json()
+    assert body["customer"]["name"] == "Sita Kumar"
+    assert [d["id"] for d in body["possible_duplicates"]] == [first["id"]]
+    # Without a possible duplicate, allow_duplicate changes nothing.
+    plain = client.post(
+        CUSTOMERS,
+        json={"name": "Meena", "phone": "9000000001", "allow_duplicate": True},
+    )
+    assert (plain.status_code, plain.json()["possible_duplicates"]) == (201, [])
 
 
 def test_duplicates_are_audited_by_id_only(client, db_session):
     first = client.post(CUSTOMERS, json=RAVI).json()["customer"]
-    client.post(CUSTOMERS, json={"name": "Other", "phone": RAVI["phone"]})
-    entry = db_session.scalar(
+    refused = client.post(CUSTOMERS, json={"name": "Other", "phone": RAVI["phone"]})
+    assert refused.status_code == 409
+    client.post(
+        CUSTOMERS,
+        json={"name": "Other", "phone": RAVI["phone"], "allow_duplicate": True},
+    )
+    entries = db_session.scalars(
         select(AuditLog)
         .where(AuditLog.action == "customer_created")
-        .order_by(AuditLog.id.desc())
-    )
-    assert json.loads(entry.details) == {"possible_duplicates": [first["id"]]}
+        .order_by(AuditLog.id)
+    ).all()
+    # The refused attempt created nothing and left no entry.
+    assert len(entries) == 2
+    assert json.loads(entries[-1].details) == {
+        "confirmed_despite_duplicates": [first["id"]]
+    }
 
 
 @pytest.mark.parametrize(
@@ -223,3 +261,124 @@ def test_name_search_does_not_match_phone_digits(client):
 def test_nul_in_search_is_rejected(client):
     """Review L-8."""
     assert client.get(CUSTOMERS, params={"search": "a\u0000b"}).status_code == 422
+
+
+@pytest.mark.parametrize(
+    "first,second",
+    [
+        # The same person typed twice.
+        (("Same Person", "9811122233"), ("Same Person", "9811122233")),
+        # Different names, same phone (review F6).
+        (("Asha Rao", "9811122233"), ("Kiran Rao", "+91 98111 22233")),
+        # Same name in another case, no phone (review F6).
+        (("Leela Das", None), ("LEELA  das", None)),
+    ],
+)
+def test_two_counters_entering_the_same_person_at_once(
+    test_engine, monkeypatch, first, second
+):
+    """The check and the insert are serialised: only one gets created, even
+    when both counters check before either has saved."""
+    import threading
+    import time
+
+    from app.repositories import customer_repository
+
+    real_find = customer_repository.find_possible_duplicates
+
+    def slow_find(*args, **kwargs):
+        found = real_find(*args, **kwargs)
+        time.sleep(0.3)  # both counters have checked before either saves
+        return found
+
+    monkeypatch.setattr(customer_repository, "find_possible_duplicates", slow_find)
+
+    from sqlalchemy import delete, text
+    from sqlalchemy.orm import Session
+
+    from app.schemas.customer import CustomerCreate
+    from app.services import customer_service
+    from app.services.errors import ConflictError
+
+    results: list[str] = []
+    barrier = threading.Barrier(2)
+
+    def enter(name, phone_):
+        with Session(test_engine) as db:
+            actor = db.merge(admin_user, load=False)
+            barrier.wait()
+            try:
+                customer_service.create_customer(
+                    db, CustomerCreate(name=name, phone=phone_), actor
+                )
+                results.append("created")
+            except ConflictError:
+                results.append("refused")
+
+    # The admin user lives in the test's own transaction; make a committed
+    # copy for the two sessions and remove everything afterwards.
+    with test_engine.begin() as conn:
+        actor_id = conn.execute(
+            text(
+                "INSERT INTO users (name, email, password_hash, role, is_active, "
+                "must_change_password) VALUES ('Race Admin', "
+                "'race.admin@example.com', 'x', 'admin', true, false) RETURNING id"
+            )
+        ).scalar_one()
+    admin_user = None
+    try:
+        from app.models import User
+
+        with Session(test_engine) as db:
+            admin_user = db.get(User, actor_id)
+            db.expunge(admin_user)
+        threads = [
+            threading.Thread(target=enter, args=person) for person in (first, second)
+        ]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join(timeout=20)
+        assert sorted(results) == ["created", "refused"]
+    finally:
+        with test_engine.begin() as conn:
+            ids = (
+                conn.execute(
+                    text("SELECT id FROM customers WHERE name = ANY(:n)"),
+                    {"n": [first[0], second[0]]},
+                )
+                .scalars()
+                .all()
+            )
+            conn.execute(
+                text("DELETE FROM audit_logs WHERE user_id = :u"), {"u": actor_id}
+            )
+            if ids:
+                conn.execute(delete(Customer).where(Customer.id.in_(ids)))
+            conn.execute(
+                text("DELETE FROM user_sessions WHERE user_id = :u"), {"u": actor_id}
+            )
+            conn.execute(text("DELETE FROM users WHERE id = :u"), {"u": actor_id})
+
+
+@pytest.mark.parametrize("variant", ["Ravi  Kumar", " ravi kumar ", "Ravi\tKumar"])
+def test_spacing_and_case_do_not_hide_a_duplicate(client, variant):
+    """Review F2."""
+    client.post(CUSTOMERS, json=RAVI)
+    assert client.post(CUSTOMERS, json={"name": variant}).status_code == 409
+
+
+def test_more_than_ten_matches_are_noted(client, db_session):
+    """Review F7: ten are listed; the audit notes there were more."""
+    for _ in range(12):
+        client.post(CUSTOMERS, json={"name": "Common Name", "allow_duplicate": True})
+    refused = client.post(CUSTOMERS, json={"name": "Common Name"})
+    assert len(refused.json()["possible_duplicates"]) == 10
+    last = db_session.scalar(
+        select(AuditLog)
+        .where(AuditLog.action == "customer_created")
+        .order_by(AuditLog.id.desc())
+    )
+    details = json.loads(last.details)
+    assert len(details["confirmed_despite_duplicates"]) == 10
+    assert details["more_not_listed"] is True

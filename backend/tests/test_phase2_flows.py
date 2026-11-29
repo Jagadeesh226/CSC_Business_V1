@@ -165,8 +165,12 @@ def test_returning_customer_reuses_a_verified_aadhaar(
     # Aadhaar does not have to be scanned again.
     found = desk.find_customer("3210")
     assert [c["id"] for c in found] == [customer["id"]]
-    again = desk.new_customer("Ravi K", "9876543210")
-    assert [d["id"] for d in again["possible_duplicates"]] == [customer["id"]]
+    # Typing him in again by mistake is refused, with him as the match.
+    again = employee.post(
+        f"{API}/customers", json={"name": "Ravi K", "phone": "9876543210"}
+    )
+    assert again.status_code == 409
+    assert [d["id"] for d in again.json()["possible_duplicates"]] == [customer["id"]]
     second = desk.open_job(customer["id"], "Second service")
     linked = employee.post(
         f"{API}/jobs/{second['id']}/checklist/{desk.item(second, 'AADHAAR')['id']}"

@@ -40,6 +40,11 @@ class CustomerCreate(BaseModel):
     email: EmailStr | None = None
     address: Notes | None = None
     notes: Notes | None = None
+    # Owner decision (2026-11-29): a customer that may already exist (same
+    # name, or same last 10 digits of the phone) is not created; the
+    # request is refused with 409 and the matches. Send true to create it
+    # anyway once staff have checked it is really a different person.
+    allow_duplicate: bool = False
 
 
 class CustomerUpdate(BaseModel):
@@ -85,8 +90,15 @@ class CustomerSummary(BaseModel):
 
 class CustomerCreated(BaseModel):
     customer: CustomerRead
-    # Existing customers with the same phone number or the same name, so staff
-    # can spot an accidental duplicate. The new customer is still created.
+    # Existing customers with the same phone number or the same name. Only
+    # non-empty when the customer was created anyway (allow_duplicate).
+    possible_duplicates: list[CustomerSummary]
+
+
+class CustomerDuplicateConflict(BaseModel):
+    """409 from POST /customers: nothing was created."""
+
+    detail: str
     possible_duplicates: list[CustomerSummary]
 
 

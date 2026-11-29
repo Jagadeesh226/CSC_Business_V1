@@ -6,6 +6,7 @@ from app.core.dependencies import AUTH_RESPONSES, CurrentUser, DbSession
 from app.schemas.customer import (
     CustomerCreate,
     CustomerCreated,
+    CustomerDuplicateConflict,
     CustomerListResponse,
     CustomerRead,
     CustomerUpdate,
@@ -40,10 +41,23 @@ def list_customers(
     )
 
 
-@router.post("", response_model=CustomerCreated, status_code=status.HTTP_201_CREATED)
+@router.post(
+    "",
+    response_model=CustomerCreated,
+    status_code=status.HTTP_201_CREATED,
+    responses={
+        409: {
+            "model": CustomerDuplicateConflict,
+            "description": "May already exist; nothing was created. Use the "
+            "existing customer, or send allow_duplicate=true to create anyway.",
+        }
+    },
+)
 def create_customer(
     payload: CustomerCreate, user: CurrentUser, db: DbSession
 ) -> CustomerCreated:
+    """Create a customer, checking first for one with the same name or
+    phone number."""
     return customer_service.create_customer(db, payload, actor=user)
 
 
