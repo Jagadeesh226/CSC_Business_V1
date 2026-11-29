@@ -1,4 +1,5 @@
-import { api } from './api'
+import type { QueryClient, QueryKey } from '@tanstack/react-query'
+import { ApiError, api, apiUrl } from './api'
 
 export interface UploadTarget {
   customerId: number
@@ -45,10 +46,55 @@ export function isReading(status: string): boolean {
   return status === 'processing' || status === 'uploaded'
 }
 
-/** Where a document that needs review is opened (the review screen comes in step 6.3). */
+/** Where a document is opened: the review page. */
 export function reviewPath(documentId: number): string {
-  return `/documents?review=${documentId}`
+  return `/documents/${documentId}`
+}
+
+/** Same-origin file addresses. They need the signed-in session; they are not links to share. */
+export function previewUrl(documentId: number, version?: number): string {
+  const q = version ? `?version=${version}` : ''
+  return apiUrl(`/api/v1/documents/${documentId}/preview${q}`)
+}
+export function downloadUrl(documentId: number, version?: number): string {
+  const q = version ? `?version=${version}` : ''
+  return apiUrl(`/api/v1/documents/${documentId}/download${q}`)
+}
+
+const REVIEW_KIND: Record<string, string> = {
+  ocr_check: 'OCR check',
+  ocr_failed: 'OCR failed',
+  manual: 'Manual check',
+}
+export function reviewKindLabel(kind: string): string {
+  return REVIEW_KIND[kind] ?? kind
+}
+
+/** Everything that shows a document (or its job and customer) may now be out of date. */
+export function invalidateDocument(
+  qc: QueryClient,
+  doc: { id: number; customer_id: number; job_ids: number[] },
+): Promise<unknown[]> {
+  const keys: QueryKey[] = [
+    ['review-queue'],
+    ['document', doc.id],
+    ['customer', doc.customer_id],
+    ['jobs'],
+    ['work-queue'],
+    ['dashboard'],
+    ...doc.job_ids.map((id): QueryKey => ['job', id]),
+  ]
+  return Promise.all(keys.map((queryKey) => qc.invalidateQueries({ queryKey })))
 }
 
 /** Polling while documents are being read. */
 export const pollConfig = { ms: 2000, maxMs: 3 * 60 * 1000 }
+
+export const REVIEW_FORBIDDEN =
+  'Only the employee assigned to a job that uses this document, or an admin, can do this.'
+
+/** Text for a failed review step. A 403 here always means "not the assigned employee". */
+export function reviewErrorMessage(err: unknown): string {
+  if (err instanceof ApiError) return err.kind === 'forbidden' ? REVIEW_FORBIDDEN : err.message
+  return 'Something went wrong. Please try again.'
+}

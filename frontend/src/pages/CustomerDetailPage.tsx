@@ -7,6 +7,7 @@ import { documentStatusLabel, reviewPath, uploadDocument } from '../lib/document
 import { ACCEPT, validateUpload } from '../lib/files'
 import { formatDate, formatDateTime, formatMoney } from '../lib/format'
 import { CustomerEdit } from '../components/CustomerEdit'
+import { DocumentActions } from '../components/DocumentActions'
 import { Field } from '../components/Field'
 import { JobsTable } from '../components/JobsTable'
 import { Pagination } from '../components/Pagination'
@@ -196,6 +197,8 @@ function CustomerJobs({ customerId }: { customerId: number }) {
 }
 
 function CustomerDocuments({ customerId }: { customerId: number }) {
+  const me = useMe()
+  const isAdmin = me.data?.role === 'admin'
   const docs = useQuery({
     queryKey: ['customer', customerId, 'documents'],
     queryFn: () => api.get('/api/v1/customers/{customer_id}/documents', { params: { customer_id: customerId } }),
@@ -218,6 +221,7 @@ function CustomerDocuments({ customerId }: { customerId: number }) {
                 <th scope="col">Uploaded</th>
                 <th scope="col">Jobs</th>
                 <th scope="col">Verification</th>
+                <th scope="col">Actions</th>
               </tr>
             </thead>
             <tbody>
@@ -247,6 +251,12 @@ function CustomerDocuments({ customerId }: { customerId: number }) {
                         </Link>
                       </>
                     )}
+                  </td>
+                  <td>
+                    <Link to={reviewPath(d.id)} className="btn">
+                      Preview<span className="visually-hidden"> {d.filename}</span>
+                    </Link>{' '}
+                    <DocumentActions doc={d} isAdmin={isAdmin} />
                   </td>
                 </tr>
               ))}

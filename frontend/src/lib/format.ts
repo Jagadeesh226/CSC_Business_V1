@@ -69,3 +69,17 @@ const PAYMENT_STATE_LABELS: Record<string, string> = {
 export function paymentStateLabel(state: string): string {
   return PAYMENT_STATE_LABELS[state] ?? state
 }
+
+/** "3 hours ago", "2 days ago" (a timestamp without an offset is UTC). */
+export function formatRelative(value: string | null | undefined, now: Date = new Date()): string {
+  if (!value) return '-'
+  const then = new Date(hasZone(value) ? value : `${value}Z`)
+  if (Number.isNaN(then.getTime())) return '-'
+  const minutes = Math.floor((now.getTime() - then.getTime()) / 60000)
+  if (minutes < 1) return 'just now'
+  if (minutes < 60) return `${minutes} ${minutes === 1 ? 'minute' : 'minutes'} ago`
+  const hours = Math.floor(minutes / 60)
+  if (hours < 24) return `${hours} ${hours === 1 ? 'hour' : 'hours'} ago`
+  const days = Math.floor(hours / 24)
+  return `${days} ${days === 1 ? 'day' : 'days'} ago`
+}

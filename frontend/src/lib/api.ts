@@ -117,6 +117,11 @@ function baseUrl(): string {
   return import.meta.env.VITE_API_BASE_URL ?? ''
 }
 
+/** Address of a backend path for links, <img> and <object> (the browser sends the session cookie). */
+export function apiUrl(path: string): string {
+  return baseUrl() + path
+}
+
 export function readCsrfToken(): string | null {
   for (const part of document.cookie.split(';')) {
     const [name, ...rest] = part.trim().split('=')
