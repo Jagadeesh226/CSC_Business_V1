@@ -7,13 +7,14 @@ import { ChangePasswordPage } from './pages/ChangePasswordPage'
 import { DashboardPage } from './pages/DashboardPage'
 import { CustomersPage } from './pages/CustomersPage'
 import { CustomerDetailPage } from './pages/CustomerDetailPage'
+import { DocumentsPage } from './pages/DocumentsPage'
+import { DocumentReviewPage } from './pages/DocumentReviewPage'
 import { JobsPage } from './pages/JobsPage'
 import { JobDetailPage } from './pages/JobDetailPage'
 import { NewJobPage } from './pages/NewJobPage'
 import { NotFoundPage } from './pages/NotFoundPage'
 
 const PLACEHOLDERS: { path: string; title: string }[] = [
-  { path: 'documents', title: 'Documents' },
   { path: 'vehicles', title: 'Vehicles & Expiries' },
   { path: 'vehicles/:id', title: 'Vehicle' },
   { path: 'receipts', title: 'Receipts' },
@@ -40,6 +41,8 @@ export function AppRoutes() {
             <Route index element={<DashboardPage />} />
             <Route path="customers" element={<CustomersPage />} />
             <Route path="customers/:id" element={<CustomerDetailPage />} />
+            <Route path="documents" element={<DocumentsPage />} />
+            <Route path="documents/:id" element={<DocumentReviewPage />} />
             <Route path="jobs" element={<JobsPage />} />
             <Route path="jobs/new" element={<NewJobPage />} />
             <Route path="jobs/:id" element={<JobDetailPage />} />

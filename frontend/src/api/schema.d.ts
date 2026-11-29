@@ -2393,6 +2393,8 @@ export interface components {
              * @default false
              */
             accept_changes: boolean;
+            /** Document Version */
+            document_version?: number | null;
             /** Values */
             values?: {
                 [key: string]: string | null;
@@ -2687,6 +2689,8 @@ export interface components {
              */
             apply_to_customer: components["schemas"]["ApplyToCustomer"][];
             decision: components["schemas"]["ReviewDecision"];
+            /** Document Version */
+            document_version?: number | null;
             /** Fields */
             fields: {
                 [key: string]: string | null;
@@ -2997,6 +3001,8 @@ export interface components {
         };
         /** RejectRequest */
         RejectRequest: {
+            /** Document Version */
+            document_version?: number | null;
             /** Reason */
             reason: string;
         };
@@ -3654,6 +3660,14 @@ export interface components {
              * @constant
              */
             kind: "vehicles";
+        };
+        /**
+         * VerifyRequest
+         * @description Optional body of POST /documents/{id}/verify.
+         */
+        VerifyRequest: {
+            /** Document Version */
+            document_version?: number | null;
         };
         /** VoidRequest */
         VoidRequest: {
@@ -5206,7 +5220,11 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["VerifyRequest"] | null;
+            };
+        };
         responses: {
             /** @description Successful Response */
             200: {

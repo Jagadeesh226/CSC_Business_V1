@@ -1,0 +1,78 @@
+import { useEffect, useRef, type KeyboardEvent, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
+
+const FOCUSABLE = 'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+
+/**
+ * A modal dialog. Mount it only while open. The page behind is inert, Tab stays
+ * inside, Escape closes, and focus goes back to whatever opened it.
+ */
+export function Dialog({
+  title,
+  onClose,
+  children,
+  alert = false,
+  describedBy,
+}: {
+  title: string
+  onClose: () => void
+  children: ReactNode
+  /** An interruption that needs an answer (confirmations). */
+  alert?: boolean
+  /** Id of the text that explains the dialog (read when it opens). */
+  describedBy?: string
+}) {
+  const ref = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    const active = document.activeElement
+    const opener = active instanceof HTMLElement && active !== document.body ? active : null
+    const shell = document.querySelector<HTMLElement>('.shell')
+    shell?.setAttribute('inert', '')
+    const first = ref.current?.querySelector<HTMLElement>('[data-autofocus]') ?? ref.current?.querySelector<HTMLElement>(FOCUSABLE)
+    first?.focus()
+    return () => {
+      shell?.removeAttribute('inert')
+      if (opener?.isConnected) opener.focus()
+    }
+  }, [])
+
+  const onKeyDown = (e: KeyboardEvent) => {
+    if (e.key === 'Escape') {
+      e.preventDefault()
+      e.stopPropagation()
+      onClose()
+      return
+    }
+    if (e.key !== 'Tab') return
+    const items = Array.from(ref.current?.querySelectorAll<HTMLElement>(FOCUSABLE) ?? [])
+    if (items.length === 0) return
+    const first = items[0]
+    const last = items[items.length - 1]
+    if (e.shiftKey && document.activeElement === first) {
+      e.preventDefault()
+      last.focus()
+    } else if (!e.shiftKey && document.activeElement === last) {
+      e.preventDefault()
+      first.focus()
+    }
+  }
+
+  return createPortal(
+    <div className="dialog-backdrop">
+      <div
+        ref={ref}
+        role={alert ? 'alertdialog' : 'dialog'}
+        aria-modal="true"
+        aria-label={title}
+        aria-describedby={describedBy}
+        className="dialog card"
+        onKeyDown={onKeyDown}
+      >
+        <h2>{title}</h2>
+        {children}
+      </div>
+    </div>,
+    document.body,
+  )
+}

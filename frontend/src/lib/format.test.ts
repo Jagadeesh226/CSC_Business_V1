@@ -40,3 +40,18 @@ describe('formatMoney', () => {
     expect(formatMoney('abc')).toBe('-')
   })
 })
+
+describe('formatRelative', () => {
+  const now = new Date('2026-11-29T10:00:00Z')
+  it('describes minutes, hours and days', async () => {
+    const { formatRelative } = await import('./format')
+    expect(formatRelative('2026-11-29T09:59:30Z', now)).toBe('just now')
+    expect(formatRelative('2026-11-29T09:15:00Z', now)).toBe('45 minutes ago')
+    expect(formatRelative('2026-11-29T09:00:00Z', now)).toBe('1 hour ago')
+    expect(formatRelative('2026-11-26T10:00:00', now)).toBe('3 days ago')
+    expect(formatRelative('2026-11-29T09:01:00Z', now)).toBe('59 minutes ago')
+    expect(formatRelative('2026-11-28T10:00:00Z', now)).toBe('1 day ago')
+    expect(formatRelative('2026-11-28T10:01:00Z', now)).toBe('23 hours ago')
+    expect(formatRelative(null, now)).toBe('-')
+  })
+})

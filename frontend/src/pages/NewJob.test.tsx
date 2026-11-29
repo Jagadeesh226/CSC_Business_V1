@@ -104,7 +104,7 @@ describe('new job wizard', () => {
     expect((await screen.findAllByText(/Reading document/)).length).toBeGreaterThan(0)
     // ...until the document is ready for review
     const review = await screen.findByRole('link', { name: /Review/ })
-    expect(review.getAttribute('href')).toBe('/documents?review=90')
+    expect(review.getAttribute('href')).toBe('/documents/90')
     expect(screen.queryByText(/Reading documents\./)).toBeNull()
 
     // polling has stopped

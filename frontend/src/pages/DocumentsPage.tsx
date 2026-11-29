@@ -1,0 +1,125 @@
+import { Link, Navigate, useSearchParams } from 'react-router-dom'
+import { keepPreviousData, useQuery } from '@tanstack/react-query'
+import { api } from '../lib/api'
+import { documentStatusLabel, reviewKindLabel, reviewPath } from '../lib/documents'
+import { formatDate, formatRelative } from '../lib/format'
+import { Pagination } from '../components/Pagination'
+import { Empty, ErrorNotice, Loading } from '../components/Status'
+
+const PAGE_SIZE = 20
+
+function positiveInt(value: string | null): number | undefined {
+  const n = Number(value)
+  return value && Number.isInteger(n) && n > 0 ? n : undefined
+}
+
+export function DocumentsPage() {
+  const [params, setParams] = useSearchParams()
+  const review = positiveInt(params.get('review'))
+  const page = positiveInt(params.get('page')) ?? 1
+  const customerId = positiveInt(params.get('customer_id'))
+  const jobId = positiveInt(params.get('job_id'))
+
+  const queue = useQuery({
+    queryKey: ['review-queue', { page, customerId, jobId }],
+    queryFn: () =>
+      api.get('/api/v1/review-queue', {
+        query: { page, page_size: PAGE_SIZE, customer_id: customerId, job_id: jobId },
+      }),
+    placeholderData: keepPreviousData,
+    enabled: review === undefined,
+  })
+
+  // Older links (from the checklist and customer pages) use ?review=ID.
+  if (review !== undefined) return <Navigate to={reviewPath(review)} replace />
+
+  const setPage = (next: number) =>
+    setParams(
+      (prev) => {
+        const p = new URLSearchParams(prev)
+        if (next > 1) p.set('page', String(next))
+        else p.delete('page')
+        return p
+      },
+      { replace: true },
+    )
+
+  return (
+    <div>
+      <h1>Documents to review</h1>
+      {(customerId || jobId) && (
+        <p className="hint">
+          Showing only {customerId ? `customer ${customerId}` : `job ${jobId}`}. <Link to="/documents">Show all</Link>
+        </p>
+      )}
+      {queue.isPending && <Loading label="Loading documents to review..." />}
+      {queue.isError && <ErrorNotice error={queue.error} onRetry={() => void queue.refetch()} />}
+      {queue.data && queue.data.items.length === 0 && <Empty>Nothing to review</Empty>}
+      {queue.data && queue.data.items.length > 0 && (
+        <>
+          <div className="table-wrap">
+            <table>
+              <caption className="visually-hidden">Documents waiting for review</caption>
+              <thead>
+                <tr>
+                  <th scope="col">Document</th>
+                  <th scope="col">Customer</th>
+                  <th scope="col">Jobs</th>
+                  <th scope="col">Review</th>
+                  <th scope="col">Waiting since</th>
+                  <th scope="col">Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                {queue.data.items.map((d) => (
+                  <tr key={d.document_id}>
+                    <td>
+                      <Link to={reviewPath(d.document_id)}>
+                        {d.document_type?.name ?? 'Document'}
+                        <span className="visually-hidden"> {d.filename}, open for review</span>
+                      </Link>
+                      <div className="hint">{d.filename}</div>
+                    </td>
+                    <td>
+                      <Link to={`/customers/${d.customer.id}`}>{d.customer.name}</Link>
+                    </td>
+                    <td>
+                      {d.jobs.length === 0
+                        ? '-'
+                        : d.jobs.map((j, i) => (
+                            <span key={j.id}>
+                              {i > 0 && ', '}
+                              <Link to={`/jobs/${j.id}`}>{j.job_number}</Link>
+                            </span>
+                          ))}
+                    </td>
+                    <td>
+                      <span className="status-text">{reviewKindLabel(d.review_kind)}</span>
+                      {d.flagged_fields != null && d.flagged_fields > 0 && (
+                        <div className="hint">
+                          {d.flagged_fields} {d.flagged_fields === 1 ? 'field needs' : 'fields need'} a look
+                        </div>
+                      )}
+                    </td>
+                    <td>
+                      {formatRelative(d.waiting_since)}
+                      <div className="hint">{formatDate(d.waiting_since)}</div>
+                    </td>
+                    <td>{documentStatusLabel(d.status)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <Pagination
+            page={queue.data.page}
+            totalPages={queue.data.total_pages}
+            total={queue.data.total}
+            onPage={setPage}
+            label="Review queue pages"
+          />
+        </>
+      )}
+    </div>
+  )
+}

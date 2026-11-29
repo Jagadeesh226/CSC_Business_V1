@@ -234,7 +234,7 @@ describe('customer profile', () => {
     renderApp('/customers/7?tab=documents')
     const row = await screen.findByRole('row', { name: /aadhaar\.pdf/ })
     expect(within(row).getByText('Ready for review')).toBeTruthy()
-    expect(within(row).getByRole('link', { name: /Review/ }).getAttribute('href')).toBe('/documents?review=90')
+    expect(within(row).getByRole('link', { name: /Review/ }).getAttribute('href')).toBe('/documents/90')
     expect(within(row).getByRole('link', { name: 'Job 21' })).toBeTruthy()
     expect(within(row).getByText('20-11-2026')).toBeTruthy()
   })

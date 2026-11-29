@@ -81,7 +81,7 @@ type OkOf<O> = O extends { responses: infer R }
   : never
 type QueryOf<O> = O extends { parameters: { query?: infer Q } } ? Q : never
 type PathParamsOf<O> = O extends { parameters: { path: infer P } } ? P : never
-type BodyOf<O> = O extends { requestBody: { content: { 'application/json': infer B } } } ? B : never
+type BodyOf<O> = O extends { requestBody?: { content: { 'application/json': infer B } } } ? B : never
 
 export type GetPath = { [P in keyof paths]: paths[P] extends { get: unknown } ? P : never }[keyof paths]
 export type PostPath = { [P in keyof paths]: paths[P] extends { post: unknown } ? P : never }[keyof paths]
@@ -115,6 +115,11 @@ interface RequestOptions {
 
 function baseUrl(): string {
   return import.meta.env.VITE_API_BASE_URL ?? ''
+}
+
+/** Address of a backend path for links, <img> and <object> (the browser sends the session cookie). */
+export function apiUrl(path: string): string {
+  return baseUrl() + path
 }
 
 export function readCsrfToken(): string | null {
@@ -242,6 +247,24 @@ async function request(method: string, path: string, opts: RequestOptions = {}):
   } catch {
     return undefined
   }
+}
+
+/** A file (not JSON) from a GET path, sent with the session cookie. */
+export async function getBlob(path: string, opts: RequestOptions = {}): Promise<Blob> {
+  const url = buildUrl(path, opts)
+  let res: Response
+  try {
+    res = await fetch(url, { method: 'GET', credentials: 'include', signal: opts.signal })
+  } catch (err) {
+    if (err instanceof DOMException && err.name === 'AbortError') throw err
+    throw new ApiError('network', 0, NETWORK_MESSAGE)
+  }
+  if (!res.ok) {
+    const error = await toError(res, opts)
+    if (error.kind === 'session_ended') handlers.onSessionEnded?.(error.message)
+    throw error
+  }
+  return res.blob()
 }
 
 export const api = {

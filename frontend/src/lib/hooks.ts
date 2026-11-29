@@ -49,3 +49,37 @@ export function useTypedText(): [string, (v: string) => void] {
   }
   return [text, setText]
 }
+
+/**
+ * Sensitive values fetched on request. They live only in this component's state,
+ * never in the query cache, so leaving the page (or Hide) drops them.
+ */
+export function useReveal<T>(fetcher: () => Promise<T>) {
+  const [state, setState] = useState<{ data: T | null; pending: boolean; error: unknown }>({
+    data: null,
+    pending: false,
+    error: null,
+  })
+  const ticket = useRef(0)
+  useEffect(
+    () => () => {
+      ticket.current += 1 // an answer arriving after unmount is dropped
+    },
+    [],
+  )
+  const reveal = useCallback(async () => {
+    const mine = ++ticket.current
+    setState({ data: null, pending: true, error: null })
+    try {
+      const data = await fetcher()
+      if (ticket.current === mine) setState({ data, pending: false, error: null })
+    } catch (error) {
+      if (ticket.current === mine) setState({ data: null, pending: false, error })
+    }
+  }, [fetcher])
+  const hide = useCallback(() => {
+    ticket.current += 1
+    setState({ data: null, pending: false, error: null })
+  }, [])
+  return { ...state, reveal, hide }
+}
