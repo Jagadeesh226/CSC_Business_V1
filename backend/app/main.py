@@ -58,7 +58,7 @@ def api_ready(db: DbSession, response: Response) -> HealthReadiness:
 
 @app.exception_handler(ServiceError)
 def handle_service_error(_: Request, exc: ServiceError) -> JSONResponse:
-    return JSONResponse(status_code=exc.status_code, content={"detail": exc.detail})
+    return JSONResponse(status_code=exc.status_code, content=exc.body())
 
 
 @app.exception_handler(RequestValidationError)
