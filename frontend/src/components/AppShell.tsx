@@ -4,6 +4,7 @@ import { useLogout, useMe } from '../auth/useAuth'
 import { CENTRE_NAME } from '../config'
 import { NAV_ITEMS } from '../nav'
 import { CommandPalette } from './CommandPalette'
+import { NotificationBell } from './NotificationBell'
 
 const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform)
 
@@ -116,6 +117,7 @@ export function AppShell() {
           Search<span className="visually-hidden"> customers, jobs and vehicles</span>
           <small className="shortcut-hint" aria-hidden="true">{isMac ? '⌘K' : 'Ctrl+K'}</small>
         </button>
+        <NotificationBell />
         <div className="user-menu" ref={menuRef}>
           <button
             type="button"

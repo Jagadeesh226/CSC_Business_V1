@@ -77,7 +77,9 @@ type OkOf<O> = O extends { responses: infer R }
     ? JsonOf<A>
     : R extends { 201: infer A }
       ? JsonOf<A>
-      : void
+      : R extends { 202: infer A }
+        ? JsonOf<A>
+        : void
   : never
 type QueryOf<O> = O extends { parameters: { query?: infer Q } } ? Q : never
 type PathParamsOf<O> = O extends { parameters: { path: infer P } } ? P : never

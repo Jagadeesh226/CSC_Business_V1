@@ -155,7 +155,7 @@ describe('session ended', () => {
     renderApp('/reports')
     await screen.findByRole('heading', { name: 'Reports & Exports' })
     await userEvent.keyboard('{Control>}k{/Control}')
-    await userEvent.type(await screen.findByRole('combobox'), 'ravi')
+    await userEvent.type(await screen.findByRole('combobox', { name: 'Search customers, jobs and vehicles' }), 'ravi')
     await screen.findByRole('heading', { name: 'Sign in' })
     await userEvent.type(screen.getByLabelText('Email'), 'someone@example.com')
     await userEvent.type(screen.getByLabelText('Password'), 'a-long-password')

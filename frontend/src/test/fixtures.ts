@@ -159,3 +159,45 @@ export function makeLookup(over: Record<string, unknown> = {}) {
     ...over,
   }
 }
+
+export function makeNotification(over: Record<string, unknown> = {}) {
+  return {
+    id: 301,
+    kind: 'job_assigned',
+    reminder_id: null,
+    job_id: 12,
+    document_id: null,
+    vehicle_lookup_id: null,
+    report_export_id: null,
+    task_type: null,
+    occurrences: 1,
+    title: 'New job for you: JOB-0012',
+    body: 'Licence renewal for Ravi Kumar.',
+    created_at: '2026-11-29T05:00:00Z',
+    read_at: null,
+    ...over,
+  }
+}
+
+export function notificationList(items: unknown[], unread: number, extra: Record<string, unknown> = {}) {
+  return { items, unread, total: items.length, page: 1, page_size: 20, total_pages: items.length ? 1 : 0, ...extra }
+}
+
+export function makeExport(over: Record<string, unknown> = {}) {
+  return {
+    id: 41,
+    kind: 'vehicles',
+    status: 'completed',
+    filters: { due_within_days: 30, include_inactive: false, customer_id: null, include_whatsapp: false },
+    row_count: 120,
+    filename: 'vehicles-2026-11-29.xlsx',
+    file_size: 20480,
+    failure_reason: null,
+    download_count: 0,
+    created_at: '2026-11-29T05:00:00Z',
+    finished_at: '2026-11-29T05:01:00Z',
+    expires_at: '2099-01-01T05:01:00Z',
+    last_downloaded_at: null,
+    ...over,
+  }
+}

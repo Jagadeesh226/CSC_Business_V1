@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import { useMe } from '../auth/useAuth'
 import { api } from '../lib/api'
 import { formatDate, formatMoney, paymentMethodLabel, todayInIndia } from '../lib/format'
+import { ExportsSection } from '../components/ExportsSection'
 import { Field } from '../components/Field'
 import { Empty, ErrorNotice, Loading } from '../components/Status'
 
@@ -42,6 +43,7 @@ export function ReportsPage() {
           <p style={{ margin: 0 }}>Reports are for admins. Ask an admin if you need a report.</p>
         </div>
       )}
+      <ExportsSection />
     </div>
   )
 }
@@ -213,7 +215,6 @@ function CollectionsSection() {
           )}
         </div>
       )}
-      {/* Spreadsheet exports are added here in the next step. */}
     </section>
   )
 }

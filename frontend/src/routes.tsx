@@ -18,6 +18,7 @@ import { NewJobPage } from './pages/NewJobPage'
 import { VehiclesPage } from './pages/VehiclesPage'
 import { VehicleDetailPage } from './pages/VehicleDetailPage'
 import { RemindersPage } from './pages/RemindersPage'
+import { NotificationsPage } from './pages/NotificationsPage'
 import { NotFoundPage } from './pages/NotFoundPage'
 
 const ADMIN_PLACEHOLDERS: { path: string; title: string }[] = [
@@ -51,6 +52,7 @@ export function AppRoutes() {
             <Route path="vehicles" element={<VehiclesPage />} />
             <Route path="vehicles/:id" element={<VehicleDetailPage />} />
             <Route path="reminders" element={<RemindersPage />} />
+            <Route path="notifications" element={<NotificationsPage />} />
             <Route path="reports" element={<ReportsPage />} />
             <Route element={<RequireAdmin />}>
               {ADMIN_PLACEHOLDERS.map((p) => (
