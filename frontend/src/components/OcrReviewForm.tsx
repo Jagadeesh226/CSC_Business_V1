@@ -1,6 +1,6 @@
 import { useCallback, useId, useMemo, useState, type FormEvent } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { api, type PostBody } from '../lib/api'
+import { ApiError, api, type PostBody } from '../lib/api'
 import { invalidateDocument, reviewErrorMessage } from '../lib/documents'
 import { useReveal } from '../lib/hooks'
 import type { Customer, CustomerField, DocumentDetail, OcrField, OcrRead } from '../lib/types'
@@ -13,6 +13,13 @@ const CUSTOMER_FIELDS: { key: CustomerField; label: string }[] = [
   { key: 'email', label: 'Email' },
   { key: 'address', label: 'Address' },
 ]
+
+const ALIASES: Record<CustomerField, string[]> = {
+  name: ['full_name', 'customer_name'],
+  phone: ['mobile', 'mobile_number', 'phone_number'],
+  email: ['email_address'],
+  address: ['full_address'],
+}
 
 type ApplyChoice = { on: boolean; source: string }
 
@@ -51,6 +58,7 @@ export function OcrReviewForm({
   const [edits, setEdits] = useState<Record<string, string>>({})
   const [apply, setApply] = useState<Partial<Record<CustomerField, ApplyChoice>>>({})
   const [formError, setFormError] = useState('')
+  const [checking, setChecking] = useState(false)
 
   // Sensitive values are fetched on request (audited by the server) and dropped when leaving.
   const fetchRevealed = useCallback(
@@ -61,7 +69,8 @@ export function OcrReviewForm({
 
   const showing = reveal.data ?? ocr
   const fields = showing.fields
-  const hasSensitive = ocr.fields.some((f) => f.sensitive)
+  // The reveal box matters only when something is hidden (or was revealed).
+  const hasSensitive = ocr.fields.some((f) => f.sensitive && f.masked) || reveal.data !== null
   const stillMasked = fields.some((f) => f.masked)
 
   const customer = useQuery({
@@ -83,13 +92,18 @@ export function OcrReviewForm({
 
   // Customer fields an OCR value could be copied to: plain (not sensitive) fields with a value.
   const candidates = useMemo(() => fields.filter((f) => !f.sensitive && !f.masked), [fields])
+  // Only an exact key (or a well-known alias) is suggested; otherwise the person must choose.
   const defaultSource = (cf: CustomerField): string =>
-    (candidates.find((f) => f.key === cf) ?? candidates.find((f) => f.key.includes(cf)) ?? candidates[0])?.key ?? ''
+    candidates.find((f) => f.key === cf || ALIASES[cf].includes(f.key))?.key ?? ''
   const choiceFor = (cf: CustomerField): ApplyChoice => apply[cf] ?? { on: false, source: defaultSource(cf) }
 
   const submit = useMutation({
     mutationFn: (body: PostBody<'/api/v1/documents/{document_id}/ocr/review'>) =>
       api.post('/api/v1/documents/{document_id}/ocr/review', { params: { document_id: doc.id }, body }),
+    onError: (err) => {
+      // 409: the document changed while this page was open. Reload what the server has.
+      if (err instanceof ApiError && err.status === 409) void invalidateDocument(qc, doc)
+    },
     onSuccess: async (res) => {
       qc.setQueryData(['document', doc.id], res.document)
       await invalidateDocument(qc, doc)
@@ -99,9 +113,12 @@ export function OcrReviewForm({
 
   const dirty = Object.keys(edits).length > 0 || Object.values(apply).some((a) => a?.on)
 
-  const onSubmit = (e: FormEvent) => {
+  // The version these values were read for. A reviewer must never verify a newer file with them.
+  const expectedVersion = ocr.document_version
+
+  const onSubmit = async (e: FormEvent) => {
     e.preventDefault()
-    if (submit.isPending) return
+    if (submit.isPending || checking) return
     setFormError('')
     if (stillMasked) {
       setFormError('Reveal the hidden values first. Every field has to be confirmed against the document.')
@@ -118,6 +135,22 @@ export function OcrReviewForm({
         return
       }
       entries.push({ customer_field: cf.key, ocr_field: c.source })
+    }
+    setChecking(true)
+    try {
+      const fresh = await qc.fetchQuery({
+        queryKey: ['document', doc.id],
+        queryFn: () => api.get('/api/v1/documents/{document_id}', { params: { document_id: doc.id } }),
+        staleTime: 0,
+      })
+      if (fresh.current_version !== expectedVersion) {
+        await invalidateDocument(qc, doc)
+        return
+      }
+    } catch {
+      // The server answers the real request below.
+    } finally {
+      setChecking(false)
     }
     submit.mutate({ decision: 'verify', fields: confirmed, apply_to_customer: entries })
   }
@@ -253,6 +286,7 @@ export function OcrReviewForm({
                     disabled={!c.on}
                     onChange={(e) => setApply((prev) => ({ ...prev, [cf.key]: { ...choiceFor(cf.key), source: e.target.value } }))}
                   >
+                    <option value="">Choose a field</option>
                     {candidates.map((f) => (
                       <option key={f.key} value={f.key}>
                         {f.label}
@@ -282,8 +316,8 @@ export function OcrReviewForm({
         </div>
       )}
       <div className="actions">
-        <button type="submit" className="btn btn-primary" disabled={submit.isPending}>
-          {submit.isPending ? 'Verifying...' : 'Verify document'}
+        <button type="submit" className="btn btn-primary" disabled={submit.isPending || checking}>
+          {submit.isPending || checking ? 'Verifying...' : 'Verify document'}
         </button>
         <button type="button" className="btn btn-danger" disabled={submit.isPending} onClick={onReject}>
           Reject...

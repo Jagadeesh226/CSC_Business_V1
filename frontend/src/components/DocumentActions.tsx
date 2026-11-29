@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { api } from '../lib/api'
 import { downloadUrl, invalidateDocument } from '../lib/documents'
-import type { DocumentRead } from '../lib/types'
+import type { DocumentDetail, DocumentRead } from '../lib/types'
 import { ReasonDialog } from './ReasonDialog'
 
 type DocLike = Pick<DocumentRead, 'id' | 'customer_id' | 'job_ids' | 'filename' | 'current_version' | 'archived_at'>
@@ -18,17 +18,17 @@ export function DocumentActions({
   isAdmin: boolean
   /** Download this version instead of the current one. */
   version?: number
-  onChanged?: () => void
+  onChanged?: (updated: DocumentDetail) => void
 }) {
   const qc = useQueryClient()
   const [dialog, setDialog] = useState<'replace' | 'archive' | null>(null)
   const [done, setDone] = useState('')
 
-  const finish = (message: string) => {
+  const finish = (message: string, updated: DocumentDetail) => {
     setDialog(null)
     setDone(message)
     void invalidateDocument(qc, doc)
-    onChanged?.()
+    onChanged?.(updated)
   }
 
   const replace = useMutation({
@@ -38,12 +38,12 @@ export function DocumentActions({
       form.append('change_reason', reason)
       return api.postForm('/api/v1/documents/{document_id}/versions', { params: { document_id: doc.id }, form })
     },
-    onSuccess: () => finish('New file uploaded. The document needs to be checked again.'),
+    onSuccess: (d) => finish('New file uploaded. The document needs to be checked again.', d),
   })
   const archive = useMutation({
     mutationFn: (reason: string) =>
       api.post('/api/v1/documents/{document_id}/archive', { params: { document_id: doc.id }, body: { reason } }),
-    onSuccess: () => finish('Document archived.'),
+    onSuccess: (d) => finish('Document archived.', d),
   })
 
   const open = (which: 'replace' | 'archive') => {
@@ -70,11 +70,9 @@ export function DocumentActions({
           </button>
         )}
       </span>
-      {done && (
-        <p role="status" className="hint">
-          {done}
-        </p>
-      )}
+      <p role="status" className="hint">
+        {done}
+      </p>
       {dialog === 'replace' && (
         <ReasonDialog
           title="Replace file"

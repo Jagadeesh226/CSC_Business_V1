@@ -56,9 +56,11 @@ export function ReasonDialog({
   }
 
   return (
-    <Dialog title={title} onClose={() => !pending && onClose()} alert>
+    <Dialog title={title} onClose={() => !pending && onClose()} alert describedBy={`${id}-intro`}>
       <form onSubmit={submit} noValidate>
-        <div className="notice notice-warning">{intro}</div>
+        <div id={`${id}-intro`} className="notice notice-warning">
+          {intro}
+        </div>
         {withFile && (
           <div className="field">
             <label htmlFor={`${id}-file`}>New file</label>

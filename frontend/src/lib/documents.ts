@@ -87,6 +87,11 @@ export function invalidateDocument(
   return Promise.all(keys.map((queryKey) => qc.invalidateQueries({ queryKey })))
 }
 
+/** A document the server is actively reading. ("uploaded" can also mean "never read": not a reason to wait.) */
+export function isProcessing(status: string): boolean {
+  return status === 'processing'
+}
+
 /** Polling while documents are being read. */
 export const pollConfig = { ms: 2000, maxMs: 3 * 60 * 1000 }
 

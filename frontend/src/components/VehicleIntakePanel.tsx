@@ -18,6 +18,13 @@ type IntakeField = 'registration_number' | 'owner_name' | 'chassis_number' | 'en
 const isIntakeField = (k: string): k is IntakeField => INTAKE_FIELDS.includes(k)
 const labelOf = (key: string) => FIELD_LABEL[key] ?? key
 
+const REASON_TEXT: Record<string, string> = {
+  missing: 'Not found on the document.',
+  low_confidence: 'OCR was unsure about this value.',
+  invalid: 'This does not look like a valid value.',
+  unusual_length: 'This has an unusual length.',
+}
+
 const STATUS_TEXT: Record<string, string> = {
   applied: 'The vehicle details were saved from this document.',
   no_changes: 'The document matches the vehicle already on file. Nothing changed.',
@@ -63,10 +70,12 @@ export function VehicleIntakePanel({ doc, enabled }: { doc: DocumentDetail; enab
   if (!intake.data) return null
 
   const shown = full.data ?? intake.data
+  // A rejected or archived document must not change the vehicle.
+  const canResolve = !doc.archived_at && (doc.status === 'needs_review' || doc.status === 'verified')
   return (
     <section className="section" aria-labelledby={`intake-${doc.id}`}>
       <h2 id={`intake-${doc.id}`}>Vehicle from this document</h2>
-      <p>{STATUS_TEXT[shown.status] ?? shown.status}</p>
+      <p role="status">{STATUS_TEXT[shown.status] ?? shown.status}</p>
       {shown.vehicle && (
         <p>
           Vehicle: <Link to={`/vehicles/${shown.vehicle.id}`}>{shown.vehicle.registration_number}</Link>
@@ -93,7 +102,7 @@ export function VehicleIntakePanel({ doc, enabled }: { doc: DocumentDetail; enab
           {intakeMessage(full.error)}
         </p>
       )}
-      {(shown.status === 'needs_check' || shown.status === 'conflict') && (
+      {(shown.status === 'needs_check' || shown.status === 'conflict') && canResolve && (
         <IntakeResolveForm
           key={`${shown.document_version}-${shown.values_masked}`}
           doc={doc}
@@ -119,7 +128,6 @@ function IntakeResolveForm({ doc, intake, onResolved }: { doc: DocumentDetail; i
     ),
   )
   const [accept, setAccept] = useState(false)
-  const [done, setDone] = useState('')
 
   const resolve = useMutation({
     mutationFn: () => {
@@ -134,7 +142,6 @@ function IntakeResolveForm({ doc, intake, onResolved }: { doc: DocumentDetail; i
     },
     onSuccess: async (res) => {
       qc.setQueryData(['document', doc.id, 'intake'], res)
-      setDone('Saved. The vehicle details were updated.')
       onResolved()
       await Promise.all([invalidateDocument(qc, doc), qc.invalidateQueries({ queryKey: ['vehicles'] })])
     },
@@ -163,7 +170,7 @@ function IntakeResolveForm({ doc, intake, onResolved }: { doc: DocumentDetail; i
             />
             <span id={hint} className="flag-text">
               <span aria-hidden="true">⚠ </span>
-              {c.reason}
+              {REASON_TEXT[c.reason] ?? c.reason}
             </span>
           </div>
         )
@@ -189,11 +196,6 @@ function IntakeResolveForm({ doc, intake, onResolved }: { doc: DocumentDetail; i
         <div role="alert" className="notice notice-error">
           {resolve.error instanceof ApiError ? resolve.error.message : 'Something went wrong. Please try again.'}
         </div>
-      )}
-      {done && (
-        <p role="status" className="notice">
-          {done}
-        </p>
       )}
       <button type="submit" className="btn btn-primary" disabled={resolve.isPending}>
         {resolve.isPending ? 'Saving...' : 'Save vehicle details'}

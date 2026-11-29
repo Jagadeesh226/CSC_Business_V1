@@ -208,7 +208,9 @@ describe('review page', () => {
     await user.click(screen.getByRole('button', { name: 'Reveal hidden values' }))
     await screen.findByText('RAW AADHAAR TEXT')
     await router.navigate('/documents')
-    await screen.findByText('Documents to review')
+    await screen.findByRole('heading', { level: 1, name: 'Documents to review' })
+    expect(router.state.location.pathname).toBe('/documents')
+    expect(screen.queryByLabelText('Aadhaar number')).toBeNull()
     // The numbers were never put in the shared cache, and coming back shows the masked values.
     expect(JSON.stringify(client.getQueryCache().getAll().map((q) => q.state.data))).not.toContain('123412349012')
     await router.navigate('/documents/90')
@@ -372,7 +374,7 @@ describe('vehicle intake on the review page', () => {
     document_version: 1,
     status: 'needs_check',
     vehicle: null,
-    check_fields: [{ key: 'chassis_number', reason: 'Low confidence', read_value: 'XXXXXXXXXXXXX1234' }],
+    check_fields: [{ key: 'chassis_number', reason: 'low_confidence', read_value: 'XXXXXXXXXXXXX1234' }],
     pending_changes: [{ key: 'owner_name', current: 'Old Owner', proposed: 'New Owner' }],
     values_masked: true,
     created_at: '2026-11-28T05:00:00Z',
@@ -399,6 +401,7 @@ describe('vehicle intake on the review page', () => {
     })
     renderApp('/documents/90')
     expect(await screen.findByText(/could not be read with confidence/)).toBeTruthy()
+    expect(screen.getByText('OCR was unsure about this value.')).toBeTruthy()
     const chassis = screen.getByLabelText('Chassis number') as HTMLInputElement
     expect(chassis.value).toBe('') // masked reading is not copied into the field
     expect(screen.getByText(/Old Owner/)).toBeTruthy()
@@ -410,6 +413,34 @@ describe('vehicle intake on the review page', () => {
     await user.click(screen.getByRole('button', { name: 'Save vehicle details' }))
     await screen.findByText('A person checked these vehicle details.')
     expect(resolved).toEqual([{ values: { chassis_number: 'MA1TEST0000001234' }, accept_changes: true }])
+  })
+
+  it('sends accept_changes false unless it was ticked', async () => {
+    const resolved: { accept_changes: boolean }[] = []
+    setup({
+      extra: {
+        'GET /api/v1/documents/90/vehicle-intake': intake,
+        'POST /api/v1/documents/90/vehicle-intake/resolve': (_u: URL, init: RequestInit) => {
+          resolved.push(JSON.parse(String(init.body)))
+          return jsonResponse(200, intake)
+        },
+      },
+    })
+    renderApp('/documents/90')
+    await screen.findByText(/could not be read with confidence/)
+    await user.click(screen.getByRole('button', { name: 'Save vehicle details' }))
+    await waitFor(() => expect(resolved).toHaveLength(1))
+    expect(resolved[0].accept_changes).toBe(false)
+  })
+
+  it('hides the vehicle form once the document is rejected', async () => {
+    setup({
+      doc: makeDoc({ status: 'rejected', rejection_reason: 'Blurred' }),
+      extra: { 'GET /api/v1/documents/90/vehicle-intake': intake },
+    })
+    renderApp('/documents/90')
+    await screen.findByText(/could not be read with confidence/)
+    expect(screen.queryByRole('button', { name: 'Save vehicle details' })).toBeNull()
   })
 
   it('reveals the full numbers only on request', async () => {
@@ -523,5 +554,217 @@ describe('document actions', () => {
     expect(within(row).getByRole('link', { name: /Download/ }).getAttribute('href')).toBe('/api/v1/documents/90/download')
     expect(within(row).getByRole('button', { name: /Replace/ })).toBeTruthy()
     expect(within(row).queryByRole('button', { name: /Archive/ })).toBeNull()
+  })
+})
+
+describe('review hardening', () => {
+  it('offers plain verify and reject for an "uploaded" document that no OCR is reading', async () => {
+    setup({
+      doc: makeDoc({ status: 'uploaded' }),
+      ocr: makeOcr({ document_status: 'uploaded', ocr_status: 'not_applicable', fields: [] }),
+    })
+    renderApp('/documents/90')
+    expect(await screen.findByRole('button', { name: 'Verify document' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Reject...' })).toBeTruthy()
+    expect(screen.queryByText(/Reading the document/)).toBeNull()
+  })
+
+  it('also offers Retry OCR and plain verify when an uploaded document was never read', async () => {
+    setup({
+      doc: makeDoc({ status: 'uploaded' }),
+      ocr: makeOcr({ document_status: 'uploaded', ocr_status: 'not_started', fields: [] }),
+    })
+    renderApp('/documents/90')
+    expect(await screen.findByRole('button', { name: 'Retry OCR' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Verify document' })).toBeTruthy()
+  })
+
+  it('still shows "reading" while the server processes the document', async () => {
+    setup({ doc: makeDoc({ status: 'processing' }), ocr: makeOcr({ document_status: 'processing', ocr_status: 'pending', fields: [] }) })
+    renderApp('/documents/90')
+    expect(await screen.findByText(/Reading the document/)).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Verify document' })).toBeNull()
+  })
+
+  it('drops the form, typed values and revealed numbers when a new version arrives, and will not verify it', async () => {
+    let version = 1
+    const { reviewBodies } = setup({
+      extra: {
+        'GET /api/v1/documents/90': () =>
+          jsonResponse(200, makeDoc({ current_version: version, versions: [{ ...makeDoc().versions[0], version: 1 }, ...(version > 1 ? [{ ...makeDoc().versions[0], version }] : [])] })),
+        'GET /api/v1/documents/90/ocr': (url: URL) =>
+          jsonResponse(200, url.searchParams.get('reveal') === 'true' ? revealedOcr : makeOcr({ document_version: version })),
+      },
+    })
+    const { client } = renderApp('/documents/90')
+    await screen.findByLabelText('Name')
+    await user.click(screen.getByRole('button', { name: 'Reveal hidden values' }))
+    await waitFor(() => expect((screen.getByLabelText('Aadhaar number') as HTMLInputElement).value).toBe('123412349012'))
+
+    // Someone uploads version 2; Verify must not send version 1's values.
+    version = 2
+    await user.click(screen.getByRole('button', { name: 'Verify document' }))
+    await waitFor(() => expect(screen.getByText(/A new version was uploaded/)).toBeTruthy())
+    expect(reviewBodies).toHaveLength(0)
+    expect(screen.queryByLabelText('Aadhaar number')).toBeNull()
+    expect(document.body.textContent).not.toContain('123412349012')
+
+    await user.click(screen.getByRole('button', { name: 'Review the new version' }))
+    expect(((await screen.findByLabelText('Aadhaar number')) as HTMLInputElement).value).toBe('XXXXXXXX9012')
+    expect(client.getQueryData<{ current_version: number }>(['document', 90])?.current_version).toBe(2)
+  })
+
+  it('reloads with the server message when verify answers 409', async () => {
+    let docCalls = 0
+    setup({
+      ocr: makeOcr({ fields: [field('name', 'Name', 'Ravi K')] }),
+      extra: {
+        'GET /api/v1/documents/90': () => {
+          docCalls++
+          return jsonResponse(200, makeDoc())
+        },
+        'POST /api/v1/documents/90/ocr/review': jsonResponse(409, { detail: 'A newer version exists.' }),
+      },
+    })
+    renderApp('/documents/90')
+    await screen.findByLabelText('Name')
+    const before = docCalls
+    await user.click(screen.getByRole('button', { name: 'Verify document' }))
+    expect((await screen.findByText('A newer version exists.')).getAttribute('role') ?? 'x').toBeTruthy()
+    await waitFor(() => expect(docCalls).toBeGreaterThan(before + 1)) // one check before sending, one reload after the 409
+  })
+
+  it('moves focus to the result after verifying', async () => {
+    setup({ ocr: makeOcr({ fields: [field('name', 'Name', 'Ravi K')] }) })
+    renderApp('/documents/90')
+    await screen.findByLabelText('Name')
+    await user.click(screen.getByRole('button', { name: 'Verify document' }))
+    await screen.findByText(/Document verified/)
+    await waitFor(() => expect(document.activeElement?.textContent).toMatch(/Document verified/))
+  })
+
+  it('disables Verify while saving', async () => {
+    let release: (r: Response) => void = () => {}
+    setup({
+      ocr: makeOcr({ fields: [field('name', 'Name', 'Ravi K')] }),
+      extra: { 'POST /api/v1/documents/90/ocr/review': () => new Promise<Response>((r) => (release = r)) },
+    })
+    renderApp('/documents/90')
+    await screen.findByLabelText('Name')
+    await user.click(screen.getByRole('button', { name: 'Verify document' }))
+    const busy = await screen.findByRole('button', { name: 'Verifying...' })
+    expect((busy as HTMLButtonElement).disabled).toBe(true)
+    release(jsonResponse(200, { document: makeDoc({ status: 'verified' }), ocr: makeOcr(), customer_fields_updated: [] }))
+    await screen.findByText(/Document verified/)
+  })
+
+  it('suggests no source for customer fields without a matching OCR field, and sends the chosen one', async () => {
+    const { reviewBodies } = setup({
+      ocr: makeOcr({ fields: [field('name', 'Name', 'Ravi K'), field('registration_number', 'Registration number', 'KA01AB1234'), field('mobile', 'Mobile', '9876500000')] }),
+    })
+    renderApp('/documents/90')
+    await screen.findByLabelText('Name')
+    const box = screen.getByRole('group', { name: /Also update the customer/ })
+    // Exact key and alias are suggested; address has nothing to match, so it stays empty.
+    expect((within(box).getByLabelText(/Take the new name from/) as HTMLSelectElement).value).toBe('name')
+    expect((within(box).getByLabelText(/Take the new mobile number from/) as HTMLSelectElement).value).toBe('mobile')
+    const addressSource = within(box).getByLabelText(/Take the new address from/) as HTMLSelectElement
+    expect(addressSource.value).toBe('')
+
+    // Ticking address without choosing a source is refused.
+    await user.click(within(box).getByLabelText(/Update customer's address/))
+    await user.click(screen.getByRole('button', { name: 'Verify document' }))
+    expect((await screen.findByText(/value to use for the customer's address is empty/))).toBeTruthy()
+    expect(reviewBodies).toHaveLength(0)
+
+    await user.selectOptions(addressSource, 'registration_number')
+    await user.click(screen.getByRole('button', { name: 'Verify document' }))
+    await screen.findByText(/Document verified/)
+    expect(reviewBodies[0].apply_to_customer).toEqual([{ customer_field: 'address', ocr_field: 'registration_number' }])
+  })
+
+  it('does not claim values are showing when OCR failed and nothing was hidden', async () => {
+    setup({
+      ocr: makeOcr({
+        ocr_status: 'failed',
+        failure_reason: 'x',
+        fields: [field('aadhaar_number', 'Aadhaar number', null, { sensitive: true, flag: 'missing', confidence: null })],
+      }),
+    })
+    renderApp('/documents/90')
+    await screen.findByLabelText('Aadhaar number')
+    expect(screen.queryByText(/Hidden values are showing/)).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Hide values' })).toBeNull()
+  })
+
+  it('drops typed sensitive values on Hide and never shows raw text without Reveal', async () => {
+    setup({ ocr: makeOcr({ raw_text: 'LEAKED RAW TEXT' }) })
+    renderApp('/documents/90')
+    await screen.findByLabelText('Name')
+    expect(screen.queryByText('LEAKED RAW TEXT')).toBeNull()
+    await user.click(screen.getByRole('button', { name: 'Reveal hidden values' }))
+    const aadhaar = (await screen.findByDisplayValue('123412349012')) as HTMLInputElement
+    await user.type(aadhaar, '0000')
+    expect(aadhaar.value).toBe('1234123490120000')
+    await user.click(screen.getByRole('button', { name: 'Hide values' }))
+    await user.click(screen.getByRole('button', { name: 'Reveal hidden values' }))
+    expect(((await screen.findByLabelText('Aadhaar number')) as HTMLInputElement).value).toBe('123412349012')
+  })
+
+  it('makes the page behind a dialog inert and describes the dialog', async () => {
+    setup()
+    const { container } = renderApp('/documents/90')
+    await screen.findByLabelText('Name')
+    expect(container.querySelector('.shell')?.hasAttribute('inert')).toBe(false)
+    await user.click(screen.getByRole('button', { name: /^Replace/ }))
+    const dialog = await screen.findByRole('alertdialog')
+    expect(container.querySelector('.shell')?.hasAttribute('inert')).toBe(true)
+    const described = document.getElementById(dialog.getAttribute('aria-describedby') as string)
+    expect(described?.textContent).toMatch(/no longer be verified/)
+    await user.keyboard('{Escape}')
+    await waitFor(() => expect(container.querySelector('.shell')?.hasAttribute('inert')).toBe(false))
+  })
+
+  it('does not offer Reject on a verified document that is already flagged', async () => {
+    setup({
+      doc: makeDoc({ status: 'verified', job_ids: [21, 22], reuse_block_reason: 'Wrong person' }),
+      ocr: makeOcr({ document_status: 'verified' }),
+    })
+    renderApp('/documents/90')
+    expect(await screen.findByText(/Wrong person/)).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Reject...' })).toBeNull()
+  })
+
+  it('previews an older version with ?version=', async () => {
+    const v = makeDoc().versions[0]
+    setup({ doc: makeDoc({ current_version: 2, versions: [v, { ...v, version: 2 }] }), ocr: makeOcr({ document_version: 2 }) })
+    renderApp('/documents/90')
+    expect((await screen.findByRole('img', { name: /version 2/ })).getAttribute('src')).toBe('/api/v1/documents/90/preview')
+    await user.selectOptions(screen.getByLabelText('Version'), '1')
+    expect(screen.getByRole('img', { name: /version 1/ }).getAttribute('src')).toBe('/api/v1/documents/90/preview?version=1')
+  })
+
+  it('looks at the new version straight away after replacing the file', async () => {
+    let version = 1
+    const v = makeDoc().versions[0]
+    setup({
+      extra: {
+        'GET /api/v1/documents/90': () => jsonResponse(200, makeDoc({ current_version: version, status: version > 1 ? 'processing' : 'needs_review', versions: version > 1 ? [v, { ...v, version }] : [v] })),
+        'GET /api/v1/documents/90/ocr': () => jsonResponse(200, version > 1 ? makeOcr({ document_version: version, document_status: 'processing', ocr_status: 'pending', fields: [] }) : makeOcr()),
+        'POST /api/v1/documents/90/versions': () => {
+          version = 2
+          return jsonResponse(201, makeDoc({ current_version: 2, status: 'processing' }))
+        },
+      },
+    })
+    renderApp('/documents/90')
+    await screen.findByLabelText('Name')
+    await user.click(screen.getByRole('button', { name: /^Replace/ }))
+    const dialog = await screen.findByRole('alertdialog')
+    await user.upload(within(dialog).getByLabelText('New file'), new File(['abc'], 'new.pdf', { type: 'application/pdf' }))
+    await user.type(within(dialog).getByLabelText('Why is the file being replaced?'), 'Sharper')
+    await user.click(within(dialog).getByRole('button', { name: 'Replace file' }))
+    expect(await screen.findByText(/Reading the document/)).toBeTruthy()
+    expect(screen.queryByText(/A new version was uploaded/)).toBeNull()
   })
 })

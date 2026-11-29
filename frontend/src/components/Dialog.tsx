@@ -12,12 +12,15 @@ export function Dialog({
   onClose,
   children,
   alert = false,
+  describedBy,
 }: {
   title: string
   onClose: () => void
   children: ReactNode
   /** An interruption that needs an answer (confirmations). */
   alert?: boolean
+  /** Id of the text that explains the dialog (read when it opens). */
+  describedBy?: string
 }) {
   const ref = useRef<HTMLDivElement>(null)
 
@@ -62,6 +65,7 @@ export function Dialog({
         role={alert ? 'alertdialog' : 'dialog'}
         aria-modal="true"
         aria-label={title}
+        aria-describedby={describedBy}
         className="dialog card"
         onKeyDown={onKeyDown}
       >

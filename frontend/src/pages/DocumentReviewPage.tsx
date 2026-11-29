@@ -1,9 +1,9 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useMe } from '../auth/useAuth'
 import { ApiError, api } from '../lib/api'
-import { documentStatusLabel, invalidateDocument, isReading, pollConfig, reviewErrorMessage } from '../lib/documents'
+import { documentStatusLabel, invalidateDocument, isProcessing, pollConfig, reviewErrorMessage } from '../lib/documents'
 import { formatDate, formatDateTime } from '../lib/format'
 import type { CustomerField, DocumentDetail, OcrRead } from '../lib/types'
 import { DocumentActions } from '../components/DocumentActions'
@@ -30,6 +30,13 @@ export function DocumentReviewPage() {
   const [started, setStarted] = useState(() => Date.now())
   const [outcome, setOutcome] = useState<string>('')
   const [rejecting, setRejecting] = useState(false)
+  // The version this page started from. When a newer one arrives the form is dropped (with
+  // anything typed or revealed) until the person chooses to look at the new version.
+  const [seenVersion, setSeenVersion] = useState<number | null>(null)
+  const outcomeRef = useRef<HTMLParagraphElement>(null)
+  useEffect(() => {
+    if (outcome) outcomeRef.current?.focus()
+  }, [outcome])
 
   const withinPolling = () => Date.now() - started < pollConfig.maxMs
 
@@ -37,7 +44,8 @@ export function DocumentReviewPage() {
     queryKey: ['document', documentId],
     queryFn: () => api.get('/api/v1/documents/{document_id}', { params: { document_id: documentId } }),
     enabled: valid,
-    refetchInterval: (q) => (q.state.data && isReading(q.state.data.status) && withinPolling() ? pollConfig.ms : false),
+    refetchOnWindowFocus: true,
+    refetchInterval: (q) => (q.state.data && isProcessing(q.state.data.status) && withinPolling() ? pollConfig.ms : false),
   })
   const ocr = useQuery({
     queryKey: ['document', documentId, 'ocr'],
@@ -45,7 +53,7 @@ export function DocumentReviewPage() {
     enabled: valid && doc.isSuccess,
     refetchInterval: (q) => {
       const d = q.state.data
-      const busy = d && (d.ocr_status === 'pending' || isReading(d.document_status))
+      const busy = d && (d.ocr_status === 'pending' || isProcessing(d.document_status))
       return busy && withinPolling() ? pollConfig.ms : false
     },
   })
@@ -111,6 +119,8 @@ export function DocumentReviewPage() {
   }
 
   const d = doc.data
+  if (seenVersion === null) setSeenVersion(d.current_version)
+  const stale = seenVersion !== null && seenVersion !== d.current_version
   const typeName = d.document_type?.name ?? 'Document'
 
   return (
@@ -165,11 +175,9 @@ export function DocumentReviewPage() {
         </dl>
       </header>
 
-      {outcome && (
-        <p role="status" className="notice">
-          {outcome}
-        </p>
-      )}
+      <p role="status" ref={outcomeRef} tabIndex={-1} className={outcome ? 'notice' : undefined}>
+        {outcome}
+      </p>
       {d.rejection_reason && d.status === 'rejected' && (
         <div className="notice notice-warning">
           <strong>Rejected:</strong> {d.rejection_reason}
@@ -190,7 +198,15 @@ export function DocumentReviewPage() {
       <div className="review-layout">
         <DocumentPreview key={`${d.id}-${d.current_version}`} doc={d} />
         <div className="review-side">
-          <ReviewPanel
+          {stale && (
+            <div role="alert" className="notice notice-warning">
+              <p style={{ margin: 0 }}>A new version was uploaded. What you see here was for the earlier file, so review the new one.</p>
+              <button type="button" className="btn" style={{ marginTop: 8 }} onClick={() => setSeenVersion(d.current_version)}>
+                Review the new version
+              </button>
+            </div>
+          )}
+          {!stale && <ReviewPanel
             doc={d}
             ocr={ocr}
             onVerified={(o: ReviewOutcome) => {
@@ -211,11 +227,19 @@ export function DocumentReviewPage() {
             onRetry={() => retry.mutate()}
             retrying={retry.isPending}
             retryError={retry.error}
-          />
-          <VehicleIntakePanel doc={d} enabled={ocr.data?.ocr_status === 'completed'} />
+          />}
+          {!stale && <VehicleIntakePanel key={`${d.id}-${d.current_version}`} doc={d} enabled={ocr.data?.ocr_status === 'completed' && ocr.data.document_version === d.current_version} />}
           <section className="section" aria-label="Document actions">
             <h2>File</h2>
-            <DocumentActions doc={d} isAdmin={isAdmin} />
+            <DocumentActions
+              doc={d}
+              isAdmin={isAdmin}
+              onChanged={(updated) => {
+                // A new file starts a new reading: wait for it again, and look at the new version.
+                setStarted(Date.now())
+                setSeenVersion(updated.current_version)
+              }}
+            />
           </section>
         </div>
       </div>
@@ -266,7 +290,8 @@ function ReviewPanel({
   const o = ocr.data
 
   if (doc.archived_at) return null
-  if (isReading(doc.status) || o.ocr_status === 'pending') {
+  if (o.document_version !== doc.current_version) return <Loading label="Loading the new version..." />
+  if (isProcessing(doc.status) || o.ocr_status === 'pending') {
     return <Loading label="Reading the document. This updates by itself." />
   }
   const canDecide = doc.status === 'needs_review' || doc.status === 'uploaded'
@@ -278,7 +303,7 @@ function ReviewPanel({
           This document is {documentStatusLabel(doc.status).toLowerCase()}.
           {doc.status === 'rejected' ? ' Replace the file to have it checked again.' : ''}
         </p>
-        {doc.status === 'verified' && (
+        {doc.status === 'verified' && !doc.reuse_block_reason && (
           <p>
             <button type="button" className="btn btn-danger" onClick={onReject}>
               Reject...
@@ -295,7 +320,7 @@ function ReviewPanel({
   }
 
   if (doc.status === 'needs_review' && o.fields.length > 0 && (o.ocr_status === 'completed' || o.ocr_status === 'failed')) {
-    return <OcrReviewForm doc={doc} ocr={o} onVerified={onVerified} onReject={onReject} onRetry={onRetry} retrying={retrying} retryError={retryError} />
+    return <OcrReviewForm key={`${doc.id}-${o.document_version}`} doc={doc} ocr={o} onVerified={onVerified} onReject={onReject} onRetry={onRetry} retrying={retrying} retryError={retryError} />
   }
 
   // No fields to read (or OCR has not run): the document is checked by eye.
