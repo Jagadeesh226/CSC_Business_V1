@@ -17,9 +17,12 @@ export function CaptchaPrompt({
   lookup,
   onAnswered,
   onExpired,
+  retry = false,
 }: {
   lookup: VehicleLookup
-  onAnswered: () => void
+  onAnswered: (accepted: boolean) => void
+  /** This image replaced one the person just answered: the answer was not accepted. */
+  retry?: boolean
   /** Called once when the time to answer has run out (the server only records that when asked). */
   onExpired?: () => void
 }) {
@@ -56,9 +59,9 @@ export function CaptchaPrompt({
       api.post('/api/v1/vehicle-lookups/{lookup_id}/captcha', { params: { lookup_id: lookup.id }, body: { answer: text } }),
     onSuccess: () => {
       setAnswer('')
-      onAnswered()
+      onAnswered(true)
     },
-    onError: () => onAnswered(), // the lookup may have expired or moved on: show where it is now
+    onError: () => onAnswered(false), // the lookup may have expired or moved on: show where it is now
   })
 
   const expiresAt = lookup.captcha_expires_at ? toMillis(lookup.captcha_expires_at) : null
@@ -94,6 +97,11 @@ export function CaptchaPrompt({
           </>
         )}
       </p>
+      {retry && !expired && (
+        <p role="status" className="notice notice-warning">
+          That answer was not accepted. Here is a new image; try again.
+        </p>
+      )}
       <p className="hint">A wrong answer gives a new image. After {MAX_ATTEMPTS} attempts the lookup stops and you start a new one.</p>
       {expired && (
         <div role="alert" className="notice notice-warning">

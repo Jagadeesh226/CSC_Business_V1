@@ -271,6 +271,25 @@ describe('add a vehicle from the customer page', () => {
   })
 })
 
+describe('WhatsApp link on the expiries list', () => {
+  const row = (over: Record<string, unknown>) => ({
+    vehicle_id: 5, registration_number: 'KA01AB1234', customer_id: 7, customer_name: 'Ravi Kumar', assigned_to: null, expiry_type: 'insurance',
+    valid_until: '2027-02-04', days_left: 67, bucket: 'over_30', whatsapp_link: null, ...over,
+  })
+  it('explains that reminders have not started for a date more than 30 days away, not a missing number', async () => {
+    stubFetch({
+      'GET /api/v1/auth/me': employeeUser,
+      'GET /api/v1/vehicle-expiries': { items: [row({}), row({ vehicle_id: 6, registration_number: 'MH12XY0001', days_left: 10, bucket: '8_15' })], total: 2, page: 1, page_size: 20, total_pages: 1, counts: {} },
+    })
+    renderApp('/vehicles?view=expiries')
+    const far = (await screen.findByRole('link', { name: 'KA01AB1234' })).closest('tr') as HTMLElement
+    expect(within(far).getByText('No link yet: reminders start 30 days before the date.')).toBeTruthy()
+    expect(within(far).queryByText(/no valid Indian mobile/)).toBeNull()
+    const near = screen.getByRole('link', { name: 'MH12XY0001' }).closest('tr') as HTMLElement
+    expect(within(near).getByText(/no valid Indian mobile number/)).toBeTruthy()
+  })
+})
+
 describe('filters in the address', () => {
   it('ignores values it does not know instead of sending them', async () => {
     const fn = stubFetch({ 'GET /api/v1/auth/me': adminUser, 'GET /api/v1/vehicles': page([makeVehicle()], { page_size: 20 }), 'GET /api/v1/users': page([adminUser]) })

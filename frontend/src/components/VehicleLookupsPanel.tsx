@@ -17,6 +17,8 @@ export function VehicleLookupsPanel({ vehicle }: { vehicle: Vehicle }) {
   const [notice, setNotice] = useState('')
   const noticeRef = useRef<HTMLDivElement>(null)
   // CAPTCHAs whose time ran out, by lookup and expiry time: 'ending' while the server is told, then 'done'.
+  // The lookup whose CAPTCHA was just answered: if it asks again, the answer was not accepted.
+  const [answeredId, setAnsweredId] = useState<number | null>(null)
   const [ended, setEnded] = useState<Record<string, 'ending' | 'done'>>({})
   const endedRef = useRef(ended)
   useEffect(() => {
@@ -31,6 +33,7 @@ export function VehicleLookupsPanel({ vehicle }: { vehicle: Vehicle }) {
       const running = res.items.find((l) => lookupInProgress(l.status))
       const was = activeId.current
       activeId.current = running?.id ?? null
+      if (!running) setAnsweredId(null)
       if (was !== null && !running) {
         // A lookup we were following has finished: say how it ended and refresh the vehicle.
         const ended = res.items.find((l) => l.id === was)
@@ -110,7 +113,11 @@ export function VehicleLookupsPanel({ vehicle }: { vehicle: Vehicle }) {
         <CaptchaPrompt
           key={`${running.id}-${running.captcha_expires_at ?? ''}`}
           lookup={running}
-          onAnswered={() => void qc.invalidateQueries({ queryKey: key })}
+          retry={answeredId === running.id}
+          onAnswered={(accepted) => {
+            setAnsweredId(accepted ? running.id : null)
+            void qc.invalidateQueries({ queryKey: key })
+          }}
           onExpired={() => captchaExpired(running)}
         />
       )}

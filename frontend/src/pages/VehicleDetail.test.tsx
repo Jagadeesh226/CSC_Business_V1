@@ -370,6 +370,7 @@ describe('vehicle lookup and CAPTCHA', () => {
     expect(img.getAttribute('src')).toBe('blob:captcha-1')
     expect(screen.getByText(/Time left: 4:\d\d/)).toBeTruthy()
     expect(screen.getByText(/After 5 attempts the lookup stops/)).toBeTruthy()
+    expect(screen.queryByText(/answer was not accepted/)).toBeNull() // nothing was answered yet
 
     const input = screen.getByLabelText('Characters in the image')
     await waitFor(() => expect(document.activeElement).toBe(input))
@@ -384,7 +385,11 @@ describe('vehicle lookup and CAPTCHA', () => {
     // the old picture's local address is freed once the new CAPTCHA replaces it
     expect(revoked).toContain('blob:captcha-1')
     expect((await screen.findByAltText('CAPTCHA to type')).getAttribute('src')).toBe('blob:captcha-2')
-    expect((screen.getByLabelText('Characters in the image') as HTMLInputElement).value).toBe('')
+    const again = screen.getByLabelText('Characters in the image') as HTMLInputElement
+    expect(again.value).toBe('')
+    const notAccepted = await screen.findByText('That answer was not accepted. Here is a new image; try again.')
+    expect(notAccepted.getAttribute('role')).toBe('status')
+    await waitFor(() => expect(document.activeElement).toBe(again))
     // polling the list does not fetch the image again
     await new Promise((r) => setTimeout(r, 120))
     expect(calls(fn, 'GET', '/api/v1/vehicle-lookups/91/captcha')).toHaveLength(2)
