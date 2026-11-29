@@ -1,4 +1,4 @@
-import type { paths } from '../api/schema'
+import type { components, paths } from '../api/schema'
 
 /** Typed access to the backend. All requests in the app go through here. */
 
@@ -26,6 +26,8 @@ export class ApiError extends Error {
   readonly fieldErrors: Record<string, string>
   /** The server's own text, kept for 403 where the message shown is generic. */
   readonly detail: string | undefined
+  /** The parsed JSON body, kept only for 409 so callers can read extra fields. */
+  readonly body: unknown
 
   constructor(
     kind: ApiErrorKind,
@@ -33,6 +35,7 @@ export class ApiError extends Error {
     message: string,
     fieldErrors: Record<string, string> = {},
     detail?: string,
+    body?: unknown,
   ) {
     super(message)
     this.name = 'ApiError'
@@ -40,7 +43,19 @@ export class ApiError extends Error {
     this.status = status
     this.fieldErrors = fieldErrors
     this.detail = detail
+    this.body = body
   }
+}
+
+/** The 409 body from POST /customers when the customer may already exist. */
+export type CustomerDuplicateConflict = components['schemas']['CustomerDuplicateConflict']
+
+/** Narrows an error to the duplicate-customer 409 (nothing was created), or null. */
+export function asDuplicateConflict(err: unknown): CustomerDuplicateConflict | null {
+  if (!(err instanceof ApiError) || err.status !== 409) return null
+  const body = err.body as { possible_duplicates?: unknown } | null | undefined
+  if (!body || !Array.isArray(body.possible_duplicates) || body.possible_duplicates.length === 0) return null
+  return body as CustomerDuplicateConflict
 }
 
 interface Handlers {
@@ -149,18 +164,20 @@ function mapValidation(detail: unknown): { message: string; fields: Record<strin
   return { message: first || 'Please check the details and try again.', fields }
 }
 
-async function readDetail(res: Response): Promise<unknown> {
+async function readBody(res: Response): Promise<{ detail: unknown; body: unknown }> {
   try {
     const data: unknown = await res.json()
-    if (data && typeof data === 'object' && 'detail' in data) return (data as { detail: unknown }).detail
+    if (data && typeof data === 'object' && 'detail' in data) {
+      return { detail: (data as { detail: unknown }).detail, body: data }
+    }
   } catch {
     // Not JSON (for example an HTML error page): never show it.
   }
-  return undefined
+  return { detail: undefined, body: undefined }
 }
 
 async function toError(res: Response, opts: RequestOptions): Promise<ApiError> {
-  const detail = await readDetail(res)
+  const { detail, body } = await readBody(res)
   const text = typeof detail === 'string' && detail.trim() ? detail : undefined
   const { status } = res
 
@@ -177,7 +194,8 @@ async function toError(res: Response, opts: RequestOptions): Promise<ApiError> {
     if (text === PASSWORD_CHANGE_DETAIL) return new ApiError('password_change_required', 403, text)
     return new ApiError('forbidden', 403, FORBIDDEN_MESSAGE, {}, text)
   }
-  if (status === 404 || status === 409 || status === 410) {
+  if (status === 409) return new ApiError('http', 409, text ?? GENERIC_MESSAGE, {}, text, body)
+  if (status === 404 || status === 410) {
     return new ApiError('http', status, text ?? GENERIC_MESSAGE)
   }
   if (status === 422) {

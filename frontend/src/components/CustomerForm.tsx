@@ -1,18 +1,20 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { ApiError, api } from '../lib/api'
+import { ApiError, api, asDuplicateConflict } from '../lib/api'
 import type { Customer, CustomerSummary } from '../lib/types'
 import { customerSchema, type CustomerFormValues } from '../lib/customerSchema'
+import { formatDate } from '../lib/format'
 import { Field } from './Field'
 
 const orNull = (v: string): string | null => (v.trim() === '' ? null : v.trim())
 
 /**
- * New customer. The server answers with the saved customer and any similar
- * existing ones; similar customers are shown for the person to decide, never
- * merged automatically.
+ * New customer. The server checks for a customer with the same name or phone
+ * before creating anything. If one may exist it answers 409 and creates
+ * nothing; the person then picks the existing customer or confirms this is a
+ * different person and the same details are sent again with allow_duplicate.
  */
 export function CustomerForm({
   initialPhone = '',
@@ -28,7 +30,8 @@ export function CustomerForm({
   onCancel?: () => void
 }) {
   const qc = useQueryClient()
-  const [saved, setSaved] = useState<{ customer: Customer; duplicates: CustomerSummary[] } | null>(null)
+  const [conflict, setConflict] = useState<{ values: CustomerFormValues; duplicates: CustomerSummary[] } | null>(null)
+  const headingRef = useRef<HTMLHeadingElement>(null)
   const {
     register,
     handleSubmit,
@@ -39,17 +42,32 @@ export function CustomerForm({
     defaultValues: { name: '', phone: initialPhone, email: '', address: '', notes: '' },
   })
 
+  useEffect(() => {
+    if (conflict) headingRef.current?.focus()
+  }, [conflict])
+
   const create = useMutation({
-    mutationFn: (v: CustomerFormValues) =>
+    mutationFn: ({ values: v, allowDuplicate }: { values: CustomerFormValues; allowDuplicate: boolean }) =>
       api.post('/api/v1/customers', {
-        body: { name: v.name, phone: orNull(v.phone), email: orNull(v.email), address: orNull(v.address), notes: orNull(v.notes) },
+        body: {
+          name: v.name,
+          phone: orNull(v.phone),
+          email: orNull(v.email),
+          address: orNull(v.address),
+          notes: orNull(v.notes),
+          allow_duplicate: allowDuplicate,
+        },
       }),
     onSuccess: (data) => {
       void qc.invalidateQueries({ queryKey: ['customers'] })
-      if (data.possible_duplicates.length === 0) onDone(data.customer)
-      else setSaved({ customer: data.customer, duplicates: data.possible_duplicates })
+      onDone(data.customer)
     },
-    onError: (err) => {
+    onError: (err, { values }) => {
+      const found = asDuplicateConflict(err)
+      if (found) {
+        setConflict({ values, duplicates: found.possible_duplicates })
+        return
+      }
       if (err instanceof ApiError) {
         for (const [field, message] of Object.entries(err.fieldErrors)) {
           if (field in customerSchema.shape) setError(field as keyof CustomerFormValues, { message })
@@ -58,36 +76,50 @@ export function CustomerForm({
     },
   })
 
-  if (saved) {
+  if (conflict) {
     return (
-      <section aria-labelledby="dup-heading" className="notice notice-warning">
-        <h3 id="dup-heading">This customer may already exist</h3>
-        <p>
-          {saved.customer.name} was saved (customer ID {saved.customer.id}), but these customers look similar. Nothing has
-          been merged.
-        </p>
+      <section role="alert" aria-labelledby="dup-heading" className="notice notice-warning">
+        <h3 id="dup-heading" ref={headingRef} tabIndex={-1}>
+          This customer may already exist
+        </h3>
+        <p>Nothing has been saved yet. These customers look similar to {conflict.values.name}.</p>
+        {create.isError && !asDuplicateConflict(create.error) && (
+          <p className="field-error">
+            {create.error instanceof ApiError ? create.error.message : 'Something went wrong. Please try again.'}
+          </p>
+        )}
         <ul className="plain-list">
-          {saved.duplicates.map((d) => (
+          {conflict.duplicates.map((d) => (
             <li key={d.id} className="row-between">
               <span>
-                {d.name} · {d.phone_masked ?? 'no phone'} · customer ID {d.id}
+                {d.name} · {d.phone_masked ?? 'no phone'} · customer ID {d.id} · added {formatDate(d.created_at)}
               </span>
-              <button type="button" className="btn" onClick={() => onUseExisting(d)}>
-                Use this customer instead<span className="visually-hidden">: {d.name}</span>
+              <button type="button" className="btn" disabled={create.isPending} onClick={() => onUseExisting(d)}>
+                Use this customer<span className="visually-hidden">: {d.name}</span>
               </button>
             </li>
           ))}
         </ul>
-        <button type="button" className="btn btn-primary" onClick={() => onDone(saved.customer)}>
-          Keep the new customer
-        </button>
+        <div className="actions">
+          <button
+            type="button"
+            className="btn btn-primary"
+            disabled={create.isPending}
+            onClick={() => create.mutate({ values: conflict.values, allowDuplicate: true })}
+          >
+            {create.isPending ? 'Saving...' : "It's a different person \u2014 create anyway"}
+          </button>
+          <button type="button" className="btn" disabled={create.isPending} onClick={() => setConflict(null)}>
+            Go back and edit
+          </button>
+        </div>
       </section>
     )
   }
 
   return (
-    <form onSubmit={(e) => void handleSubmit((v) => create.mutateAsync(v).catch(() => undefined))(e)} noValidate aria-label="New customer">
-      {create.isError && !(create.error instanceof ApiError && Object.keys(create.error.fieldErrors).length > 0) && (
+    <form onSubmit={(e) => void handleSubmit((v) => create.mutateAsync({ values: v, allowDuplicate: false }).catch(() => undefined))(e)} noValidate aria-label="New customer">
+      {create.isError && !asDuplicateConflict(create.error) && !(create.error instanceof ApiError && Object.keys(create.error.fieldErrors).length > 0) && (
         <div role="alert" className="notice notice-error">
           {create.error instanceof ApiError ? create.error.message : 'Something went wrong. Please try again.'}
         </div>
