@@ -4,7 +4,7 @@ from typing import Annotated
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
-from app.schemas.job import AssigneeRef
+from app.schemas.job import MAX_DB_INT, AssigneeRef
 
 
 class IntakeStatus(StrEnum):
@@ -67,3 +67,8 @@ class IntakeResolve(BaseModel):
 
     values: dict[IntakeField, Value | None] = Field(default_factory=dict)
     accept_changes: bool = False
+    # The version the person reviewed (review 6.3 H2). If a newer version
+    # was uploaded meanwhile the request is refused with 409, so values
+    # read from one version are never confirmed for another. Optional for
+    # older clients.
+    document_version: int | None = Field(default=None, ge=1, le=MAX_DB_INT)
