@@ -130,6 +130,25 @@ describe('record payment', () => {
     expect(postsTo(fn).length).toBe(1)
   })
 
+  it('sends one request when the form is submitted twice while the first is pending (useOnce)', async () => {
+    let release: (r: Response) => void = () => {}
+    const fn = stubFetch(
+      routes(employeeUser, undefined, {
+        'POST /api/v1/jobs/21/payments': () => new Promise<Response>((res) => (release = res)),
+      }),
+    )
+    renderApp('/jobs/21')
+    const form = await screen.findByRole('form', { name: 'Record a payment' })
+    fireEvent.submit(form)
+    fireEvent.submit(form)
+    await waitFor(() => expect(postsTo(fn).length).toBe(1))
+    await new Promise((r) => setTimeout(r, 30))
+    expect(postsTo(fn).length).toBe(1)
+    release(jsonResponse(201, recordedBody()))
+    await screen.findByText(/Payment of/)
+    expect(postsTo(fn).length).toBe(1)
+  })
+
   it('uses a fresh key after a definite refusal (nothing was recorded)', async () => {
     const fn = stubFetch(
       routes(employeeUser, undefined, {
