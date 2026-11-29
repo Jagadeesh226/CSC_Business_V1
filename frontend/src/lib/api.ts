@@ -77,7 +77,9 @@ type OkOf<O> = O extends { responses: infer R }
     ? JsonOf<A>
     : R extends { 201: infer A }
       ? JsonOf<A>
-      : void
+      : R extends { 202: infer A }
+        ? JsonOf<A>
+        : void
   : never
 type QueryOf<O> = O extends { parameters: { query?: infer Q } } ? Q : never
 type PathParamsOf<O> = O extends { parameters: { path: infer P } } ? P : never
@@ -86,7 +88,9 @@ type BodyOf<O> = O extends { requestBody?: { content: { 'application/json': infe
 export type GetPath = { [P in keyof paths]: paths[P] extends { get: unknown } ? P : never }[keyof paths]
 export type PostPath = { [P in keyof paths]: paths[P] extends { post: unknown } ? P : never }[keyof paths]
 export type PatchPath = { [P in keyof paths]: paths[P] extends { patch: unknown } ? P : never }[keyof paths]
+export type PutPath = { [P in keyof paths]: paths[P] extends { put: unknown } ? P : never }[keyof paths]
 export type DeletePath = { [P in keyof paths]: paths[P] extends { delete: unknown } ? P : never }[keyof paths]
+export type PutBody<P extends PutPath> = BodyOf<OpOf<P, 'put'>>
 export type PatchBody<P extends PatchPath> = BodyOf<OpOf<P, 'patch'>>
 export type GetResponse<P extends GetPath> = OkOf<OpOf<P, 'get'>>
 export type GetQuery<P extends GetPath> = QueryOf<OpOf<P, 'get'>>
@@ -251,8 +255,24 @@ async function request(method: string, path: string, opts: RequestOptions = {}):
   }
 }
 
-/** A file (not JSON) from a GET path, sent with the session cookie. */
-export async function getBlob(path: string, opts: RequestOptions = {}): Promise<Blob> {
+/** The file name the server suggests (Content-Disposition), or null. */
+export function filenameFrom(res: Response): string | null {
+  const header = res.headers.get('Content-Disposition') ?? ''
+  const match = /filename\*?=(?:UTF-8'')?"?([^";]+)"?/i.exec(header)
+  if (!match) return null
+  let name: string
+  try {
+    name = decodeURIComponent(match[1].trim())
+  } catch {
+    name = match[1].trim()
+  }
+  // Only a plain file name is ever used, never a path.
+  name = name.split(/[\\/]/).pop() ?? ''
+  return name || null
+}
+
+/** A file (not JSON) from a GET path, with the name the server suggests. */
+export async function getFile(path: string, opts: RequestOptions = {}): Promise<{ blob: Blob; filename: string | null }> {
   const url = buildUrl(path, opts)
   let res: Response
   try {
@@ -266,7 +286,12 @@ export async function getBlob(path: string, opts: RequestOptions = {}): Promise<
     if (error.kind === 'session_ended') handlers.onSessionEnded?.(error.message)
     throw error
   }
-  return res.blob()
+  return { blob: await res.blob(), filename: filenameFrom(res) }
+}
+
+/** A file (not JSON) from a GET path, sent with the session cookie. */
+export async function getBlob(path: string, opts: RequestOptions = {}): Promise<Blob> {
+  return (await getFile(path, opts)).blob
 }
 
 /** A file (not JSON) from a POST path (for example a receipt PDF). Sent with the session and CSRF token. */
@@ -310,6 +335,12 @@ export const api = {
     ...args: OptsArg<OpOf<P, 'post'>, Omit<RequestOptions, 'body' | 'params' | 'form'> & { form: FormData }>
   ): Promise<PostResponse<P>> {
     return request('POST', path, args[0] as RequestOptions) as Promise<PostResponse<P>>
+  },
+  put<P extends PutPath>(
+    path: P,
+    ...args: OptsArg<OpOf<P, 'put'>, Omit<RequestOptions, 'body' | 'params'> & { body?: PutBody<P> }>
+  ): Promise<OkOf<OpOf<P, 'put'>>> {
+    return request('PUT', path, (args[0] ?? {}) as RequestOptions) as Promise<OkOf<OpOf<P, 'put'>>>
   },
   patch<P extends PatchPath>(
     path: P,

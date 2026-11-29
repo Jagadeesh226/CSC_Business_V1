@@ -100,9 +100,9 @@ describe('sign in', () => {
       'GET /api/v1/auth/me': jsonResponse(401, { detail: 'Not authenticated' }),
       'POST /api/v1/auth/login': jsonResponse(200, { user: employeeUser, csrf_token: 'x' }),
     })
-    renderApp('/vehicles')
+    renderApp('/reports')
     await signIn('ravi@example.com')
-    expect(await screen.findByRole('heading', { name: 'Vehicles & Expiries' })).toBeTruthy()
+    expect(await screen.findByRole('heading', { name: 'Reports & Exports' })).toBeTruthy()
   })
 
   it('clears cached data so a second user never sees the first user’s data', async () => {
@@ -141,7 +141,7 @@ describe('session ended', () => {
     expect(client.getQueryData(['palette', 'customers', 'ravi'])).toBeUndefined()
   })
 
-  // Employee is on /vehicles; a palette search gets a 401, so the session ends there.
+  // Employee is on /reports; a palette search gets a 401, so the session ends there.
   async function endSessionOnReceipts(login: object) {
     stubFetch({
       'GET /api/v1/auth/me': employeeUser,
@@ -152,10 +152,10 @@ describe('session ended', () => {
       'GET /api/v1/work-queue': emptyQueue,
       'POST /api/v1/auth/login': jsonResponse(200, { user: login, csrf_token: 'x' }),
     })
-    renderApp('/vehicles')
-    await screen.findByRole('heading', { name: 'Vehicles & Expiries' })
+    renderApp('/reports')
+    await screen.findByRole('heading', { name: 'Reports & Exports' })
     await userEvent.keyboard('{Control>}k{/Control}')
-    await userEvent.type(await screen.findByRole('combobox'), 'ravi')
+    await userEvent.type(await screen.findByRole('combobox', { name: 'Search customers, jobs and vehicles' }), 'ravi')
     await screen.findByRole('heading', { name: 'Sign in' })
     await userEvent.type(screen.getByLabelText('Email'), 'someone@example.com')
     await userEvent.type(screen.getByLabelText('Password'), 'a-long-password')
@@ -164,7 +164,7 @@ describe('session ended', () => {
 
   it('returns the same user to the page they were on', async () => {
     await endSessionOnReceipts(employeeUser)
-    expect(await screen.findByRole('heading', { name: 'Vehicles & Expiries' })).toBeTruthy()
+    expect(await screen.findByRole('heading', { name: 'Reports & Exports' })).toBeTruthy()
   })
 
   it('does not send a different user to the previous user\u2019s page', async () => {

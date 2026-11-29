@@ -15,12 +15,12 @@ import { ReceiptsPage } from './pages/ReceiptsPage'
 import { ReceiptDetailPage } from './pages/ReceiptDetailPage'
 import { ReportsPage } from './pages/ReportsPage'
 import { NewJobPage } from './pages/NewJobPage'
+import { VehiclesPage } from './pages/VehiclesPage'
+import { VehicleDetailPage } from './pages/VehicleDetailPage'
+import { RemindersPage } from './pages/RemindersPage'
+import { NotificationsPage } from './pages/NotificationsPage'
 import { NotFoundPage } from './pages/NotFoundPage'
 
-const PLACEHOLDERS: { path: string; title: string }[] = [
-  { path: 'vehicles', title: 'Vehicles & Expiries' },
-  { path: 'vehicles/:id', title: 'Vehicle' },
-]
 const ADMIN_PLACEHOLDERS: { path: string; title: string }[] = [
   { path: 'services', title: 'Services' },
   { path: 'users', title: 'Users' },
@@ -49,10 +49,11 @@ export function AppRoutes() {
             <Route path="jobs/:id" element={<JobDetailPage />} />
             <Route path="receipts" element={<ReceiptsPage />} />
             <Route path="receipts/:id" element={<ReceiptDetailPage />} />
+            <Route path="vehicles" element={<VehiclesPage />} />
+            <Route path="vehicles/:id" element={<VehicleDetailPage />} />
+            <Route path="reminders" element={<RemindersPage />} />
+            <Route path="notifications" element={<NotificationsPage />} />
             <Route path="reports" element={<ReportsPage />} />
-            {PLACEHOLDERS.map((p) => (
-              <Route key={p.path} path={p.path} element={<Placeholder title={p.title} />} />
-            ))}
             <Route element={<RequireAdmin />}>
               {ADMIN_PLACEHOLDERS.map((p) => (
                 <Route key={p.path} path={p.path} element={<Placeholder title={p.title} />} />
