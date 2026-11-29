@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ApiError, api } from '../lib/api'
 import { useOnce } from '../lib/hooks'
 import { newIdempotencyKey } from '../lib/ids'
+import { clearPending, loadPending, savePending, type PendingPayment } from '../lib/pendingPayment'
 import { PAYMENT_METHODS, formatDateTime, formatMoney, paymentMethodLabel, paymentStateLabel } from '../lib/format'
 import type { Job, Payment, PaymentMethod, PaymentRecorded } from '../lib/types'
 import { Field } from './Field'
@@ -41,18 +42,33 @@ export function PaymentsPanel({ job, isAdmin, canRecord }: { job: Job; isAdmin: 
   const notice = useRef<HTMLDivElement>(null)
   // The key of a payment attempt whose outcome we may not know. It lives here, not in
   // the form, so a refetch that remounts the form can never lose it.
-  const attemptKey = useRef<string | null>(null)
+  // A payment left unconfirmed before a reload or navigation is restored from this tab's sessionStorage.
+  const [pending] = useState<PendingPayment | null>(() => loadPending(job.id))
+  const attemptKey = useRef<string | null>(pending?.key ?? null)
   const attempt = {
     // The key of the payment being attempted: made once, reused until its outcome is known.
     get: () => (attemptKey.current ??= newIdempotencyKey()),
+    // Stored from the moment of sending, until the outcome is known.
+    begin: (values: Omit<PendingPayment, 'key' | 'savedAt'>) => {
+      const key = (attemptKey.current ??= newIdempotencyKey())
+      savePending(job.id, { key, ...values })
+      return key
+    },
     clear: () => {
       attemptKey.current = null
+      clearPending(job.id)
     },
   }
   const [voidedNotice, setVoidedNotice] = useState('')
   const voidedRef = useRef<HTMLDivElement>(null)
-  const [outcomeNotice, setOutcomeNotice] = useState('')
+  const [outcomeNotice, setOutcomeNotice] = useState(pending ? UNKNOWN_NOTICE : '')
   const [focusAmount, setFocusAmount] = useState(false)
+
+  // Something was left unconfirmed: look at the real list before anything is resent.
+  useEffect(() => {
+    if (pending) void qc.invalidateQueries({ queryKey: ['job', job.id] })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
 
   // The Void button is gone once its payment is voided, so focus moves to the confirmation.
   useEffect(() => {
@@ -230,6 +246,7 @@ export function PaymentsPanel({ job, isAdmin, canRecord }: { job: Job; isAdmin: 
           jobId={job.id}
           balance={balance}
           attempt={attempt}
+          restored={pending}
           focusOnMount={focusAmount}
           onOutcome={(text) => {
             setOutcomeNotice(text)
@@ -282,24 +299,26 @@ function RecordPaymentForm({
   jobId,
   balance,
   attempt,
+  restored,
   focusOnMount,
   onOutcome,
   onRecorded,
 }: {
   jobId: number
   balance: string
-  attempt: { get: () => string; clear: () => void }
+  attempt: { begin: (v: Omit<PendingPayment, 'key' | 'savedAt'>) => string; clear: () => void }
+  restored: PendingPayment | null
   focusOnMount: boolean
   onOutcome: (notice: string) => void
   onRecorded: (r: PaymentRecorded) => void
 }) {
   const once = useOnce()
   // null = the person has not typed an amount, so it follows the balance.
-  const [typedAmount, setTypedAmount] = useState<string | null>(null)
+  const [typedAmount, setTypedAmount] = useState<string | null>(restored?.amount ?? null)
   const amount = typedAmount ?? (Number(balance) > 0 ? Number(balance).toFixed(2) : '')
-  const [method, setMethod] = useState<PaymentMethod>('cash')
-  const [reference, setReference] = useState('')
-  const [notes, setNotes] = useState('')
+  const [method, setMethod] = useState<PaymentMethod>(restored?.method ?? 'cash')
+  const [reference, setReference] = useState(restored?.reference ?? '')
+  const [notes, setNotes] = useState(restored?.notes ?? '')
   const [touched, setTouched] = useState(false)
   const amountInput = useRef<HTMLInputElement>(null)
 
@@ -354,7 +373,7 @@ function RecordPaymentForm({
       reference: reference.trim(),
       notes: notes.trim(),
     }
-    const key = attempt.get()
+    const key = attempt.begin(values)
     void once(() => mutation.mutateAsync({ key, ...values }))
   }
 

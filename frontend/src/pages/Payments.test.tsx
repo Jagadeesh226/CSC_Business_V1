@@ -58,6 +58,7 @@ const keyOf = (call: [string, RequestInit]) => (call[1].headers as Record<string
 
 beforeEach(() => {
   document.cookie = 'csc_csrf=tok'
+  sessionStorage.clear()
 })
 afterEach(() => vi.unstubAllGlobals())
 
@@ -393,5 +394,134 @@ describe('payment list and void', () => {
     const notice = screen.getByText(/Payment of ₹400\.00 voided\. Receipt RCP-2026-000001 is now cancelled\./)
     expect(notice.getAttribute('role')).toBe('status')
     expect(document.activeElement).toBe(notice)
+  })
+})
+
+describe('unconfirmed payment survives a reload (sessionStorage)', () => {
+  const storeKey = (jobId = 21) => `csc.pendingPayment.${jobId}`
+  const stored = (over: Record<string, unknown> = {}) =>
+    JSON.stringify({ key: 'stored-key-12345', amount: '400.00', method: 'upi', reference: 'UTR9', notes: 'n1', savedAt: Date.now(), ...over })
+
+  it('restores key and values after a reload and resubmits with the SAME key', async () => {
+    let n = 0
+    const fn = stubFetch(
+      routes(employeeUser, undefined, {
+        'POST /api/v1/jobs/21/payments': () => {
+          n += 1
+          if (n === 1) throw new TypeError('network down')
+          return jsonResponse(200, recordedBody({ replayed: true }))
+        },
+      }),
+    )
+    const first = renderApp('/jobs/21')
+    const amount = await screen.findByLabelText('Amount received (INR)')
+    await user.clear(amount)
+    await user.type(amount, '400')
+    await user.selectOptions(screen.getByLabelText('Method'), 'upi')
+    await user.type(screen.getByLabelText('Transaction reference'), 'UTR9')
+    await user.click(screen.getByRole('button', { name: 'Record payment' }))
+    await screen.findByText(/We couldn't confirm this payment/)
+    const sentKey = keyOf(postsTo(fn)[0])
+    expect(JSON.parse(sessionStorage.getItem(storeKey()) ?? '{}')).toMatchObject({ key: sentKey, amount: '400.00', method: 'upi', reference: 'UTR9' })
+    first.unmount() // a reload
+
+    renderApp('/jobs/21')
+    expect(await screen.findByText(/We couldn't confirm this payment/)).toBeTruthy()
+    expect((await screen.findByLabelText('Amount received (INR)') as HTMLInputElement).value).toBe('400.00')
+    expect((screen.getByLabelText('Method') as HTMLSelectElement).value).toBe('upi')
+    expect((screen.getByLabelText('Transaction reference') as HTMLInputElement).value).toBe('UTR9')
+    await user.click(screen.getByRole('button', { name: 'Record payment' }))
+    await screen.findByText(/already recorded earlier/)
+    expect(keyOf(postsTo(fn)[1])).toBe(sentKey)
+    expect(sessionStorage.getItem(storeKey())).toBeNull() // success clears
+  })
+
+  it('loads the payments list when it restores an attempt', async () => {
+    sessionStorage.setItem(storeKey(), stored())
+    const fn = stubFetch(routes(employeeUser))
+    renderApp('/jobs/21')
+    await screen.findByText(/We couldn't confirm this payment/)
+    await waitFor(() => expect(fn.mock.calls.filter(([u, i]) => String(u).endsWith('/jobs/21/payments') && (i as RequestInit).method === 'GET').length).toBeGreaterThanOrEqual(1))
+  })
+
+  it('uses the stored key on the next submit', async () => {
+    sessionStorage.setItem(storeKey(), stored())
+    const fn = stubFetch(routes(employeeUser, undefined, { 'POST /api/v1/jobs/21/payments': jsonResponse(201, recordedBody()) }))
+    renderApp('/jobs/21')
+    await user.click(await screen.findByRole('button', { name: 'Record payment' }))
+    await screen.findByText(/Payment of/)
+    expect(keyOf(postsTo(fn)[0])).toBe('stored-key-12345')
+  })
+
+  it('clears storage on a definite refusal and on 409', async () => {
+    for (const [status, detail] of [[422, 'Nothing is due.'], [409, 'key used']] as const) {
+      sessionStorage.clear()
+      stubFetch(routes(employeeUser, undefined, { 'POST /api/v1/jobs/21/payments': jsonResponse(status, { detail }) }))
+      const { unmount } = renderApp('/jobs/21')
+      await user.click(await screen.findByRole('button', { name: 'Record payment' }))
+      await waitFor(() => expect(screen.queryByText('Recording...')).toBeNull())
+      await screen.findByRole('alert')
+      expect(sessionStorage.getItem(storeKey())).toBeNull()
+      unmount()
+    }
+  })
+
+  it('keeps the entry after a server error', async () => {
+    stubFetch(routes(employeeUser, undefined, { 'POST /api/v1/jobs/21/payments': jsonResponse(503, { detail: 'down' }) }))
+    renderApp('/jobs/21')
+    await user.click(await screen.findByRole('button', { name: 'Record payment' }))
+    await screen.findByText(/We couldn't confirm this payment/)
+    expect(sessionStorage.getItem(storeKey())).not.toBeNull()
+  })
+
+  it('ignores and removes an entry older than 24 hours, or a malformed one', async () => {
+    sessionStorage.setItem(storeKey(), stored({ savedAt: Date.now() - 25 * 3600 * 1000 }))
+    const fn = stubFetch(routes(employeeUser, undefined, { 'POST /api/v1/jobs/21/payments': jsonResponse(201, recordedBody()) }))
+    const first = renderApp('/jobs/21')
+    await screen.findByLabelText('Amount received (INR)')
+    expect(screen.queryByText(/We couldn't confirm this payment/)).toBeNull()
+    expect(sessionStorage.getItem(storeKey())).toBeNull()
+    first.unmount()
+    sessionStorage.setItem(storeKey(), '{not json')
+    renderApp('/jobs/21')
+    await user.click(await screen.findByRole('button', { name: 'Record payment' }))
+    await screen.findByText(/Payment of/)
+    expect(keyOf(postsTo(fn)[0])).not.toBe('stored-key-12345')
+  })
+
+  it('keeps entries per job', async () => {
+    sessionStorage.setItem(storeKey(22), stored())
+    stubFetch(routes(employeeUser))
+    renderApp('/jobs/21')
+    await screen.findByLabelText('Amount received (INR)')
+    expect(screen.queryByText(/We couldn't confirm this payment/)).toBeNull()
+    expect(sessionStorage.getItem(storeKey(22))).not.toBeNull()
+  })
+
+  it('still records when sessionStorage throws', async () => {
+    const blocked = () => {
+      throw new Error('blocked')
+    }
+    const spies = [
+      vi.spyOn(Storage.prototype, 'getItem').mockImplementation(blocked),
+      vi.spyOn(Storage.prototype, 'setItem').mockImplementation(blocked),
+      vi.spyOn(Storage.prototype, 'removeItem').mockImplementation(blocked),
+    ]
+    const fn = stubFetch(routes(employeeUser, undefined, { 'POST /api/v1/jobs/21/payments': jsonResponse(201, recordedBody()) }))
+    renderApp('/jobs/21')
+    await user.click(await screen.findByRole('button', { name: 'Record payment' }))
+    await screen.findByText(/Payment of/)
+    expect(postsTo(fn).length).toBe(1)
+    spies.forEach((spy) => spy.mockRestore())
+  })
+
+  it('never uses localStorage', async () => {
+    const spy = vi.spyOn(Storage.prototype, 'setItem')
+    stubFetch(routes(employeeUser, undefined, { 'POST /api/v1/jobs/21/payments': () => { throw new TypeError('x') } }))
+    renderApp('/jobs/21')
+    await user.click(await screen.findByRole('button', { name: 'Record payment' }))
+    await screen.findByText(/We couldn't confirm/)
+    expect(localStorage.length).toBe(0)
+    spy.mockRestore()
   })
 })

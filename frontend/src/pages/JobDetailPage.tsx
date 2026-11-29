@@ -115,7 +115,7 @@ export function JobDetailPage() {
 
       <section className="section card" aria-labelledby="pay-heading">
         <h2 id="pay-heading">Payments</h2>
-        <PaymentsPanel job={j} isAdmin={isAdmin} canRecord={canRecord} />
+        <PaymentsPanel key={j.id} job={j} isAdmin={isAdmin} canRecord={canRecord} />
       </section>
 
       <section className="section card" aria-labelledby="history-heading">
