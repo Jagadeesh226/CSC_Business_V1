@@ -139,6 +139,10 @@ def test_collections_today(client, admin_user, make_job, make_user, make_client)
     assert body["date_from"] == today
     assert body["label"] == "Collections"
     assert "not profit" in body["note"]
+    # Staff read this note: plain words, no API field names.
+    assert "voids_in_period" not in body["note"]
+    assert "'voided'" not in body["note"]
+    assert "_" not in body["note"]
     assert (body["count"], body["total"]) == (4, "210.00")
     assert body["by_method"] == [
         {"method": "cash", "count": 2, "total": "140.00"},
