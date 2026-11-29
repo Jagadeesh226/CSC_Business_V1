@@ -3,7 +3,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tansta
 import { ApiError, api, getFile, type PostBody } from '../lib/api'
 import { formatDateTime } from '../lib/format'
 import type { ExportRead } from '../lib/types'
-import { errorText } from '../lib/vehicles'
+import { errorText, useNow } from '../lib/vehicles'
 import { Field } from './Field'
 import { Pagination } from './Pagination'
 import { Empty, ErrorNotice, Loading } from './Status'
@@ -55,6 +55,7 @@ export function ExportsSection() {
   const [page, setPage] = useState(1)
   const [notice, setNotice] = useState('')
   const noticeRef = useRef<HTMLDivElement>(null)
+  const now = useNow(30_000) // a file whose day passes while the page is open stops offering Download
 
   const list = useQuery({
     queryKey: ['exports', page],
@@ -113,7 +114,7 @@ export function ExportsSection() {
             </thead>
             <tbody>
               {items.map((e) => (
-                <ExportRow key={e.id} item={e} onRequested={requested} />
+                <ExportRow key={e.id} item={e} now={now} onRequested={requested} />
               ))}
             </tbody>
           </table>
@@ -236,7 +237,7 @@ function RequestForm({ onRequested }: { onRequested: (e: ExportRead) => void }) 
 
 const FALLBACK_NAME = (e: ExportRead) => `${e.kind}.xlsx`
 
-function ExportRow({ item: e, onRequested }: { item: ExportRead; onRequested: (e: ExportRead) => void }) {
+function ExportRow({ item: e, now, onRequested }: { item: ExportRead; now: number; onRequested: (e: ExportRead) => void }) {
   const qc = useQueryClient()
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState('')
@@ -279,7 +280,7 @@ function ExportRow({ item: e, onRequested }: { item: ExportRead; onRequested: (e
     }
   }
 
-  const expired = e.status === 'expired' || (e.status === 'completed' && pastExpiry(e, Date.now()))
+  const expired = e.status === 'expired' || (e.status === 'completed' && pastExpiry(e, now))
   const ready = e.status === 'completed' && !expired && !gone
   const label = `${KIND_LABELS[e.kind]} export from ${formatDateTime(e.created_at)}`
   return (
