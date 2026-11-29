@@ -89,3 +89,73 @@ export function makeChecklist(status?: string) {
 }
 
 export const noFees = { items: [], totals: { service: '0.00', third_party: '0.00', department: '0.00', total: '0.00' } }
+
+export function makeExpiry(over: Record<string, unknown> = {}) {
+  return {
+    expiry_type: 'insurance',
+    valid_until: '2026-12-20',
+    days_left: 21,
+    source: 'manual',
+    source_document_id: null,
+    recorded_by: { id: 2, name: 'Ravi Employee' },
+    recorded_at: '2026-11-20T05:00:00Z',
+    ...over,
+  }
+}
+
+/** A vehicle as the server returns it: chassis and engine masked. */
+export function makeVehicle(over: Record<string, unknown> = {}) {
+  return {
+    id: 5,
+    customer: { id: 7, name: 'Ravi Kumar' },
+    registration_number: 'KA01AB1234',
+    category: 'two_wheeler',
+    owner_name: 'Ravi Kumar',
+    chassis_number: '****4321',
+    engine_number: '****8765',
+    identifiers_masked: true,
+    assigned_to: { id: 2, name: 'Ravi Employee' },
+    contact_phone: null,
+    contact_phone_source: null,
+    challan_status: 'unknown',
+    challan_checked_at: null,
+    is_active: true,
+    created_at: '2026-11-01T00:00:00Z',
+    updated_at: '2026-11-01T00:00:00Z',
+    expiries: [makeExpiry()],
+    ...over,
+  }
+}
+
+export function makeReminder(over: Record<string, unknown> = {}) {
+  return {
+    id: 81,
+    vehicle: { id: 5, registration_number: 'KA01AB1234', customer_id: 7, customer_name: 'Ravi Kumar', assigned_to: { id: 2, name: 'Ravi Employee' } },
+    expiry_type: 'insurance',
+    valid_until: '2026-12-20',
+    days_left: 21,
+    status: 'ready_to_send',
+    whatsapp_link: 'https://wa.me/919876543210?text=Hello',
+    created_at: '2026-11-20T05:00:00Z',
+    closed_at: null,
+    closed_by: null,
+    close_reason: null,
+    ...over,
+  }
+}
+
+export function makeLookup(over: Record<string, unknown> = {}) {
+  return {
+    id: 91,
+    vehicle_id: 5,
+    status: 'queued',
+    provider: 'fake',
+    requested_by: { id: 2, name: 'Ravi Employee' },
+    created_at: '2026-11-29T05:00:00Z',
+    finished_at: null,
+    failure_reason: null,
+    result: null,
+    captcha_expires_at: null,
+    ...over,
+  }
+}

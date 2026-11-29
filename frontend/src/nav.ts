@@ -11,6 +11,7 @@ export const NAV_ITEMS: NavItem[] = [
   { to: '/jobs', label: 'Jobs' },
   { to: '/documents', label: 'Documents' },
   { to: '/vehicles', label: 'Vehicles & Expiries' },
+  { to: '/reminders', label: 'Reminders' },
   { to: '/receipts', label: 'Receipts' },
   { to: '/reports', label: 'Reports & Exports' },
   { to: '/services', label: 'Services', adminOnly: true },

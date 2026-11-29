@@ -95,8 +95,8 @@ describe('navigation by role', () => {
   })
 
   it('opens placeholder pages for other screens', async () => {
-    stubFetch({ 'GET /api/v1/auth/me': employeeUser })
-    renderApp('/vehicles')
+    stubFetch({ 'GET /api/v1/auth/me': adminUser })
+    renderApp('/services')
     expect(await screen.findByText('Coming in a later step.')).toBeTruthy()
   })
 })

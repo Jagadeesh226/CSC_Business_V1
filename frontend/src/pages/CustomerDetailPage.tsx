@@ -1,16 +1,18 @@
 import { useRef, useState, type KeyboardEvent } from 'react'
-import { Link, useParams, useSearchParams } from 'react-router-dom'
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useMe } from '../auth/useAuth'
 import { ApiError, api } from '../lib/api'
 import { documentStatusLabel, reviewPath, uploadDocument } from '../lib/documents'
 import { ACCEPT, validateUpload } from '../lib/files'
 import { formatDate, formatDateTime, formatMoney } from '../lib/format'
+import { expiryLabel } from '../lib/vehicles'
 import { CustomerEdit } from '../components/CustomerEdit'
 import { DocumentActions } from '../components/DocumentActions'
 import { Field } from '../components/Field'
 import { JobsTable } from '../components/JobsTable'
 import { Pagination } from '../components/Pagination'
+import { VehicleFormDialog } from '../components/VehicleFormDialog'
 import { Empty, ErrorNotice, Loading } from '../components/Status'
 
 type TabKey = 'overview' | 'jobs' | 'documents' | 'vehicles' | 'receipts' | 'activity'
@@ -126,7 +128,7 @@ export function CustomerDetailPage() {
         {active === 'overview' && <Overview customerId={c.id} />}
         {active === 'jobs' && <CustomerJobs customerId={c.id} />}
         {active === 'documents' && <CustomerDocuments customerId={c.id} />}
-        {active === 'vehicles' && <CustomerVehicles customerId={c.id} />}
+        {active === 'vehicles' && <CustomerVehicles customer={{ id: c.id, name: c.name }} />}
         {active === 'receipts' && <CustomerReceipts customerId={c.id} />}
         {active === 'activity' && isAdmin && <CustomerActivity customerId={c.id} />}
       </div>
@@ -350,42 +352,69 @@ function UploadDocument({ customerId }: { customerId: number }) {
   )
 }
 
-function CustomerVehicles({ customerId }: { customerId: number }) {
+function CustomerVehicles({ customer }: { customer: { id: number; name: string } }) {
+  const me = useMe()
+  const navigate = useNavigate()
+  const qc = useQueryClient()
+  const [adding, setAdding] = useState(false)
   const vehicles = useQuery({
-    queryKey: ['vehicles', { customer_id: customerId }],
-    queryFn: () => api.get('/api/v1/vehicles', { query: { customer_id: customerId, page_size: 100 } }),
+    queryKey: ['vehicles', { customer_id: customer.id }],
+    queryFn: () => api.get('/api/v1/vehicles', { query: { customer_id: customer.id, page_size: 100 } }),
   })
-  if (vehicles.isPending) return <Loading label="Loading vehicles..." />
-  if (vehicles.isError) return <ErrorNotice error={vehicles.error} onRetry={() => void vehicles.refetch()} />
-  if (vehicles.data.items.length === 0) return <Empty>No vehicles recorded for this customer.</Empty>
   return (
-    <div className="table-wrap">
-      <table>
-        <caption className="visually-hidden">Vehicles</caption>
-        <thead>
-          <tr>
-            <th scope="col">Registration</th>
-            <th scope="col">Owner</th>
-            <th scope="col">Expiries</th>
-          </tr>
-        </thead>
-        <tbody>
-          {vehicles.data.items.map((v) => (
-            <tr key={v.id}>
-              <td>{v.registration_number}</td>
-              <td>{v.owner_name ?? '-'}</td>
-              <td>
-                {v.expiries.filter((e) => e.valid_until).length === 0
-                  ? '-'
-                  : v.expiries
-                      .filter((e) => e.valid_until)
-                      .map((e) => `${e.expiry_type}: ${formatDate(e.valid_until)}`)
-                      .join(', ')}
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+    <div>
+      <p>
+        <button type="button" className="btn btn-primary" onClick={() => setAdding(true)}>
+          Add vehicle
+        </button>
+      </p>
+      {vehicles.isPending && <Loading label="Loading vehicles..." />}
+      {vehicles.isError && <ErrorNotice error={vehicles.error} onRetry={() => void vehicles.refetch()} />}
+      {vehicles.data && vehicles.data.items.length === 0 && <Empty>No vehicles recorded for this customer.</Empty>}
+      {vehicles.data && vehicles.data.items.length > 0 && (
+        <div className="table-wrap">
+          <table>
+            <caption className="visually-hidden">Vehicles</caption>
+            <thead>
+              <tr>
+                <th scope="col">Registration</th>
+                <th scope="col">Owner</th>
+                <th scope="col">Expiries</th>
+              </tr>
+            </thead>
+            <tbody>
+              {vehicles.data.items.map((v) => (
+                <tr key={v.id}>
+                  <td>
+                    <Link to={`/vehicles/${v.id}`}>{v.registration_number}</Link>
+                  </td>
+                  <td>{v.owner_name ?? '-'}</td>
+                  <td>
+                    {v.expiries.filter((e) => e.valid_until).length === 0
+                      ? '-'
+                      : v.expiries
+                          .filter((e) => e.valid_until)
+                          .map((e) => `${expiryLabel(e.expiry_type)}: ${formatDate(e.valid_until)}`)
+                          .join(', ')}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {adding && (
+        <VehicleFormDialog
+          mode={{ kind: 'create', customer }}
+          isAdmin={me.data?.role === 'admin'}
+          meId={me.data?.id}
+          onClose={() => setAdding(false)}
+          onSaved={(v) => {
+            void qc.invalidateQueries({ queryKey: ['vehicles'] })
+            navigate(`/vehicles/${v.id}`)
+          }}
+        />
+      )}
     </div>
   )
 }

@@ -11,6 +11,7 @@ interface TileData {
   label: string
   value: number
   attention?: boolean
+  to?: string
 }
 
 function Tiles({ tiles }: { tiles: TileData[] }) {
@@ -19,7 +20,7 @@ function Tiles({ tiles }: { tiles: TileData[] }) {
       {tiles.map((t) => (
         <li key={t.label} className={t.attention && t.value > 0 ? 'tile tile-attention' : 'tile'}>
           <span className="value">{t.value}</span>
-          <span className="label">{t.label}</span>
+          <span className="label">{t.to ? <Link to={t.to}>{t.label}</Link> : t.label}</span>
           {t.attention && t.value > 0 && <span className="label"> (needs attention)</span>}
         </li>
       ))}
@@ -56,7 +57,7 @@ export function DashboardPage() {
           <Tiles
             tiles={[
               { label: 'Documents to review', value: queue.data.documents_to_review },
-              { label: 'Reminders to send', value: queue.data.reminders_to_send },
+              { label: 'Reminders to send', value: queue.data.reminders_to_send, to: '/reminders' },
               { label: 'Unread notifications', value: queue.data.unread_notifications },
               { label: 'Jobs missing documents', value: queue.data.jobs_missing_documents },
               { label: 'Jobs ready to submit', value: queue.data.jobs_ready_to_submit },

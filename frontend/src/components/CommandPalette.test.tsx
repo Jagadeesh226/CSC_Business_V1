@@ -4,6 +4,7 @@ import { screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { AppRoutes } from '../routes'
 import { emptyDashboard, emptyQueue, employeeUser, renderApp, renderWithProviders, stubFetch } from '../test/utils'
+import { makeVehicle } from '../test/fixtures'
 
 afterEach(() => vi.unstubAllGlobals())
 
@@ -19,6 +20,9 @@ function setup() {
     'GET /api/v1/jobs': page([
       { id: 9, job_number: 'J-0009', title: 'RC renewal', status: 'pending', customer: { id: 7, name: 'Ravi Kumar', phone: null } },
     ]),
+    'GET /api/v1/vehicles/3': makeVehicle({ id: 3 }),
+    'GET /api/v1/reminders': page([]),
+    'GET /api/v1/vehicles/3/lookups': { items: [] },
     'GET /api/v1/vehicles': page([
       { id: 3, registration_number: 'KA01AB1234', owner_name: 'Ravi Kumar', customer: { id: 7, name: 'Ravi Kumar' } },
     ]),
@@ -60,7 +64,7 @@ describe('command palette', () => {
     await userEvent.keyboard('{ArrowUp}{ArrowUp}')
     expect(options()[2].getAttribute('aria-selected')).toBe('true') // wraps to last
     await userEvent.keyboard('{Enter}')
-    expect(await screen.findByRole('heading', { name: 'Vehicle' })).toBeTruthy()
+    expect(await screen.findByRole('heading', { name: 'KA01AB1234' })).toBeTruthy()
     expect(screen.queryByRole('dialog')).toBeNull()
   })
 
