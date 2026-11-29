@@ -103,3 +103,7 @@ label.check input { width: 1.25rem; height: 1.25rem; }
 .raw-text { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 14rem; overflow: auto; padding: var(--space-3); background: var(--color-surface-muted); border-radius: var(--radius-md); }
 .doc-actions { display: inline-flex; flex-wrap: wrap; gap: var(--space-2); }
 .dialog textarea { width: 100%; font: inherit; }
+.receipt-frame { display: block; width: 100%; height: 70vh; min-height: 20rem; border: 1px solid var(--color-border); border-radius: var(--radius-md); background: var(--color-surface-muted); margin-bottom: var(--space-3); }
+.receipt-cancelled { border: 2px solid var(--color-danger); }
+.status-cancelled { color: var(--color-danger); font-weight: 700; }
+.totals-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr)); gap: var(--space-4); }

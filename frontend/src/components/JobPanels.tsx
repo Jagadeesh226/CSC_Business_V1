@@ -1,7 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { api } from '../lib/api'
-import { formatDateTime, formatMoney, paymentStateLabel, statusLabel } from '../lib/format'
-import type { Job } from '../lib/types'
+import { formatDateTime, statusLabel } from '../lib/format'
 import { Empty, ErrorNotice, Loading } from './Status'
 
 export function StatusHistory({ jobId }: { jobId: number }) {
@@ -37,34 +36,6 @@ export function StatusHistory({ jobId }: { jobId: number }) {
           ))}
         </tbody>
       </table>
-    </div>
-  )
-}
-
-export function PaymentSummaryView({ job }: { job: Job }) {
-  const s = job.payment_summary
-  if (!s) return <Empty>No payment information.</Empty>
-  return (
-    <div>
-      <dl className="facts">
-        <div>
-          <dt>Fees total</dt>
-          <dd>{formatMoney(s.fees_total)}</dd>
-        </div>
-        <div>
-          <dt>Paid</dt>
-          <dd>{formatMoney(s.paid)}</dd>
-        </div>
-        <div>
-          <dt>Balance</dt>
-          <dd>{formatMoney(s.balance)}</dd>
-        </div>
-        <div>
-          <dt>Payment status</dt>
-          <dd>{paymentStateLabel(s.state)}</dd>
-        </div>
-      </dl>
-      <p className="hint">Recording payments and receipts comes in a later step.</p>
     </div>
   )
 }

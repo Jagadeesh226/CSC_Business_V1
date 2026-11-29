@@ -1,0 +1,274 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { adminUser, employeeUser, jsonResponse, renderApp, stubFetch } from '../test/utils'
+import { makeChecklist, makeJob, noFees, page } from '../test/fixtures'
+
+const user = userEvent.setup({ applyAccept: false })
+
+const unpaid = { fees_total: '1000.00', paid: '0.00', balance: '1000.00', state: 'unpaid' as const }
+const afterPay = { fees_total: '1000.00', paid: '400.00', balance: '600.00', state: 'partial' as const }
+const receipt = {
+  id: 61,
+  receipt_number: 'RCP-2026-000001',
+  issued_at: '2026-11-28T06:00:00Z',
+  issued_by: { id: 2, name: 'Ravi Employee' },
+  cancelled: false,
+  cancelled_at: null,
+  cancel_reason: null,
+}
+function makePayment(over: Record<string, unknown> = {}) {
+  return {
+    id: 51,
+    job_id: 21,
+    amount: '400.00',
+    method: 'upi',
+    reference_number: 'UTR123',
+    notes: null,
+    status: 'received',
+    received_at: '2026-11-28T06:00:00Z',
+    recorded_by: { id: 2, name: 'Ravi Employee' },
+    voided_at: null,
+    voided_by: null,
+    void_reason: null,
+    receipt,
+    ...over,
+  }
+}
+const recordedBody = (over: Record<string, unknown> = {}) => ({ ...makePayment(), summary: afterPay, replayed: false, ...over })
+
+function routes(me: object, job = makeJob({ payment_summary: unpaid }), extra: Record<string, unknown> = {}) {
+  return {
+    'GET /api/v1/auth/me': me,
+    'GET /api/v1/jobs/21': job,
+    'GET /api/v1/jobs/21/checklist': makeChecklist(),
+    'GET /api/v1/customers/7/documents': [],
+    'GET /api/v1/jobs/21/fees': noFees,
+    'GET /api/v1/jobs/21/status-history': [],
+    'GET /api/v1/users': page([employeeUser, adminUser]),
+    'GET /api/v1/jobs/21/payments': { items: [], summary: job.payment_summary },
+    ...extra,
+  }
+}
+
+function postsTo(fn: ReturnType<typeof stubFetch>) {
+  return fn.mock.calls.filter(([u, i]) => String(u).endsWith('/jobs/21/payments') && (i as RequestInit).method === 'POST') as [string, RequestInit][]
+}
+const keyOf = (call: [string, RequestInit]) => (call[1].headers as Record<string, string>)['Idempotency-Key']
+
+beforeEach(() => {
+  document.cookie = 'csc_csrf=tok'
+})
+afterEach(() => vi.unstubAllGlobals())
+
+describe('record payment', () => {
+  it('prefills the balance, sends an Idempotency-Key and shows the receipt with a Print button', async () => {
+    const fn = stubFetch(routes(employeeUser, undefined, { 'POST /api/v1/jobs/21/payments': jsonResponse(201, recordedBody()) }))
+    renderApp('/jobs/21')
+    const amount = await screen.findByLabelText('Amount received (INR)')
+    expect((amount as HTMLInputElement).value).toBe('1000.00')
+    await user.clear(amount)
+    await user.type(amount, '400')
+    await user.selectOptions(screen.getByLabelText('Method'), 'upi')
+    await user.type(screen.getByLabelText('Transaction reference'), 'UTR123')
+    await user.click(screen.getByRole('button', { name: 'Record payment' }))
+
+    expect(await screen.findByText(/Payment of ₹400\.00 recorded\. Receipt RCP-2026-000001/)).toBeTruthy()
+    const [call] = postsTo(fn)
+    expect(keyOf(call)).toMatch(/^[A-Za-z0-9._:-]{8,100}$/)
+    expect((call[1].headers as Record<string, string>)['X-CSRF-Token']).toBe('tok')
+    expect(JSON.parse(String(call[1].body))).toEqual({ amount: '400', method: 'upi', reference_number: 'UTR123', notes: null })
+    expect(screen.getByRole('button', { name: /Print receipt/ })).toBeTruthy()
+    expect(screen.getByRole('link', { name: /Open receipt RCP-2026-000001/ }).getAttribute('href')).toBe('/receipts/61')
+    // nothing was printed automatically
+    expect(fn.mock.calls.some(([u]) => String(u).includes('/print'))).toBe(false)
+  })
+
+  it('reuses the same key when the same payment is retried after a network failure, then uses a new key after success', async () => {
+    let n = 0
+    const fn = stubFetch(
+      routes(employeeUser, undefined, {
+        'POST /api/v1/jobs/21/payments': () => {
+          n += 1
+          if (n === 1) throw new TypeError('network down')
+          return jsonResponse(201, recordedBody())
+        },
+      }),
+    )
+    renderApp('/jobs/21')
+    await screen.findByLabelText('Amount received (INR)')
+    await user.click(screen.getByRole('button', { name: 'Record payment' }))
+    expect(await screen.findByText(/Can't reach the server/)).toBeTruthy()
+    expect(screen.getByText(/will not be recorded twice/)).toBeTruthy()
+    await user.click(screen.getByRole('button', { name: 'Record payment' }))
+    await screen.findByText(/Payment of ₹400\.00 recorded/)
+    const [first, second] = postsTo(fn)
+    expect(keyOf(second)).toBe(keyOf(first))
+
+    // A genuinely new payment gets a new key.
+    await user.click(screen.getByRole('button', { name: 'Record another payment' }))
+    await user.click(await screen.findByRole('button', { name: 'Record payment' }))
+    await waitFor(() => expect(postsTo(fn).length).toBe(3))
+    expect(keyOf(postsTo(fn)[2])).not.toBe(keyOf(first))
+  })
+
+  it('sends one request with one key on a double click', async () => {
+    let release: (r: Response) => void = () => {}
+    const fn = stubFetch(
+      routes(employeeUser, undefined, {
+        'POST /api/v1/jobs/21/payments': () => new Promise<Response>((res) => (release = res)),
+      }),
+    )
+    renderApp('/jobs/21')
+    const button = await screen.findByRole('button', { name: 'Record payment' })
+    fireEvent.click(button)
+    fireEvent.click(button)
+    await waitFor(() => expect(postsTo(fn).length).toBe(1))
+    expect((screen.getByRole('button', { name: 'Recording...' }) as HTMLButtonElement).disabled).toBe(true)
+    release(jsonResponse(201, recordedBody()))
+    await screen.findByText(/Payment of/)
+    expect(postsTo(fn).length).toBe(1)
+  })
+
+  it('uses a new key when the amount changes after a refusal', async () => {
+    const fn = stubFetch(
+      routes(employeeUser, undefined, {
+        'POST /api/v1/jobs/21/payments': jsonResponse(422, { detail: 'The amount is more than the balance due (Rs 600.00).' }),
+      }),
+    )
+    renderApp('/jobs/21')
+    const amount = await screen.findByLabelText('Amount received (INR)')
+    await user.click(screen.getByRole('button', { name: 'Record payment' }))
+    expect(await screen.findByText('The amount is more than the balance due (Rs 600.00).')).toBeTruthy()
+    await user.click(screen.getByRole('button', { name: 'Record payment' }))
+    await waitFor(() => expect(postsTo(fn).length).toBe(2))
+    expect(keyOf(postsTo(fn)[1])).toBe(keyOf(postsTo(fn)[0]))
+    await user.clear(amount)
+    await user.type(amount, '500')
+    await user.click(screen.getByRole('button', { name: 'Record payment' }))
+    await waitFor(() => expect(postsTo(fn).length).toBe(3))
+    expect(keyOf(postsTo(fn)[2])).not.toBe(keyOf(postsTo(fn)[0]))
+  })
+
+  it('requires a reference for every method except cash', async () => {
+    const fn = stubFetch(routes(employeeUser))
+    renderApp('/jobs/21')
+    await screen.findByLabelText('Amount received (INR)')
+    await user.selectOptions(screen.getByLabelText('Method'), 'card')
+    await user.click(screen.getByRole('button', { name: 'Record payment' }))
+    expect(await screen.findByText(/Enter the transaction reference/)).toBeTruthy()
+    expect(screen.getByLabelText('Transaction reference').getAttribute('aria-invalid')).toBe('true')
+    expect(postsTo(fn).length).toBe(0)
+  })
+
+  it('does not send an amount above the balance, and shows the balance', async () => {
+    const fn = stubFetch(routes(employeeUser))
+    renderApp('/jobs/21')
+    const amount = await screen.findByLabelText('Amount received (INR)')
+    await user.clear(amount)
+    await user.type(amount, '1000.01')
+    await user.click(screen.getByRole('button', { name: 'Record payment' }))
+    expect(await screen.findByText(/more than the balance due \(₹1,000\.00\)/)).toBeTruthy()
+    expect(postsTo(fn).length).toBe(0)
+  })
+
+  it('shows the server message when it refuses', async () => {
+    stubFetch(
+      routes(employeeUser, undefined, {
+        'POST /api/v1/jobs/21/payments': jsonResponse(422, { detail: 'Payments cannot be recorded for a cancelled job.' }),
+      }),
+    )
+    renderApp('/jobs/21')
+    await user.click(await screen.findByRole('button', { name: 'Record payment' }))
+    expect(await screen.findByText('Payments cannot be recorded for a cancelled job.')).toBeTruthy()
+  })
+
+  it('treats a replayed result as success and says so neutrally', async () => {
+    stubFetch(routes(employeeUser, undefined, { 'POST /api/v1/jobs/21/payments': jsonResponse(200, recordedBody({ replayed: true })) }))
+    renderApp('/jobs/21')
+    await user.click(await screen.findByRole('button', { name: 'Record payment' }))
+    expect(await screen.findByText(/already recorded earlier, so nothing new was added\. Receipt RCP-2026-000001/)).toBeTruthy()
+  })
+
+  it('hides the form on a cancelled job', async () => {
+    stubFetch(routes(adminUser, makeJob({ status: 'cancelled', payment_summary: unpaid })))
+    renderApp('/jobs/21')
+    expect(await screen.findByText(/This job is cancelled, so payments cannot be recorded/)).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Record payment' })).toBeNull()
+  })
+
+  it('allows recording on a completed job', async () => {
+    stubFetch(routes(employeeUser, makeJob({ status: 'completed', payment_summary: unpaid })))
+    renderApp('/jobs/21')
+    expect(await screen.findByRole('button', { name: 'Record payment' })).toBeTruthy()
+  })
+
+  it('hides the form for an employee who is not assigned, but not for an admin', async () => {
+    const job = makeJob({ assignees: [{ id: 99, name: 'Someone Else' }], payment_summary: unpaid })
+    stubFetch(routes(employeeUser, job))
+    const { unmount } = renderApp('/jobs/21')
+    await screen.findByText('No payments recorded yet.')
+    expect(screen.queryByRole('button', { name: 'Record payment' })).toBeNull()
+    unmount()
+    stubFetch(routes(adminUser, job))
+    renderApp('/jobs/21')
+    expect(await screen.findByRole('button', { name: 'Record payment' })).toBeTruthy()
+  })
+
+  it('hides the form when nothing is due', async () => {
+    stubFetch(routes(employeeUser, makeJob({ payment_summary: { fees_total: '500.00', paid: '500.00', balance: '0.00', state: 'paid' as const } })))
+    renderApp('/jobs/21')
+    expect(await screen.findByText('Nothing is due on this job.')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Record payment' })).toBeNull()
+  })
+})
+
+describe('payment list and void', () => {
+  const listed = {
+    items: [
+      makePayment(),
+      makePayment({
+        id: 52,
+        status: 'voided',
+        void_reason: 'Wrong amount',
+        receipt: { ...receipt, id: 62, receipt_number: 'RCP-2026-000002', cancelled: true, cancel_reason: 'Wrong amount' },
+      }),
+    ],
+    summary: afterPay,
+  }
+
+  it('lists payments with receipt links and the voided state', async () => {
+    stubFetch(routes(employeeUser, undefined, { 'GET /api/v1/jobs/21/payments': listed }))
+    renderApp('/jobs/21')
+    const link = await screen.findByRole('link', { name: 'RCP-2026-000001' })
+    expect(link.getAttribute('href')).toBe('/receipts/61')
+    const row = screen.getByRole('row', { name: /RCP-2026-000002/ })
+    expect(within(row).getByText('Voided')).toBeTruthy()
+    expect(within(row).getByText(/Wrong amount/)).toBeTruthy()
+    expect(screen.queryByRole('button', { name: /Void/ })).toBeNull()
+  })
+
+  it('lets an admin void with a reason and refreshes', async () => {
+    let voided = false
+    const fn = stubFetch(
+      routes(adminUser, undefined, {
+        'GET /api/v1/jobs/21/payments': () => jsonResponse(200, voided ? { items: [makePayment({ status: 'voided', void_reason: 'Mistake' })], summary: unpaid } : { items: [makePayment()], summary: afterPay }),
+        'POST /api/v1/payments/51/void': (_u: URL, init: RequestInit) => {
+          voided = true
+          expect(JSON.parse(String(init.body))).toEqual({ reason: 'Mistake' })
+          return jsonResponse(200, { ...makePayment({ status: 'voided' }), summary: unpaid })
+        },
+      }),
+    )
+    renderApp('/jobs/21')
+    await user.click(await screen.findByRole('button', { name: /Void/ }))
+    const dialog = await screen.findByRole('alertdialog')
+    await user.click(within(dialog).getByRole('button', { name: 'Void payment' }))
+    expect(await within(dialog).findByText('Enter a reason.')).toBeTruthy()
+    expect(fn.mock.calls.some(([u]) => String(u).includes('/void'))).toBe(false)
+    await user.type(within(dialog).getByLabelText('Reason for voiding'), 'Mistake')
+    await user.click(within(dialog).getByRole('button', { name: 'Void payment' }))
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+    expect(await screen.findByText(/Reason: Mistake/)).toBeTruthy()
+  })
+})

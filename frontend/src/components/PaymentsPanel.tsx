@@ -1,0 +1,322 @@
+import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { Link } from 'react-router-dom'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { ApiError, api } from '../lib/api'
+import { useOnce } from '../lib/hooks'
+import { PAYMENT_METHODS, formatDateTime, formatMoney, paymentMethodLabel, paymentStateLabel } from '../lib/format'
+import type { Job, Payment, PaymentMethod, PaymentRecorded } from '../lib/types'
+import { Field } from './Field'
+import { ReasonDialog } from './ReasonDialog'
+import { ReceiptPrint } from './ReceiptPrint'
+import { Empty, ErrorNotice, Loading } from './Status'
+
+const AMOUNT = /^\d{1,9}(\.\d{1,2})?$/
+const paise = (v: string) => Math.round(Number(v) * 100)
+const message = (err: unknown) => (err instanceof ApiError ? err.message : 'Something went wrong. Please try again.')
+
+function validate(v: { amount: string; method: PaymentMethod; reference: string }, balance: string) {
+  const errors: { amount?: string; reference?: string } = {}
+  const amount = v.amount.trim()
+  if (!AMOUNT.test(amount) || Number(amount) <= 0) {
+    errors.amount = 'Enter an amount in rupees greater than zero, for example 500 or 500.50.'
+  } else if (paise(amount) > paise(balance)) {
+    errors.amount = `The amount is more than the balance due (${formatMoney(balance)}).`
+  }
+  if (v.method !== 'cash' && !v.reference.trim()) {
+    errors.reference = 'Enter the transaction reference (UPI, card, cheque or bank number).'
+  }
+  return errors
+}
+
+/** Payments of one job: summary, list, and the forms to record and void. */
+export function PaymentsPanel({ job, isAdmin, canRecord }: { job: Job; isAdmin: boolean; canRecord: boolean }) {
+  const qc = useQueryClient()
+  const payments = useQuery({
+    queryKey: ['job', job.id, 'payments'],
+    queryFn: () => api.get('/api/v1/jobs/{job_id}/payments', { params: { job_id: job.id } }),
+  })
+  const [recorded, setRecorded] = useState<PaymentRecorded | null>(null)
+  const [voiding, setVoiding] = useState<Payment | null>(null)
+  const notice = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    if (recorded) notice.current?.focus()
+  }, [recorded])
+
+  const refresh = () => {
+    void qc.invalidateQueries({ queryKey: ['job', job.id] })
+    void qc.invalidateQueries({ queryKey: ['jobs'] })
+    void qc.invalidateQueries({ queryKey: ['receipts'] })
+  }
+
+  const voidMutation = useMutation({
+    mutationFn: ({ id, reason }: { id: number; reason: string }) =>
+      api.post('/api/v1/payments/{payment_id}/void', { params: { payment_id: id }, body: { reason } }),
+    onSuccess: () => {
+      setVoiding(null)
+      refresh()
+    },
+  })
+
+  const summary = payments.data?.summary ?? job.payment_summary
+  const cancelled = job.status === 'cancelled'
+  const balance = summary?.balance ?? '0'
+  const due = Number(balance) > 0
+  const showForm = canRecord && !cancelled && due && !recorded
+
+  return (
+    <div>
+      {summary ? (
+        <dl className="facts">
+          <div>
+            <dt>Fees total</dt>
+            <dd>{formatMoney(summary.fees_total)}</dd>
+          </div>
+          <div>
+            <dt>Paid</dt>
+            <dd>{formatMoney(summary.paid)}</dd>
+          </div>
+          <div>
+            <dt>Balance</dt>
+            <dd>{formatMoney(summary.balance)}</dd>
+          </div>
+          <div>
+            <dt>Payment status</dt>
+            <dd>{paymentStateLabel(summary.state)}</dd>
+          </div>
+        </dl>
+      ) : (
+        <Empty>No payment information.</Empty>
+      )}
+
+      {recorded && (
+        <div ref={notice} tabIndex={-1} className="notice">
+          <p role="status" style={{ marginTop: 0 }}>
+            {recorded.replayed
+              ? `This payment was already recorded earlier, so nothing new was added. Receipt ${recorded.receipt?.receipt_number ?? ''}.`
+              : `Payment of ${formatMoney(recorded.amount)} recorded. Receipt ${recorded.receipt?.receipt_number ?? ''}.`}
+          </p>
+          {recorded.status === 'voided' && <p>This payment has since been voided.</p>}
+          {recorded.receipt && (
+            <>
+              <ReceiptPrint receiptId={recorded.receipt.id} receiptNumber={recorded.receipt.receipt_number} />
+              <p>
+                <Link to={`/receipts/${recorded.receipt.id}`}>Open receipt {recorded.receipt.receipt_number}</Link>
+              </p>
+            </>
+          )}
+          {canRecord && !cancelled && due && (
+            <button type="button" className="btn" onClick={() => setRecorded(null)}>
+              Record another payment
+            </button>
+          )}
+        </div>
+      )}
+
+      {payments.isPending && <Loading label="Loading payments..." />}
+      {payments.isError && <ErrorNotice error={payments.error} onRetry={() => void payments.refetch()} />}
+      {payments.data && payments.data.items.length === 0 && <Empty>No payments recorded yet.</Empty>}
+      {payments.data && payments.data.items.length > 0 && (
+        <div className="table-wrap">
+          <table>
+            <caption className="visually-hidden">Payments</caption>
+            <thead>
+              <tr>
+                <th scope="col">Received</th>
+                <th scope="col" className="num">
+                  Amount
+                </th>
+                <th scope="col">Method</th>
+                <th scope="col">Reference</th>
+                <th scope="col">Recorded by</th>
+                <th scope="col">Receipt</th>
+                <th scope="col">Status</th>
+                {isAdmin && <th scope="col">Actions</th>}
+              </tr>
+            </thead>
+            <tbody>
+              {payments.data.items.map((p) => (
+                <tr key={p.id}>
+                  <td>{formatDateTime(p.received_at)}</td>
+                  <td className="num">{formatMoney(p.amount)}</td>
+                  <td>{paymentMethodLabel(p.method)}</td>
+                  <td>{p.reference_number ?? '-'}</td>
+                  <td>{p.recorded_by?.name ?? '-'}</td>
+                  <td>
+                    {p.receipt ? (
+                      <Link to={`/receipts/${p.receipt.id}`}>{p.receipt.receipt_number}</Link>
+                    ) : (
+                      '-'
+                    )}
+                  </td>
+                  <td>
+                    {p.status === 'voided' ? (
+                      <>
+                        <span className="status-cancelled">Voided</span>
+                        {p.void_reason && <span className="hint"> Reason: {p.void_reason}</span>}
+                      </>
+                    ) : (
+                      'Received'
+                    )}
+                  </td>
+                  {isAdmin && (
+                    <td>
+                      {p.status === 'received' ? (
+                        <button type="button" className="btn btn-danger" onClick={() => { voidMutation.reset(); setVoiding(p) }}>
+                          Void<span className="visually-hidden"> payment of {formatMoney(p.amount)}</span>
+                        </button>
+                      ) : (
+                        '-'
+                      )}
+                    </td>
+                  )}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      {cancelled && <p className="hint">This job is cancelled, so payments cannot be recorded.</p>}
+      {!cancelled && !due && summary && summary.state !== 'no_fees' && !recorded && (
+        <p className="hint">Nothing is due on this job.</p>
+      )}
+      {!cancelled && summary?.state === 'no_fees' && <p className="hint">Add fees before recording a payment.</p>}
+
+      {showForm && (
+        <RecordPaymentForm
+          key={balance}
+          jobId={job.id}
+          balance={balance}
+          onRecorded={(r) => {
+            setRecorded(r)
+            refresh()
+          }}
+        />
+      )}
+
+      {voiding && (
+        <ReasonDialog
+          title="Void this payment"
+          intro={
+            <p style={{ margin: 0 }}>
+              This cancels the payment of {formatMoney(voiding.amount)} and its receipt
+              {voiding.receipt ? ` ${voiding.receipt.receipt_number}` : ''}. The receipt number is kept and shown as
+              cancelled.
+            </p>
+          }
+          reasonLabel="Reason for voiding"
+          submitLabel="Void payment"
+          pendingLabel="Voiding..."
+          danger
+          pending={voidMutation.isPending}
+          error={voidMutation.error}
+          onSubmit={(reason) => voidMutation.mutate({ id: voiding.id, reason })}
+          onClose={() => setVoiding(null)}
+        />
+      )}
+    </div>
+  )
+}
+
+function RecordPaymentForm({
+  jobId,
+  balance,
+  onRecorded,
+}: {
+  jobId: number
+  balance: string
+  onRecorded: (r: PaymentRecorded) => void
+}) {
+  const once = useOnce()
+  const [amount, setAmount] = useState(Number(balance) > 0 ? Number(balance).toFixed(2) : '')
+  const [method, setMethod] = useState<PaymentMethod>('cash')
+  const [reference, setReference] = useState('')
+  const [notes, setNotes] = useState('')
+  const [touched, setTouched] = useState(false)
+  // One key per payment attempt. It is reused for every retry of the same
+  // details, so a retry can never record the payment twice.
+  const attempt = useRef<{ key: string; sig: string } | null>(null)
+
+  const mutation = useMutation({
+    mutationFn: (v: { key: string; amount: string; method: PaymentMethod; reference: string; notes: string }) =>
+      api.post('/api/v1/jobs/{job_id}/payments', {
+        params: { job_id: jobId },
+        headers: { 'Idempotency-Key': v.key },
+        body: {
+          amount: v.amount,
+          method: v.method,
+          reference_number: v.reference || null,
+          notes: v.notes || null,
+        },
+      }),
+    onSuccess: (result) => {
+      attempt.current = null
+      setAmount('')
+      setReference('')
+      setNotes('')
+      setTouched(false)
+      onRecorded(result)
+    },
+    onError: (err) => {
+      // A refused key is never reusable; the next try starts fresh.
+      if (err instanceof ApiError && err.status === 409) attempt.current = null
+    },
+  })
+
+  const errors = validate({ amount, method, reference }, balance)
+  const submit = (e: FormEvent) => {
+    e.preventDefault()
+    setTouched(true)
+    if (errors.amount || errors.reference) return
+    const values = { amount: amount.trim(), method, reference: reference.trim(), notes: notes.trim() }
+    const sig = JSON.stringify(values)
+    if (!attempt.current || attempt.current.sig !== sig) attempt.current = { key: crypto.randomUUID(), sig }
+    const key = attempt.current.key
+    void once(() => mutation.mutateAsync({ key, ...values }))
+  }
+
+  return (
+    <form onSubmit={submit} noValidate aria-label="Record a payment" className="section">
+      <h3>Record payment</h3>
+      <p className="hint">Balance due: {formatMoney(balance)}</p>
+      <Field label="Amount received (INR)" error={touched ? errors.amount : undefined}>
+        {(p) => <input {...p} type="text" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} autoComplete="off" />}
+      </Field>
+      <Field label="Method">
+        {(p) => (
+          <select {...p} value={method} onChange={(e) => setMethod(e.target.value as PaymentMethod)}>
+            {PAYMENT_METHODS.map((m) => (
+              <option key={m} value={m}>
+                {paymentMethodLabel(m)}
+              </option>
+            ))}
+          </select>
+        )}
+      </Field>
+      <Field
+        label="Transaction reference"
+        hint={method === 'cash' ? 'Not needed for cash.' : 'Required: UPI or bank reference, card slip or cheque number.'}
+        error={touched ? errors.reference : undefined}
+      >
+        {(p) => <input {...p} type="text" maxLength={100} value={reference} onChange={(e) => setReference(e.target.value)} autoComplete="off" />}
+      </Field>
+      <Field label="Notes (optional)">
+        {(p) => <textarea {...p} rows={2} maxLength={1000} value={notes} onChange={(e) => setNotes(e.target.value)} />}
+      </Field>
+      {mutation.isError && (
+        <div role="alert" className="notice notice-error">
+          {message(mutation.error)}
+          {mutation.error instanceof ApiError && mutation.error.kind === 'network' && (
+            <> If you try again, the same payment will not be recorded twice.</>
+          )}
+        </div>
+      )}
+      <div className="actions">
+        <button type="submit" className="btn btn-primary" disabled={mutation.isPending}>
+          {mutation.isPending ? 'Recording...' : 'Record payment'}
+        </button>
+      </div>
+    </form>
+  )
+}
