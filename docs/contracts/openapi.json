@@ -897,6 +897,11 @@
             ],
             "title": "Address"
           },
+          "allow_duplicate": {
+            "default": false,
+            "title": "Allow Duplicate",
+            "type": "boolean"
+          },
           "email": {
             "anyOf": [
               {
@@ -964,6 +969,28 @@
           "possible_duplicates"
         ],
         "title": "CustomerCreated",
+        "type": "object"
+      },
+      "CustomerDuplicateConflict": {
+        "description": "409 from POST /customers: nothing was created.",
+        "properties": {
+          "detail": {
+            "title": "Detail",
+            "type": "string"
+          },
+          "possible_duplicates": {
+            "items": {
+              "$ref": "#/components/schemas/CustomerSummary"
+            },
+            "title": "Possible Duplicates",
+            "type": "array"
+          }
+        },
+        "required": [
+          "detail",
+          "possible_duplicates"
+        ],
+        "title": "CustomerDuplicateConflict",
         "type": "object"
       },
       "CustomerField": {
@@ -7728,6 +7755,7 @@
         ]
       },
       "post": {
+        "description": "Create a customer, checking first for one with the same name or\nphone number.",
         "operationId": "create_customer_api_v1_customers_post",
         "requestBody": {
           "content": {
@@ -7769,6 +7797,16 @@
               }
             },
             "description": "Not allowed, or CSRF missing"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomerDuplicateConflict"
+                }
+              }
+            },
+            "description": "May already exist; nothing was created. Use the existing customer, or send allow_duplicate=true to create anyway."
           },
           "422": {
             "content": {
