@@ -152,7 +152,7 @@ export function OcrReviewForm({
     } finally {
       setChecking(false)
     }
-    submit.mutate({ decision: 'verify', fields: confirmed, apply_to_customer: entries })
+    submit.mutate({ decision: 'verify', fields: confirmed, apply_to_customer: entries, document_version: expectedVersion })
   }
 
   const currentOf = (cf: CustomerField, c: Customer | undefined): string => (c ? (c[cf] ?? '') : '')

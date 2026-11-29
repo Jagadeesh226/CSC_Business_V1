@@ -38,6 +38,9 @@ export function DocumentReviewPage() {
     if (outcome) outcomeRef.current?.focus()
   }, [outcome])
 
+  // The version the person is looking at; the server refuses actions on any other.
+  const shownVersion = seenVersion ?? undefined
+
   const withinPolling = () => Date.now() - started < pollConfig.maxMs
 
   const doc = useQuery({
@@ -58,6 +61,11 @@ export function DocumentReviewPage() {
     },
   })
 
+  // 409: a newer version exists. Reload; the server's own message stays on screen.
+  const reloadOn409 = (err: unknown) => {
+    if (err instanceof ApiError && err.status === 409) void qc.invalidateQueries({ queryKey: ['document', documentId] })
+  }
+
   const customer = useQuery({
     queryKey: ['customer', doc.data?.customer_id],
     queryFn: () =>
@@ -75,7 +83,11 @@ export function DocumentReviewPage() {
   })
 
   const verify = useMutation({
-    mutationFn: () => api.post('/api/v1/documents/{document_id}/verify', { params: { document_id: documentId } }),
+    mutationFn: () => api.post('/api/v1/documents/{document_id}/verify', {
+        params: { document_id: documentId },
+        body: { document_version: shownVersion },
+      }),
+    onError: reloadOn409,
     onSuccess: async (d) => {
       qc.setQueryData(['document', documentId], d)
       setOutcome('Document verified.')
@@ -84,7 +96,11 @@ export function DocumentReviewPage() {
   })
   const reject = useMutation({
     mutationFn: (reason: string) =>
-      api.post('/api/v1/documents/{document_id}/reject', { params: { document_id: documentId }, body: { reason } }),
+      api.post('/api/v1/documents/{document_id}/reject', {
+        params: { document_id: documentId },
+        body: { reason, document_version: shownVersion },
+      }),
+    onError: reloadOn409,
     onSuccess: async (d) => {
       qc.setQueryData(['document', documentId], d)
       setRejecting(false)

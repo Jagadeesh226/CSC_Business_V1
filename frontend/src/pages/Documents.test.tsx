@@ -249,6 +249,7 @@ describe('review page', () => {
       decision: 'verify',
       fields: { name: 'Ravi Kumar S', address: null, aadhaar_number: '123412349012' },
       apply_to_customer: [{ customer_field: 'name', ocr_field: 'name' }],
+      document_version: 1,
     })
     // The queue, the document, the customer and the job are all refreshed.
     const keys = spy.mock.calls.map((c) => JSON.stringify(c[0]?.queryKey))
@@ -284,7 +285,7 @@ describe('review page', () => {
     await user.type(within(dialog).getByLabelText('Reason for rejecting'), 'Blurry')
     await user.click(within(dialog).getByRole('button', { name: 'Reject document' }))
     expect(await screen.findByText(/Document rejected/)).toBeTruthy()
-    expect(bodies).toEqual([{ reason: 'Blurry' }])
+    expect(bodies).toEqual([{ reason: 'Blurry', document_version: 1 }])
     expect(screen.queryByRole('alertdialog')).toBeNull()
   })
 
@@ -412,7 +413,7 @@ describe('vehicle intake on the review page', () => {
     await user.click(screen.getByLabelText(/Accept new values/))
     await user.click(screen.getByRole('button', { name: 'Save vehicle details' }))
     await screen.findByText('A person checked these vehicle details.')
-    expect(resolved).toEqual([{ values: { chassis_number: 'MA1TEST0000001234' }, accept_changes: true }])
+    expect(resolved).toEqual([{ values: { chassis_number: 'MA1TEST0000001234' }, accept_changes: true, document_version: 1 }])
   })
 
   it('sends accept_changes false unless it was ticked', async () => {
@@ -766,5 +767,142 @@ describe('review hardening', () => {
     await user.click(within(dialog).getByRole('button', { name: 'Replace file' }))
     expect(await screen.findByText(/Reading the document/)).toBeTruthy()
     expect(screen.queryByText(/A new version was uploaded/)).toBeNull()
+  })
+})
+
+describe('document_version on review actions', () => {
+  const v3 = (over: Record<string, unknown> = {}) => makeDoc({ current_version: 3, ...over })
+  const plainOcr = makeOcr({ document_version: 3, ocr_status: 'not_applicable', fields: [] })
+  const newer = () => jsonResponse(409, { detail: 'A newer version of this document was uploaded (version 4). Reload and review that one.' })
+  const intakeV3 = {
+    document_id: 90,
+    document_version: 3,
+    status: 'needs_check',
+    vehicle: null,
+    check_fields: [{ key: 'chassis_number', reason: 'low_confidence', read_value: null }],
+    pending_changes: [],
+    values_masked: false,
+    created_at: '2026-11-28T05:00:00Z',
+    resolved_by: null,
+    resolved_at: null,
+  }
+
+  it('OCR verify sends the version shown, and reloads with the server message on 409', async () => {
+    let docCalls = 0
+    const bodies: Record<string, unknown>[] = []
+    let answer: (() => Response) | null = null
+    setup({
+      doc: v3(),
+      ocr: makeOcr({ document_version: 3, fields: [field('name', 'Name', 'Ravi K')] }),
+      extra: {
+        'GET /api/v1/documents/90': () => {
+          docCalls++
+          return jsonResponse(200, v3())
+        },
+        'POST /api/v1/documents/90/ocr/review': (_u: URL, init: RequestInit) => {
+          bodies.push(JSON.parse(String(init.body)))
+          return answer?.() ?? jsonResponse(200, { document: v3({ status: 'verified' }), ocr: makeOcr(), customer_fields_updated: [] })
+        },
+      },
+    })
+    renderApp('/documents/90')
+    await screen.findByLabelText('Name')
+    answer = newer
+    const before = docCalls
+    await user.click(screen.getByRole('button', { name: 'Verify document' }))
+    expect(await screen.findByText(/A newer version of this document was uploaded \(version 4\)/)).toBeTruthy()
+    expect(bodies[0].document_version).toBe(3)
+    await waitFor(() => expect(docCalls).toBeGreaterThan(before + 1))
+  })
+
+  it('plain verify sends a JSON body with the version, and shows the server message on 409', async () => {
+    const bodies: unknown[] = []
+    let answer: (() => Response) | null = null
+    setup({
+      doc: v3(),
+      ocr: plainOcr,
+      extra: {
+        'POST /api/v1/documents/90/verify': (_u: URL, init: RequestInit) => {
+          bodies.push(JSON.parse(String(init.body)))
+          return answer?.() ?? jsonResponse(200, v3({ status: 'verified' }))
+        },
+      },
+    })
+    renderApp('/documents/90')
+    answer = newer
+    await user.click(await screen.findByRole('button', { name: 'Verify document' }))
+    expect(await screen.findByText(/version 4/)).toBeTruthy()
+    expect(bodies).toEqual([{ document_version: 3 }])
+  })
+
+  it('reject sends the version, and shows the server message on 409', async () => {
+    const bodies: unknown[] = []
+    setup({
+      doc: v3(),
+      ocr: plainOcr,
+      extra: {
+        'POST /api/v1/documents/90/reject': (_u: URL, init: RequestInit) => {
+          bodies.push(JSON.parse(String(init.body)))
+          return newer()
+        },
+      },
+    })
+    renderApp('/documents/90')
+    await user.click(await screen.findByRole('button', { name: 'Reject...' }))
+    const dialog = await screen.findByRole('alertdialog')
+    await user.type(within(dialog).getByLabelText('Reason for rejecting'), 'Blurry')
+    await user.click(within(dialog).getByRole('button', { name: 'Reject document' }))
+    expect(await within(dialog).findByText(/version 4/)).toBeTruthy()
+    expect(bodies).toEqual([{ reason: 'Blurry', document_version: 3 }])
+  })
+
+  it('vehicle-intake resolve sends the version, and shows the server message on 409', async () => {
+    const bodies: Record<string, unknown>[] = []
+    setup({
+      doc: v3(),
+      ocr: makeOcr({ document_version: 3, fields: [field('owner_name', 'Owner name', 'X')] }),
+      extra: {
+        'GET /api/v1/documents/90/vehicle-intake': intakeV3,
+        'POST /api/v1/documents/90/vehicle-intake/resolve': (_u: URL, init: RequestInit) => {
+          bodies.push(JSON.parse(String(init.body)))
+          return newer()
+        },
+      },
+    })
+    renderApp('/documents/90')
+    await user.click(await screen.findByRole('button', { name: 'Save vehicle details' }))
+    expect(await screen.findByText(/version 4/)).toBeTruthy()
+    expect(bodies[0].document_version).toBe(3)
+  })
+
+  it('after replacing the file, review actions send the new version', async () => {
+    let version = 1
+    const bodies: unknown[] = []
+    const v = makeDoc().versions[0]
+    setup({
+      extra: {
+        'GET /api/v1/documents/90': () =>
+          jsonResponse(200, makeDoc({ current_version: version, status: version > 1 ? 'needs_review' : 'needs_review', versions: [v] })),
+        'GET /api/v1/documents/90/ocr': () =>
+          jsonResponse(200, version > 1 ? makeOcr({ document_version: version, ocr_status: 'not_applicable', fields: [] }) : makeOcr()),
+        'POST /api/v1/documents/90/versions': () => {
+          version = 2
+          return jsonResponse(201, makeDoc({ current_version: 2 }))
+        },
+        'POST /api/v1/documents/90/verify': (_u: URL, init: RequestInit) => {
+          bodies.push(JSON.parse(String(init.body)))
+          return jsonResponse(200, makeDoc({ current_version: 2, status: 'verified' }))
+        },
+      },
+    })
+    renderApp('/documents/90')
+    await screen.findByLabelText('Name')
+    await user.click(screen.getByRole('button', { name: /^Replace/ }))
+    const dialog = await screen.findByRole('alertdialog')
+    await user.upload(within(dialog).getByLabelText('New file'), new File(['abc'], 'new.pdf', { type: 'application/pdf' }))
+    await user.type(within(dialog).getByLabelText('Why is the file being replaced?'), 'Sharper')
+    await user.click(within(dialog).getByRole('button', { name: 'Replace file' }))
+    await user.click(await screen.findByRole('button', { name: 'Verify document' }))
+    await waitFor(() => expect(bodies).toEqual([{ document_version: 2 }]))
   })
 })

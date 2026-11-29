@@ -81,7 +81,7 @@ type OkOf<O> = O extends { responses: infer R }
   : never
 type QueryOf<O> = O extends { parameters: { query?: infer Q } } ? Q : never
 type PathParamsOf<O> = O extends { parameters: { path: infer P } } ? P : never
-type BodyOf<O> = O extends { requestBody: { content: { 'application/json': infer B } } } ? B : never
+type BodyOf<O> = O extends { requestBody?: { content: { 'application/json': infer B } } } ? B : never
 
 export type GetPath = { [P in keyof paths]: paths[P] extends { get: unknown } ? P : never }[keyof paths]
 export type PostPath = { [P in keyof paths]: paths[P] extends { post: unknown } ? P : never }[keyof paths]

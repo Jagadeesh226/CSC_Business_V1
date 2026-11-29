@@ -137,8 +137,11 @@ function IntakeResolveForm({ doc, intake, onResolved }: { doc: DocumentDetail; i
       }
       return api.post('/api/v1/documents/{document_id}/vehicle-intake/resolve', {
         params: { document_id: doc.id },
-        body: { values: body, accept_changes: accept },
+        body: { values: body, accept_changes: accept, document_version: intake.document_version },
       })
+    },
+    onError: (err) => {
+      if (err instanceof ApiError && err.status === 409) void qc.invalidateQueries({ queryKey: ['document', doc.id] })
     },
     onSuccess: async (res) => {
       qc.setQueryData(['document', doc.id, 'intake'], res)
