@@ -8,11 +8,11 @@ from app.schemas.job import AssigneeRef
 from app.schemas.payment import PaymentMethod
 
 COLLECTIONS_NOTE = (
-    "Money received from customers in this period, as known now: a payment "
-    "voided later is left out of the day it was received (see 'voided'), and "
-    "voids made during the period are listed in 'voids_in_period' so each "
-    "day's cash count can be explained. 'Received by' is the person who "
-    "recorded the payment. This is collections, not profit: it includes "
+    "Money received from customers in this period, as it stands now. A payment "
+    "that was later voided is not counted on the day it was received; it is "
+    "shown separately as voided. Voids made during this period are also shown, "
+    'so each day\'s cash count can be explained. "Received by" is the person '
+    "who recorded the payment. This is collections, not profit: it includes "
     "department and third-party fees passed on, and no expenses."
 )
 
