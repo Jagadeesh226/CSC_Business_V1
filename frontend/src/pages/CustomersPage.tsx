@@ -1,9 +1,9 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { api } from '../lib/api'
 import { formatDate } from '../lib/format'
-import { debounceConfig, useDebounced } from '../lib/hooks'
+import { KEEP_INPUT, debounceConfig, useDebounced, useTypedText } from '../lib/hooks'
 import { CustomerForm } from '../components/CustomerForm'
 import { Field } from '../components/Field'
 import { Pagination } from '../components/Pagination'
@@ -14,26 +14,11 @@ const PAGE_SIZE = 20
 export function CustomersPage() {
   const [params, setParams] = useSearchParams()
   const navigate = useNavigate()
-  const urlSearch = params.get('search') ?? ''
+  // What is typed is kept out of the address bar and browser history.
   const page = Math.max(1, Number(params.get('page')) || 1)
-  const [text, setText] = useState(urlSearch)
-  const debounced = useDebounced(text.trim(), debounceConfig.ms)
+  const [text, setText] = useTypedText()
+  const urlSearch = useDebounced(text.trim(), debounceConfig.ms)
   const [creating, setCreating] = useState(false)
-
-  // The URL follows what was typed, so a search can be shared or reloaded.
-  useEffect(() => {
-    if (debounced === urlSearch) return
-    setParams(
-      (prev) => {
-        const next = new URLSearchParams(prev)
-        if (debounced) next.set('search', debounced)
-        else next.delete('search')
-        next.delete('page')
-        return next
-      },
-      { replace: true },
-    )
-  }, [debounced, urlSearch, setParams])
 
   const list = useQuery({
     queryKey: ['customers', { search: urlSearch, page }],
@@ -43,11 +28,19 @@ export function CustomersPage() {
   })
 
   const setPage = (p: number) =>
-    setParams((prev) => {
-      const next = new URLSearchParams(prev)
-      next.set('page', String(p))
-      return next
-    })
+    setParams(
+      (prev) => {
+        const next = new URLSearchParams(prev)
+        next.set('page', String(p))
+        return next
+      },
+      { state: KEEP_INPUT },
+    )
+  const onSearch = (value: string) => {
+    setText(value)
+    // A new search starts again from the first page.
+    if (params.has('page')) setParams({}, { replace: true, state: KEEP_INPUT })
+  }
 
   return (
     <div>
@@ -71,13 +64,13 @@ export function CustomersPage() {
         </section>
       )}
 
-      <search className="section">
+      <div role="search" className="section">
         <Field label="Search customers" hint="Name, mobile number (at least 4 digits), customer ID or vehicle number.">
           {(p) => (
-            <input {...p} type="search" value={text} onChange={(e) => setText(e.target.value)} autoComplete="off" />
+            <input {...p} type="search" value={text} onChange={(e) => onSearch(e.target.value)} autoComplete="off" />
           )}
         </Field>
-      </search>
+      </div>
 
       {list.isPending && <Loading label="Loading customers..." />}
       {list.isError && <ErrorNotice error={list.error} onRetry={() => void list.refetch()} />}

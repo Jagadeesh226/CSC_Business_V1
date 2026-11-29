@@ -1,13 +1,16 @@
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ApiError, api } from '../lib/api'
+import { isClosed } from '../lib/jobs'
 import type { Job } from '../lib/types'
 import { Field } from './Field'
 
 const message = (err: unknown) => (err instanceof ApiError ? err.message : 'Something went wrong. Please try again.')
 
 /** Who is assigned. Only admins can change it; employees just see the names. */
-export function AssigneesPanel({ job, isAdmin }: { job: Job; isAdmin: boolean }) {
+export function AssigneesPanel({ job, isAdmin: admin }: { job: Job; isAdmin: boolean }) {
+  // Nobody can be assigned to a closed job.
+  const isAdmin = admin && !isClosed(job)
   const qc = useQueryClient()
   const [userId, setUserId] = useState('')
   const users = useQuery({

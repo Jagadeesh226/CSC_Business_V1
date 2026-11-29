@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { screen, waitFor, within } from '@testing-library/react'
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { adminUser, employeeUser, jsonResponse, renderApp, stubFetch } from '../test/utils'
 import { category, customer, customerSummary, makeChecklist, makeJob, noFees, page, requirements, service } from '../test/fixtures'
@@ -11,6 +11,7 @@ const user = userEvent.setup({ applyAccept: false })
 beforeEach(() => {
   debounceConfig.ms = 5
   pollConfig.ms = 20
+  pollConfig.maxMs = 3 * 60 * 1000
 })
 afterEach(() => vi.unstubAllGlobals())
 
@@ -44,6 +45,7 @@ function wizardRoutes(opts: { me?: object } = {}) {
     },
     'GET /api/v1/jobs/21/fees': noFees,
     'GET /api/v1/users': page([employeeUser, adminUser]),
+    'POST /api/v1/auth/logout': jsonResponse(200, {}),
   }
   return { routes, state }
 }
@@ -336,5 +338,327 @@ describe('upload validation', () => {
     await user.click(screen.getByRole('button', { name: 'Use this document' }))
     await waitFor(() => expect(linked).toEqual({ document_id: 70 }))
     await waitFor(() => expect(screen.getByText(/required documents verified/).textContent).toContain('1 of 1'))
+  })
+})
+
+
+const vehicleService = { ...service, id: 4, name: 'Vehicle transfer', code: 'VT', requires_vehicle: true }
+const delay = (ms: number) => new Promise((r) => setTimeout(r, ms))
+const callsTo = (fetchMock: ReturnType<typeof stubFetch>, method: string, path: string) =>
+  fetchMock.mock.calls.filter(([u, init]) => {
+    const url = new URL(String(u), 'http://localhost')
+    return ((init as RequestInit | undefined)?.method ?? 'GET') === method && url.pathname === path
+  })
+
+describe('session ends while the page has unsaved input', () => {
+  it('signing out goes to the login page', async () => {
+    const { routes } = wizardRoutes()
+    stubFetch(routes)
+    const { router } = renderApp('/jobs/new')
+    await user.selectOptions(await screen.findByLabelText('Service'), 'RC renewal')
+    await user.click(screen.getByRole('button', { name: /Ravi Employee/ }))
+    await user.click(screen.getByRole('button', { name: 'Sign out' }))
+    expect(await screen.findByRole('heading', { name: 'Sign in' })).toBeTruthy()
+    expect(router.state.location.pathname).toBe('/login')
+    expect(screen.queryByRole('alertdialog')).toBeNull()
+  })
+
+  it('a 401 goes to the login page with the session-ended message', async () => {
+    const { routes } = wizardRoutes()
+    stubFetch({ ...routes, 'GET /api/v1/customers': jsonResponse(401, { detail: 'Not authenticated.' }) })
+    const { router } = renderApp('/jobs/new')
+    await user.type(await screen.findByLabelText('Customer mobile number'), '9876543210')
+    expect(await screen.findByText(/Your session has ended/)).toBeTruthy()
+    expect(router.state.location.pathname).toBe('/login')
+  })
+})
+
+describe('vehicle on a new job', () => {
+  const vehicles = page([{ id: 55, registration_number: 'KA01AB1234', owner_name: null }])
+  async function pickVehicle(routes: Record<string, unknown>) {
+    stubFetch({
+      ...routes,
+      'GET /api/v1/services': [service, vehicleService],
+      'GET /api/v1/services/4/document-requirements': [],
+      'GET /api/v1/vehicles': vehicles,
+    })
+    renderApp('/jobs/new')
+    await user.selectOptions(await screen.findByLabelText('Service'), 'Vehicle transfer')
+    await user.type(screen.getByLabelText('Customer mobile number'), '98765 43210')
+    await user.click(await screen.findByRole('button', { name: /Use existing customer/ }))
+    await user.selectOptions(await screen.findByLabelText('Vehicle'), '55')
+  }
+
+  it('sends the vehicle when the service needs one', async () => {
+    const { routes, state } = wizardRoutes()
+    await pickVehicle(routes)
+    await user.click(screen.getByRole('button', { name: 'Create job' }))
+    await waitFor(() => expect(state.posted).toMatchObject({ service_id: 4, vehicle_id: 55 }))
+  })
+
+  it('does not send a stale vehicle after switching to a service without one', async () => {
+    const { routes, state } = wizardRoutes()
+    await pickVehicle(routes)
+    await user.selectOptions(screen.getByLabelText('Service'), 'RC renewal')
+    await user.click(screen.getByRole('button', { name: 'Create job' }))
+    await waitFor(() => expect(state.posted).toMatchObject({ service_id: 3, vehicle_id: null }))
+  })
+
+  it('forgets the vehicle when the customer changes', async () => {
+    const { routes, state } = wizardRoutes()
+    await pickVehicle(routes)
+    await user.click(screen.getByRole('button', { name: 'Change customer' }))
+    await user.type(screen.getByLabelText('Customer mobile number'), '98765 43210')
+    await user.click(await screen.findByRole('button', { name: /Use existing customer/ }))
+    expect((await screen.findByLabelText('Vehicle') as HTMLSelectElement).value).toBe('')
+    await user.click(screen.getByRole('button', { name: 'Create job' }))
+    await waitFor(() => expect(state.posted).toMatchObject({ vehicle_id: null }))
+  })
+})
+
+describe('new customer inside the wizard', () => {
+  it('saving a customer does not trigger the job form validation (and React logs no errors)', async () => {
+    const { routes } = wizardRoutes()
+    stubFetch({
+      ...routes,
+      'GET /api/v1/customers': page([]),
+      'POST /api/v1/customers': jsonResponse(201, { customer: { ...customer, id: 9, name: 'New Person' }, possible_duplicates: [] }),
+    })
+    renderApp('/jobs/new')
+    await user.type(await screen.findByLabelText('Customer mobile number'), '9000000001')
+    await user.click(screen.getByRole('button', { name: 'Create new customer' }))
+    await user.type(screen.getByLabelText('Name'), 'New Person')
+    await user.click(screen.getByRole('button', { name: 'Save customer' }))
+    await screen.findByText(/New Person/)
+    expect(screen.queryByText('Choose a service.')).toBeNull()
+    expect(screen.queryByText('Enter a job title.')).toBeNull()
+    expect(document.querySelector('form form')).toBeNull()
+  })
+})
+
+describe('double submit', () => {
+  it('sends one request for two rapid submits of Create job', async () => {
+    const { routes } = wizardRoutes()
+    const fetchMock = stubFetch({
+      ...routes,
+      'POST /api/v1/jobs': async () => {
+        await delay(60)
+        return jsonResponse(201, makeJob())
+      },
+    })
+    renderApp('/jobs/new')
+    await user.selectOptions(await screen.findByLabelText('Service'), 'RC renewal')
+    await user.type(screen.getByLabelText('Customer mobile number'), '98765 43210')
+    await user.click(await screen.findByRole('button', { name: /Use existing customer/ }))
+    const form = screen.getByRole('form', { name: 'New job' })
+    fireEvent.submit(form)
+    fireEvent.submit(form)
+    await screen.findByRole('heading', { name: 'Job J-0021 created' })
+    expect(callsTo(fetchMock, 'POST', '/api/v1/jobs')).toHaveLength(1)
+  })
+
+  it('disables the Create button while the job is being created', async () => {
+    const { routes } = wizardRoutes()
+    stubFetch({
+      ...routes,
+      'POST /api/v1/jobs': async () => {
+        await delay(80)
+        return jsonResponse(201, makeJob())
+      },
+    })
+    renderApp('/jobs/new')
+    await user.selectOptions(await screen.findByLabelText('Service'), 'RC renewal')
+    await user.type(screen.getByLabelText('Customer mobile number'), '98765 43210')
+    await user.click(await screen.findByRole('button', { name: /Use existing customer/ }))
+    await user.click(screen.getByRole('button', { name: 'Create job' }))
+    const busy = await screen.findByRole('button', { name: 'Creating job...' })
+    expect((busy as HTMLButtonElement).disabled).toBe(true)
+    await screen.findByRole('heading', { name: 'Job J-0021 created' })
+  })
+
+  it('sends one request for two rapid submits of Add fee', async () => {
+    const { routes } = wizardRoutes()
+    const fetchMock = stubFetch({
+      ...routes,
+      'POST /api/v1/jobs/21/fees': async () => {
+        await delay(60)
+        return jsonResponse(201, { id: 6 })
+      },
+    })
+    renderApp('/jobs/new')
+    await fillAndCreate()
+    await user.click(await screen.findByRole('button', { name: 'Add fee' }))
+    await user.type(screen.getByLabelText('Description'), 'Stamp')
+    await user.type(screen.getByLabelText('Amount (₹)'), '40')
+    const form = screen.getByRole('form', { name: 'Add fee' })
+    fireEvent.submit(form)
+    fireEvent.submit(form)
+    await waitFor(() => expect(callsTo(fetchMock, 'POST', '/api/v1/jobs/21/fees')).toHaveLength(1))
+    await delay(120)
+    expect(callsTo(fetchMock, 'POST', '/api/v1/jobs/21/fees')).toHaveLength(1)
+  })
+})
+
+describe('unsaved-changes dialog', () => {
+  it('makes the page behind inert, keeps Tab inside, and Escape means stay', async () => {
+    const { routes } = wizardRoutes()
+    stubFetch(routes)
+    renderApp('/jobs/new')
+    await user.selectOptions(await screen.findByLabelText('Service'), 'RC renewal')
+    await user.click(screen.getByRole('link', { name: 'Jobs' }))
+    const dialog = await screen.findByRole('alertdialog')
+    expect(document.querySelector('.shell')?.hasAttribute('inert')).toBe(true)
+    const stay = within(dialog).getByRole('button', { name: 'Stay on this page' })
+    const leave = within(dialog).getByRole('button', { name: 'Leave without saving' })
+    expect(document.activeElement).toBe(stay)
+    await user.tab({ shift: true })
+    expect(document.activeElement).toBe(leave)
+    await user.tab()
+    expect(document.activeElement).toBe(stay)
+    await user.keyboard('{Escape}')
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+    expect(document.querySelector('.shell')?.hasAttribute('inert')).toBe(false)
+    expect(screen.getByRole('heading', { name: 'New job' })).toBeTruthy()
+  })
+
+  it('asks before "Create another job" while a fee is typed, and then starts fresh', async () => {
+    const { routes } = wizardRoutes()
+    stubFetch(routes)
+    renderApp('/jobs/new')
+    await fillAndCreate()
+    await user.click(await screen.findByRole('button', { name: 'Add fee' }))
+    await user.type(screen.getByLabelText('Amount (₹)'), '150')
+    await user.click(screen.getByRole('button', { name: 'Create another job' }))
+    expect(screen.getByText(/Starting another job now will lose it/)).toBeTruthy()
+    expect(screen.getByRole('heading', { name: 'Job J-0021 created' })).toBeTruthy() // still on the created job
+    await user.click(screen.getByRole('button', { name: 'Start another job anyway' }))
+    expect(await screen.findByLabelText('Service')).toBeTruthy()
+  })
+
+  it('starts fresh at once when nothing is pending', async () => {
+    const { routes } = wizardRoutes()
+    stubFetch(routes)
+    renderApp('/jobs/new')
+    await fillAndCreate()
+    await user.click(screen.getByRole('button', { name: 'Create another job' }))
+    expect(await screen.findByLabelText('Service')).toBeTruthy()
+  })
+})
+
+describe('customer picker', () => {
+  it('searches only from 4 digits (or 3 letters)', async () => {
+    const { routes } = wizardRoutes()
+    const fetchMock = stubFetch(routes)
+    renderApp('/jobs/new')
+    const input = await screen.findByLabelText('Customer mobile number')
+    await user.type(input, '987')
+    await delay(60)
+    expect(callsTo(fetchMock, 'GET', '/api/v1/customers')).toHaveLength(0)
+    await user.type(input, '6')
+    await waitFor(() => expect(callsTo(fetchMock, 'GET', '/api/v1/customers').length).toBeGreaterThan(0))
+  })
+})
+
+describe('permissions on the wizard', () => {
+  it('employees never ask for the user list', async () => {
+    const { routes } = wizardRoutes()
+    const fetchMock = stubFetch(routes)
+    renderApp('/jobs/new')
+    await fillAndCreate()
+    await screen.findByRole('heading', { name: '6. Assigned to' })
+    expect(callsTo(fetchMock, 'GET', '/api/v1/users')).toHaveLength(0)
+  })
+})
+
+describe('document reading', () => {
+  it('keeps polling while a document is only uploaded (the worker has not picked it up)', async () => {
+    const { routes, state } = wizardRoutes()
+    stubFetch({
+      ...routes,
+      'GET /api/v1/jobs/21/checklist': () => {
+        state.checklistGets += 1
+        return jsonResponse(200, makeChecklist('uploaded'))
+      },
+    })
+    renderApp('/jobs/new')
+    await fillAndCreate()
+    await waitFor(() => expect(state.checklistGets).toBeGreaterThan(3))
+  })
+
+  it('stops polling after the time limit and offers Check again', async () => {
+    const { routes, state } = wizardRoutes()
+    pollConfig.maxMs = 150
+    stubFetch({
+      ...routes,
+      'GET /api/v1/jobs/21/checklist': () => {
+        state.checklistGets += 1
+        return jsonResponse(200, makeChecklist('processing'))
+      },
+    })
+    renderApp('/jobs/new')
+    await fillAndCreate()
+    expect(await screen.findByText(/taking longer than usual/)).toBeTruthy()
+    await delay(60)
+    const settled = state.checklistGets
+    await delay(150)
+    expect(state.checklistGets).toBe(settled)
+    await user.click(screen.getByRole('button', { name: 'Check again' }))
+    await waitFor(() => expect(state.checklistGets).toBeGreaterThan(settled))
+  })
+
+  it('refreshes the job when reading finishes, so document progress is current', async () => {
+    const { routes } = wizardRoutes()
+    let reads = 0
+    let jobGets = 0
+    stubFetch({
+      ...routes,
+      'GET /api/v1/jobs/21': () => {
+        jobGets += 1
+        return jsonResponse(200, makeJob())
+      },
+      'GET /api/v1/jobs/21/checklist': () => {
+        reads += 1
+        return jsonResponse(200, makeChecklist(reads >= 3 ? 'needs_review' : 'processing'))
+      },
+    })
+    renderApp('/jobs/new')
+    await fillAndCreate()
+    const before = jobGets
+    await screen.findByRole('link', { name: /Review/ })
+    await waitFor(() => expect(jobGets).toBeGreaterThan(before))
+  })
+
+  it('sends uploads without a JSON content type', async () => {
+    const { routes, state } = wizardRoutes()
+    const fetchMock = stubFetch(routes)
+    renderApp('/jobs/new')
+    await fillAndCreate()
+    await user.upload(await screen.findByLabelText('Upload Aadhaar card'), new File(['x'], 'a.png', { type: 'image/png' }))
+    await waitFor(() => expect(state.uploaded).toBeInstanceOf(FormData))
+    const [, init] = callsTo(fetchMock, 'POST', '/api/v1/customers/7/documents')[0]
+    const headers = ((init as RequestInit).headers ?? {}) as Record<string, string>
+    expect(Object.keys(headers).map((h) => h.toLowerCase())).not.toContain('content-type')
+  })
+
+  it('offers only verified documents for reuse', async () => {
+    const { routes } = wizardRoutes()
+    const doc = (id: number, status: string) => ({
+      id,
+      customer_id: 7,
+      document_type: { id: 11, code: 'aadhaar', name: 'Aadhaar card', sensitivity: 'sensitive' },
+      filename: `doc-${id}.pdf`,
+      status,
+      verified_at: null,
+      archived_at: null,
+      reusable: true,
+      job_ids: [],
+    })
+    stubFetch({ ...routes, 'GET /api/v1/customers/7/documents': [doc(70, 'needs_review'), doc(71, 'verified')] })
+    renderApp('/jobs/new')
+    await fillAndCreate()
+    const select = await screen.findByLabelText('Reuse a verified Aadhaar card')
+    await waitFor(() => expect(within(select).getAllByRole('option')).toHaveLength(2))
+    expect(within(select).queryByText(/doc-70/)).toBeNull()
+    expect(within(select).getByText(/doc-71/)).toBeTruthy()
   })
 })

@@ -1,4 +1,4 @@
-import { useEffect, useId, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ApiError, api } from '../lib/api'
@@ -34,6 +34,7 @@ export function ChecklistPanel({ jobId, customerId, canChange, onBusyChange }: P
   const [errors, setErrors] = useState<Record<number, string>>({})
   const [timedOut, setTimedOut] = useState(false)
   const [attempt, setAttempt] = useState(0)
+  const sending = useRef(new Set<number>())
 
   const checklist = useQuery({
     queryKey: ['job', jobId, 'checklist'],
@@ -67,6 +68,16 @@ export function ChecklistPanel({ jobId, customerId, canChange, onBusyChange }: P
     }
   }, [reading, attempt])
 
+  // Once reading finishes, the job's own document progress is out of date too.
+  const wasReading = useRef(false)
+  useEffect(() => {
+    if (wasReading.current && !reading) {
+      void qc.invalidateQueries({ queryKey: ['job', jobId], exact: true })
+      void qc.invalidateQueries({ queryKey: ['jobs'] })
+    }
+    wasReading.current = reading
+  }, [reading, qc, jobId])
+
   const refresh = () => {
     void qc.invalidateQueries({ queryKey: ['job', jobId] })
     void qc.invalidateQueries({ queryKey: ['jobs'] })
@@ -74,13 +85,14 @@ export function ChecklistPanel({ jobId, customerId, canChange, onBusyChange }: P
   }
 
   const upload = async (item: ChecklistItem, file: File | undefined) => {
-    if (!file) return
+    if (!file || sending.current.has(item.id)) return
     setErrors((e) => ({ ...e, [item.id]: '' }))
     const problem = validateUpload(file)
     if (problem) {
       setErrors((e) => ({ ...e, [item.id]: problem }))
       return
     }
+    sending.current.add(item.id)
     setUploading((u) => ({ ...u, [item.id]: file.name }))
     try {
       await uploadDocument(file, {
@@ -95,6 +107,7 @@ export function ChecklistPanel({ jobId, customerId, canChange, onBusyChange }: P
     } catch (err) {
       setErrors((e) => ({ ...e, [item.id]: messageOf(err) }))
     } finally {
+      sending.current.delete(item.id)
       setUploading((u) => {
         const rest = { ...u }
         delete rest[item.id]

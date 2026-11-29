@@ -1,15 +1,27 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, type KeyboardEvent } from 'react'
+import { createPortal } from 'react-dom'
 import { useBlocker } from 'react-router-dom'
+import { useQueryClient } from '@tanstack/react-query'
+import { ME_KEY } from '../auth/useAuth'
+
+const AUTH_PATHS = ['/login', '/change-password']
 
 /**
  * Warns before the person leaves the page while `dirty`: the browser's own
  * prompt for closing or reloading the tab, and an in-app dialog for links.
+ * Sign-out and ended sessions are never blocked.
  */
 export function UnsavedWarning({ dirty, message }: { dirty: boolean; message: string }) {
-  const blocker = useBlocker(
-    ({ currentLocation, nextLocation }) => dirty && currentLocation.pathname !== nextLocation.pathname,
-  )
+  const qc = useQueryClient()
+  const blocker = useBlocker(({ currentLocation, nextLocation }) => {
+    if (!dirty) return false
+    if (AUTH_PATHS.includes(nextLocation.pathname)) return false
+    if (!qc.getQueryData(ME_KEY)) return false
+    return currentLocation.pathname !== nextLocation.pathname
+  })
   const stayRef = useRef<HTMLButtonElement>(null)
+  const leaveRef = useRef<HTMLButtonElement>(null)
+  const openerRef = useRef<HTMLElement | null>(null)
 
   useEffect(() => {
     if (!dirty) return
@@ -23,7 +35,18 @@ export function UnsavedWarning({ dirty, message }: { dirty: boolean; message: st
 
   const blocked = blocker.state === 'blocked'
   useEffect(() => {
-    if (blocked) stayRef.current?.focus()
+    if (!blocked) return
+    const active = document.activeElement
+    openerRef.current = active instanceof HTMLElement && active !== document.body ? active : null
+    // The page behind the dialog cannot be reached by keyboard, mouse or screen reader.
+    const shell = document.querySelector<HTMLElement>('.shell')
+    shell?.setAttribute('inert', '')
+    stayRef.current?.focus()
+    return () => {
+      shell?.removeAttribute('inert')
+      const opener = openerRef.current
+      if (opener?.isConnected) opener.focus()
+    }
   }, [blocked])
 
   // Nothing is pending any more: let the navigation through.
@@ -32,7 +55,26 @@ export function UnsavedWarning({ dirty, message }: { dirty: boolean; message: st
   }, [dirty, blocker])
 
   if (!blocked) return null
-  return (
+
+  const onKeyDown = (e: KeyboardEvent) => {
+    if (e.key === 'Escape') {
+      e.preventDefault()
+      blocker.reset()
+    } else if (e.key === 'Tab') {
+      // Keep Tab inside the dialog.
+      const first = stayRef.current
+      const last = leaveRef.current
+      if (e.shiftKey && document.activeElement === first) {
+        e.preventDefault()
+        last?.focus()
+      } else if (!e.shiftKey && document.activeElement === last) {
+        e.preventDefault()
+        first?.focus()
+      }
+    }
+  }
+
+  return createPortal(
     <div className="dialog-backdrop">
       <div
         role="alertdialog"
@@ -40,9 +82,7 @@ export function UnsavedWarning({ dirty, message }: { dirty: boolean; message: st
         aria-labelledby="leave-title"
         aria-describedby="leave-text"
         className="dialog card"
-        onKeyDown={(e) => {
-          if (e.key === 'Escape') blocker.reset()
-        }}
+        onKeyDown={onKeyDown}
       >
         <h2 id="leave-title">Leave this page?</h2>
         <p id="leave-text">{message}</p>
@@ -50,11 +90,12 @@ export function UnsavedWarning({ dirty, message }: { dirty: boolean; message: st
           <button type="button" className="btn btn-primary" ref={stayRef} onClick={() => blocker.reset()}>
             Stay on this page
           </button>
-          <button type="button" className="btn" onClick={() => blocker.proceed()}>
+          <button type="button" className="btn" ref={leaveRef} onClick={() => blocker.proceed()}>
             Leave without saving
           </button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   )
 }

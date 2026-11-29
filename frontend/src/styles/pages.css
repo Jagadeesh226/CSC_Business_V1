@@ -75,3 +75,6 @@ td input[aria-invalid='true'] { border-color: var(--color-danger); }
   .actions .btn { flex: 1 1 100%; }
   .row-between .btn { flex: 1 1 100%; }
 }
+
+/* Visually hidden text inside table cells must not widen the page. */
+.table-wrap { position: relative; }

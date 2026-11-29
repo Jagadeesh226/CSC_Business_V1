@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ApiError, api } from '../lib/api'
+import { useOnce } from '../lib/hooks'
 import { formatMoney } from '../lib/format'
 import type { FeeRead, FeeType } from '../lib/types'
 import { Field } from './Field'
@@ -37,6 +38,7 @@ interface Props {
 
 export function FeesPanel({ jobId, isAdmin, canAdd, addBlockedReason, onDirtyChange }: Props) {
   const qc = useQueryClient()
+  const once = useOnce()
   const fees = useQuery({
     queryKey: ['job', jobId, 'fees'],
     queryFn: () => api.get('/api/v1/jobs/{job_id}/fees', { params: { job_id: jobId } }),
@@ -96,7 +98,7 @@ export function FeesPanel({ jobId, isAdmin, canAdd, addBlockedReason, onDirtyCha
     e.preventDefault()
     setTouched(true)
     if (errors.description || errors.amount) return
-    add.mutate()
+    void once(() => add.mutateAsync())
   }
 
   if (fees.isPending) return <Loading label="Loading fees..." />

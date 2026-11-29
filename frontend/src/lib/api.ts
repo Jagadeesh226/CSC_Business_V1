@@ -24,18 +24,22 @@ export class ApiError extends Error {
   readonly kind: ApiErrorKind
   /** Field name -> message, filled for 422 responses where the field is known. */
   readonly fieldErrors: Record<string, string>
+  /** The server's own text, kept for 403 where the message shown is generic. */
+  readonly detail: string | undefined
 
   constructor(
     kind: ApiErrorKind,
     status: number,
     message: string,
     fieldErrors: Record<string, string> = {},
+    detail?: string,
   ) {
     super(message)
     this.name = 'ApiError'
     this.kind = kind
     this.status = status
     this.fieldErrors = fieldErrors
+    this.detail = detail
   }
 }
 
@@ -171,7 +175,7 @@ async function toError(res: Response, opts: RequestOptions): Promise<ApiError> {
   if (status === 403) {
     if (text === CSRF_DETAIL) return new ApiError('session_ended', 403, CSRF_MESSAGE)
     if (text === PASSWORD_CHANGE_DETAIL) return new ApiError('password_change_required', 403, text)
-    return new ApiError('forbidden', 403, FORBIDDEN_MESSAGE)
+    return new ApiError('forbidden', 403, FORBIDDEN_MESSAGE, {}, text)
   }
   if (status === 404 || status === 409 || status === 410) {
     return new ApiError('http', status, text ?? GENERIC_MESSAGE)

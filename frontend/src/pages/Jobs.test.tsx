@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { screen, waitFor, within } from '@testing-library/react'
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { adminUser, employeeUser, jsonResponse, renderApp, stubFetch } from '../test/utils'
 import { makeChecklist, makeJob, page } from '../test/fixtures'
@@ -63,7 +63,6 @@ describe('jobs page', () => {
         readiness: 'ready_to_submit',
         sort: 'urgency',
         unassigned: '1',
-        search: 'RC',
       })
     })
     await waitFor(() => {
@@ -72,6 +71,8 @@ describe('jobs page', () => {
       expect(last.get('unassigned')).toBe('true')
       expect(last.get('search')).toBe('RC')
     })
+    // free text stays out of the address bar
+    expect(router.state.location.search).not.toContain('RC')
   })
 
   it('restores filters from the URL', async () => {
@@ -93,6 +94,15 @@ describe('jobs page', () => {
     await screen.findByRole('row', { name: /J-0021/ })
     expect(screen.queryByLabelText('Assigned to')).toBeNull()
     expect(screen.queryByLabelText('Only jobs nobody is assigned to')).toBeNull()
+  })
+
+  it('employees never ask for the user list or send assigned_to', async () => {
+    const { routes, queries } = listRoutes(employeeUser)
+    const fetchMock = stubFetch(routes)
+    renderApp('/jobs?assigned_to=me&unassigned=1')
+    await screen.findByRole('row', { name: /J-0021/ })
+    expect(fetchMock.mock.calls.some(([u]) => String(u).includes('/api/v1/users'))).toBe(false)
+    expect(queries.every((q) => !q.has('assigned_to') && !q.has('unassigned'))).toBe(true)
   })
 
   it('shows an empty state for filters that match nothing and can clear them', async () => {
@@ -327,5 +337,70 @@ describe('job detail', () => {
       await user.click(screen.getByRole('button', { name: /Confirm remove/ }))
       await waitFor(() => expect(removed).toBe(true))
     })
+  })
+})
+
+describe('job detail rules', () => {
+  const base = (me: object, job: ReturnType<typeof makeJob>, extra: Record<string, unknown> = {}) => ({
+    'GET /api/v1/auth/me': me,
+    'GET /api/v1/jobs/21': job,
+    'GET /api/v1/jobs/21/checklist': makeChecklist(),
+    'GET /api/v1/customers/7/documents': [],
+    'GET /api/v1/jobs/21/fees': { items: [], totals: { service: '0.00', third_party: '0.00', department: '0.00', total: '0.00' } },
+    'GET /api/v1/jobs/21/status-history': [],
+    'GET /api/v1/users': page([employeeUser, adminUser]),
+    ...extra,
+  })
+
+  it('lets admins add a fee to a closed job but not employees', async () => {
+    const closed = makeJob({ status: 'completed', allowed_next_statuses: [] })
+    stubFetch(base(adminUser, closed))
+    const { unmount } = renderApp('/jobs/21')
+    expect(await screen.findByRole('button', { name: 'Add fee' })).toBeTruthy()
+    unmount()
+    vi.unstubAllGlobals()
+    stubFetch(base(employeeUser, closed))
+    renderApp('/jobs/21')
+    expect(await screen.findByText(/job is closed, so fees cannot be added/)).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Add fee' })).toBeNull()
+  })
+
+  it('hides assignment on a closed job, even for admins', async () => {
+    stubFetch(base(adminUser, makeJob({ status: 'completed', allowed_next_statuses: [] })))
+    renderApp('/jobs/21')
+    await screen.findByText('Ravi Employee', { selector: 'li span' })
+    expect(screen.queryByLabelText('Assign to')).toBeNull()
+    expect(screen.queryByRole('button', { name: /Unassign/ })).toBeNull()
+  })
+
+  it('offers the override only for the documents-not-verified refusal', async () => {
+    stubFetch(
+      base(adminUser, makeJob(), {
+        'POST /api/v1/jobs/21/status': jsonResponse(422, { detail: 'A submitted job can only move to: completed.' }),
+      }),
+    )
+    renderApp('/jobs/21')
+    await user.click(await screen.findByRole('button', { name: 'Mark as submitted' }))
+    expect((await screen.findByRole('alert')).textContent).toContain('can only move to')
+    expect(screen.queryByRole('button', { name: /Override/ })).toBeNull()
+  })
+
+  it('sends one status request for a double click', async () => {
+    let posts = 0
+    stubFetch(
+      base(employeeUser, makeJob(), {
+        'POST /api/v1/jobs/21/status': async () => {
+          posts += 1
+          await new Promise((r) => setTimeout(r, 60))
+          return jsonResponse(200, makeJob({ status: 'waiting_for_documents', allowed_next_statuses: ['in_progress'] }))
+        },
+      }),
+    )
+    renderApp('/jobs/21')
+    const button = await screen.findByRole('button', { name: 'Wait for documents' })
+    fireEvent.click(button)
+    fireEvent.click(button)
+    await screen.findByRole('button', { name: 'Start work' })
+    expect(posts).toBe(1)
   })
 })

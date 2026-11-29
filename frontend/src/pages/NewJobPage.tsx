@@ -13,6 +13,7 @@ import { FeesPanel } from '../components/FeesPanel'
 import { hasReceivedPayment, isClosed } from '../lib/jobs'
 import { ServicePicker } from '../components/ServicePicker'
 import { ErrorNotice, Loading } from '../components/Status'
+import { useOnce } from '../lib/hooks'
 import { UnsavedWarning } from '../components/UnsavedWarning'
 
 export function NewJobPage() {
@@ -39,6 +40,8 @@ function Wizard({ onAnother }: { onAnother: () => void }) {
   const [uploading, setUploading] = useState(false)
   const [feeDraft, setFeeDraft] = useState(false)
   const [touched, setTouched] = useState(false)
+  const [confirmAnother, setConfirmAnother] = useState(false)
+  const once = useOnce()
   const createdHeading = useRef<HTMLHeadingElement>(null)
 
   // A customer chosen in the URL is filled in without asking again.
@@ -51,6 +54,15 @@ function Wizard({ onAnother }: { onAnother: () => void }) {
     ? { id: fromUrl.data.id, name: fromUrl.data.name, phone: fromUrl.data.phone }
     : null
   const customer = picked !== undefined ? picked : urlCustomer
+  // A vehicle belongs to one customer and one kind of service: start again when either changes.
+  const chooseService = (next: Service | null) => {
+    setService(next)
+    setVehicleId('')
+  }
+  const chooseCustomer = (next: PickedCustomer | null) => {
+    setPicked(next)
+    setVehicleId('')
+  }
 
   const title = titleText ?? service?.name ?? ''
 
@@ -76,7 +88,7 @@ function Wizard({ onAnother }: { onAnother: () => void }) {
           title: title.trim(),
           due_date: dueDate || null,
           description: description.trim() || null,
-          vehicle_id: vehicleId ? Number(vehicleId) : null,
+          vehicle_id: service?.requires_vehicle && vehicleId ? Number(vehicleId) : null,
         },
       }),
     onSuccess: (data: Job) => {
@@ -96,7 +108,7 @@ function Wizard({ onAnother }: { onAnother: () => void }) {
     e.preventDefault()
     setTouched(true)
     if (errors.service || errors.customer || errors.title) return
-    create.mutate()
+    void once(() => create.mutateAsync())
   }
 
   const onBusy = useCallback((busy: boolean) => setUploading(busy), [])
@@ -126,10 +138,10 @@ function Wizard({ onAnother }: { onAnother: () => void }) {
       <h1>New job</h1>
 
       {!created && (
-        <form onSubmit={submit} noValidate aria-label="New job">
+        <>
           <section className="card section" aria-labelledby="step-service">
             <h2 id="step-service">1. Service</h2>
-            <ServicePicker value={service} onChange={setService} />
+            <ServicePicker value={service} onChange={chooseService} />
             {touched && errors.service && (
               <p role="alert" className="field-error">
                 {errors.service}
@@ -139,7 +151,7 @@ function Wizard({ onAnother }: { onAnother: () => void }) {
 
           <section className="card section" aria-labelledby="step-customer">
             <h2 id="step-customer">2. Customer</h2>
-            <CustomerPicker value={customer} onChange={setPicked} mobile={mobile} onMobileChange={setMobile} />
+            <CustomerPicker value={customer} onChange={chooseCustomer} mobile={mobile} onMobileChange={setMobile} />
             {touched && errors.customer && (
               <p role="alert" className="field-error">
                 {errors.customer}
@@ -148,6 +160,7 @@ function Wizard({ onAnother }: { onAnother: () => void }) {
             {urlCustomerId > 0 && fromUrl.isError && <ErrorNotice error={fromUrl.error} onRetry={() => void fromUrl.refetch()} />}
           </section>
 
+          <form onSubmit={submit} noValidate aria-label="New job">
           <section className="card section" aria-labelledby="step-details">
             <h2 id="step-details">3. Job details</h2>
             <Field label="Job title" error={touched ? errors.title : undefined}>
@@ -198,7 +211,8 @@ function Wizard({ onAnother }: { onAnother: () => void }) {
               {create.isPending ? 'Creating job...' : 'Create job'}
             </button>
           </div>
-        </form>
+          </form>
+        </>
       )}
 
       {created && job.isPending && <Loading label="Loading job..." />}
@@ -259,10 +273,29 @@ function Wizard({ onAnother }: { onAnother: () => void }) {
               <button type="button" className="btn" disabled aria-describedby="pay-note">
                 Record payment
               </button>
-              <button type="button" className="btn btn-primary" onClick={onAnother}>
+              <button
+                type="button"
+                className="btn btn-primary"
+                onClick={() => (dirty ? setConfirmAnother(true) : onAnother())}
+              >
                 Create another job
               </button>
             </div>
+            {confirmAnother && dirty && (
+              <div role="alert" className="notice notice-warning">
+                <p style={{ margin: 0 }}>
+                  A file is still being sent or a fee has not been added. Starting another job now will lose it.
+                </p>
+                <div className="actions" style={{ marginTop: 8 }}>
+                  <button type="button" className="btn" onClick={() => setConfirmAnother(false)}>
+                    Keep working on this job
+                  </button>
+                  <button type="button" className="btn btn-danger" onClick={onAnother}>
+                    Start another job anyway
+                  </button>
+                </div>
+              </div>
+            )}
             <p id="pay-note" className="hint">
               Recording payments comes in a later step.
             </p>

@@ -166,3 +166,81 @@ describe('customer profile', () => {
     expect(within(row).getByText('20-11-2026')).toBeTruthy()
   })
 })
+
+
+describe('customer search privacy', () => {
+  it('keeps typed text out of the address bar and clears it from the menu link', async () => {
+    stubFetch({ 'GET /api/v1/auth/me': employeeUser, 'GET /api/v1/customers': page([customerSummary]) })
+    const { router } = renderApp('/customers')
+    const input = (await screen.findByLabelText('Search customers')) as HTMLInputElement
+    await userEvent.type(input, '9876543210')
+    await waitFor(() => expect(input.value).toBe('9876543210'))
+    await new Promise((r) => setTimeout(r, 50))
+    expect(router.state.location.search).toBe('')
+
+    await userEvent.click(screen.getByRole('link', { name: 'Customers' }))
+    await waitFor(() => expect((screen.getByLabelText('Search customers') as HTMLInputElement).value).toBe(''))
+  })
+})
+
+describe('customer documents upload', () => {
+  const routes = {
+    'GET /api/v1/auth/me': employeeUser,
+    'GET /api/v1/customers/7': customer,
+    'GET /api/v1/customers/7/documents': [],
+    'GET /api/v1/document-types': [{ id: 11, code: 'aadhaar', name: 'Aadhaar card', sensitivity: 'sensitive', is_active: true }],
+  }
+  const file = () => new File(['x'], 'a.png', { type: 'image/png' })
+
+  it('tells employees the rule and sends the chosen document type', async () => {
+    let form: FormData | undefined
+    stubFetch({
+      ...routes,
+      'POST /api/v1/customers/7/documents': (_u, init) => {
+        form = init.body as FormData
+        return jsonResponse(201, { id: 1 })
+      },
+    })
+    renderApp('/customers/7?tab=documents')
+    expect(await screen.findByText(/while you are assigned to one of their open jobs/)).toBeTruthy()
+    await userEvent.selectOptions(await screen.findByLabelText('Document type (optional)'), 'Aadhaar card')
+    await userEvent.upload(screen.getByLabelText('File'), file())
+    await waitFor(() => expect(form).toBeInstanceOf(FormData))
+    expect(form?.get('document_type_id')).toBe('11')
+    expect(form?.has('job_id')).toBe(false)
+  })
+
+  it('shows the server reason when the upload is refused with 403', async () => {
+    stubFetch({
+      ...routes,
+      'POST /api/v1/customers/7/documents': jsonResponse(403, { detail: 'You are not assigned to an open job for this customer.' }),
+    })
+    renderApp('/customers/7?tab=documents')
+    await userEvent.upload(await screen.findByLabelText('File'), file())
+    expect(await screen.findByText('You are not assigned to an open job for this customer.')).toBeTruthy()
+  })
+
+  it('does not show the employee rule to admins', async () => {
+    stubFetch({ ...routes, 'GET /api/v1/auth/me': adminUser })
+    renderApp('/customers/7?tab=documents')
+    await screen.findByLabelText('File')
+    expect(screen.queryByText(/while you are assigned/)).toBeNull()
+  })
+})
+
+describe('customer tabs', () => {
+  it('moves between tabs with the arrow, Home and End keys', async () => {
+    stubFetch({ 'GET /api/v1/auth/me': adminUser, 'GET /api/v1/customers/7': customer, 'GET /api/v1/jobs': page([]) })
+    renderApp('/customers/7')
+    const overview = await screen.findByRole('tab', { name: 'Overview' })
+    overview.focus()
+    await userEvent.keyboard('{ArrowRight}')
+    const jobs = screen.getByRole('tab', { name: 'Jobs' })
+    expect(jobs.getAttribute('aria-selected')).toBe('true')
+    expect(document.activeElement).toBe(jobs)
+    await userEvent.keyboard('{ArrowLeft}')
+    expect(screen.getByRole('tab', { name: 'Overview' }).getAttribute('aria-selected')).toBe('true')
+    await userEvent.keyboard('{ArrowLeft}') // wraps to the last tab
+    expect(screen.getByRole('tab', { name: 'Activity' }).getAttribute('aria-selected')).toBe('true')
+  })
+})

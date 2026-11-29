@@ -259,6 +259,7 @@ function CustomerDocuments({ customerId }: { customerId: number }) {
 }
 
 function UploadDocument({ customerId }: { customerId: number }) {
+  const isAdmin = useMe().data?.role === 'admin'
   const qc = useQueryClient()
   const types = useQuery({
     queryKey: ['document-types'],
@@ -285,7 +286,10 @@ function UploadDocument({ customerId }: { customerId: number }) {
       setDone(`${file.name} was uploaded. It will be read automatically.`)
       void qc.invalidateQueries({ queryKey: ['customer', customerId, 'documents'] })
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Something went wrong. Please try again.')
+      // A refusal here has a specific reason from the server (for example the assignment rule).
+      setError(
+        err instanceof ApiError ? (err.kind === 'forbidden' && err.detail ? err.detail : err.message) : 'Something went wrong. Please try again.',
+      )
     } finally {
       setBusy('')
       if (input.current) input.current.value = ''
@@ -295,6 +299,11 @@ function UploadDocument({ customerId }: { customerId: number }) {
   return (
     <section className="card section" aria-labelledby="upload-heading">
       <h2 id="upload-heading">Upload a document</h2>
+      {!isAdmin && (
+        <p className="hint">
+          You can add documents for a customer while you are assigned to one of their open jobs.
+        </p>
+      )}
       <Field label="Document type (optional)" hint="Leave blank if you are not sure.">
         {(p) => (
           <select {...p} value={typeId} onChange={(e) => setTypeId(e.target.value)}>

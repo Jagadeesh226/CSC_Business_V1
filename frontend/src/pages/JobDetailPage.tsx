@@ -39,7 +39,8 @@ export function JobDetailPage() {
   const closed = isClosed(j)
   const readOnly = closed && !isAdmin
   const paid = hasReceivedPayment(j)
-  const canAddFee = !closed && (isAdmin || !paid)
+  // Admins correct fees on any job, closed ones included.
+  const canAddFee = isAdmin || (!closed && !paid)
   const feeBlocked = closed
     ? 'This job is closed, so fees cannot be added.'
     : paid

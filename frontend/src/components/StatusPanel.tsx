@@ -2,10 +2,14 @@ import { useState } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { ApiError, api } from '../lib/api'
 import { statusLabel } from '../lib/format'
+import { useOnce } from '../lib/hooks'
 import type { Job, JobStatus } from '../lib/types'
 import { Field } from './Field'
 
 const message = (err: unknown) => (err instanceof ApiError ? err.message : 'Something went wrong. Please try again.')
+
+// The server's refusal text (backend job_service): only this one can be overridden.
+const DOCUMENTS_NOT_VERIFIED = 'Required documents are not verified yet'
 
 const ACTION_LABELS: Record<string, string> = {
   in_progress: 'Start work',
@@ -21,6 +25,7 @@ const ACTION_LABELS: Record<string, string> = {
  */
 export function StatusPanel({ job, isAdmin }: { job: Job; isAdmin: boolean }) {
   const qc = useQueryClient()
+  const once = useOnce()
   const [overrideFor, setOverrideFor] = useState<JobStatus | null>(null)
   const [reason, setReason] = useState('')
   const [reasonError, setReasonError] = useState('')
@@ -63,11 +68,13 @@ export function StatusPanel({ job, isAdmin }: { job: Job; isAdmin: boolean }) {
   const move = (status: JobStatus) => {
     change.reset()
     setOverrideFor(null)
-    change.mutate({ status })
+    void once(() => change.mutateAsync({ status }))
   }
   // The server's refusal for unverified documents: admins can take over.
   const refusedSubmit =
-    isAdmin && change.isError && change.variables?.status === 'submitted' && !change.variables.override && change.error instanceof ApiError && change.error.status === 422
+    isAdmin && change.isError && change.variables?.status === 'submitted' && !change.variables.override && change.error instanceof ApiError &&
+    change.error.status === 422 &&
+    change.error.message.startsWith(DOCUMENTS_NOT_VERIFIED)
 
   return (
     <div>
@@ -111,7 +118,7 @@ export function StatusPanel({ job, isAdmin }: { job: Job; isAdmin: boolean }) {
               return
             }
             setReasonError('')
-            change.mutate({ status: overrideFor, override: true, reason: reason.trim() })
+            void once(() => change.mutateAsync({ status: overrideFor, override: true, reason: reason.trim() }))
           }}
         >
           <p>
@@ -155,7 +162,7 @@ export function StatusPanel({ job, isAdmin }: { job: Job; isAdmin: boolean }) {
               return
             }
             setCancelError('')
-            cancel.mutate(cancelReason.trim())
+            void once(() => cancel.mutateAsync(cancelReason.trim()))
           }}
         >
           <p>Cancelling is final. The job cannot be reopened.</p>

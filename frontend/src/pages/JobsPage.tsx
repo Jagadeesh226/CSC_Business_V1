@@ -1,10 +1,9 @@
-import { useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { useMe } from '../auth/useAuth'
 import { api, type GetQuery } from '../lib/api'
 import { statusLabel } from '../lib/format'
-import { debounceConfig, useDebounced } from '../lib/hooks'
+import { KEEP_INPUT, debounceConfig, useDebounced, useTypedText } from '../lib/hooks'
 import type { JobStatus } from '../lib/types'
 import { Field } from '../components/Field'
 import { JobsTable } from '../components/JobsTable'
@@ -41,9 +40,9 @@ export function JobsPage() {
   const isAdmin = me.data?.role === 'admin'
   const [params, setParams] = useSearchParams()
   const get = (k: string) => params.get(k) ?? ''
-  const urlSearch = get('search')
-  const [text, setText] = useState(urlSearch)
-  const debounced = useDebounced(text.trim(), debounceConfig.ms)
+  // The search text (job number or title) stays out of the address bar; the other filters are in it.
+  const [text, setText] = useTypedText()
+  const urlSearch = useDebounced(text.trim(), debounceConfig.ms)
   const page = Math.max(1, Number(params.get('page')) || 1)
 
   const update = (changes: Record<string, string>) =>
@@ -57,13 +56,8 @@ export function JobsPage() {
         if (!('page' in changes)) next.delete('page')
         return next
       },
-      { replace: true },
+      { replace: true, state: KEEP_INPUT },
     )
-
-  useEffect(() => {
-    if (debounced !== urlSearch) update({ search: debounced })
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [debounced])
 
   const users = useQuery({
     queryKey: ['users', 'active'],
@@ -91,7 +85,7 @@ export function JobsPage() {
     enabled: me.isSuccess,
   })
 
-  const filtered = ['search', 'status', 'due', 'readiness', 'payment', 'assigned_to', 'unassigned'].some((k) => get(k))
+  const filtered = urlSearch !== '' || ['status', 'due', 'readiness', 'payment', 'assigned_to', 'unassigned'].some((k) => get(k))
   const select = (key: string, label: string, options: [string, string][]) => (
     <Field label={label}>
       {(p) => (
@@ -118,7 +112,11 @@ export function JobsPage() {
 
       <form className="filters card section" aria-label="Filter jobs" onSubmit={(e) => e.preventDefault()}>
         <Field label="Search jobs" hint="Job number or title.">
-          {(p) => <input {...p} type="search" value={text} onChange={(e) => setText(e.target.value)} autoComplete="off" />}
+          {(p) => <input {...p} type="search" value={text}
+            onChange={(e) => {
+              setText(e.target.value)
+              if (params.has('page')) update({})
+            }} autoComplete="off" />}
         </Field>
         {select('status', 'Status', STATUSES.map((s) => [s, statusLabel(s)]))}
         {select('due', 'Due date', DUE)}
