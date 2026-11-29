@@ -69,6 +69,10 @@ frontend() {
 
   run "frontend: ESLint" \
     bash -c 'cd frontend && npm run lint'
+
+  run "frontend: tests" \
+    bash -c 'cd frontend && npm test'
+
 }
 
 contract() {
