@@ -263,7 +263,20 @@ def test_nul_in_search_is_rejected(client):
     assert client.get(CUSTOMERS, params={"search": "a\u0000b"}).status_code == 422
 
 
-def test_two_counters_entering_the_same_person_at_once(test_engine, monkeypatch):
+@pytest.mark.parametrize(
+    "first,second",
+    [
+        # The same person typed twice.
+        (("Same Person", "9811122233"), ("Same Person", "9811122233")),
+        # Different names, same phone (review F6).
+        (("Asha Rao", "9811122233"), ("Kiran Rao", "+91 98111 22233")),
+        # Same name in another case, no phone (review F6).
+        (("Leela Das", None), ("LEELA  das", None)),
+    ],
+)
+def test_two_counters_entering_the_same_person_at_once(
+    test_engine, monkeypatch, first, second
+):
     """The check and the insert are serialised: only one gets created, even
     when both counters check before either has saved."""
     import threading
@@ -287,17 +300,16 @@ def test_two_counters_entering_the_same_person_at_once(test_engine, monkeypatch)
     from app.services import customer_service
     from app.services.errors import ConflictError
 
-    phone = "9811122233"
     results: list[str] = []
     barrier = threading.Barrier(2)
 
-    def enter():
+    def enter(name, phone_):
         with Session(test_engine) as db:
             actor = db.merge(admin_user, load=False)
             barrier.wait()
             try:
                 customer_service.create_customer(
-                    db, CustomerCreate(name="Same Person", phone=phone), actor
+                    db, CustomerCreate(name=name, phone=phone_), actor
                 )
                 results.append("created")
             except ConflictError:
@@ -320,7 +332,9 @@ def test_two_counters_entering_the_same_person_at_once(test_engine, monkeypatch)
         with Session(test_engine) as db:
             admin_user = db.get(User, actor_id)
             db.expunge(admin_user)
-        threads = [threading.Thread(target=enter) for _ in range(2)]
+        threads = [
+            threading.Thread(target=enter, args=person) for person in (first, second)
+        ]
         for t in threads:
             t.start()
         for t in threads:
@@ -330,7 +344,8 @@ def test_two_counters_entering_the_same_person_at_once(test_engine, monkeypatch)
         with test_engine.begin() as conn:
             ids = (
                 conn.execute(
-                    text("SELECT id FROM customers WHERE phone = :p"), {"p": phone}
+                    text("SELECT id FROM customers WHERE name = ANY(:n)"),
+                    {"n": [first[0], second[0]]},
                 )
                 .scalars()
                 .all()
@@ -344,3 +359,26 @@ def test_two_counters_entering_the_same_person_at_once(test_engine, monkeypatch)
                 text("DELETE FROM user_sessions WHERE user_id = :u"), {"u": actor_id}
             )
             conn.execute(text("DELETE FROM users WHERE id = :u"), {"u": actor_id})
+
+
+@pytest.mark.parametrize("variant", ["Ravi  Kumar", " ravi kumar ", "Ravi\tKumar"])
+def test_spacing_and_case_do_not_hide_a_duplicate(client, variant):
+    """Review F2."""
+    client.post(CUSTOMERS, json=RAVI)
+    assert client.post(CUSTOMERS, json={"name": variant}).status_code == 409
+
+
+def test_more_than_ten_matches_are_noted(client, db_session):
+    """Review F7: ten are listed; the audit notes there were more."""
+    for _ in range(12):
+        client.post(CUSTOMERS, json={"name": "Common Name", "allow_duplicate": True})
+    refused = client.post(CUSTOMERS, json={"name": "Common Name"})
+    assert len(refused.json()["possible_duplicates"]) == 10
+    last = db_session.scalar(
+        select(AuditLog)
+        .where(AuditLog.action == "customer_created")
+        .order_by(AuditLog.id.desc())
+    )
+    details = json.loads(last.details)
+    assert len(details["confirmed_despite_duplicates"]) == 10
+    assert details["more_not_listed"] is True

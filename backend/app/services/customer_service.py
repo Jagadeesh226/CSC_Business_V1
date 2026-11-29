@@ -19,6 +19,9 @@ from app.schemas.customer import (
 from app.services import audit_service
 from app.services.errors import ConflictError, NotFoundError
 
+# At most this many possible duplicates are listed (and audited).
+MAX_DUPLICATES_SHOWN = 10
+
 
 class PossibleDuplicateCustomer(ConflictError):
     def __init__(self, duplicates: list[CustomerSummary]) -> None:
@@ -120,17 +123,24 @@ def create_customer(db: Session, data: CustomerCreate, actor: User) -> CustomerC
     The check and the insert are serialised per name and per phone number,
     so two counters entering the same person at once cannot both pass."""
     phone_last10 = digits(data.phone or "")[-10:] or None
-    keys = [f"customer-name:{data.name.lower()}"]
+    # Same normalisation as the duplicate query (spaces collapsed, lower).
+    keys = [f"customer-name:{' '.join(data.name.split()).lower()}"]
     if phone_last10:
         keys.append(f"customer-phone:{phone_last10}")
     for key in sorted(keys):
         db.execute(select(func.pg_advisory_xact_lock(func.hashtext(key))))
-    duplicates = repo.find_possible_duplicates(
-        db, name=data.name, phone_last10=phone_last10, exclude_id=0
+    found = repo.find_possible_duplicates(
+        db,
+        name=data.name,
+        phone_last10=phone_last10,
+        exclude_id=0,
+        limit=MAX_DUPLICATES_SHOWN + 1,
     )
+    duplicates, more = found[:MAX_DUPLICATES_SHOWN], len(found) > MAX_DUPLICATES_SHOWN
     if duplicates and not data.allow_duplicate:
+        summaries = [_summary(c) for c in duplicates]  # before the rollback
         db.rollback()
-        raise PossibleDuplicateCustomer([_summary(c) for c in duplicates])
+        raise PossibleDuplicateCustomer(summaries)
     customer = repo.add_customer(
         db,
         Customer(
@@ -148,7 +158,10 @@ def create_customer(db: Session, data: CustomerCreate, actor: User) -> CustomerC
         entity_id=customer.id,
         user_id=actor.id,
         # Created although it may duplicate these, after staff confirmed.
-        details={"confirmed_despite_duplicates": [c.id for c in duplicates]}
+        details={
+            "confirmed_despite_duplicates": [c.id for c in duplicates],
+            **({"more_not_listed": True} if more else {}),
+        }
         if duplicates
         else None,
     )

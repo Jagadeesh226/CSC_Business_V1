@@ -1,4 +1,4 @@
-from sqlalchemy import ColumnElement, exists, func, or_, select
+from sqlalchemy import ColumnElement, exists, func, literal, or_, select
 from sqlalchemy.orm import Session
 
 from app.models import Customer, Vehicle
@@ -69,6 +69,12 @@ def list_customers(
     return list(customers), int(total or 0)
 
 
+def comparable_name(value) -> ColumnElement[str]:
+    """A name as compared for duplicates: lower case, spaces collapsed and
+    trimmed, all done by PostgreSQL on both sides so they always agree."""
+    return func.lower(func.btrim(func.regexp_replace(value, r"\s+", " ", "g")))
+
+
 def find_possible_duplicates(
     db: Session,
     *,
@@ -77,7 +83,9 @@ def find_possible_duplicates(
     exclude_id: int,
     limit: int = 10,
 ) -> list[Customer]:
-    matches: list[ColumnElement[bool]] = [func.lower(Customer.name) == name.lower()]
+    matches: list[ColumnElement[bool]] = [
+        comparable_name(Customer.name) == comparable_name(literal(name))
+    ]
     if phone_last10:
         matches.append(func.right(_phone_digits(), 10) == phone_last10)
     return list(
