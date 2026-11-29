@@ -513,7 +513,11 @@ def resolve(
     document = document_service.get_accessible(db, document_id, actor)
     if document.archived_at is not None:
         raise BusinessRuleError("The document is archived.")
+    if document.status == "rejected":
+        # Review 6.3 M3: a rejected RC is not a source of vehicle details.
+        raise BusinessRuleError("The document was rejected.")
     intake = _latest(db, document, lock=True)
+    document_service.ensure_version(document, data.document_version)
     if intake.status not in (IntakeStatus.NEEDS_CHECK, IntakeStatus.CONFLICT):
         raise BusinessRuleError("Nothing in this reading waits for a person.")
 

@@ -246,6 +246,7 @@ def review(
 ) -> OcrReviewResponse:
     document, jobs = document_service.lock_for_write(db, document_id, actor)
     document_service.ensure_can_review(db, document, actor)
+    document_service.ensure_version(document, request.document_version)
     if document.status != "needs_review":
         raise BusinessRuleError(
             "Only documents waiting for review can be reviewed (this one is "

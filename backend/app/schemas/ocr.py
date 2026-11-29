@@ -5,7 +5,7 @@ from typing import Annotated
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
 
 from app.schemas.document import DocumentDetail, Reason
-from app.schemas.job import AssigneeRef
+from app.schemas.job import MAX_DB_INT, AssigneeRef
 
 FieldValue = Annotated[str, StringConstraints(strip_whitespace=True, max_length=500)]
 
@@ -82,6 +82,11 @@ class OcrReviewRequest(BaseModel):
     decision: ReviewDecision
     reason: Reason | None = None
     apply_to_customer: list[ApplyToCustomer] = Field(default=[], max_length=4)
+    # The version the person reviewed (review 6.3 H2). If a newer version
+    # was uploaded meanwhile the request is refused with 409, so values
+    # read from one version are never confirmed for another. Optional for
+    # older clients.
+    document_version: int | None = Field(default=None, ge=1, le=MAX_DB_INT)
 
     @model_validator(mode="after")
     def rules(self) -> "OcrReviewRequest":

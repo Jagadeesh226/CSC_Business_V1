@@ -1,6 +1,16 @@
 from typing import Annotated
 
-from fastapi import APIRouter, File, Form, Path, Query, Response, UploadFile, status
+from fastapi import (
+    APIRouter,
+    Body,
+    File,
+    Form,
+    Path,
+    Query,
+    Response,
+    UploadFile,
+    status,
+)
 from fastapi.concurrency import run_in_threadpool
 
 from app.api.v1.routes.jobs import NOT_FOUND as JOB_NOT_FOUND
@@ -14,6 +24,7 @@ from app.schemas.document import (
     DocumentStatus,
     LinkDocumentRequest,
     RejectRequest,
+    VerifyRequest,
 )
 from app.schemas.error import ErrorResponse
 from app.schemas.job import MAX_DB_INT
@@ -155,8 +166,15 @@ async def add_version(
 @router.post(
     "/documents/{document_id}/verify", response_model=DocumentDetail, responses=WRITE
 )
-def verify(document_id: Id, user: CurrentUser, db: DbSession) -> DocumentDetail:
-    return svc.verify(db, document_id, user)
+def verify(
+    document_id: Id,
+    user: CurrentUser,
+    db: DbSession,
+    payload: Annotated[VerifyRequest | None, Body()] = None,
+) -> DocumentDetail:
+    return svc.verify(
+        db, document_id, user, payload.document_version if payload else None
+    )
 
 
 @router.post(
@@ -165,7 +183,7 @@ def verify(document_id: Id, user: CurrentUser, db: DbSession) -> DocumentDetail:
 def reject(
     document_id: Id, payload: RejectRequest, user: CurrentUser, db: DbSession
 ) -> DocumentDetail:
-    return svc.reject(db, document_id, payload.reason, user)
+    return svc.reject(db, document_id, payload.reason, user, payload.document_version)
 
 
 @router.post(
