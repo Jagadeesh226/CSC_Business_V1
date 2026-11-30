@@ -16,7 +16,9 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals())
 
 function wizardRoutes(opts: { me?: object } = {}) {
-  const state = { phase: 'none' as 'none' | 'processing' | 'needs_review', reads: 0, checklistGets: 0, posted: undefined as unknown, uploaded: undefined as FormData | undefined }
+  // The server keeps reading an uploaded document until a test sets `readingDone`, so the
+  // "Reading" state lasts as long as the test needs instead of a few fast poll ticks.
+  const state = { phase: 'none' as 'none' | 'processing' | 'needs_review', readingDone: false, checklistGets: 0, posted: undefined as unknown, uploaded: undefined as FormData | undefined }
   const routes = {
     'GET /api/v1/auth/me': opts.me ?? employeeUser,
     'GET /api/v1/services': [service],
@@ -31,10 +33,7 @@ function wizardRoutes(opts: { me?: object } = {}) {
     'GET /api/v1/jobs': page([]),
     'GET /api/v1/jobs/21/checklist': () => {
       state.checklistGets += 1
-      if (state.phase === 'processing') {
-        state.reads += 1
-        if (state.reads >= 3) state.phase = 'needs_review'
-      }
+      if (state.phase === 'processing' && state.readingDone) state.phase = 'needs_review'
       return jsonResponse(200, makeChecklist(state.phase === 'none' ? undefined : state.phase))
     },
     'GET /api/v1/customers/7/documents': [],
@@ -102,7 +101,11 @@ describe('new job wizard', () => {
 
     // OCR progress is followed without the person doing anything...
     expect((await screen.findAllByText(/Reading document/)).length).toBeGreaterThan(0)
-    // ...until the document is ready for review
+    const whileReading = state.checklistGets
+    await waitFor(() => expect(state.checklistGets).toBeGreaterThan(whileReading + 1))
+    expect(screen.getAllByText(/Reading document/).length).toBeGreaterThan(0)
+    // ...until the server finishes reading and the document is ready for review
+    state.readingDone = true
     const review = await screen.findByRole('link', { name: /Review/ })
     expect(review.getAttribute('href')).toBe('/documents/90')
     expect(screen.queryByText(/Reading documents\./)).toBeNull()
@@ -120,8 +123,7 @@ describe('new job wizard', () => {
 
   it('stops polling when the person leaves the page', async () => {
     const { routes, state } = wizardRoutes()
-    state.phase = 'processing'
-    state.reads = -1000 // never finishes reading
+    state.phase = 'processing' // never finishes reading
     stubFetch(routes)
     renderApp('/jobs/new')
     await fillAndCreate()
