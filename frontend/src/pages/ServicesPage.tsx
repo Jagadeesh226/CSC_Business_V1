@@ -355,8 +355,9 @@ export function ServicesPage() {
             <p style={{ marginBottom: 0 }}>
               {(() => {
                 const n = activeServicesIn(acting.category.id)
-                const them = n === null ? 'its services' : `its ${n} active ${n === 1 ? 'service' : 'services'}`
-                return `Warning: ${them} stay active but can't be edited until the category is active again, or deactivate them first.`
+                if (n === null) return "Warning: its services stay active but can't be edited until the category is active again, or deactivate them first."
+                if (n === 1) return "Warning: its 1 active service stays active but can't be edited until the category is active again, or deactivate it first."
+                return `Warning: its ${n} active services stay active but can't be edited until the category is active again, or deactivate them first.`
               })()}
             </p>
           )}

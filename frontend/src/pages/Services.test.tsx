@@ -172,6 +172,13 @@ describe('services and categories', () => {
     expect(screen.getByRole('alertdialog').textContent).toContain("its 2 active services stay active but can't be edited until the category is active again, or deactivate them first.")
   })
 
+  it('uses the singular when only one service stays active', async () => {
+    setup({ 'GET /api/v1/services': [service] })
+    renderApp('/services?tab=categories')
+    await user.click(await screen.findByRole('button', { name: /Deactivate: Transport/ }))
+    expect(screen.getByRole('alertdialog').textContent).toContain("its 1 active service stays active but can't be edited until the category is active again, or deactivate it first.")
+  })
+
   it('says "its services" when the services could not be counted', async () => {
     setup({ 'GET /api/v1/services': jsonResponse(500, { detail: 'down' }) })
     renderApp('/services?tab=categories')
