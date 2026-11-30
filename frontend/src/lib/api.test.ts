@@ -47,6 +47,21 @@ describe('api client', () => {
     expect(onSessionEnded).toHaveBeenCalledOnce()
   })
 
+  it('429 keeps the server message and reads Retry-After as seconds', async () => {
+    const res = (headers: Record<string, string>) =>
+      new Response(JSON.stringify({ detail: 'Too many failed sign-in attempts.' }), { status: 429, headers: { 'Content-Type': 'application/json', ...headers } })
+    const post = () => api.post('/api/v1/auth/login', { body: { email: 'a@example.com', password: 'x' }, public: true }).catch((e: unknown) => e) as Promise<ApiError>
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(res({ 'Retry-After': '299' })))
+    const err = await post()
+    expect(err.status).toBe(429)
+    expect(err.message).toBe('Too many failed sign-in attempts.')
+    expect(err.retryAfter).toBe(299)
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(res({})))
+    expect((await post()).retryAfter).toBeUndefined()
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(res({ 'Retry-After': 'Wed, 21 Oct 2026 07:28:00 GMT' })))
+    expect((await post()).retryAfter).toBeUndefined()
+  })
+
   it('a public 401 keeps the server message and does not end the session', async () => {
     const onSessionEnded = vi.fn()
     setApiHandlers({ onSessionEnded })

@@ -3,7 +3,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tansta
 import { useMe } from '../auth/useAuth'
 import { api, type GetQuery } from '../lib/api'
 import { ROLES, pageParam, roleLabel } from '../lib/admin'
-import { formatDate } from '../lib/format'
+import { formatDate, formatTime } from '../lib/format'
 import { debounceConfig, useDebounced, useTypedText, useUrlFilters } from '../lib/hooks'
 import type { UserRead } from '../lib/types'
 import { ConfirmDialog } from '../components/ConfirmDialog'
@@ -65,6 +65,18 @@ export function UsersPage() {
     onSuccess: (_d, { user, to }) =>
       finished(to === 'deactivate' ? `${user.name} is deactivated and removed from their open jobs.` : `${user.name} is active again.`),
   })
+
+  const unlock = useMutation({
+    mutationFn: (user: UserRead) => api.post('/api/v1/users/{user_id}/unlock-login', { params: { user_id: user.id } }),
+    onSuccess: (_d, user) => finished(`Sign-in unlocked for ${user.name}.`),
+    onError: () => setNotice(''),
+  })
+  // A lock that runs out while the page is open stops showing within a few seconds.
+  const [nowMs, setNowMs] = useState(() => Date.now())
+  useEffect(() => {
+    const timer = setInterval(() => setNowMs(Date.now()), 15_000)
+    return () => clearInterval(timer)
+  }, [])
 
   const filtered = search !== '' || role !== '' || active !== ''
   const items = list.data?.items ?? []
@@ -128,6 +140,7 @@ export function UsersPage() {
           {notice}
         </div>
       )}
+      {unlock.isError && <ErrorNotice error={unlock.error} />}
       {list.isPending && <Loading label="Loading users..." />}
       {list.isError && <ErrorNotice error={list.error} onRetry={() => void list.refetch()} />}
       {list.data && items.length === 0 && <Empty>{filtered ? 'No users match these filters.' : 'No users yet.'}</Empty>}
@@ -148,6 +161,7 @@ export function UsersPage() {
             <tbody>
               {items.map((u) => {
                 const self = u.id === me.data?.id
+                const lockedUntil = u.login_locked_until && new Date(u.login_locked_until).getTime() > nowMs ? u.login_locked_until : null
                 return (
                   <tr key={u.id}>
                     <td>
@@ -159,6 +173,7 @@ export function UsersPage() {
                     <td>
                       <span className="status-text">{u.is_active ? 'Active' : 'Inactive'}</span>
                       {u.must_change_password && <span className="hint"> Must change password</span>}
+                      {lockedUntil && <span className="status-text"> Sign-in locked until {formatTime(lockedUntil)}</span>}
                     </td>
                     <td>{formatDate(u.created_at)}</td>
                     <td>
@@ -168,6 +183,13 @@ export function UsersPage() {
                       <button type="button" className="btn" onClick={() => setActing({ kind: 'reset', user: u })}>
                         Reset password<span className="visually-hidden">: {u.name}</span>
                       </button>{' '}
+                      {lockedUntil && (
+                        <>
+                          <button type="button" className="btn" disabled={unlock.isPending} onClick={() => unlock.mutate(u)}>
+                            Unlock sign-in<span className="visually-hidden">: {u.name}</span>
+                          </button>{' '}
+                        </>
+                      )}
                       {u.is_active ? (
                         // Deactivating yourself is refused by the server: no button.
                         !self && (

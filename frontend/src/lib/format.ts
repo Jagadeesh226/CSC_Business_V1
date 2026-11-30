@@ -32,6 +32,14 @@ export function formatDateTime(value: string | null | undefined): string {
   return `${dateParts.format(date).replace(/\//g, '-')} ${timeParts.format(date)}`
 }
 
+/** Timestamp -> 14:30 (India time). */
+export function formatTime(value: string | null | undefined): string {
+  if (!value) return '-'
+  const date = new Date(hasZone(value) ? value : `${value}Z`)
+  if (Number.isNaN(date.getTime())) return '-'
+  return timeParts.format(date)
+}
+
 // Timestamps without an offset are treated as UTC.
 function hasZone(value: string): boolean {
   return /(Z|[+-]\d{2}:?\d{2})$/.test(value)
