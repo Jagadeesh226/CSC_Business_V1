@@ -66,10 +66,11 @@ export function OcrReviewForm({
     [doc.id],
   )
   const dropSensitiveEdits = useCallback(() => {
-    // Anything typed into a sensitive field goes with the revealed value.
+    // Edits made next to a revealed value go with it. A value the person typed into a field
+    // that was never hidden (nothing read, nothing masked) is theirs and stays.
     setEdits((prev) => {
       const next = { ...prev }
-      for (const f of ocr.fields) if (f.sensitive) delete next[f.key]
+      for (const f of ocr.fields) if (f.sensitive && f.masked) delete next[f.key]
       return next
     })
   }, [ocr.fields])

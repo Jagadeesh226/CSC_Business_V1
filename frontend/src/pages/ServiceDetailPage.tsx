@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { api } from '../lib/api'
+import { ApiError, api } from '../lib/api'
 import { positiveId } from '../lib/admin'
 import { formatMoney } from '../lib/format'
 import type { Requirement } from '../lib/types'
@@ -17,7 +17,12 @@ export function ServiceDetailPage() {
   const serviceId = positiveId(id ?? null)
   const qc = useQueryClient()
   const [acting, setActing] = useState<Acting | null>(null)
-  const [notice, setNotice] = useState('')
+  const [notice, setNoticeText] = useState('')
+  const [noticeIsError, setNoticeIsError] = useState(false)
+  const setNotice = (text: string, isError = false) => {
+    setNoticeText(text)
+    setNoticeIsError(isError)
+  }
   const noticeRef = useRef<HTMLDivElement>(null)
   useEffect(() => {
     if (notice) noticeRef.current?.focus()
@@ -48,7 +53,11 @@ export function ServiceDetailPage() {
         body: { is_active: to },
       }),
     onSuccess: (_d, { r, to }) => finished(to ? `${r.document_type.name} is required again for this service.` : `${r.document_type.name} is no longer required for this service.`),
-    onError: (err) => setNotice(err instanceof Error ? err.message : 'Something went wrong. Please try again.'),
+    // Activating has no dialog, so its refusal is shown on the page as an alert. A refused
+    // deactivation is shown inside its dialog.
+    onError: (err, { to }) => {
+      if (to) setNotice(err instanceof Error ? err.message : 'Something went wrong. Please try again.', true)
+    },
   })
   const closeDialog = () => {
     setActing(null)
@@ -57,6 +66,7 @@ export function ServiceDetailPage() {
 
   if (serviceId === undefined) return <NotFoundPage />
   if (service.isPending) return <Loading label="Loading service..." />
+  if (service.error instanceof ApiError && service.error.status === 404) return <NotFoundPage />
   if (service.isError) return <ErrorNotice error={service.error} onRetry={() => void service.refetch()} />
   const s = service.data
   const items = requirements.data ?? []
@@ -81,7 +91,7 @@ export function ServiceDetailPage() {
       <h2>Documents for this service</h2>
       <p className="hint">New jobs for this service get one checklist item for each active document listed here. Existing jobs keep their checklist.</p>
       {notice && (
-        <div ref={noticeRef} tabIndex={-1} role="status" className="notice">
+        <div ref={noticeRef} tabIndex={-1} role={noticeIsError ? 'alert' : 'status'} className={noticeIsError ? 'notice notice-error' : 'notice'}>
           {notice}
         </div>
       )}

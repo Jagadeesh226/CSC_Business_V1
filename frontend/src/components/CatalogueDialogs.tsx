@@ -70,9 +70,9 @@ function FormDialog({
 /** Server answers that belong to one field (a taken code, a bad value) are shown at that field. */
 function useFieldErrors() {
   const [errors, setErrors] = useState<Record<string, string>>({})
-  const fromServer = (err: unknown, conflictField: string) => {
+  const fromServer = (err: unknown, conflictField: string | ((message: string) => string)) => {
     if (err instanceof ApiError && err.kind === 'validation' && Object.keys(err.fieldErrors).length > 0) setErrors(err.fieldErrors)
-    else if (err instanceof ApiError && err.status === 409) setErrors({ [conflictField]: err.message })
+    else if (err instanceof ApiError && err.status === 409) setErrors({ [typeof conflictField === 'function' ? conflictField(err.message) : conflictField]: err.message })
     else setErrors({})
   }
   return { errors, setErrors, fromServer }
@@ -99,7 +99,8 @@ export function CategoryDialog({ category, onClose, onSaved }: { category?: Cate
       })
     },
     onSuccess: onSaved,
-    onError: (err) => fromServer(err, 'name'),
+    // "A category with this code already exists." belongs at Code, a taken name at Name.
+    onError: (err) => fromServer(err, (m) => (!category && /code/i.test(m) ? 'code' : 'name')),
   })
   const submit = () => {
     const next: Record<string, string> = {}

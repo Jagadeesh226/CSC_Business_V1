@@ -2,7 +2,7 @@ import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { useState, type ComponentProps } from 'react'
 import { Link } from 'react-router-dom'
 import { api, type GetQuery } from '../lib/api'
-import { codeParam, isIsoDate, positiveId } from '../lib/admin'
+import { codeParam, isIsoDate, pageParam, positiveId } from '../lib/admin'
 import { formatDateTime } from '../lib/format'
 import { useUrlFilters } from '../lib/hooks'
 import { Field } from '../components/Field'
@@ -76,7 +76,7 @@ export function AuditLogPage() {
   const rawTo = params.get('to') ?? ''
   const from = isIsoDate(rawFrom) ? rawFrom : ''
   const to = isIsoDate(rawTo) ? rawTo : ''
-  const page = Math.max(1, Math.min(1_000_000, Number(params.get('page')) || 1))
+  const page = pageParam(params.get('page'))
   const problem = rangeProblem(from, to)
 
   const people = useQuery({

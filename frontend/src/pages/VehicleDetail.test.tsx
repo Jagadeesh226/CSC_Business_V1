@@ -112,6 +112,36 @@ describe('vehicle page', () => {
     expect(revealCount()).toBe(2)
   })
 
+  it('does not show a reveal answer that arrives after the tab was hidden', async () => {
+    let release: (r: Response) => void = () => {}
+    const held = new Promise<Response>((resolve) => {
+      release = resolve
+    })
+    stubFetch(
+      base(employeeUser, {
+        'GET /api/v1/vehicles/5': (url: URL) =>
+          url.searchParams.get('reveal') === 'true' ? held : jsonResponse(200, makeVehicle()),
+      }),
+    )
+    renderApp('/vehicles/5')
+    await screen.findByRole('heading', { name: 'KA01AB1234' })
+    await user.click(screen.getByRole('button', { name: 'Reveal chassis and engine numbers' }))
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' })
+    act(() => {
+      document.dispatchEvent(new Event('visibilitychange'))
+    })
+    await act(async () => {
+      release(jsonResponse(200, makeVehicle({ chassis_number: 'MA3EXAMPLE654321', engine_number: 'ENG998877', identifiers_masked: false })))
+      await held
+    })
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 20))
+    })
+    expect(screen.queryByText('MA3EXAMPLE654321')).toBeNull()
+    expect(screen.queryByText('ENG998877')).toBeNull()
+    expect(screen.getByRole('button', { name: 'Reveal chassis and engine numbers' })).toBeTruthy()
+  })
+
   it('offers reveal to an admin and shows the server reason when it is refused', async () => {
     stubFetch(
       base(adminUser, {

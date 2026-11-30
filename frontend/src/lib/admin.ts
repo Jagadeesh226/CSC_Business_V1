@@ -80,3 +80,9 @@ export function positiveId(value: string | null): number | undefined {
 export function codeParam(value: string | null): string {
   return value && /^[a-z][a-z0-9_]{0,99}$/.test(value) ? value : ''
 }
+
+/** A page number from the address: a whole number from 1 to 1,000,000, else 1. */
+export function pageParam(value: string | null): number {
+  const n = positiveId(value)
+  return n !== undefined && n <= 1_000_000 ? n : 1
+}

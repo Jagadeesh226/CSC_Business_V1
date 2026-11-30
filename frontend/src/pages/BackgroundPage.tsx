@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api, type GetQuery } from '../lib/api'
-import { TASK_STATUSES, TASK_TYPES, canRetryTask, overviewPoll, taskStatusLabel, taskTypeLabel, workerStateLabel } from '../lib/admin'
+import { TASK_STATUSES, TASK_TYPES, pageParam, canRetryTask, overviewPoll, taskStatusLabel, taskTypeLabel, workerStateLabel } from '../lib/admin'
 import { formatDate, formatDateTime } from '../lib/format'
 import { useUrlFilters, useVisiblePolling } from '../lib/hooks'
 import type { TaskRead } from '../lib/types'
@@ -20,7 +20,7 @@ export function BackgroundPage() {
   const { params, update, setParams } = useUrlFilters()
   const status = TASK_STATUSES.some(([v]) => v === params.get('status')) ? (params.get('status') as string) : ''
   const type = TASK_TYPES.some(([v]) => v === params.get('type')) ? (params.get('type') as string) : ''
-  const page = Math.max(1, Math.min(1_000_000, Number(params.get('page')) || 1))
+  const page = pageParam(params.get('page'))
   const [openTask, setOpenTask] = useState<number | null>(null)
   const [notice, setNotice] = useState<{ text: string; error: boolean } | null>(null)
   const noticeRef = useRef<HTMLDivElement>(null)

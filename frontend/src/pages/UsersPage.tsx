@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useMe } from '../auth/useAuth'
 import { api, type GetQuery } from '../lib/api'
-import { ROLES, roleLabel } from '../lib/admin'
+import { ROLES, pageParam, roleLabel } from '../lib/admin'
 import { formatDate } from '../lib/format'
 import { debounceConfig, useDebounced, useTypedText, useUrlFilters } from '../lib/hooks'
 import type { UserRead } from '../lib/types'
@@ -27,7 +27,7 @@ export function UsersPage() {
   const { params, update } = useUrlFilters()
   const role = ROLES.some(([v]) => v === params.get('role')) ? (params.get('role') as string) : ''
   const active = ACTIVE.some(([v]) => v === params.get('active')) ? (params.get('active') as string) : ''
-  const page = Math.max(1, Number(params.get('page')) || 1)
+  const page = pageParam(params.get('page'))
   // The search text (names and emails) stays out of the address bar.
   const [text, setText] = useTypedText()
   const search = useDebounced(text.trim(), debounceConfig.ms)
@@ -201,6 +201,7 @@ export function UsersPage() {
       {acting?.kind === 'reset' && (
         <ResetPasswordDialog
           user={acting.user}
+          isSelf={acting.user.id === me.data?.id}
           onClose={closeDialog}
           onDone={(u) => finished(`A new temporary password is set for ${u.name}. They are signed out and must change it at the next sign-in.`)}
         />

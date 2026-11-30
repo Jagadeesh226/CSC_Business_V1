@@ -165,11 +165,38 @@ describe('services and categories', () => {
     expect(screen.queryByRole('button', { name: /Delete/ })).toBeNull()
   })
 
+  it('warns that active services stay active when their category is deactivated', async () => {
+    setup({ 'GET /api/v1/services': [service, variableService, { ...service, id: 8, name: 'Retired', is_active: false }, { ...service, id: 9, name: 'Elsewhere', category: { id: 2, name: 'Old things', code: 'OLD' } }] })
+    renderApp('/services?tab=categories')
+    await user.click(await screen.findByRole('button', { name: /Deactivate: Transport/ }))
+    expect(screen.getByRole('alertdialog').textContent).toContain("its 2 active services stay active but can't be edited until the category is active again, or deactivate them first.")
+  })
+
+  it('says "its services" when the services could not be counted', async () => {
+    setup({ 'GET /api/v1/services': jsonResponse(500, { detail: 'down' }) })
+    renderApp('/services?tab=categories')
+    await user.click(await screen.findByRole('button', { name: /Deactivate: Transport/ }))
+    expect(screen.getByRole('alertdialog').textContent).toContain("its services stay active but can't be edited")
+  })
+
+  it('shows a taken category code at the Code field', async () => {
+    setup({ 'POST /api/v1/service-categories': jsonResponse(409, { detail: 'A category with this code already exists.' }) })
+    renderApp('/services?tab=categories')
+    await user.click(await screen.findByRole('button', { name: 'Add category' }))
+    const dialog = screen.getByRole('dialog')
+    await user.type(within(dialog).getByLabelText('Name'), 'Fresh')
+    await user.type(within(dialog).getByLabelText('Code'), 'TRN')
+    await user.click(within(dialog).getByRole('button', { name: 'Add category' }))
+    await within(dialog).findByText('A category with this code already exists.')
+    expect(within(dialog).getByLabelText('Code').getAttribute('aria-invalid')).toBe('true')
+    expect(within(dialog).getByLabelText('Name').getAttribute('aria-invalid')).toBeNull()
+  })
+
   it('shows the server reason when a category cannot be reactivated', async () => {
     setup({ 'PATCH /api/v1/service-categories/2': jsonResponse(422, { detail: 'Not allowed right now.' }) })
     renderApp('/services?tab=categories')
     await user.click(await screen.findByRole('button', { name: /Activate: Old things/ }))
-    expect((await screen.findByRole('status')).textContent).toMatch(/Not allowed right now\./)
+    expect((await screen.findByRole('alert')).textContent).toMatch(/Not allowed right now\./)
   })
 
   it('adds a category with an upper-case code rule and a duplicate name message', async () => {
@@ -286,6 +313,23 @@ describe('service documents', () => {
     await user.click(within(confirm).getByRole('button', { name: 'Deactivate' }))
     await waitFor(() => expect(calls(fn, 'PATCH', '/api/v1/services/3/document-requirements/1')).toHaveLength(2))
     expect(body(calls(fn, 'PATCH', '/api/v1/services/3/document-requirements/1')[1])).toEqual({ is_active: false })
+  })
+
+  it('shows the not-found page when the service does not exist', async () => {
+    setup({ 'GET /api/v1/services/77': jsonResponse(404, { detail: 'Service not found.' }), 'GET /api/v1/services/77/document-requirements': jsonResponse(404, { detail: 'Service not found.' }) })
+    renderApp('/services/77')
+    expect(await screen.findByRole('heading', { name: 'Page not found' })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull()
+  })
+
+  it('shows a refused activation as an alert on the page', async () => {
+    setup({
+      'GET /api/v1/services/3/document-requirements': [{ ...requirements[0], is_active: false }],
+      'PATCH /api/v1/services/3/document-requirements/1': jsonResponse(422, { detail: 'The document type is inactive.' }),
+    })
+    renderApp('/services/3')
+    await user.click(await screen.findByRole('button', { name: /Activate: Aadhaar card/ }))
+    expect((await screen.findByRole('alert')).textContent).toBe('The document type is inactive.')
   })
 
   it('shows not found for a bad service id without asking the server', async () => {

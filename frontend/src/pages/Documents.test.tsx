@@ -227,6 +227,53 @@ describe('review page', () => {
     expect(revealCalls).toHaveLength(2)
   })
 
+  it('keeps a value the person typed by hand when the tab is hidden', async () => {
+    setup({ ocr: makeOcr({ fields: [field('aadhaar_number', 'Aadhaar number', null, { sensitive: true, confidence: null, flag: 'missing' })] }) })
+    renderApp('/documents/90')
+    const input = (await screen.findByLabelText('Aadhaar number')) as HTMLInputElement
+    expect(input.readOnly).toBe(false)
+    await user.type(input, '123412349012')
+    setTabVisibility('hidden')
+    setTabVisibility('visible')
+    expect((screen.getByLabelText('Aadhaar number') as HTMLInputElement).value).toBe('123412349012')
+  })
+
+  it('keeps a hand-typed value in one field while a revealed value in another is cleared', async () => {
+    const pan = field('pan_number', 'PAN number', null, { sensitive: true, confidence: null, flag: 'missing' })
+    const aadhaar = (value: string, masked: boolean) => field('aadhaar_number', 'Aadhaar number', value, { sensitive: true, masked })
+    setup({
+      extra: {
+        'GET /api/v1/documents/90/ocr': (url: URL) =>
+          jsonResponse(200, url.searchParams.get('reveal') === 'true' ? makeOcr({ fields: [aadhaar('123412349012', false), pan] }) : makeOcr({ fields: [aadhaar('XXXXXXXX9012', true), pan] })),
+      },
+    })
+    renderApp('/documents/90')
+    await user.type(await screen.findByLabelText('PAN number'), 'ABCDE1234F')
+    await user.click(screen.getByRole('button', { name: 'Reveal hidden values' }))
+    await waitFor(() => expect((screen.getByLabelText('Aadhaar number') as HTMLInputElement).value).toBe('123412349012'))
+    await user.type(screen.getByLabelText('Aadhaar number'), '999')
+    setTabVisibility('hidden')
+    setTabVisibility('visible')
+    expect((screen.getByLabelText('PAN number') as HTMLInputElement).value).toBe('ABCDE1234F')
+    await user.click(screen.getByRole('button', { name: 'Reveal hidden values' }))
+    await waitFor(() => expect((screen.getByLabelText('Aadhaar number') as HTMLInputElement).value).toBe('123412349012'))
+  })
+
+  it('clears a revealed value and an edit made to it when the tab is hidden', async () => {
+    setup()
+    renderApp('/documents/90')
+    await screen.findByLabelText('Aadhaar number')
+    await user.click(screen.getByRole('button', { name: 'Reveal hidden values' }))
+    await waitFor(() => expect((screen.getByLabelText('Aadhaar number') as HTMLInputElement).value).toBe('123412349012'))
+    await user.type(screen.getByLabelText('Aadhaar number'), '999')
+    expect((screen.getByLabelText('Aadhaar number') as HTMLInputElement).value).toBe('123412349012999')
+    setTabVisibility('hidden')
+    setTabVisibility('visible')
+    expect((screen.getByLabelText('Aadhaar number') as HTMLInputElement).value).toBe('XXXXXXXX9012')
+    await user.click(screen.getByRole('button', { name: 'Reveal hidden values' }))
+    await waitFor(() => expect((screen.getByLabelText('Aadhaar number') as HTMLInputElement).value).toBe('123412349012')) // the edit did not come back
+  })
+
   it('re-masks when leaving the page', async () => {
     setup({ extra: { 'GET /api/v1/review-queue': page([queueItem]) } })
     const { client, router } = renderApp('/documents/90')

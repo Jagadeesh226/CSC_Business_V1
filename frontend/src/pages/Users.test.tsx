@@ -46,7 +46,98 @@ describe('admin-only access', () => {
   })
 })
 
+const mutationMemory = (client: { getMutationCache: () => { getAll: () => { state: unknown }[] } }) =>
+  JSON.stringify(client.getMutationCache().getAll().map((m) => m.state))
+
+describe('temporary passwords are not kept', () => {
+  it('after a saved new user, no password is in the mutation cache and the form is empty', async () => {
+    setup({ 'POST /api/v1/users': jsonResponse(201, { ...ravi, id: 9, name: 'New Person', email: 'new@example.com' }) })
+    const { client } = renderApp('/users')
+    await user.click(await screen.findByRole('button', { name: 'Add user' }))
+    const dialog = screen.getByRole('dialog')
+    await user.type(within(dialog).getByLabelText('Name'), 'New Person')
+    await user.type(within(dialog).getByLabelText('Email'), 'new@example.com')
+    await user.type(within(dialog).getByLabelText('Temporary password'), 'Secret-temp-77')
+    await user.type(within(dialog).getByLabelText('Repeat the temporary password'), 'Secret-temp-77')
+    await user.click(within(dialog).getByRole('button', { name: 'Add user' }))
+    await screen.findByText(/New Person was added/)
+    expect(mutationMemory(client)).not.toContain('Secret-temp-77')
+    expect(JSON.stringify(client.getQueryCache().getAll().map((q) => q.state.data))).not.toContain('Secret-temp-77')
+    expect(Array.from(document.querySelectorAll('input')).every((i) => !i.value.includes('Secret'))).toBe(true)
+  })
+
+  it('after a refused new user, no password is in the mutation cache and the fields are empty', async () => {
+    setup({ 'POST /api/v1/users': jsonResponse(422, { detail: 'Something is wrong.' }) })
+    const { client } = renderApp('/users')
+    await user.click(await screen.findByRole('button', { name: 'Add user' }))
+    const dialog = screen.getByRole('dialog')
+    await user.type(within(dialog).getByLabelText('Name'), 'New Person')
+    await user.type(within(dialog).getByLabelText('Email'), 'new@example.com')
+    await user.type(within(dialog).getByLabelText('Temporary password'), 'Secret-temp-77')
+    await user.type(within(dialog).getByLabelText('Repeat the temporary password'), 'Secret-temp-77')
+    await user.click(within(dialog).getByRole('button', { name: 'Add user' }))
+    await within(dialog).findByText('Something is wrong.')
+    expect(mutationMemory(client)).not.toContain('Secret-temp-77')
+    expect((within(dialog).getByLabelText('Temporary password') as HTMLInputElement).value).toBe('')
+    expect((within(dialog).getByLabelText('Repeat the temporary password') as HTMLInputElement).value).toBe('')
+  })
+
+  it('after a reset, saved or refused, no password is kept; a refused one says to type it again', async () => {
+    let refuse = true
+    setup({
+      'POST /api/v1/users/2/reset-password': () => (refuse ? jsonResponse(404, { detail: 'User not found.' }) : jsonResponse(200, ravi)),
+    })
+    const { client } = renderApp('/users')
+    const fill = async () => {
+      await user.click(await screen.findByRole('button', { name: /Reset password: Ravi Employee/ }))
+      const dialog = screen.getByRole('dialog')
+      await user.type(within(dialog).getByLabelText('New temporary password'), 'Reset-secret-55')
+      await user.type(within(dialog).getByLabelText('Repeat the temporary password'), 'Reset-secret-55')
+      await user.click(within(dialog).getByRole('button', { name: 'Reset password' }))
+      return dialog
+    }
+    const dialog = await fill()
+    await within(dialog).findByText('User not found.')
+    expect(within(dialog).getByText('The password was cleared; type it again.')).toBeTruthy()
+    expect((within(dialog).getByLabelText('New temporary password') as HTMLInputElement).value).toBe('')
+    expect((within(dialog).getByLabelText('Repeat the temporary password') as HTMLInputElement).value).toBe('')
+    expect(mutationMemory(client)).not.toContain('Reset-secret-55')
+    await user.click(within(dialog).getByRole('button', { name: 'Cancel' }))
+    refuse = false
+    await fill()
+    await screen.findByText(/new temporary password is set/)
+    expect(mutationMemory(client)).not.toContain('Reset-secret-55')
+  })
+
+  it('tells an admin resetting their own password that they will be signed out', async () => {
+    setup()
+    renderApp('/users')
+    const row = (await within(await screen.findByRole('table')).findByText('Asha Admin')).closest('tr') as HTMLElement
+    await user.click(within(row).getByRole('button', { name: /Reset password/ }))
+    expect(within(screen.getByRole('dialog')).getByText(/You will be signed out now/)).toBeTruthy()
+  })
+})
+
 describe('users page', () => {
+  it('rounds and bounds the page number from the URL', async () => {
+    const fn = setup()
+    renderApp('/users?page=2.5')
+    await screen.findByText('Ravi Employee')
+    expect(calls(fn, 'GET', '/api/v1/users')[0].url.searchParams.get('page')).toBe('1')
+  })
+
+  it('sends only the name when only the name changed', async () => {
+    const fn = setup({ 'PATCH /api/v1/users/2': jsonResponse(200, { ...ravi, name: 'Ravi Renamed' }) })
+    renderApp('/users')
+    await user.click(await screen.findByRole('button', { name: /Edit: Ravi Employee/ }))
+    const dialog = screen.getByRole('dialog')
+    await user.clear(within(dialog).getByLabelText('Name'))
+    await user.type(within(dialog).getByLabelText('Name'), 'Ravi Renamed')
+    await user.click(within(dialog).getByRole('button', { name: 'Save changes' }))
+    await waitFor(() => expect(calls(fn, 'PATCH', '/api/v1/users/2')).toHaveLength(1))
+    expect(body(calls(fn, 'PATCH', '/api/v1/users/2')[0])).toEqual({ name: 'Ravi Renamed' })
+  })
+
   it('lists users and keeps role and status filters in the URL, but not the search text', async () => {
     const fn = setup()
     const { router } = renderApp('/users?role=employee&active=true&page=2&bogus=1')

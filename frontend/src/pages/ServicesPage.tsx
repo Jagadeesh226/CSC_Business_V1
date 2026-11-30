@@ -38,7 +38,12 @@ export function ServicesPage() {
   const categoryParam = /^\d{1,10}$/.test(params.get('category') ?? '') ? (params.get('category') as string) : ''
 
   const [acting, setActing] = useState<Acting | null>(null)
-  const [notice, setNotice] = useState('')
+  const [notice, setNoticeText] = useState('')
+  const [noticeIsError, setNoticeIsError] = useState(false)
+  const setNotice = (text: string, isError = false) => {
+    setNoticeText(text)
+    setNoticeIsError(isError)
+  }
   const noticeRef = useRef<HTMLDivElement>(null)
   useEffect(() => {
     if (notice) noticeRef.current?.focus()
@@ -78,13 +83,16 @@ export function ServicesPage() {
       return api.patch('/api/v1/document-types/{type_id}', { params: { type_id: a.item.id }, body: { is_active: true } })
     },
     onSuccess: (_d, a) => finished(`${a.item.name} is active again.`),
-    onError: (err) => setNotice(err instanceof Error ? err.message : 'Something went wrong. Please try again.'),
+    // Activating has no dialog, so its refusal is shown on the page as an alert.
+    onError: (err) => setNotice(err instanceof Error ? err.message : 'Something went wrong. Please try again.', true),
   })
 
   const closeDialog = () => {
     setActing(null)
     deactivate.reset()
   }
+  const activeServicesIn = (categoryId: number) =>
+    services.data ? services.data.filter((s) => s.category.id === categoryId && s.is_active).length : null
   const matches = (isActive: boolean) => !active || String(isActive) === active
   const list = (q: { isPending: boolean; isError: boolean; error: unknown; refetch: () => unknown }) => (
     <>
@@ -161,7 +169,7 @@ export function ServicesPage() {
       <div role="tabpanel" id={`panel-${tab}`} aria-labelledby={`tab-${tab}`} className="tabpanel">
         {stateFilter}
         {notice && (
-          <div ref={noticeRef} tabIndex={-1} role="status" className="notice">
+          <div ref={noticeRef} tabIndex={-1} role={noticeIsError ? 'alert' : 'status'} className={noticeIsError ? 'notice notice-error' : 'notice'}>
             {notice}
           </div>
         )}
@@ -343,6 +351,15 @@ export function ServicesPage() {
                 : 'This document type cannot be added to a service as a required document.'}{' '}
             Existing jobs are not changed. You can activate it again later.
           </p>
+          {acting.kind === 'deactivate-category' && (
+            <p style={{ marginBottom: 0 }}>
+              {(() => {
+                const n = activeServicesIn(acting.category.id)
+                const them = n === null ? 'its services' : `its ${n} active ${n === 1 ? 'service' : 'services'}`
+                return `Warning: ${them} stay active but can't be edited until the category is active again, or deactivate them first.`
+              })()}
+            </p>
+          )}
         </ConfirmDialog>
       )}
     </div>

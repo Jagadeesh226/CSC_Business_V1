@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react'
+import { useRef, useState, type FormEvent } from 'react'
 import { useMutation } from '@tanstack/react-query'
 import { ApiError, api } from '../lib/api'
 import { PASSWORD_MAX, ROLES, passwordProblem } from '../lib/admin'
@@ -67,8 +67,14 @@ export function UserFormDialog({
   const [repeat, setRepeat] = useState('')
   const [errors, setErrors] = useState<Record<string, string>>({})
 
+  // The password is handed over in a ref and wiped when the request is built, so it is never a
+  // mutation variable (those stay in the query client's memory for minutes).
+  const secret = useRef('')
   const save = useMutation({
-    mutationFn: (temporaryPassword: string) => {
+    gcTime: 0,
+    mutationFn: () => {
+      const temporaryPassword = secret.current
+      secret.current = ''
       if (!user) return api.post('/api/v1/users', { body: { name: name.trim(), email: email.trim(), role, temporary_password: temporaryPassword } })
       const body: { name?: string; email?: string; role?: UserRole } = {}
       if (name.trim() !== user.name) body.name = name.trim()
@@ -103,13 +109,13 @@ export function UserFormDialog({
     }
     setErrors(next)
     if (Object.keys(next).length > 0) return
-    const typed = password
     if (!user) {
       // The password goes into the request and is gone from the form at once.
+      secret.current = password
       setPassword('')
       setRepeat('')
     }
-    save.mutate(typed)
+    save.mutate()
   }
 
   const pwErrors = { password: errors.temporary_password ?? '', repeat: errors.repeat ?? '' }
@@ -163,13 +169,18 @@ export function UserFormDialog({
 }
 
 /** Set a new temporary password; the person is signed out and must change it at the next sign-in. */
-export function ResetPasswordDialog({ user, onClose, onDone }: { user: UserRead; onClose: () => void; onDone: (user: UserRead) => void }) {
+export function ResetPasswordDialog({ user, isSelf, onClose, onDone }: { user: UserRead; isSelf?: boolean; onClose: () => void; onDone: (user: UserRead) => void }) {
   const [password, setPassword] = useState('')
   const [repeat, setRepeat] = useState('')
   const [errors, setErrors] = useState({ password: '', repeat: '' })
+  const secret = useRef('')
   const reset = useMutation({
-    mutationFn: (temporary_password: string) =>
-      api.post('/api/v1/users/{user_id}/reset-password', { params: { user_id: user.id }, body: { temporary_password } }),
+    gcTime: 0,
+    mutationFn: () => {
+      const temporary_password = secret.current
+      secret.current = ''
+      return api.post('/api/v1/users/{user_id}/reset-password', { params: { user_id: user.id }, body: { temporary_password } })
+    },
     onSuccess: onDone,
   })
   const submit = (e: FormEvent) => {
@@ -178,15 +189,19 @@ export function ResetPasswordDialog({ user, onClose, onDone }: { user: UserRead;
     const problem = passwordProblem(password, repeat)
     setErrors(problem)
     if (problem.password || problem.repeat) return
-    const typed = password
+    secret.current = password
     setPassword('')
     setRepeat('')
-    reset.mutate(typed)
+    reset.mutate()
   }
   return (
     <Dialog title={`Reset password for ${user.name}`} onClose={() => !reset.isPending && onClose()}>
       <form onSubmit={submit} noValidate>
-        <p className="notice">They are signed out now and must choose a new password when they sign in with this temporary one.</p>
+        <p className="notice">
+          {isSelf
+            ? 'You will be signed out now and must choose a new password when you sign in with this temporary one.'
+            : 'They are signed out now and must choose a new password when they sign in with this temporary one.'}
+        </p>
         <PasswordFields
           label="New temporary password"
           password={password}
@@ -196,6 +211,7 @@ export function ResetPasswordDialog({ user, onClose, onDone }: { user: UserRead;
           onRepeat={setRepeat}
         />
         <Failure error={reset.error} />
+        {reset.error != null && <p className="hint">The password was cleared; type it again.</p>}
         <div className="actions">
           <button type="submit" className="btn btn-primary" disabled={reset.isPending}>
             {reset.isPending ? 'Resetting...' : 'Reset password'}
