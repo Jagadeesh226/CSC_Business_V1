@@ -28,6 +28,8 @@ export class ApiError extends Error {
   readonly detail: string | undefined
   /** The parsed JSON body, kept only for 409 so callers can read extra fields. */
   readonly body: unknown
+  /** Seconds to wait before trying again, from the Retry-After header of a 429. */
+  readonly retryAfter: number | undefined
 
   constructor(
     kind: ApiErrorKind,
@@ -36,6 +38,7 @@ export class ApiError extends Error {
     fieldErrors: Record<string, string> = {},
     detail?: string,
     body?: unknown,
+    retryAfter?: number,
   ) {
     super(message)
     this.name = 'ApiError'
@@ -44,6 +47,7 @@ export class ApiError extends Error {
     this.fieldErrors = fieldErrors
     this.detail = detail
     this.body = body
+    this.retryAfter = retryAfter
   }
 }
 
@@ -206,6 +210,11 @@ async function toError(res: Response, opts: RequestOptions): Promise<ApiError> {
     return new ApiError('forbidden', 403, FORBIDDEN_MESSAGE, {}, text)
   }
   if (status === 409) return new ApiError('http', 409, text ?? GENERIC_MESSAGE, {}, text, body)
+  if (status === 429) {
+    const raw = res.headers.get('Retry-After')
+    const secs = raw !== null && /^\d+$/.test(raw.trim()) ? Number(raw.trim()) : undefined
+    return new ApiError('http', 429, text ?? GENERIC_MESSAGE, {}, text, undefined, secs)
+  }
   if (status === 404 || status === 410) {
     return new ApiError('http', status, text ?? GENERIC_MESSAGE)
   }

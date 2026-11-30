@@ -288,3 +288,49 @@ describe('users page', () => {
     expect(document.body.textContent).not.toContain('Another-temp-9')
   })
 })
+
+describe('sign-in lockout', () => {
+  const future = () => new Date(Date.now() + 10 * 60_000).toISOString()
+  const past = () => new Date(Date.now() - 10 * 60_000).toISOString()
+
+  it('shows the badge and Unlock button only for a lock that is still in the future', async () => {
+    setup({ 'GET /api/v1/users': page([adminUser, { ...ravi, login_locked_until: future() }, { ...sita, login_locked_until: past() }]) })
+    renderApp('/users')
+    await screen.findByText('Ravi Employee')
+    const rows = screen.getAllByRole('row')
+    const emails: Record<string, string> = { 'Ravi Employee': 'ravi@example.com', 'Sita Staff': 'sita@example.com', 'Asha Admin': 'asha@example.com' }
+    const rowOf = (name: string) => rows.find((r) => within(r).queryByText(emails[name]))!
+    expect(within(rowOf('Ravi Employee')).getByText(/Sign-in locked until \d{2}:\d{2}/)).toBeTruthy()
+    expect(within(rowOf('Ravi Employee')).getByRole('button', { name: /Unlock sign-in: Ravi Employee/ })).toBeTruthy()
+    expect(within(rowOf('Sita Staff')).queryByText(/Sign-in locked/)).toBeNull()
+    expect(within(rowOf('Sita Staff')).queryByRole('button', { name: /Unlock sign-in/ })).toBeNull()
+    expect(within(rowOf('Asha Admin')).queryByRole('button', { name: /Unlock sign-in/ })).toBeNull()
+    expect(screen.getAllByRole('button', { name: /Unlock sign-in/ })).toHaveLength(1)
+  })
+
+  it('unlocks, refreshes the list and moves focus to the confirmation', async () => {
+    let locked = true
+    const fn = setup({
+      'GET /api/v1/users': () => jsonResponse(200, page([adminUser, locked ? { ...ravi, login_locked_until: future() } : ravi])),
+      'POST /api/v1/users/2/unlock-login': () => {
+        locked = false
+        return jsonResponse(200, ravi)
+      },
+    })
+    renderApp('/users')
+    await user.click(await screen.findByRole('button', { name: /Unlock sign-in: Ravi Employee/ }))
+    const notice = await screen.findByText('Sign-in unlocked for Ravi Employee.')
+    await waitFor(() => expect(document.activeElement).toBe(notice))
+    expect(calls(fn, 'POST', '/api/v1/users/2/unlock-login')).toHaveLength(1)
+    await waitFor(() => expect(screen.queryByRole('button', { name: /Unlock sign-in/ })).toBeNull())
+    expect(screen.queryByText(/Sign-in locked until/)).toBeNull()
+    expect(calls(fn, 'GET', '/api/v1/users').length).toBeGreaterThan(1)
+  })
+
+  it('says in the reset dialog that a reset also ends a lockout', async () => {
+    setup()
+    renderApp('/users')
+    await user.click(await screen.findByRole('button', { name: /Reset password: Ravi Employee/ }))
+    expect(within(screen.getByRole('dialog')).getByText(/also ends any sign-in lockout/)).toBeTruthy()
+  })
+})

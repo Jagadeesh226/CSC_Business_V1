@@ -202,6 +202,7 @@ export function ResetPasswordDialog({ user, isSelf, onClose, onDone }: { user: U
             ? 'You will be signed out now and must choose a new password when you sign in with this temporary one.'
             : 'They are signed out now and must choose a new password when they sign in with this temporary one.'}
         </p>
+        <p className="hint">A reset also ends any sign-in lockout on this email.</p>
         <PasswordFields
           label="New temporary password"
           password={password}

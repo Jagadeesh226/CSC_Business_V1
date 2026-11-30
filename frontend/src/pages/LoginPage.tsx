@@ -1,4 +1,4 @@
-import { useId, useState } from 'react'
+import { useEffect, useId, useState } from 'react'
 import { Navigate, useLocation, useNavigate } from 'react-router-dom'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
@@ -19,6 +19,11 @@ function returnPathFor(state: LoginState, user: User): string {
   return safeReturnPath(state.from)
 }
 
+/** 299 -> 4:59 */
+function clock(seconds: number): string {
+  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
+}
+
 export function LoginPage() {
   const location = useLocation()
   const navigate = useNavigate()
@@ -34,6 +39,26 @@ export function LoginPage() {
 
   const [signOutFailed, setSignOutFailed] = useState(state.signOutFailed === true)
   const [retrying, setRetrying] = useState(false)
+  // When sign-in is paused (a 429 with Retry-After): the seconds the server asked for, then what is left.
+  const [lockSeconds, setLockSeconds] = useState(0)
+  const [remaining, setRemaining] = useState<number | null>(null)
+  useEffect(() => {
+    if (lockSeconds <= 0) return
+    const end = Date.now() + lockSeconds * 1000
+    const left = () => Math.max(0, Math.ceil((end - Date.now()) / 1000))
+    const timer = setInterval(() => {
+      const n = left()
+      setRemaining(n)
+      if (n === 0) {
+        clearInterval(timer)
+        setRemaining(null)
+        setLockSeconds(0)
+      }
+    }, 1000)
+    return () => clearInterval(timer)
+  }, [lockSeconds])
+
+  const waitSeconds = lockSeconds > 0 ? (remaining ?? lockSeconds) : 0
 
   if (me.data) return <Navigate to={returnPathFor(state, me.data)} replace />
 
@@ -53,10 +78,14 @@ export function LoginPage() {
     try {
       const result = await login.mutateAsync(values)
       navigate(returnPathFor(state, result.user), { replace: true })
-    } catch {
+    } catch (err) {
       // The message is shown from login.error below.
+      if (err instanceof ApiError && err.status === 429 && err.retryAfter !== undefined && err.retryAfter > 0) {
+        setLockSeconds(err.retryAfter)
+      }
     }
   }
+  const tooMany = login.error instanceof ApiError && login.error.status === 429
 
   return (
     <div className="centered-page">
@@ -80,7 +109,7 @@ export function LoginPage() {
           </div>
         )}
         {login.error && (
-          <div role="alert" className="notice notice-error">
+          <div role="alert" className={tooMany ? 'notice notice-warning' : 'notice notice-error'}>
             {login.error instanceof ApiError ? login.error.message : 'Could not sign in. Please try again.'}
           </div>
         )}
@@ -117,9 +146,15 @@ export function LoginPage() {
               </span>
             )}
           </div>
-          <button type="submit" className="btn btn-primary" disabled={isSubmitting}>
+          <button type="submit" className="btn btn-primary" disabled={isSubmitting || waitSeconds > 0}>
             {isSubmitting ? 'Signing in...' : 'Sign in'}
           </button>
+          {waitSeconds > 0 && (
+            // Plain text, not a live region: the alert above is announced once.
+            <p className="hint" data-testid="login-countdown">
+              You can try again in {clock(waitSeconds)}
+            </p>
+          )}
         </form>
       </main>
     </div>
