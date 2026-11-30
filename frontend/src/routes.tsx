@@ -1,6 +1,5 @@
 import { Route, Routes } from 'react-router-dom'
 import { AppShell } from './components/AppShell'
-import { Placeholder } from './components/Placeholder'
 import { ApiEvents, RequireAdmin, RequireAuth } from './auth/Guards'
 import { LoginPage } from './pages/LoginPage'
 import { ChangePasswordPage } from './pages/ChangePasswordPage'
@@ -20,13 +19,11 @@ import { VehicleDetailPage } from './pages/VehicleDetailPage'
 import { RemindersPage } from './pages/RemindersPage'
 import { NotificationsPage } from './pages/NotificationsPage'
 import { NotFoundPage } from './pages/NotFoundPage'
-
-const ADMIN_PLACEHOLDERS: { path: string; title: string }[] = [
-  { path: 'services', title: 'Services' },
-  { path: 'users', title: 'Users' },
-  { path: 'audit-log', title: 'Audit log' },
-  { path: 'background', title: 'Background work' },
-]
+import { UsersPage } from './pages/UsersPage'
+import { ServicesPage } from './pages/ServicesPage'
+import { ServiceDetailPage } from './pages/ServiceDetailPage'
+import { AuditLogPage } from './pages/AuditLogPage'
+import { BackgroundPage } from './pages/BackgroundPage'
 
 export function AppRoutes() {
   return (
@@ -55,9 +52,11 @@ export function AppRoutes() {
             <Route path="notifications" element={<NotificationsPage />} />
             <Route path="reports" element={<ReportsPage />} />
             <Route element={<RequireAdmin />}>
-              {ADMIN_PLACEHOLDERS.map((p) => (
-                <Route key={p.path} path={p.path} element={<Placeholder title={p.title} />} />
-              ))}
+              <Route path="services" element={<ServicesPage />} />
+              <Route path="services/:id" element={<ServiceDetailPage />} />
+              <Route path="users" element={<UsersPage />} />
+              <Route path="audit-log" element={<AuditLogPage />} />
+              <Route path="background" element={<BackgroundPage />} />
             </Route>
             <Route path="*" element={<NotFoundPage />} />
           </Route>
