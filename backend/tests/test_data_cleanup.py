@@ -263,6 +263,7 @@ def test_once_a_day_and_audited_with_counts(db_session, employee_user):
         "notifications": 1,
         "user_sessions": 0,
         "daily_runs": 0,
+        "login_failures": 0,
         "lookup_leftovers_cleared": 0,
         "finished": True,
     }

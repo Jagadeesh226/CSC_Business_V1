@@ -90,3 +90,9 @@ def reset_password(
     user_id: UserId, payload: PasswordReset, admin: AdminUser, db: DbSession
 ) -> UserRead:
     return user_service.reset_password(db, admin, user_id, payload.temporary_password)
+
+
+@router.post("/{user_id}/unlock-login", response_model=UserRead, responses=NOT_FOUND)
+def unlock_login(user_id: UserId, admin: AdminUser, db: DbSession) -> UserRead:
+    """End a sign-in lockout on this user's email before it runs out."""
+    return user_service.unlock_login(db, admin, user_id)

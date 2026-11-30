@@ -12,6 +12,7 @@ worker only), rows past their retention period are removed:
 - sign-in sessions that expired or were signed out over
   RETENTION_ENDED_SESSIONS_DAYS ago (30);
 - daily-run markers over 180 days old;
+- failed sign-ins over a day old (they only matter for the lockout window);
 - CAPTCHA images, provider state and answers left on finished lookups.
 
 Never touched: audit logs, customers, jobs, documents and their files,
@@ -42,11 +43,12 @@ from app.models import (
     VehicleReminder,
 )
 from app.repositories.readiness_repository import business_today
-from app.services import audit_service
+from app.services import audit_service, login_guard
 
 DAILY_JOB = "data_cleanup"
 BATCH = 5000
 KEEP_DAILY_RUNS_DAYS = 180
+KEEP_LOGIN_FAILURES_DAYS = 1
 STATEMENT_TIMEOUT_MS = 60_000
 log = logging.getLogger(__name__)
 
@@ -150,11 +152,19 @@ def run_daily(db: Session) -> int:
         "notifications": _delete_batch(db, Notification, _old_notifications(settings)),
         "user_sessions": _delete_batch(db, UserSession, _ended_sessions(settings)),
         "daily_runs": _old_daily_runs(db, today),
+        "login_failures": login_guard.delete_older_than(
+            db, _days_ago(KEEP_LOGIN_FAILURES_DAYS), BATCH
+        ),
         "lookup_leftovers_cleared": _clear_lookup_leftovers(db),
     }
     unfinished = [
         name
-        for name in ("background_tasks", "notifications", "user_sessions")
+        for name in (
+            "background_tasks",
+            "notifications",
+            "user_sessions",
+            "login_failures",
+        )
         if counts[name] >= BATCH
     ]
     if unfinished:
