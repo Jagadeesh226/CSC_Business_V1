@@ -52,9 +52,12 @@ export function useTypedText(): [string, (v: string) => void] {
 
 /**
  * Sensitive values fetched on request. They live only in this component's state,
- * never in the query cache, so leaving the page (or Hide) drops them.
+ * never in the query cache, so leaving the page (or Hide) drops them. They also
+ * hide by themselves when the browser tab is hidden (owner decision): the person
+ * clicks Reveal again, which asks the server again (and is audited again).
+ * `onAutoHide` runs then, so a caller can drop anything typed next to the value.
  */
-export function useReveal<T>(fetcher: () => Promise<T>) {
+export function useReveal<T>(fetcher: () => Promise<T>, onAutoHide?: () => void) {
   const [state, setState] = useState<{ data: T | null; pending: boolean; error: unknown }>({
     data: null,
     pending: false,
@@ -80,6 +83,20 @@ export function useReveal<T>(fetcher: () => Promise<T>) {
   const hide = useCallback(() => {
     ticket.current += 1
     setState({ data: null, pending: false, error: null })
+  }, [])
+  const autoHide = useRef(onAutoHide)
+  useEffect(() => {
+    autoHide.current = onAutoHide
+  })
+  useEffect(() => {
+    const onChange = () => {
+      if (document.visibilityState !== 'hidden') return
+      ticket.current += 1 // a request still in flight must not show its answer afterwards
+      setState((prev) => (prev.data === null && !prev.pending ? prev : { data: null, pending: false, error: null }))
+      autoHide.current?.()
+    }
+    document.addEventListener('visibilitychange', onChange)
+    return () => document.removeEventListener('visibilitychange', onChange)
   }, [])
   return { ...state, reveal, hide }
 }

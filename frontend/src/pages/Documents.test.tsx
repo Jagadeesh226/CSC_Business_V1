@@ -1,11 +1,21 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { screen, waitFor, within } from '@testing-library/react'
+import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { adminUser, employeeUser, jsonResponse, renderApp, stubFetch } from '../test/utils'
 import { customer, page } from '../test/fixtures'
 
 const user = userEvent.setup({ applyAccept: false })
-afterEach(() => vi.unstubAllGlobals())
+afterEach(() => {
+  vi.unstubAllGlobals()
+  Reflect.deleteProperty(document, 'visibilityState')
+})
+
+function setTabVisibility(state: 'hidden' | 'visible') {
+  Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => state })
+  act(() => {
+    document.dispatchEvent(new Event('visibilitychange'))
+  })
+}
 
 const docType = { id: 11, code: 'aadhaar', name: 'Aadhaar card', sensitivity: 'sensitive' }
 
@@ -199,6 +209,22 @@ describe('review page', () => {
     await user.click(screen.getByRole('button', { name: 'Hide values' }))
     expect((screen.getByLabelText('Aadhaar number') as HTMLInputElement).value).toBe('XXXXXXXX9012')
     expect(screen.queryByText('RAW AADHAAR TEXT')).toBeNull()
+  })
+
+  it('masks revealed OCR values when the tab is hidden, and Reveal asks the server again', async () => {
+    const { revealCalls } = setup()
+    renderApp('/documents/90')
+    await screen.findByLabelText('Aadhaar number')
+    await user.click(screen.getByRole('button', { name: 'Reveal hidden values' }))
+    await screen.findByText('RAW AADHAAR TEXT')
+    setTabVisibility('hidden')
+    expect((screen.getByLabelText('Aadhaar number') as HTMLInputElement).value).toBe('XXXXXXXX9012')
+    expect(screen.queryByText('RAW AADHAAR TEXT')).toBeNull()
+    setTabVisibility('visible')
+    expect((screen.getByLabelText('Aadhaar number') as HTMLInputElement).value).toBe('XXXXXXXX9012')
+    await user.click(screen.getByRole('button', { name: 'Reveal hidden values' }))
+    await waitFor(() => expect((screen.getByLabelText('Aadhaar number') as HTMLInputElement).value).toBe('123412349012'))
+    expect(revealCalls).toHaveLength(2)
   })
 
   it('re-masks when leaving the page', async () => {
@@ -460,6 +486,28 @@ describe('vehicle intake on the review page', () => {
     await user.click(screen.getByRole('button', { name: /Reveal chassis and engine numbers/ }))
     await waitFor(() => expect((screen.getByLabelText('Chassis number') as HTMLInputElement).value).toBe('MA1TEST0000001234'))
     expect(revealed).toBe(1)
+  })
+
+  it('hides the revealed chassis and engine numbers when the tab is hidden', async () => {
+    let revealed = 0
+    setup({
+      extra: {
+        'GET /api/v1/documents/90/vehicle-intake': (url: URL) => {
+          if (url.searchParams.get('reveal') === 'true') revealed++
+          return jsonResponse(200, { ...intake, values_masked: url.searchParams.get('reveal') !== 'true', check_fields: [{ ...intake.check_fields[0], read_value: url.searchParams.get('reveal') === 'true' ? 'MA1TEST0000001234' : 'XXXX1234' }] })
+        },
+      },
+    })
+    renderApp('/documents/90')
+    await screen.findByText(/could not be read with confidence/)
+    await user.click(screen.getByRole('button', { name: /Reveal chassis and engine numbers/ }))
+    await waitFor(() => expect((screen.getByLabelText('Chassis number') as HTMLInputElement).value).toBe('MA1TEST0000001234'))
+    setTabVisibility('hidden')
+    expect((screen.getByLabelText('Chassis number') as HTMLInputElement).value).toBe('') // masked: not editable from the mask
+    setTabVisibility('visible')
+    await user.click(screen.getByRole('button', { name: /Reveal chassis and engine numbers/ }))
+    await waitFor(() => expect((screen.getByLabelText('Chassis number') as HTMLInputElement).value).toBe('MA1TEST0000001234'))
+    expect(revealed).toBe(2)
   })
 })
 

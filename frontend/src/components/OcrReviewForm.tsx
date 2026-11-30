@@ -65,7 +65,15 @@ export function OcrReviewForm({
     () => api.get('/api/v1/documents/{document_id}/ocr', { params: { document_id: doc.id }, query: { reveal: true } }),
     [doc.id],
   )
-  const reveal = useReveal(fetchRevealed)
+  const dropSensitiveEdits = useCallback(() => {
+    // Anything typed into a sensitive field goes with the revealed value.
+    setEdits((prev) => {
+      const next = { ...prev }
+      for (const f of ocr.fields) if (f.sensitive) delete next[f.key]
+      return next
+    })
+  }, [ocr.fields])
+  const reveal = useReveal(fetchRevealed, dropSensitiveEdits)
 
   const showing = reveal.data ?? ocr
   const fields = showing.fields
@@ -82,12 +90,7 @@ export function OcrReviewForm({
 
   const hide = () => {
     reveal.hide()
-    // Anything typed into a sensitive field goes with the revealed value.
-    setEdits((prev) => {
-      const next = { ...prev }
-      for (const f of ocr.fields) if (f.sensitive) delete next[f.key]
-      return next
-    })
+    dropSensitiveEdits()
   }
 
   // Customer fields an OCR value could be copied to: plain (not sensitive) fields with a value.

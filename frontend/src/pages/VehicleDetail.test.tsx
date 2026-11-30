@@ -10,7 +10,10 @@ const user = userEvent.setup({ applyAccept: false })
 beforeEach(() => {
   document.cookie = 'csc_csrf=tok'
 })
-afterEach(() => vi.unstubAllGlobals())
+afterEach(() => {
+  vi.unstubAllGlobals()
+  Reflect.deleteProperty(document, 'visibilityState')
+})
 
 type Fetch = ReturnType<typeof stubFetch>
 const calls = (fn: Fetch, method: string, path: string) =>
@@ -78,6 +81,35 @@ describe('vehicle page', () => {
     await user.click(screen.getByRole('button', { name: 'Hide numbers' }))
     expect(screen.queryByText('MA3EXAMPLE654321')).toBeNull()
     expect(screen.getByText('****4321')).toBeTruthy()
+  })
+
+  it('hides revealed numbers when the tab is hidden, and Reveal asks the server again', async () => {
+    const fn = stubFetch(
+      base(employeeUser, {
+        'GET /api/v1/vehicles/5': (url: URL) =>
+          jsonResponse(200, url.searchParams.get('reveal') === 'true' ? makeVehicle({ chassis_number: 'MA3EXAMPLE654321', engine_number: 'ENG998877', identifiers_masked: false }) : makeVehicle()),
+      }),
+    )
+    renderApp('/vehicles/5')
+    await screen.findByRole('heading', { name: 'KA01AB1234' })
+    await user.click(screen.getByRole('button', { name: 'Reveal chassis and engine numbers' }))
+    expect(await screen.findByText('MA3EXAMPLE654321')).toBeTruthy()
+    const revealCount = () => calls(fn, 'GET', '/api/v1/vehicles/5').filter((c) => c.url.searchParams.get('reveal') === 'true').length
+    expect(revealCount()).toBe(1)
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' })
+    act(() => {
+      document.dispatchEvent(new Event('visibilitychange'))
+    })
+    expect(screen.queryByText('MA3EXAMPLE654321')).toBeNull()
+    expect(screen.queryByText('ENG998877')).toBeNull()
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'visible' })
+    act(() => {
+      document.dispatchEvent(new Event('visibilitychange'))
+    })
+    expect(screen.queryByText('MA3EXAMPLE654321')).toBeNull() // coming back does not show it again
+    await user.click(screen.getByRole('button', { name: 'Reveal chassis and engine numbers' }))
+    expect(await screen.findByText('MA3EXAMPLE654321')).toBeTruthy()
+    expect(revealCount()).toBe(2)
   })
 
   it('offers reveal to an admin and shows the server reason when it is refused', async () => {
