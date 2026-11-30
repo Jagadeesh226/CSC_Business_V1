@@ -45,7 +45,13 @@ def _clear_auth_cookies(response: Response) -> None:
 @router.post(
     "/login",
     response_model=LoginResponse,
-    responses={401: {"model": ErrorResponse, "description": "Invalid credentials"}},
+    responses={
+        401: {"model": ErrorResponse, "description": "Invalid credentials"},
+        429: {
+            "model": ErrorResponse,
+            "description": "Too many failed sign-ins; see the Retry-After header",
+        },
+    },
 )
 def login(
     payload: LoginRequest, request: Request, response: Response, db: DbSession
@@ -55,6 +61,9 @@ def login(
         str(payload.email),
         payload.password,
         previous_token=request.cookies.get(get_settings().session_cookie_name),
+        # Behind the HTTPS proxy, uvicorn's --proxy-headers sets this from
+        # X-Forwarded-For (only for addresses in --forwarded-allow-ips).
+        client_ip=request.client.host if request.client else None,
     )
     _set_auth_cookies(response, result.session_token, result.csrf_token)
     return LoginResponse(

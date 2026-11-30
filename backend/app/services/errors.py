@@ -11,6 +11,10 @@ class ServiceError(Exception):
         """The JSON response body; subclasses may add fields."""
         return {"detail": self.detail}
 
+    def headers(self) -> dict[str, str] | None:
+        """Extra response headers; subclasses may add some."""
+        return None
+
 
 class NotFoundError(ServiceError):
     status_code = 404
@@ -30,3 +34,17 @@ class AuthenticationError(ServiceError):
 
 class PermissionDeniedError(ServiceError):
     status_code = 403
+
+
+class TooManyAttemptsError(ServiceError):
+    """Too many failed sign-ins; the client may try again after
+    ``retry_after`` seconds (sent as the Retry-After header)."""
+
+    status_code = 429
+
+    def __init__(self, detail: str, retry_after: int) -> None:
+        super().__init__(detail)
+        self.retry_after = max(1, retry_after)
+
+    def headers(self) -> dict[str, str]:
+        return {"Retry-After": str(self.retry_after)}

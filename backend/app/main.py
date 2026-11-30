@@ -1,3 +1,5 @@
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI, Request, Response
 from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
@@ -7,26 +9,47 @@ from sqlalchemy.exc import DataError
 
 from app.api.v1.router import api_router
 from app.core.body_limit import UploadBodyLimit
+from app.core.config import get_settings
 from app.core.dependencies import DbSession
+from app.core.security_headers import SecurityHeaders
+from app.core.startup_checks import check_production
 from app.core.storage import StorageNotConfigured
 from app.schemas.ops import HealthReadiness, HealthStatus
 from app.services import ops_service
 from app.services.errors import ServiceError
 
+_settings = get_settings()
+
+
+@asynccontextmanager
+async def lifespan(_: FastAPI):
+    check_production()
+    yield
+
+
 app = FastAPI(
     title="CSC Business CRM API",
     version="0.1.0",
+    lifespan=lifespan,
+    # The interactive docs are for development; the contract lives in
+    # docs/contracts/openapi.json.
+    docs_url=None if _settings.is_production else "/docs",
+    redoc_url=None if _settings.is_production else "/redoc",
+    openapi_url=None if _settings.is_production else "/openapi.json",
 )
 
 # Outermost after CORS: oversized uploads are refused before any parsing.
 app.add_middleware(UploadBodyLimit)
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:5173"],
+    allow_origins=_settings.cors_origin_list,
     allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
+    allow_headers=["Content-Type", "X-CSRF-Token", "Idempotency-Key"],
+    expose_headers=["Content-Disposition", "Retry-After"],
 )
+# Outermost of all, so refusals from the layers above get the headers too.
+app.add_middleware(SecurityHeaders)
 
 
 @app.get("/health/live")
@@ -58,7 +81,9 @@ def api_ready(db: DbSession, response: Response) -> HealthReadiness:
 
 @app.exception_handler(ServiceError)
 def handle_service_error(_: Request, exc: ServiceError) -> JSONResponse:
-    return JSONResponse(status_code=exc.status_code, content=exc.body())
+    return JSONResponse(
+        status_code=exc.status_code, content=exc.body(), headers=exc.headers()
+    )
 
 
 @app.exception_handler(RequestValidationError)

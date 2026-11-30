@@ -457,6 +457,7 @@ def test_time_passes_and_only_working_data_goes(client, desk, priya, db_session)
         "notifications": 1,
         "user_sessions": 0,
         "daily_runs": 0,
+        "login_failures": 0,
         "lookup_leftovers_cleared": 0,
         "finished": True,
     }

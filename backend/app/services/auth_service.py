@@ -14,11 +14,12 @@ from app.core.security import (
 )
 from app.models import User, UserSession
 from app.repositories import user_repository as repo
-from app.services import audit_service
+from app.services import audit_service, login_guard
 from app.services.errors import (
     AuthenticationError,
     BusinessRuleError,
     PermissionDeniedError,
+    TooManyAttemptsError,
 )
 
 INVALID_LOGIN = "Invalid email or password."
@@ -43,13 +44,25 @@ def _now() -> datetime:
 
 
 def login(
-    db: Session, email: str, password: str, previous_token: str | None = None
+    db: Session,
+    email: str,
+    password: str,
+    previous_token: str | None = None,
+    client_ip: str | None = None,
 ) -> LoginResult:
     """Sign in. Any session the browser already had is revoked first, so
     signing in again (e.g. another person on a shared PC) never leaves the
-    earlier session usable."""
+    earlier session usable. Repeated failures lock the email or the network
+    address for a while (app/services/login_guard.py)."""
     if previous_token:
         repo.revoke_session_by_token_hash(db, hash_token(previous_token), _now())
+    key = login_guard.email_key(email)
+    login_guard.lock_for_email(db, key)
+    try:
+        login_guard.check(db, key, client_ip)
+    except TooManyAttemptsError:
+        db.commit()  # keep the revoked previous session; release the lock
+        raise
     user = repo.get_user_by_email(db, email)
     # Always verify a hash so timing does not reveal whether the email exists.
     valid = verify_password(user.password_hash if user else None, password)
@@ -63,8 +76,29 @@ def login(
             user_id=user.id if user else None,
             details={"reason": "inactive" if valid and user else "invalid_credentials"},
         )
+        locked = login_guard.record_failure(db, key, client_ip)
+        if locked["email"]:
+            audit_service.record(
+                db,
+                action="login_locked",
+                entity_type="user",
+                entity_id=user.id if user else None,
+                user_id=user.id if user else None,
+                details={"scope": "email", "known_account": user is not None},
+            )
+        if locked["address"]:
+            audit_service.record(
+                db,
+                action="login_locked",
+                entity_type="system",
+                entity_id=None,
+                user_id=None,
+                details={"scope": "address", "address": client_ip},
+            )
         db.commit()
         raise AuthenticationError(INVALID_LOGIN)
+
+    login_guard.clear_email(db, key)
 
     if password_needs_rehash(user.password_hash):
         user.password_hash = hash_password(password)

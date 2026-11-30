@@ -14,10 +14,25 @@ from app.schemas.user import (
     UserRole,
     UserUpdate,
 )
-from app.services import audit_service, job_service, notification_service
+from app.services import audit_service, job_service, login_guard, notification_service
 from app.services.errors import BusinessRuleError, ConflictError, NotFoundError
 
 EMAIL_TAKEN = "A user with this email already exists."
+
+
+def _read_many(db: Session, users: list[User]) -> list[UserRead]:
+    """Admin view of users, with any sign-in lockout that is on now."""
+    locks = login_guard.locked_until_for(db, [u.email for u in users])
+    return [
+        UserRead.model_validate(u).model_copy(
+            update={"login_locked_until": locks.get(login_guard.email_key(u.email))}
+        )
+        for u in users
+    ]
+
+
+def _read(db: Session, user: User) -> UserRead:
+    return _read_many(db, [user])[0]
 
 
 def _get(db: Session, user_id: int) -> User:
@@ -84,11 +99,11 @@ def create_user(db: Session, actor: User, data: UserCreate) -> UserRead:
     except IntegrityError:
         db.rollback()
         raise ConflictError(EMAIL_TAKEN) from None
-    return UserRead.model_validate(user)
+    return _read(db, user)
 
 
 def get_user(db: Session, user_id: int) -> UserRead:
-    return UserRead.model_validate(_get(db, user_id))
+    return _read(db, _get(db, user_id))
 
 
 def list_users(
@@ -110,7 +125,7 @@ def list_users(
         is_active=is_active,
     )
     return UserListResponse(
-        items=[UserRead.model_validate(u) for u in users],
+        items=_read_many(db, users),
         total=total,
         page=page,
         page_size=page_size,
@@ -151,7 +166,7 @@ def update_user(db: Session, actor: User, user_id: int, data: UserUpdate) -> Use
     except IntegrityError:
         db.rollback()
         raise ConflictError(EMAIL_TAKEN) from None
-    return UserRead.model_validate(user)
+    return _read(db, user)
 
 
 # Fields whose old and new values are recorded in the audit log: role changes
@@ -174,7 +189,7 @@ def deactivate_user(db: Session, actor: User, user_id: int) -> UserRead:
     if user.id == actor.id:
         raise BusinessRuleError("You cannot deactivate your own account.")
     if not user.is_active:
-        return UserRead.model_validate(user)
+        return _read(db, user)
 
     # Lock order everywhere: job rows first, then user rows (as assign_user
     # does), so deactivation and assignment never deadlock. Holding these
@@ -184,7 +199,7 @@ def deactivate_user(db: Session, actor: User, user_id: int) -> UserRead:
     user = repo.get_user_for_update(db, user.id)
     if user is None or not user.is_active:
         db.rollback()
-        return UserRead.model_validate(_get(db, user_id))
+        return _read(db, _get(db, user_id))
     if user.role == UserRole.ADMIN.value:
         _ensure_not_last_admin(db, user)
 
@@ -202,7 +217,7 @@ def deactivate_user(db: Session, actor: User, user_id: int) -> UserRead:
     job_service.unassign_from_jobs(db, user.id, open_job_ids, actor)
     notification_service.user_deactivated(db, user.id)
     db.commit()
-    return UserRead.model_validate(user)
+    return _read(db, user)
 
 
 def reactivate_user(db: Session, actor: User, user_id: int) -> UserRead:
@@ -217,7 +232,7 @@ def reactivate_user(db: Session, actor: User, user_id: int) -> UserRead:
             user_id=actor.id,
         )
         db.commit()
-    return UserRead.model_validate(user)
+    return _read(db, user)
 
 
 def reset_password(
@@ -227,6 +242,8 @@ def reset_password(
     user.password_hash = hash_password(temporary_password)
     user.must_change_password = True
     repo.revoke_sessions(db, user.id, datetime.now(UTC))
+    # A new password ends any sign-in lockout on the account.
+    login_guard.clear_email(db, login_guard.email_key(user.email))
     audit_service.record(
         db,
         action="password_reset",
@@ -235,4 +252,20 @@ def reset_password(
         user_id=actor.id,
     )
     db.commit()
-    return UserRead.model_validate(user)
+    return _read(db, user)
+
+
+def unlock_login(db: Session, actor: User, user_id: int) -> UserRead:
+    """End a sign-in lockout on the user's email early (admin only)."""
+    user = _get(db, user_id)
+    cleared = login_guard.clear_email(db, login_guard.email_key(user.email))
+    audit_service.record(
+        db,
+        action="login_unlocked",
+        entity_type="user",
+        entity_id=user.id,
+        user_id=actor.id,
+        details={"failures_cleared": cleared},
+    )
+    db.commit()
+    return _read(db, user)

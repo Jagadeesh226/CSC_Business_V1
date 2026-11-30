@@ -27,6 +27,9 @@ class UserRead(BaseModel):
     is_active: bool
     must_change_password: bool
     created_at: datetime
+    # Admin views only (Phase 6.7): when a sign-in lockout on this email
+    # ends, if it is locked now. Always null from /auth/me.
+    login_locked_until: datetime | None = None
 
 
 class UserCreate(BaseModel):
