@@ -436,3 +436,169 @@ def test_parallel_guesses_cannot_overshoot_the_limit(test_engine, monkeypatch):
             conn.execute(
                 text("DELETE FROM audit_logs WHERE id > :i"), {"i": first_audit}
             )
+
+
+# ---------- review fixes (2026-12-01) ----------
+
+
+@pytest.mark.parametrize(
+    "host,key",
+    [
+        ("203.0.113.7", "203.0.113.7"),
+        (" 203.0.113.7 ", "203.0.113.7"),
+        ("::ffff:203.0.113.7", "203.0.113.7"),
+        ("2001:db8:1:2:aaaa::1", "2001:db8:1:2::/64"),
+        ("2001:db8:1:2:bbbb::9", "2001:db8:1:2::/64"),
+        ("testclient", None),
+        ("x" * 300, None),
+        ("", None),
+        (None, None),
+    ],
+)
+def test_addresses_are_normalised(host, key):
+    from app.services.login_guard import address_key
+
+    assert address_key(host) == key
+
+
+def test_a_junk_address_cannot_switch_the_lockout_off(make_client, employee_user):
+    """Review S1: an over-long proxy-supplied address used to fail the
+    insert, so nothing was counted."""
+    junk = client_from(make_client, "x" * 300)
+    for _ in range(5):
+        assert login(junk, employee_user.email).status_code == 401
+    assert login(junk, employee_user.email, TEST_PASSWORD).status_code == 429
+
+
+def test_ipv4_written_as_ipv6_counts_as_the_same_address(
+    make_client, employee_user, monkeypatch
+):
+    monkeypatch.setattr(get_settings(), "login_max_failures_per_ip", 6)
+    plain = client_from(make_client, "203.0.113.9")
+    mapped = client_from(make_client, "::ffff:203.0.113.9")
+    for i in range(3):
+        login(plain, f"a{i}@example.com")
+        login(mapped, f"b{i}@example.com")
+    assert login(plain, employee_user.email, TEST_PASSWORD).status_code == 429
+
+
+def test_ipv6_addresses_count_per_64(make_client, employee_user, monkeypatch):
+    """Review O3: one connection usually holds a whole /64."""
+    monkeypatch.setattr(get_settings(), "login_max_failures_per_ip", 6)
+    for i in range(6):
+        rotating = client_from(make_client, f"2001:db8:1:2::{i + 1:x}")
+        login(rotating, f"guess{i}@example.com")
+    again = client_from(make_client, "2001:db8:1:2::ffff")
+    assert login(again, employee_user.email, TEST_PASSWORD).status_code == 429
+    other_net = client_from(make_client, "2001:db8:1:3::1")
+    assert login(other_net, employee_user.email, TEST_PASSWORD).status_code == 200
+
+
+def test_retry_after_is_the_later_of_both_locks(
+    make_client, employee_user, db_session, monkeypatch
+):
+    """The address lock ends in ~5 minutes, the email lock in ~15: wait
+    for the later one."""
+    monkeypatch.setattr(get_settings(), "login_max_failures_per_ip", 6)
+    attacker = client_from(make_client, "203.0.113.10")
+    for i in range(6):
+        login(attacker, f"guess{i}@example.com")
+    age_failures(db_session, 10)
+    other = client_from(make_client, "198.51.100.3")
+    for _ in range(5):
+        login(other, employee_user.email)
+
+    refused = login(attacker, employee_user.email, TEST_PASSWORD)
+
+    assert refused.status_code == 429
+    assert int(refused.headers["Retry-After"]) > 14 * 60
+
+
+def test_previous_session_stays_revoked_when_the_sign_in_is_refused(
+    make_client, employee_user, db_session
+):
+    """Signing in on a shared PC ends the earlier session first, even when
+    the new sign-in is then refused as locked."""
+    from app.services import auth_service
+    from app.services.errors import TooManyAttemptsError
+
+    signed_in = make_client(employee_user)
+    token = signed_in.cookies["csc_session"]
+    for _ in range(5):
+        login(make_client(), employee_user.email)
+
+    with pytest.raises(TooManyAttemptsError):
+        auth_service.login(db_session, employee_user.email, WRONG, previous_token=token)
+    db_session.rollback()  # what get_db does after an error
+
+    assert signed_in.get("/api/v1/auth/me").status_code == 401
+
+
+def test_cleanup_stops_at_a_batch_and_carries_on(anon_client, db_session, monkeypatch):
+    for i in range(3):
+        login(anon_client, f"old{i}@example.com")
+    db_session.execute(
+        update(LoginFailure).values(created_at=func.now() - timedelta(days=2))
+    )
+    db_session.flush()
+    monkeypatch.setattr(cleanup_service, "BATCH", 2)
+
+    cleanup_service.run_daily(db_session)
+    db_session.flush()
+
+    assert db_session.scalar(select(func.count()).select_from(LoginFailure)) == 1
+    audit = json.loads(actions(db_session, "data_cleanup")[-1].details)
+    assert audit["login_failures"] == 2
+    assert audit["finished"] is False
+
+
+def test_cli_unlocks_an_email_and_an_address(
+    anon_client, make_client, employee_user, db_session, monkeypatch
+):
+    """Review S3: a way back in when every admin is locked out."""
+    from contextlib import contextmanager
+
+    from app import cli
+
+    @contextmanager
+    def same_session(*_args, **_kwargs):
+        yield db_session
+
+    monkeypatch.setattr(cli, "SessionLocal", same_session)
+    monkeypatch.setattr(cli, "get_engine", lambda: None)
+    monkeypatch.setattr(get_settings(), "login_max_failures_per_ip", 6)
+    attacker = client_from(make_client, "203.0.113.11")
+    for _ in range(5):
+        login(attacker, employee_user.email)  # locks the email
+    login(attacker, "someone.else@example.com")  # sixth: locks the address
+    assert login(attacker, employee_user.email, TEST_PASSWORD).status_code == 429
+
+    assert cli.main(["unlock-login", "--email", employee_user.email.upper()]) == 0
+    assert login(attacker, employee_user.email, TEST_PASSWORD).status_code == 429
+    assert cli.main(["unlock-login", "--address", "::ffff:203.0.113.11"]) == 0
+    assert login(attacker, employee_user.email, TEST_PASSWORD).status_code == 200
+
+    audits = [json.loads(a.details) for a in actions(db_session, "login_unlocked")]
+    assert audits[0]["via"] == "cli" and audits[0]["failures_cleared"] == 5
+    assert audits[1]["address"] == "203.0.113.11"
+
+
+def test_cli_unlock_needs_a_target_and_a_real_address(capsys):
+    from app import cli
+
+    assert cli.main(["unlock-login"]) == 1
+    assert cli.main(["unlock-login", "--address", "not-an-ip"]) == 1
+
+
+@pytest.mark.parametrize("value", ["prod", "staging", ""])
+def test_unknown_app_env_is_refused(value):
+    """Review O4: a typo must not quietly skip the production checks."""
+    from pydantic import ValidationError
+
+    with pytest.raises(ValidationError, match="APP_ENV must be one of"):
+        Settings(app_env=value)
+
+
+def test_known_app_env_values():
+    assert Settings(app_env="Test").app_env == "test"
+    assert not Settings(app_env="development").is_production

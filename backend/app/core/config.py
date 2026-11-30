@@ -1,7 +1,9 @@
 from functools import lru_cache
 
-from pydantic import Field
+from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+APP_ENVS = ("development", "test", "production")
 
 
 class Settings(BaseSettings):
@@ -45,6 +47,15 @@ class Settings(BaseSettings):
     retention_failed_tasks_days: int = Field(90, ge=7, le=3650)
     retention_read_notifications_days: int = Field(90, ge=7, le=3650)
     retention_ended_sessions_days: int = Field(30, ge=7, le=3650)
+
+    @field_validator("app_env")
+    @classmethod
+    def known_app_env(cls, value: str) -> str:
+        # A typo such as "prod" must not quietly skip the production checks.
+        cleaned = value.strip().lower()
+        if cleaned not in APP_ENVS:
+            raise ValueError(f"APP_ENV must be one of: {', '.join(APP_ENVS)}.")
+        return cleaned
 
     @property
     def is_production(self) -> bool:

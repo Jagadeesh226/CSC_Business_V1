@@ -15,6 +15,7 @@ class LoginFailure(Base):
     __table_args__ = (
         Index("ix_login_failures_email_key_created_at", "email_key", "created_at"),
         Index("ix_login_failures_client_ip_created_at", "client_ip", "created_at"),
+        Index("ix_login_failures_created_at", "created_at"),
     )
 
     id: Mapped[int] = mapped_column(primary_key=True)

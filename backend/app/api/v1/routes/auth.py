@@ -5,7 +5,7 @@ from app.core.dependencies import AUTH_RESPONSES, Auth, DbSession
 from app.schemas.auth import ChangePasswordRequest, LoginRequest, LoginResponse
 from app.schemas.error import ErrorResponse
 from app.schemas.user import UserRead
-from app.services import auth_service
+from app.services import auth_service, login_guard
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
@@ -63,7 +63,9 @@ def login(
         previous_token=request.cookies.get(get_settings().session_cookie_name),
         # Behind the HTTPS proxy, uvicorn's --proxy-headers sets this from
         # X-Forwarded-For (only for addresses in --forwarded-allow-ips).
-        client_ip=request.client.host if request.client else None,
+        client_ip=login_guard.address_key(
+            request.client.host if request.client else None
+        ),
     )
     _set_auth_cookies(response, result.session_token, result.csrf_token)
     return LoginResponse(

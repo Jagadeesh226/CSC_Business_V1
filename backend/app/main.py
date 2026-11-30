@@ -45,7 +45,7 @@ app.add_middleware(
     allow_origins=_settings.cors_origin_list,
     allow_credentials=True,
     allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
-    allow_headers=["Content-Type", "X-CSRF-Token", "Idempotency-Key"],
+    allow_headers=["Content-Type", _settings.csrf_header_name, "Idempotency-Key"],
     expose_headers=["Content-Disposition", "Retry-After"],
 )
 # Outermost of all, so refusals from the layers above get the headers too.

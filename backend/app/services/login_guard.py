@@ -9,25 +9,53 @@
 - While locked, the password is not even checked (a correct one is refused
   too); refused attempts are not counted, so a lock always ends.
 - A successful sign-in, an admin unlock or a password reset clears the
-  email's failures.
+  email's failures. ``python -m app.cli unlock-login`` clears an email or
+  an address from the server, for when no admin can sign in.
 
-Times come from the database clock. Checks for one email run under a
-transaction-level advisory lock, so parallel guesses cannot overshoot.
+Addresses are normalised: an IPv4 address written in IPv6 form counts as
+itself, and IPv6 addresses count per /64 network (one connection usually
+holds a whole /64). Anything that is not an address is not counted per
+address (the per-email limit still applies).
+
+Times come from the database clock. Checks for one email, and the counting
+for one address, run under transaction-level advisory locks, so parallel
+guesses cannot overshoot unnoticed.
 """
 
+import ipaddress
 import math
 from datetime import datetime, timedelta
 
-from sqlalchemy import delete, func, insert, select
+from sqlalchemy import delete, func, insert, select, update
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
 from app.models import LoginFailure
 from app.services.errors import TooManyAttemptsError
 
+# Stands in for the email on failures whose email lockout was ended; no real
+# email key is ever empty, so these rows only count per address.
+CLEARED = ""
+
 
 def email_key(email: str) -> str:
     return email.strip().lower()[:320]
+
+
+def address_key(host: str | None) -> str | None:
+    """The address a failure is counted against, or None when ``host`` is
+    not an IP address (e.g. a test client or a malformed proxy header)."""
+    if not host:
+        return None
+    try:
+        address = ipaddress.ip_address(host.strip())
+    except ValueError:
+        return None
+    if isinstance(address, ipaddress.IPv6Address):
+        if address.ipv4_mapped is not None:
+            return str(address.ipv4_mapped)
+        return str(ipaddress.ip_network(f"{address}/64", strict=False))
+    return str(address)
 
 
 def _window() -> timedelta:
@@ -94,8 +122,14 @@ def check(db: Session, key: str, client_ip: str | None) -> None:
 
 
 def record_failure(db: Session, key: str, client_ip: str | None) -> dict[str, bool]:
-    """Count one failure; says whether it just locked the email or address."""
+    """Count one failure; says whether it just locked the email or address.
+    The caller holds the email's lock; the address is locked here, so each
+    count is exact and a lockout is reported exactly once."""
     settings = get_settings()
+    if client_ip:
+        db.execute(
+            select(func.pg_advisory_xact_lock(func.hashtext("login-ip:" + client_ip)))
+        )
     db.execute(insert(LoginFailure).values(email_key=key, client_ip=client_ip))
     since = db.scalar(select(func.now())) - _window()
     email_count = db.scalar(
@@ -119,8 +153,21 @@ def record_failure(db: Session, key: str, client_ip: str | None) -> dict[str, bo
 
 
 def clear_email(db: Session, key: str) -> int:
+    """End the email's lockout. The failures stay counted against their
+    network address: unlocking someone's email must not forgive an attacker."""
     return db.execute(
-        delete(LoginFailure).where(LoginFailure.email_key == key)
+        update(LoginFailure)
+        .where(LoginFailure.email_key == key)
+        .values(email_key=CLEARED)
+    ).rowcount
+
+
+def clear_address(db: Session, address: str) -> int:
+    """End the address's lockout; the failures stay counted per email."""
+    return db.execute(
+        update(LoginFailure)
+        .where(LoginFailure.client_ip == address)
+        .values(client_ip=None)
     ).rowcount
 
 
