@@ -446,8 +446,11 @@ def _heartbeat_seconds() -> float:
 
 
 def main() -> None:
+    from app.core.startup_checks import check_production
     from app.db.session import get_engine
     from app.workers import handlers  # noqa: F401 - registers task handlers
+
+    check_production()
 
     logging.basicConfig(
         level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s"

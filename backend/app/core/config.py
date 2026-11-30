@@ -1,7 +1,9 @@
 from functools import lru_cache
 
-from pydantic import Field
+from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+APP_ENVS = ("development", "test", "production")
 
 
 class Settings(BaseSettings):
@@ -13,6 +15,16 @@ class Settings(BaseSettings):
 
     model_config = SettingsConfigDict(extra="ignore")
 
+    # APP_ENV=production turns on the start-up safety checks
+    # (app/core/startup_checks.py) and hides the interactive API docs.
+    app_env: str = "development"
+    # Browser origins allowed to call the API with cookies, comma-separated
+    # (CORS_ORIGINS). Leave empty when the website and API share one domain.
+    cors_origins: str = "http://localhost:5173"
+    # Sign-in lockout (Phase 6.7): failures counted over the window.
+    login_window_minutes: int = Field(15, ge=1, le=1440)
+    login_max_failures_per_email: int = Field(5, ge=3, le=100)
+    login_max_failures_per_ip: int = Field(30, ge=5, le=10000)
     session_ttl_hours: int = 12
     cookie_secure: bool = True
     session_cookie_name: str = "csc_session"
@@ -35,6 +47,23 @@ class Settings(BaseSettings):
     retention_failed_tasks_days: int = Field(90, ge=7, le=3650)
     retention_read_notifications_days: int = Field(90, ge=7, le=3650)
     retention_ended_sessions_days: int = Field(30, ge=7, le=3650)
+
+    @field_validator("app_env")
+    @classmethod
+    def known_app_env(cls, value: str) -> str:
+        # A typo such as "prod" must not quietly skip the production checks.
+        cleaned = value.strip().lower()
+        if cleaned not in APP_ENVS:
+            raise ValueError(f"APP_ENV must be one of: {', '.join(APP_ENVS)}.")
+        return cleaned
+
+    @property
+    def is_production(self) -> bool:
+        return self.app_env.strip().lower() == "production"
+
+    @property
+    def cors_origin_list(self) -> list[str]:
+        return [o.strip() for o in self.cors_origins.split(",") if o.strip()]
 
 
 @lru_cache(maxsize=1)

@@ -10,6 +10,7 @@ from app.models.job_checklist_item import JobChecklistItem
 from app.models.job_document import JobDocument
 from app.models.job_fee import JobFee
 from app.models.job_status_history import JobStatusHistory
+from app.models.login_failure import LoginFailure
 from app.models.ocr import OcrResult
 from app.models.payment import PAYMENT_METHODS, Payment
 from app.models.receipt import Receipt
@@ -51,6 +52,7 @@ __all__ = [
     "JobDocument",
     "JobFee",
     "JobStatusHistory",
+    "LoginFailure",
     "Notification",
     "OcrResult",
     "Payment",
