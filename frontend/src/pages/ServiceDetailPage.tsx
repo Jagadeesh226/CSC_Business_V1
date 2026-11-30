@@ -1,0 +1,172 @@
+import { useEffect, useRef, useState } from 'react'
+import { Link, useParams } from 'react-router-dom'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { api } from '../lib/api'
+import { positiveId } from '../lib/admin'
+import { formatMoney } from '../lib/format'
+import type { Requirement } from '../lib/types'
+import { RequirementDialog } from '../components/CatalogueDialogs'
+import { ConfirmDialog } from '../components/ConfirmDialog'
+import { Empty, ErrorNotice, Loading } from '../components/Status'
+import { NotFoundPage } from './NotFoundPage'
+
+type Acting = { kind: 'add' } | { kind: 'edit' | 'deactivate'; requirement: Requirement }
+
+export function ServiceDetailPage() {
+  const { id } = useParams()
+  const serviceId = positiveId(id ?? null)
+  const qc = useQueryClient()
+  const [acting, setActing] = useState<Acting | null>(null)
+  const [notice, setNotice] = useState('')
+  const noticeRef = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (notice) noticeRef.current?.focus()
+  }, [notice])
+
+  const service = useQuery({
+    queryKey: ['service', serviceId, 'admin'],
+    queryFn: () => api.get('/api/v1/services/{service_id}', { params: { service_id: serviceId ?? 0 } }),
+    enabled: serviceId !== undefined,
+    retry: false,
+  })
+  const requirements = useQuery({
+    queryKey: ['service', serviceId, 'requirements', 'admin'],
+    queryFn: () => api.get('/api/v1/services/{service_id}/document-requirements', { params: { service_id: serviceId ?? 0 } }),
+    enabled: serviceId !== undefined,
+  })
+  const docTypes = useQuery({ queryKey: ['document-types', 'admin'], queryFn: () => api.get('/api/v1/document-types') })
+
+  const finished = (text: string) => {
+    setActing(null)
+    setNotice(text)
+    void qc.invalidateQueries({ queryKey: ['service', serviceId] })
+  }
+  const setActive = useMutation({
+    mutationFn: ({ r, to }: { r: Requirement; to: boolean }) =>
+      api.patch('/api/v1/services/{service_id}/document-requirements/{requirement_id}', {
+        params: { service_id: serviceId ?? 0, requirement_id: r.id },
+        body: { is_active: to },
+      }),
+    onSuccess: (_d, { r, to }) => finished(to ? `${r.document_type.name} is required again for this service.` : `${r.document_type.name} is no longer required for this service.`),
+    onError: (err) => setNotice(err instanceof Error ? err.message : 'Something went wrong. Please try again.'),
+  })
+  const closeDialog = () => {
+    setActing(null)
+    setActive.reset()
+  }
+
+  if (serviceId === undefined) return <NotFoundPage />
+  if (service.isPending) return <Loading label="Loading service..." />
+  if (service.isError) return <ErrorNotice error={service.error} onRetry={() => void service.refetch()} />
+  const s = service.data
+  const items = requirements.data ?? []
+  const listedTypeIds = new Set(items.map((r) => r.document_type.id))
+  const addable = (docTypes.data ?? []).filter((t) => t.is_active && !listedTypeIds.has(t.id))
+
+  return (
+    <div>
+      <p>
+        <Link to="/services">Back to services</Link>
+      </p>
+      <div className="page-head">
+        <h1>{s.name}</h1>
+        <button type="button" className="btn btn-primary" disabled={!requirements.data || !docTypes.data} onClick={() => setActing({ kind: 'add' })}>
+          Add required document
+        </button>
+      </div>
+      <p className="hint">
+        {s.category.name} · code {s.code} · {s.fee_type === 'fixed' ? `fixed fee ${formatMoney(s.default_service_fee)} (added to every job)` : 'variable fee'} ·{' '}
+        {s.is_active ? 'active' : 'inactive'}
+      </p>
+      <h2>Documents for this service</h2>
+      <p className="hint">New jobs for this service get one checklist item for each active document listed here. Existing jobs keep their checklist.</p>
+      {notice && (
+        <div ref={noticeRef} tabIndex={-1} role="status" className="notice">
+          {notice}
+        </div>
+      )}
+      {requirements.isPending && <Loading label="Loading documents..." />}
+      {requirements.isError && <ErrorNotice error={requirements.error} onRetry={() => void requirements.refetch()} />}
+      {requirements.data && items.length === 0 && <Empty>No documents are listed for this service yet.</Empty>}
+      {items.length > 0 && (
+        <div className="table-wrap">
+          <table>
+            <caption className="visually-hidden">Documents for {s.name}</caption>
+            <thead>
+              <tr>
+                <th scope="col">Document</th>
+                <th scope="col">Required</th>
+                <th scope="col">Several files</th>
+                <th scope="col">Order</th>
+                <th scope="col">Status</th>
+                <th scope="col">Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {items.map((r) => (
+                <tr key={r.id}>
+                  <td>
+                    {r.document_type.name}
+                    {r.description && <span className="hint"> {r.description}</span>}
+                  </td>
+                  <td>{r.is_required ? 'Required' : 'Optional'}</td>
+                  <td>{r.allow_multiple ? 'Yes' : 'No'}</td>
+                  <td>{r.sort_order}</td>
+                  <td>
+                    <span className="status-text">{r.is_active ? 'Active' : 'Inactive'}</span>
+                  </td>
+                  <td>
+                    <button type="button" className="btn" onClick={() => setActing({ kind: 'edit', requirement: r })}>
+                      Edit<span className="visually-hidden">: {r.document_type.name}</span>
+                    </button>{' '}
+                    {r.is_active ? (
+                      <button type="button" className="btn btn-danger" onClick={() => setActing({ kind: 'deactivate', requirement: r })}>
+                        Deactivate<span className="visually-hidden">: {r.document_type.name}</span>
+                      </button>
+                    ) : (
+                      <button type="button" className="btn" disabled={setActive.isPending} onClick={() => setActive.mutate({ r, to: true })}>
+                        Activate<span className="visually-hidden">: {r.document_type.name}</span>
+                      </button>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      {acting?.kind === 'add' && (
+        <RequirementDialog
+          serviceId={s.id}
+          documentTypes={addable}
+          onClose={closeDialog}
+          onSaved={(r) => finished(`${r.document_type.name} was added to ${s.name}.`)}
+        />
+      )}
+      {acting?.kind === 'edit' && (
+        <RequirementDialog
+          serviceId={s.id}
+          requirement={acting.requirement}
+          documentTypes={[]}
+          onClose={closeDialog}
+          onSaved={(r) => finished(`${r.document_type.name} was updated.`)}
+        />
+      )}
+      {acting?.kind === 'deactivate' && (
+        <ConfirmDialog
+          title={`Stop requiring ${acting.requirement.document_type.name}?`}
+          confirmLabel="Deactivate"
+          pendingLabel="Deactivating..."
+          danger
+          pending={setActive.isPending}
+          error={setActive.error}
+          onConfirm={() => setActive.mutate({ r: acting.requirement, to: false })}
+          onClose={closeDialog}
+        >
+          <p style={{ margin: 0 }}>New jobs for {s.name} will not ask for this document. Existing jobs keep their checklist. You can activate it again later.</p>
+        </ConfirmDialog>
+      )}
+    </div>
+  )
+}

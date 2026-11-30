@@ -94,10 +94,17 @@ describe('navigation by role', () => {
     expect(await screen.findByRole('heading', { name: 'Admins only' })).toBeTruthy()
   })
 
-  it('opens placeholder pages for other screens', async () => {
-    stubFetch({ 'GET /api/v1/auth/me': adminUser })
+  it('opens the admin screens for an admin (no placeholders are left)', async () => {
+    stubFetch({
+      'GET /api/v1/auth/me': adminUser,
+      'GET /api/v1/services': [],
+      'GET /api/v1/service-categories': [],
+      'GET /api/v1/document-types': [],
+    })
     renderApp('/services')
-    expect(await screen.findByText('Coming in a later step.')).toBeTruthy()
+    expect(await screen.findByRole('heading', { name: 'Services' })).toBeTruthy()
+    expect(await screen.findByText('No services match.')).toBeTruthy()
+    expect(screen.queryByText('Coming in a later step.')).toBeNull()
   })
 })
 

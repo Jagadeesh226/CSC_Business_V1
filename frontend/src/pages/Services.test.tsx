@@ -1,0 +1,297 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { adminUser, jsonResponse, renderApp, stubFetch } from '../test/utils'
+import { category, requirements, service } from '../test/fixtures'
+
+const user = userEvent.setup({ applyAccept: false })
+
+beforeEach(() => {
+  document.cookie = 'csc_csrf=tok'
+})
+afterEach(() => vi.unstubAllGlobals())
+
+type Fetch = ReturnType<typeof stubFetch>
+const calls = (fn: Fetch, method: string, path: string) =>
+  fn.mock.calls
+    .filter(([u, i]) => new URL(String(u), 'http://localhost').pathname === path && ((i as RequestInit | undefined)?.method ?? 'GET') === method)
+    .map(([u, i]) => ({ url: new URL(String(u), 'http://localhost'), init: (i ?? {}) as RequestInit }))
+const body = (c: { init: RequestInit }) => JSON.parse(String(c.init.body))
+
+const inactiveCategory = { ...category, id: 2, name: 'Old things', code: 'OLD', is_active: false }
+const variableService = { ...service, id: 4, name: 'Typing', code: 'TYPING', fee_type: 'variable' as const, default_service_fee: null }
+const docTypes = [
+  { id: 11, code: 'AADHAAR', name: 'Aadhaar card', description: null, sensitivity: 'sensitive', ocr_fields: [{ key: 'name', label: 'Name', sensitive: false }], vehicle_role: null, is_active: true, sort_order: 1 },
+  { id: 12, code: 'PAN', name: 'PAN card', description: null, sensitivity: 'sensitive', ocr_fields: [], vehicle_role: null, is_active: true, sort_order: 2 },
+  { id: 13, code: 'RC', name: 'Registration certificate', description: null, sensitivity: 'normal', ocr_fields: [{ key: 'registration_number', label: 'Registration number', sensitive: false }], vehicle_role: 'registration_certificate', is_active: false, sort_order: 3 },
+]
+
+function setup(extra: Record<string, unknown> = {}) {
+  return stubFetch({
+    'GET /api/v1/auth/me': adminUser,
+    'GET /api/v1/service-categories': [category, inactiveCategory],
+    'GET /api/v1/services': [service, variableService],
+    'GET /api/v1/document-types': docTypes,
+    'GET /api/v1/services/3': service,
+    'GET /api/v1/services/3/document-requirements': requirements,
+    ...extra,
+  })
+}
+
+describe('services and categories', () => {
+  it('lists services and filters by category and status from the URL', async () => {
+    setup({
+      'GET /api/v1/services': [
+        service,
+        variableService,
+        { ...service, id: 5, name: 'Elsewhere', category: { id: 2, name: 'Old things', code: 'OLD' } },
+        { ...service, id: 6, name: 'Retired', is_active: false },
+      ],
+    })
+    renderApp('/services?category=1&active=true')
+    const table = await screen.findByRole('table', { name: 'Services' })
+    expect(within(table).getByRole('link', { name: 'RC renewal' }).getAttribute('href')).toBe('/services/3')
+    expect(within(table).getByText('Fixed ₹250.00')).toBeTruthy()
+    expect(within(table).getByText('Variable')).toBeTruthy()
+    expect(within(table).queryByText('Elsewhere')).toBeNull() // other category
+    expect(within(table).queryByText('Retired')).toBeNull() // inactive
+  })
+
+  it('ignores a bad tab in the URL', async () => {
+    setup()
+    renderApp('/services?tab=hacked&active=zzz')
+    expect(await screen.findByRole('table', { name: 'Services' })).toBeTruthy()
+    expect(screen.getByRole('tab', { name: 'Services', selected: true })).toBeTruthy()
+  })
+
+  it('requires a default fee for a fixed-fee service and sends the right body', async () => {
+    const fn = setup({ 'POST /api/v1/services': jsonResponse(201, { ...service, id: 9, name: 'New one', code: 'NEW-ONE' }) })
+    renderApp('/services')
+    await user.click(await screen.findByRole('button', { name: 'Add service' }))
+    const dialog = screen.getByRole('dialog', { name: 'Add a service' })
+    await user.type(within(dialog).getByLabelText('Name'), 'New one')
+    await user.type(within(dialog).getByLabelText('Code'), 'new-one')
+    await user.selectOptions(within(dialog).getByLabelText('Category'), '1')
+    // Fixed is the default: no fee, nothing sent.
+    await user.click(within(dialog).getByRole('button', { name: 'Add service' }))
+    expect(await within(dialog).findByText(/A fixed-fee service needs a default fee/)).toBeTruthy()
+    expect(calls(fn, 'POST', '/api/v1/services')).toHaveLength(0)
+    await user.type(within(dialog).getByLabelText('Default fee (₹)'), '12.345')
+    await user.click(within(dialog).getByRole('button', { name: 'Add service' }))
+    expect(await within(dialog).findByText(/A fixed-fee service needs a default fee/)).toBeTruthy()
+    await user.clear(within(dialog).getByLabelText('Default fee (₹)'))
+    await user.type(within(dialog).getByLabelText('Default fee (₹)'), '300.50')
+    await user.click(within(dialog).getByRole('button', { name: 'Add service' }))
+    await waitFor(() => expect(calls(fn, 'POST', '/api/v1/services')).toHaveLength(1))
+    expect(body(calls(fn, 'POST', '/api/v1/services')[0])).toEqual({
+      category_id: 1,
+      name: 'New one',
+      code: 'new-one',
+      description: null,
+      fee_type: 'fixed',
+      default_service_fee: '300.50',
+      requires_vehicle: false,
+      sort_order: 0,
+    })
+    const notice = await screen.findByRole('status')
+    expect(notice.textContent).toMatch(/New one was added/)
+    expect(document.activeElement).toBe(notice)
+  })
+
+  it('does not ask for a fee on a variable service and sends none', async () => {
+    const fn = setup({ 'POST /api/v1/services': jsonResponse(201, variableService) })
+    renderApp('/services')
+    await user.click(await screen.findByRole('button', { name: 'Add service' }))
+    const dialog = screen.getByRole('dialog')
+    await user.type(within(dialog).getByLabelText('Name'), 'Typing')
+    await user.type(within(dialog).getByLabelText('Code'), 'TYPING')
+    await user.selectOptions(within(dialog).getByLabelText('Category'), '1')
+    await user.selectOptions(within(dialog).getByLabelText('Fee type'), 'variable')
+    expect(within(dialog).queryByLabelText('Default fee (₹)')).toBeNull()
+    await user.click(within(dialog).getByRole('button', { name: 'Add service' }))
+    await waitFor(() => expect(calls(fn, 'POST', '/api/v1/services')).toHaveLength(1))
+    const sent = body(calls(fn, 'POST', '/api/v1/services')[0])
+    expect(sent.fee_type).toBe('variable')
+    expect(sent.default_service_fee).toBeNull()
+  })
+
+  it('offers only active categories for a new service, and shows a taken code at the code field', async () => {
+    setup({ 'POST /api/v1/services': jsonResponse(409, { detail: 'A service with this code already exists.' }) })
+    renderApp('/services')
+    await user.click(await screen.findByRole('button', { name: 'Add service' }))
+    const dialog = screen.getByRole('dialog')
+    expect(within(dialog).queryByRole('option', { name: /Old things/ })).toBeNull()
+    await user.type(within(dialog).getByLabelText('Name'), 'X')
+    await user.type(within(dialog).getByLabelText('Code'), 'RC')
+    await user.selectOptions(within(dialog).getByLabelText('Category'), '1')
+    await user.type(within(dialog).getByLabelText('Default fee (₹)'), '10')
+    await user.click(within(dialog).getByRole('button', { name: 'Add service' }))
+    expect(await within(dialog).findByText('A service with this code already exists.')).toBeTruthy()
+    expect(within(dialog).getByLabelText('Code').getAttribute('aria-invalid')).toBe('true')
+  })
+
+  it('edits a service and activates an inactive one', async () => {
+    const fn = setup({
+      'PATCH /api/v1/services/3': jsonResponse(200, { ...service, default_service_fee: '275.00' }),
+      'PATCH /api/v1/services/4': jsonResponse(200, { ...variableService, is_active: true }),
+      'GET /api/v1/services': [service, { ...variableService, is_active: false }],
+    })
+    renderApp('/services')
+    await user.click(await screen.findByRole('button', { name: /Edit: RC renewal/ }))
+    const dialog = screen.getByRole('dialog')
+    const fee = within(dialog).getByLabelText('Default fee (₹)') as HTMLInputElement
+    expect(fee.value).toBe('250.00')
+    await user.clear(fee)
+    await user.type(fee, '275')
+    await user.click(within(dialog).getByRole('button', { name: 'Save changes' }))
+    await waitFor(() => expect(calls(fn, 'PATCH', '/api/v1/services/3')).toHaveLength(1))
+    expect(body(calls(fn, 'PATCH', '/api/v1/services/3')[0]).default_service_fee).toBe('275')
+    await user.click(await screen.findByRole('button', { name: /Activate: Typing/ }))
+    await waitFor(() => expect(calls(fn, 'PATCH', '/api/v1/services/4')).toHaveLength(1))
+    expect(body(calls(fn, 'PATCH', '/api/v1/services/4')[0])).toEqual({ is_active: true })
+  })
+
+  it('deactivates a category after confirmation instead of deleting it', async () => {
+    const fn = setup({ 'PATCH /api/v1/service-categories/1': jsonResponse(200, { ...category, is_active: false }) })
+    renderApp('/services?tab=categories')
+    await user.click(await screen.findByRole('button', { name: /Deactivate: Transport/ }))
+    const dialog = screen.getByRole('alertdialog', { name: 'Deactivate Transport?' })
+    expect(calls(fn, 'PATCH', '/api/v1/service-categories/1')).toHaveLength(0)
+    await user.click(within(dialog).getByRole('button', { name: 'Deactivate' }))
+    await waitFor(() => expect(calls(fn, 'PATCH', '/api/v1/service-categories/1')).toHaveLength(1))
+    expect(body(calls(fn, 'PATCH', '/api/v1/service-categories/1')[0])).toEqual({ is_active: false })
+    expect(calls(fn, 'POST', '/api/v1/service-categories')).toHaveLength(0)
+    expect((await screen.findByRole('status')).textContent).toMatch(/Transport is deactivated/)
+    expect(screen.queryByRole('button', { name: /Delete/ })).toBeNull()
+  })
+
+  it('shows the server reason when a category cannot be reactivated', async () => {
+    setup({ 'PATCH /api/v1/service-categories/2': jsonResponse(422, { detail: 'Not allowed right now.' }) })
+    renderApp('/services?tab=categories')
+    await user.click(await screen.findByRole('button', { name: /Activate: Old things/ }))
+    expect((await screen.findByRole('status')).textContent).toMatch(/Not allowed right now\./)
+  })
+
+  it('adds a category with an upper-case code rule and a duplicate name message', async () => {
+    const fn = setup({ 'POST /api/v1/service-categories': jsonResponse(409, { detail: 'A category with this name already exists.' }) })
+    renderApp('/services?tab=categories')
+    await user.click(await screen.findByRole('button', { name: 'Add category' }))
+    const dialog = screen.getByRole('dialog')
+    await user.type(within(dialog).getByLabelText('Name'), 'Transport')
+    await user.type(within(dialog).getByLabelText('Code'), 'x')
+    await user.click(within(dialog).getByRole('button', { name: 'Add category' }))
+    expect(await within(dialog).findByText(/Use 2 to 50 letters/)).toBeTruthy()
+    expect(calls(fn, 'POST', '/api/v1/service-categories')).toHaveLength(0)
+    await user.clear(within(dialog).getByLabelText('Code'))
+    await user.type(within(dialog).getByLabelText('Code'), 'TRN2')
+    await user.click(within(dialog).getByRole('button', { name: 'Add category' }))
+    expect(await within(dialog).findByText('A category with this name already exists.')).toBeTruthy()
+  })
+})
+
+describe('document types', () => {
+  it('checks OCR fields and the registration certificate rule before sending', async () => {
+    const fn = setup({ 'POST /api/v1/document-types': jsonResponse(201, docTypes[0]) })
+    renderApp('/services?tab=document-types')
+    await user.click(await screen.findByRole('button', { name: 'Add document type' }))
+    const dialog = screen.getByRole('dialog')
+    await user.type(within(dialog).getByLabelText('Name'), 'Licence')
+    await user.type(within(dialog).getByLabelText('Code'), 'DL')
+    await user.selectOptions(within(dialog).getByLabelText('Vehicle role'), 'registration_certificate')
+    await user.click(within(dialog).getByRole('button', { name: 'Add field' }))
+    await user.type(within(dialog).getByLabelText('Field 1 key'), 'Bad Key')
+    await user.type(within(dialog).getByLabelText('Field 1 label'), 'Number')
+    await user.click(within(dialog).getByRole('button', { name: 'Add document type' }))
+    expect(await within(dialog).findByText(/Use lower-case letters, digits and underscores/)).toBeTruthy()
+    expect(within(dialog).getByText(/needs a field with the key registration_number/)).toBeTruthy()
+    expect(calls(fn, 'POST', '/api/v1/document-types')).toHaveLength(0)
+    await user.clear(within(dialog).getByLabelText('Field 1 key'))
+    await user.type(within(dialog).getByLabelText('Field 1 key'), 'registration_number')
+    await user.click(within(dialog).getByRole('checkbox', { name: /Hide the value/ }))
+    await user.click(within(dialog).getByRole('button', { name: 'Add document type' }))
+    await waitFor(() => expect(calls(fn, 'POST', '/api/v1/document-types')).toHaveLength(1))
+    expect(body(calls(fn, 'POST', '/api/v1/document-types')[0])).toEqual({
+      name: 'Licence',
+      code: 'DL',
+      description: null,
+      sensitivity: 'normal',
+      vehicle_role: 'registration_certificate',
+      sort_order: 0,
+      ocr_fields: [{ key: 'registration_number', label: 'Number', sensitive: true }],
+    })
+  })
+})
+
+describe('service documents', () => {
+  it('lists the requirements with required or optional and the status', async () => {
+    setup({
+      'GET /api/v1/services/3/document-requirements': [
+        ...requirements,
+        { ...requirements[0], id: 2, document_type: { id: 12, code: 'PAN', name: 'PAN card', sensitivity: 'sensitive' }, is_required: false, is_active: false, sort_order: 2 },
+      ],
+    })
+    renderApp('/services/3')
+    const table = await screen.findByRole('table', { name: /Documents for RC renewal/ })
+    const rows = within(table).getAllByRole('row').slice(1)
+    expect(within(rows[0]).getByText('Required')).toBeTruthy()
+    expect(within(rows[1]).getByText('Optional')).toBeTruthy()
+    expect(within(rows[1]).getByText('Inactive')).toBeTruthy()
+  })
+
+  it('adds a requirement, offering only active types that are not listed yet', async () => {
+    const fn = setup({
+      'POST /api/v1/services/3/document-requirements': jsonResponse(201, { ...requirements[0], id: 5, document_type: { id: 12, code: 'PAN', name: 'PAN card', sensitivity: 'sensitive' }, is_required: false, sort_order: 4 }),
+    })
+    renderApp('/services/3')
+    await user.click(await screen.findByRole('button', { name: 'Add required document' }))
+    const dialog = screen.getByRole('dialog')
+    const options = within(dialog).getAllByRole('option').map((o) => o.textContent)
+    expect(options).toEqual(['Choose a document type', 'PAN card']) // Aadhaar is listed, the RC type is inactive
+    await user.click(within(dialog).getByRole('button', { name: 'Add requirement' }))
+    expect(await within(dialog).findByText('Choose a document type.')).toBeTruthy()
+    await user.selectOptions(within(dialog).getByLabelText('Document type'), '12')
+    await user.click(within(dialog).getByRole('checkbox', { name: /Required/ }))
+    await user.clear(within(dialog).getByLabelText('Sort order'))
+    await user.type(within(dialog).getByLabelText('Sort order'), '4')
+    await user.click(within(dialog).getByRole('button', { name: 'Add requirement' }))
+    await waitFor(() => expect(calls(fn, 'POST', '/api/v1/services/3/document-requirements')).toHaveLength(1))
+    expect(body(calls(fn, 'POST', '/api/v1/services/3/document-requirements')[0])).toEqual({
+      document_type_id: 12,
+      is_required: false,
+      allow_multiple: false,
+      description: null,
+      sort_order: 4,
+    })
+    const notice = await screen.findByRole('status')
+    expect(notice.textContent).toMatch(/PAN card was added to RC renewal/)
+    expect(document.activeElement).toBe(notice)
+  })
+
+  it('edits a requirement and deactivates it after confirmation', async () => {
+    const fn = setup({
+      'PATCH /api/v1/services/3/document-requirements/1': jsonResponse(200, { ...requirements[0], is_required: false }),
+    })
+    renderApp('/services/3')
+    await user.click(await screen.findByRole('button', { name: /Edit: Aadhaar card/ }))
+    const dialog = screen.getByRole('dialog')
+    expect(within(dialog).queryByLabelText('Document type')).toBeNull()
+    await user.click(within(dialog).getByRole('checkbox', { name: /Required/ }))
+    await user.click(within(dialog).getByRole('button', { name: 'Save changes' }))
+    await waitFor(() => expect(calls(fn, 'PATCH', '/api/v1/services/3/document-requirements/1')).toHaveLength(1))
+    expect(body(calls(fn, 'PATCH', '/api/v1/services/3/document-requirements/1')[0])).toEqual({ is_required: false, allow_multiple: false, description: null, sort_order: 1 })
+
+    await user.click(await screen.findByRole('button', { name: /Deactivate: Aadhaar card/ }))
+    const confirm = screen.getByRole('alertdialog')
+    expect(confirm.textContent).toMatch(/Existing jobs keep their checklist/)
+    await user.click(within(confirm).getByRole('button', { name: 'Deactivate' }))
+    await waitFor(() => expect(calls(fn, 'PATCH', '/api/v1/services/3/document-requirements/1')).toHaveLength(2))
+    expect(body(calls(fn, 'PATCH', '/api/v1/services/3/document-requirements/1')[1])).toEqual({ is_active: false })
+  })
+
+  it('shows not found for a bad service id without asking the server', async () => {
+    const fn = setup()
+    renderApp('/services/abc')
+    expect(await screen.findByRole('heading', { name: 'Page not found' })).toBeTruthy()
+    expect(calls(fn, 'GET', '/api/v1/services/abc')).toHaveLength(0)
+  })
+})

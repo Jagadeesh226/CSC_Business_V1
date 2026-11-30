@@ -1,4 +1,4 @@
-import { useLocation } from 'react-router-dom'
+import { useLocation, useSearchParams } from 'react-router-dom'
 import { useCallback, useEffect, useRef, useState } from 'react'
 
 /** Value that follows `value` after `ms` of quiet (for search-as-you-type). */
@@ -99,4 +99,61 @@ export function useReveal<T>(fetcher: () => Promise<T>, onAutoHide?: () => void)
     return () => document.removeEventListener('visibilitychange', onChange)
   }, [])
   return { ...state, reveal, hide }
+}
+
+/** Filters that live in the address bar. A change resets paging unless it sets `page`. */
+export function useUrlFilters() {
+  const [params, setParams] = useSearchParams()
+  const update = useCallback(
+    (changes: Record<string, string>) =>
+      setParams(
+        (prev) => {
+          const next = new URLSearchParams(prev)
+          for (const [k, v] of Object.entries(changes)) {
+            if (v) next.set(k, v)
+            else next.delete(k)
+          }
+          if (!('page' in changes)) next.delete('page')
+          return next
+        },
+        { replace: true, state: KEEP_INPUT },
+      ),
+    [setParams],
+  )
+  return { params, update, setParams }
+}
+
+/**
+ * Calls `tick` every `ms` while the browser tab is visible. Nothing runs while it
+ * is hidden; coming back runs `tick` once at once. Stops when the component goes away.
+ */
+export function useVisiblePolling(tick: () => void, ms: number) {
+  const latest = useRef(tick)
+  useEffect(() => {
+    latest.current = tick
+  })
+  useEffect(() => {
+    let timer: ReturnType<typeof setInterval> | undefined
+    const stop = () => {
+      if (timer !== undefined) clearInterval(timer)
+      timer = undefined
+    }
+    const start = () => {
+      stop()
+      timer = setInterval(() => latest.current(), ms)
+    }
+    const onChange = () => {
+      if (document.visibilityState === 'hidden') stop()
+      else {
+        latest.current()
+        start()
+      }
+    }
+    if (document.visibilityState !== 'hidden') start()
+    document.addEventListener('visibilitychange', onChange)
+    return () => {
+      document.removeEventListener('visibilitychange', onChange)
+      stop()
+    }
+  }, [ms])
 }
