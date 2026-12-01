@@ -43,6 +43,9 @@ app = FastAPI(
 
 # Outermost after CORS: oversized uploads are refused before any parsing.
 app.add_middleware(UploadBodyLimit)
+# Request ids, the request log and the safe 500 answer; inside CORS so the
+# 500 gets the CORS headers too.
+app.add_middleware(RequestContext)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=_settings.cors_origin_list,
@@ -51,8 +54,6 @@ app.add_middleware(
     allow_headers=["Content-Type", _settings.csrf_header_name, "Idempotency-Key"],
     expose_headers=["Content-Disposition", "Retry-After", "X-Request-ID"],
 )
-# Request ids, the request log and the safe 500 answer, inside the headers.
-app.add_middleware(RequestContext)
 # Outermost of all, so refusals from the layers above get the headers too.
 app.add_middleware(SecurityHeaders)
 

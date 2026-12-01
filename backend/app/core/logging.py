@@ -23,43 +23,58 @@ from datetime import UTC, datetime
 # in a copied context, so they update the dict rather than set a new value.
 _context: ContextVar[dict | None] = ContextVar("log_context", default=None)
 
+# Every pattern is bounded and anchored so its cost grows linearly with the
+# text (review 7.1 B1: a long URL used to freeze the server); texts are also
+# cut before masking.
+_B = r"(?<![A-Za-z0-9])"  # starts after a non-alphanumeric (or "_", "-", ...)
+_E = r"(?![A-Za-z0-9])"
 _MASKS = [
-    # Bearer tokens first: the key=value rule below would only mask "Bearer".
-    (re.compile(r"(?i)\bBearer\s+[A-Za-z0-9._~+/=-]+"), "Bearer [redacted]"),
+    # Bearer/Basic credentials first: the key=value rule would only mask the
+    # scheme word.
+    (
+        re.compile(r"(?i)\b(Bearer|Basic)\s{1,5}[A-Za-z0-9._~+/=-]{1,4096}"),
+        r"\1 [redacted]",
+    ),
     # key=value / "key": "value" secrets, also inside longer names such as
-    # csc_session or X-CSRF-Token
+    # csc_session or X-CSRF-Token, and pydantic's input_value=...
     (
         re.compile(
-            r"(?i)\b([\w-]*(?:password|passwd|pwd|secret|token|cookie|csrf|"
-            r"authorization|api[_-]?key|session)[\w-]*)"
-            r"([\"']?\s*[:=]\s*[\"']?)[^\s,;&\"']+"
+            r"(?i)(?<![\w-])([\w-]{0,40}?(?:password|passwd|pwd|secret|token|cookie|"
+            r"csrf|authorization|api[_-]?key|session|input_value)[\w-]{0,40})"
+            r"([\"']?\s{0,5}[:=]\s{0,5}[\"']?)[^\s,;&\"']{1,4096}"
         ),
         r"\1\2[redacted]",
     ),
-    (re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+"), "[email]"),
-    # Aadhaar: 12 digits, optionally grouped 4-4-4, standing on their own
-    # (not a run of digits inside a longer id such as a request id)
     (
-        re.compile(r"(?<![A-Za-z0-9])\d{4}[ -]?\d{4}[ -]?\d{4}(?![A-Za-z0-9])"),
-        "[aadhaar]",
+        re.compile(r"(?<![\w.+-])[\w.+-]{1,64}@[\w-]{1,63}(?:\.[\w-]{1,63}){1,8}"),
+        "[email]",
     ),
-    # Indian mobile, optionally with +91 / 91 / 0
+    # Indian mobile, optionally with +91 / 91 / 0, any single-space grouping
+    # (before Aadhaar: "+91 98765 43210" is also 12 digits)
+    (re.compile(_B + r"(?:\+?91[ -]?|0)?[6-9](?:[ -]?\d){9}" + _E), "[mobile]"),
+    # Aadhaar: 12 digits standing on their own, with or without single
+    # spaces/dashes between them (4-4-4 or any other grouping)
+    (re.compile(_B + r"\d(?:[ -]?\d){11}" + _E), "[aadhaar]"),
+    (re.compile(r"(?i)" + _B + r"[A-Z]{5}\d{4}[A-Z]" + _E), "[pan]"),
+    # Chassis / VIN: 17 letters and digits with both kinds present (I, O and
+    # Q included: an OCR misread is still a chassis number)
     (
         re.compile(
-            r"(?<![A-Za-z0-9])(?:\+?91[ -]?|0)?[6-9]\d{4}[ -]?\d{5}(?![A-Za-z0-9])"
+            r"(?i)"
+            + _B
+            + r"(?=[A-Z0-9]{0,16}\d)(?=[A-Z0-9]{0,16}[A-Z])[A-Z0-9]{17}"
+            + _E
         ),
-        "[mobile]",
-    ),
-    (re.compile(r"(?i)\b[A-Z]{5}\d{4}[A-Z]\b"), "[pan]"),
-    # Chassis / VIN: 17 letters and digits with both kinds present
-    (
-        re.compile(r"(?i)\b(?=[A-Z0-9]*\d)(?=[A-Z0-9]*[A-Z])[A-HJ-NPR-Z0-9]{17}\b"),
         "[chassis]",
     ),
 ]
+MAX_TEXT = 8_000
+MAX_EXCEPTION = 32_000
 
 
-def redact(text: str) -> str:
+def redact(text: str, limit: int = MAX_TEXT) -> str:
+    if len(text) > limit:
+        text = text[:limit] + "…[cut]"
     for pattern, replacement in _MASKS:
         text = pattern.sub(replacement, text)
     return text
@@ -134,7 +149,9 @@ class JsonFormatter(logging.Formatter):
         for key, value in {**current_context(), **_extras(record)}.items():
             entry[key] = _clean(key, value)
         if record.exc_info:
-            entry["exception"] = redact(self.formatException(record.exc_info))
+            entry["exception"] = redact(
+                self.formatException(record.exc_info), MAX_EXCEPTION
+            )
         return json.dumps(entry, ensure_ascii=False, default=str)
 
 
@@ -143,11 +160,14 @@ class TextFormatter(logging.Formatter):
         super().__init__("%(asctime)s %(levelname)s %(name)s %(message)s")
 
     def format(self, record: logging.LogRecord) -> str:
-        line = redact(super().format(record))
+        line = redact(super().format(record), MAX_EXCEPTION)
         fields = {**current_context(), **_extras(record)}
         if fields:
             line += " " + " ".join(f"{k}={_clean(k, v)}" for k, v in fields.items())
-        return line
+        # One record, one line: a newline in a value cannot forge a second.
+        head, _, tail = line.partition("\nTraceback")
+        head = head.replace("\r", "\\r").replace("\n", "\\n")
+        return head + ("\nTraceback" + tail if tail else "")
 
 
 def configure_logging(log_format: str, level: str = "INFO") -> None:
@@ -165,3 +185,5 @@ def configure_logging(log_format: str, level: str = "INFO") -> None:
         logger.handlers = []
         logger.propagate = True
     logging.getLogger("uvicorn.access").disabled = True
+    # The receipt PDF's font library is chatty at INFO.
+    logging.getLogger("fontTools").setLevel(logging.WARNING)

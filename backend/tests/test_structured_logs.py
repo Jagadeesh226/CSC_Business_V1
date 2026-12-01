@@ -196,9 +196,9 @@ def test_signed_in_user_id_reaches_the_request_log(client, admin_user, caplog):
 
     original = request_context.RequestContext._log_request
 
-    def spy(scope, status, started):
+    def spy(scope, status, started, **kwargs):
         seen.update(app_logging.current_context())
-        original(scope, status, started)
+        original(scope, status, started, **kwargs)
 
     caplog.set_level(logging.INFO, logger="app.request")
     with pytest.MonkeyPatch.context() as mp:
@@ -303,3 +303,154 @@ def test_own_id_fields_are_not_garbled_and_colour_codes_are_dropped():
 def test_free_text_fields_are_still_masked_even_if_named_like_ids():
     entry = json.loads(JsonFormatter().format(record("x", path="/c/9876543210")))
     assert entry["path"] == "/c/[mobile]"
+
+
+# ---------- review fixes (2026-12-01) ----------
+
+
+@pytest.mark.parametrize(
+    "text",
+    ["a" * 100_000, "a-" * 50_000, "x@" * 50_000, "password" * 12_000, "1 " * 50_000],
+)
+def test_masking_stays_fast_on_hostile_input(text):
+    """Review B1: these used to take 10-26 seconds and froze the server."""
+    import time
+
+    started = time.perf_counter()
+    redact(text, limit=10**9)
+    assert time.perf_counter() - started < 0.2
+
+
+def test_long_texts_are_cut_before_masking():
+    assert redact("a" * 9_000).endswith("…[cut]")
+    assert len(redact("a" * 9_000)) == 8_000 + len("…[cut]")
+
+
+@pytest.mark.parametrize(
+    "raw,masked",
+    [
+        ("scan_ABCDE1234F.pdf", "scan_[pan].pdf"),
+        ("vin_MA1TA2BC3DE45678O.txt", "vin_[chassis].txt"),
+        ("Authorization: Basic dXNlcjpwYXNz", "Authorization: [redacted] [redacted]"),
+        ("input_value='234567890123'", "input_value='[redacted]'"),
+        ("98 7654 3210", "[mobile]"),
+        ("98765 43210", "[mobile]"),
+        ("23456789 0123", "[aadhaar]"),
+    ],
+)
+def test_review_masking_gaps_are_closed(raw, masked):
+    assert redact(raw) == masked
+
+
+def test_a_newline_cannot_forge_a_text_log_line():
+    line = TextFormatter().format(
+        record("GET %s", "/x\nINFO fake.logger admin signed in", path="/x\r\ny")
+    )
+    assert "\n" not in line
+    assert "\\n" in line
+
+
+def test_long_paths_are_cut_in_the_request_log(anon_client, caplog):
+    caplog.set_level(logging.INFO, logger="app.request")
+    anon_client.get("/api/v1/" + "a" * 5_000)
+    assert len(request_lines(caplog)[-1].path) == 256
+
+
+def test_the_safe_500_is_an_error_line_with_cors_headers(client, monkeypatch, caplog):
+    from app.services import dashboard_service
+
+    monkeypatch.setattr(
+        dashboard_service,
+        "summary",
+        lambda *a, **k: (_ for _ in ()).throw(RuntimeError()),
+    )
+    caplog.set_level(logging.INFO, logger="app.request")
+    response = client.get(
+        "/api/v1/dashboard", headers={"Origin": "http://localhost:5173"}
+    )
+    assert response.status_code == 500
+    assert response.headers["access-control-allow-origin"] == "http://localhost:5173"
+    assert request_lines(caplog)[-1].levelno == logging.ERROR
+
+
+async def _drive(app, scope_path="/x"):
+    sent = []
+
+    async def receive():
+        return {"type": "http.disconnect"}
+
+    async def send(message):
+        sent.append(message)
+
+    scope = {"type": "http", "method": "GET", "path": scope_path, "headers": []}
+    await app(scope, receive, send)
+    return sent
+
+
+def test_an_error_after_the_answer_started_is_logged_but_not_answered_twice(caplog):
+    import asyncio
+
+    from app.core.request_context import RequestContext
+
+    async def half_answer(scope, receive, send):
+        await send({"type": "http.response.start", "status": 200, "headers": []})
+        raise RuntimeError("stream broke")
+
+    caplog.set_level(logging.INFO)
+    sent = asyncio.run(_drive(RequestContext(half_answer)))
+
+    assert [m["type"] for m in sent] == ["http.response.start"]
+    line = request_lines(caplog)[-1]
+    assert line.status == 200 and line.levelno == logging.ERROR
+
+
+def test_a_client_that_left_before_any_answer_is_logged_as_499(caplog):
+    import asyncio
+
+    from app.core.request_context import RequestContext
+
+    async def no_answer(scope, receive, send):
+        return None
+
+    caplog.set_level(logging.INFO, logger="app.request")
+    asyncio.run(_drive(RequestContext(no_answer)))
+    line = request_lines(caplog)[-1]
+    assert line.status == 499 and line.levelno == logging.INFO
+
+
+def test_the_api_sets_up_logging_when_it_starts(monkeypatch):
+    from fastapi.testclient import TestClient
+
+    from app import main
+
+    calls = []
+    monkeypatch.setattr(main, "configure_logging", lambda *a: calls.append(a))
+    with TestClient(main.app):
+        pass
+    assert calls == [("text", "INFO")]
+
+
+def test_the_worker_sets_up_logging_when_it_starts(monkeypatch):
+    from app.core import logging as log_module
+    from app.db import session
+    from app.workers import worker as worker_module
+
+    calls = []
+    monkeypatch.setattr(log_module, "configure_logging", lambda *a: calls.append(a))
+    monkeypatch.setattr(session, "get_engine", lambda: None)
+    monkeypatch.setattr(worker_module.Worker, "run_forever", lambda self: None)
+    monkeypatch.setattr(worker_module.signal, "signal", lambda *a: None)
+    worker_module.main()
+    assert calls == [("text", "INFO")]
+
+
+def test_font_library_chatter_is_kept_out():
+    root = logging.getLogger()
+    saved = root.handlers[:], root.level
+    try:
+        configure_logging("json")
+        assert logging.getLogger("fontTools").level == logging.WARNING
+    finally:
+        root.handlers = saved[0]
+        root.setLevel(saved[1])
+        logging.getLogger("uvicorn.access").disabled = False

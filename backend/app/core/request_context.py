@@ -24,6 +24,7 @@ from app.core import logging as app_logging
 log = logging.getLogger("app.request")
 _VALID_ID = re.compile(r"^[A-Za-z0-9._-]{8,64}$")
 QUIET_PATHS = ("/health/live", "/api/v1/health")
+MAX_PATH = 256
 
 
 def _incoming_id(scope: Scope) -> str | None:
@@ -45,7 +46,7 @@ class RequestContext:
         request_id = _incoming_id(scope) or uuid.uuid4().hex
         token = app_logging.bind(request_id=request_id)
         started = time.perf_counter()
-        state = {"status": 500, "started": False}
+        state = {"status": 0, "started": False, "error": False}
 
         async def send_with_id(message: Message) -> None:
             if message["type"] == "http.response.start":
@@ -61,11 +62,16 @@ class RequestContext:
         try:
             await self.app(scope, receive, send_with_id)
         except Exception:
+            state["error"] = True
             log.exception("Unhandled error")
             if not state["started"]:
                 await self._server_error(send_with_id, request_id)
+            # else: the answer is already on its way; nothing safe to add.
         finally:
-            self._log_request(scope, state["status"], started)
+            # No answer at all: the client went away first (logged as 499,
+            # the usual "client closed request").
+            status = state["status"] or 499
+            self._log_request(scope, status, started, error=state["error"])
             app_logging.unbind(token)
 
     @staticmethod
@@ -89,11 +95,14 @@ class RequestContext:
         await send({"type": "http.response.body", "body": body})
 
     @staticmethod
-    def _log_request(scope: Scope, status: int, started: float) -> None:
-        path = scope.get("path", "")
+    def _log_request(
+        scope: Scope, status: int, started: float, error: bool = False
+    ) -> None:
+        # Paths are ids and names of routes; anything longer is junk.
+        path = scope.get("path", "")[:MAX_PATH]
         level = (
             logging.ERROR
-            if status >= 500
+            if status >= 500 or error
             else logging.DEBUG
             if path in QUIET_PATHS or path.startswith("/api/v1/health")
             else logging.INFO
