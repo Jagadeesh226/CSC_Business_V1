@@ -18,6 +18,10 @@ class Settings(BaseSettings):
     # APP_ENV=production turns on the start-up safety checks
     # (app/core/startup_checks.py) and hides the interactive API docs.
     app_env: str = "development"
+    # Log lines as JSON (one object per line) or readable text (LOG_FORMAT);
+    # empty means JSON in production and text elsewhere. LOG_LEVEL as usual.
+    log_format: str = ""
+    log_level: str = "INFO"
     # Browser origins allowed to call the API with cookies, comma-separated
     # (CORS_ORIGINS). Leave empty when the website and API share one domain.
     cors_origins: str = "http://localhost:5173"
@@ -60,6 +64,26 @@ class Settings(BaseSettings):
     @property
     def is_production(self) -> bool:
         return self.app_env.strip().lower() == "production"
+
+    @field_validator("log_format")
+    @classmethod
+    def known_log_format(cls, value: str) -> str:
+        cleaned = value.strip().lower()
+        if cleaned not in ("", "json", "text"):
+            raise ValueError("LOG_FORMAT must be json or text.")
+        return cleaned
+
+    @field_validator("log_level")
+    @classmethod
+    def known_log_level(cls, value: str) -> str:
+        cleaned = value.strip().upper()
+        if cleaned not in ("DEBUG", "INFO", "WARNING", "ERROR"):
+            raise ValueError("LOG_LEVEL must be DEBUG, INFO, WARNING or ERROR.")
+        return cleaned
+
+    @property
+    def effective_log_format(self) -> str:
+        return self.log_format or ("json" if self.is_production else "text")
 
     @property
     def cors_origin_list(self) -> list[str]:

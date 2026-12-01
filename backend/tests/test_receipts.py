@@ -252,8 +252,10 @@ def test_failed_render_is_not_counted(client, make_job, db_session, monkeypatch)
         raise RuntimeError("printer on fire")
 
     monkeypatch.setattr(receipt_pdf, "render", broken)
-    with pytest.raises(RuntimeError):
-        client.post(f"{API}/receipts/{payment['receipt']['id']}/print")
+    # An unexpected error is answered with the safe 500 (Phase 6.7 step 7.1).
+    response = client.post(f"{API}/receipts/{payment['receipt']['id']}/print")
+    assert response.status_code == 500
+    assert "printer on fire" not in response.text
     db_session.rollback()
     receipt = db_session.get(Receipt, payment["receipt"]["id"])
     db_session.refresh(receipt)
