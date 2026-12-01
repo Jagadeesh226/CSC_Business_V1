@@ -364,3 +364,78 @@ def test_cli_create_admin_end_to_end(monkeypatch, capsys, test_engine):
             ids = select(User.id).where(User.email == "cli.owner@example.com")
             conn.execute(delete(AuditLog).where(AuditLog.entity_id.in_(ids)))
             conn.execute(delete(User).where(User.email == "cli.owner@example.com"))
+
+
+# ---------- create-admin without a prompt (Phase 6.7 step 7.3) ----------
+
+
+def test_cli_reads_the_password_from_the_named_variable(
+    monkeypatch, capsys, test_engine
+):
+    from sqlalchemy import delete
+
+    from app import cli
+
+    monkeypatch.setattr(cli, "get_engine", lambda: test_engine)
+    monkeypatch.setattr(
+        cli.getpass, "getpass", lambda prompt: pytest.fail("must not prompt")
+    )
+    monkeypatch.setenv("E2E_ADMIN_PASSWORD", "env-pass-12345")
+    try:
+        code = cli.main(
+            [
+                "create-admin",
+                "--name",
+                "Env Owner",
+                "--email",
+                "env.owner@example.com",
+                "--password-env",
+                "E2E_ADMIN_PASSWORD",
+            ]
+        )
+        assert code == 0, capsys.readouterr().err
+        from sqlalchemy.orm import Session
+
+        from app.core.security import verify_password
+
+        with Session(test_engine) as db:
+            user = db.scalar(select(User).where(User.email == "env.owner@example.com"))
+            assert user.role == "admin"
+            assert verify_password(user.password_hash, "env-pass-12345")
+        assert "env-pass-12345" not in capsys.readouterr().out
+    finally:
+        with test_engine.begin() as conn:
+            ids = (
+                conn.execute(
+                    select(User.id).where(User.email == "env.owner@example.com")
+                )
+                .scalars()
+                .all()
+            )
+            if ids:
+                conn.execute(delete(AuditLog).where(AuditLog.entity_id.in_(ids)))
+                conn.execute(delete(User).where(User.id.in_(ids)))
+
+
+@pytest.mark.parametrize("value", [None, "", "short"])
+def test_cli_password_variable_missing_or_too_short(monkeypatch, capsys, value):
+    from app import cli
+
+    if value is None:
+        monkeypatch.delenv("E2E_ADMIN_PASSWORD", raising=False)
+    else:
+        monkeypatch.setenv("E2E_ADMIN_PASSWORD", value)
+    code = cli.main(
+        [
+            "create-admin",
+            "--name",
+            "Owner",
+            "--email",
+            "o@example.com",
+            "--password-env",
+            "E2E_ADMIN_PASSWORD",
+        ]
+    )
+    assert code == 1
+    err = capsys.readouterr().err
+    assert ("is not set" in err) if not value else ("Invalid input" in err)
