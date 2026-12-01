@@ -6,7 +6,7 @@
 // the TEST database only, seeds it through the real API, runs Playwright, then
 // stops everything and empties the test database again.
 //
-// Only touches: Postgres csc_crm_test on port 5433, Redis db 15, ports 8010
+// Only touches: Postgres csc_crm_e2e on port 5433, Redis db 14, ports 8010
 // and 5180, and a temporary folder. Secrets (admin password, document key)
 // are made fresh per run and live only in this process's environment.
 //
@@ -31,8 +31,8 @@ if (process.platform === 'win32') {
 const FRONTEND = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const BACKEND = path.resolve(FRONTEND, '..', 'backend')
 
-const TEST_DB_URL = 'postgresql+psycopg://csc_test:csc_test_only@localhost:5433/csc_crm_test'
-const TEST_REDIS_URL = 'redis://localhost:6379/15'
+const TEST_DB_URL = 'postgresql+psycopg://csc_test:csc_test_only@localhost:5433/csc_crm_e2e'
+const TEST_REDIS_URL = 'redis://localhost:6379/14'
 const API_PORT = 8010
 const WEB_PORT = 5180
 const API = `http://127.0.0.1:${API_PORT}`
@@ -133,22 +133,32 @@ function cleanEnv(extra = {}) {
 const dbEnv = () => cleanEnv({ DATABASE_URL: TEST_DB_URL, REDIS_URL: TEST_REDIS_URL })
 const uvArgs = (...rest) => ['run', '--no-env-file', ...rest]
 
-// Python run against the test database. The name is checked so it can never
-// touch another database, whatever DATABASE_URL says.
+// Python run against the browser test's own database (not the backend tests'
+// csc_crm_test). The name is checked so it can never touch another database,
+// whatever DATABASE_URL says.
 const GUARD = `
 import os
 from sqlalchemy import create_engine, text
 url = os.environ["DATABASE_URL"]
-assert url.rsplit("/", 1)[-1] == "csc_crm_test", "refusing: not the test database"
+assert url.rsplit("/", 1)[-1] == "csc_crm_e2e", "refusing: not the browser test database csc_crm_e2e"
 engine = create_engine(url)
 `
 const COUNT_USERS = `${GUARD}
-with engine.connect() as c:
-    if c.execute(text("select to_regclass('public.users')")).scalar() is None:
-        print(0)
+from sqlalchemy.exc import OperationalError
+try:
+    with engine.connect() as c:
+        if c.execute(text("select to_regclass('public.users')")).scalar() is None:
+            print(0)
+        else:
+            print(c.execute(text("select count(*) from users")).scalar())
+except OperationalError as e:
+    if "does not exist" in str(e):
+        print("MISSING_DATABASE")
     else:
-        print(c.execute(text("select count(*) from users")).scalar())
+        raise
 `
+const CREATE_DB_COMMAND =
+  'docker compose exec -T postgres sh -c \'psql -U "$POSTGRES_USER" -d postgres -c "CREATE DATABASE csc_crm_e2e OWNER csc_test;"\''
 const EMPTY_DB = `${GUARD}
 with engine.begin() as c:
     names = [r[0] for r in c.execute(text(
@@ -157,12 +167,12 @@ with engine.begin() as c:
         c.execute(text("TRUNCATE " + ", ".join('"%s"' % n for n in names) + " RESTART IDENTITY CASCADE"))
 print("emptied", len(names), "tables")
 `
-// Redis database 15 only, and only the application's own keys.
+// Redis database 14 only, and only the application's own keys.
 const EMPTY_REDIS = `
 import os
 import redis
 url = os.environ["REDIS_URL"]
-assert url.endswith("/15"), "refusing: not Redis database 15"
+assert url.endswith("/14"), "refusing: not Redis database 14"
 r = redis.Redis.from_url(url)
 keys = list(r.scan_iter("csc:*"))
 if keys:
@@ -188,7 +198,7 @@ async function doCleanup() {
     const redis = await exec('redis', 'uv', uvArgs('python', '-c', EMPTY_REDIS), { cwd: BACKEND, env: dbEnv(), track: false })
     if (redis.code !== 0) {
       ok = false
-      console.error('[e2e] !!! COULD NOT CLEAN REDIS DATABASE 15 (csc:* keys).')
+      console.error('[e2e] !!! COULD NOT CLEAN REDIS DATABASE 14 (csc:* keys).')
     }
   }
   if (storageDir) {
@@ -350,6 +360,9 @@ async function main() {
   const count = await exec('count-users', 'uv', uvArgs('python', '-c', COUNT_USERS), { cwd: BACKEND, env: dbEnv(), capture: true })
   checkNotInterrupted()
   if (count.code !== 0) throw new Error('Could not reach the test database (is `docker compose up` running on port 5433?).')
+  if (count.stdout.trim() === 'MISSING_DATABASE') {
+    throw new Error(`The database csc_crm_e2e does not exist. Create it once, from the project root:\n  ${CREATE_DB_COMMAND}`)
+  }
   if (count.stdout.trim() !== '0') {
     throw new Error(
       `The test database already has ${count.stdout.trim()} user(s), so someone may be using it. ` +
