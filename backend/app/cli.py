@@ -4,6 +4,9 @@ Create the first admin (there is no way to sign in before one exists):
 
     uv run python -m app.cli create-admin --name "Owner" --email owner@example.com
 
+The password is asked for, or read from an environment variable named with
+--password-env (for automated set-ups; never put it on the command line).
+
 End a sign-in lockout when no admin can sign in to do it from the Users
 screen (an email, a network address, or both):
 
@@ -15,6 +18,7 @@ The password is prompted for and never echoed or passed on the command line.
 
 import argparse
 import getpass
+import os
 import sys
 
 from pydantic import EmailStr, TypeAdapter, ValidationError
@@ -30,10 +34,19 @@ def _create_admin(args: argparse.Namespace) -> int:
         name = TypeAdapter(UserName).validate_python(args.name)
         # Same email rules as the API, so the admin can actually sign in.
         email = str(TypeAdapter(EmailStr).validate_python(args.email.strip()))
-        password = getpass.getpass("Password (10-128 characters): ")
-        if password != getpass.getpass("Repeat password: "):
-            print("Passwords do not match.", file=sys.stderr)
-            return 1
+        if args.password_env:
+            # For automated set-ups (the browser tests, a server install):
+            # the password comes from an environment variable, never from
+            # the command line, where other users of the machine can see it.
+            password = os.environ.get(args.password_env, "")
+            if not password:
+                print(f"{args.password_env} is not set.", file=sys.stderr)
+                return 1
+        else:
+            password = getpass.getpass("Password (10-128 characters): ")
+            if password != getpass.getpass("Repeat password: "):
+                print("Passwords do not match.", file=sys.stderr)
+                return 1
         TypeAdapter(Password).validate_python(password)
     except ValidationError as exc:
         print(f"Invalid input: {exc.errors()[0]['msg']}", file=sys.stderr)
@@ -95,6 +108,11 @@ def main(argv: list[str] | None = None) -> int:
     create = commands.add_parser("create-admin", help="Create an admin user")
     create.add_argument("--name", required=True)
     create.add_argument("--email", required=True)
+    create.add_argument(
+        "--password-env",
+        metavar="NAME",
+        help="read the password from this environment variable instead of asking",
+    )
     commands.add_parser(
         "generate-storage-key",
         help="Print a new DOCUMENT_ENCRYPTION_KEY (store it in your secrets)",
