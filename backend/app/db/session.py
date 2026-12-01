@@ -25,6 +25,9 @@ def get_engine() -> Engine:
     return create_engine(
         database_url,
         pool_pre_ping=True,
+        # Error messages must not carry the values sent (an Aadhaar number,
+        # a password hash): they end up in logs.
+        hide_parameters=True,
         connect_args={
             "connect_timeout": 5,
             "keepalives": 1,

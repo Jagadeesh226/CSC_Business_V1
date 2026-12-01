@@ -4,6 +4,7 @@ from fastapi import Depends, Request
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
+from app.core.logging import add_context as add_log_context
 from app.db.session import get_db
 from app.models import User
 from app.schemas.error import ErrorResponse
@@ -18,12 +19,14 @@ DbSession = Annotated[Session, Depends(get_db)]
 def get_auth_context(request: Request, db: DbSession) -> AuthContext:
     """Any signed-in active user, even one who must still change their password."""
     settings = get_settings()
-    return auth_service.authenticate(
+    ctx = auth_service.authenticate(
         db,
         session_token=request.cookies.get(settings.session_cookie_name),
         method=request.method,
         csrf_token=request.headers.get(settings.csrf_header_name),
     )
+    add_log_context(user_id=ctx.user.id)
+    return ctx
 
 
 Auth = Annotated[AuthContext, Depends(get_auth_context)]

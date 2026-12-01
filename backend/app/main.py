@@ -11,6 +11,8 @@ from app.api.v1.router import api_router
 from app.core.body_limit import UploadBodyLimit
 from app.core.config import get_settings
 from app.core.dependencies import DbSession
+from app.core.logging import configure_logging
+from app.core.request_context import RequestContext
 from app.core.security_headers import SecurityHeaders
 from app.core.startup_checks import check_production
 from app.core.storage import StorageNotConfigured
@@ -23,6 +25,7 @@ _settings = get_settings()
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
+    configure_logging(_settings.effective_log_format, _settings.log_level)
     check_production()
     yield
 
@@ -40,13 +43,16 @@ app = FastAPI(
 
 # Outermost after CORS: oversized uploads are refused before any parsing.
 app.add_middleware(UploadBodyLimit)
+# Request ids, the request log and the safe 500 answer; inside CORS so the
+# 500 gets the CORS headers too.
+app.add_middleware(RequestContext)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=_settings.cors_origin_list,
     allow_credentials=True,
     allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
     allow_headers=["Content-Type", _settings.csrf_header_name, "Idempotency-Key"],
-    expose_headers=["Content-Disposition", "Retry-After"],
+    expose_headers=["Content-Disposition", "Retry-After", "X-Request-ID"],
 )
 # Outermost of all, so refusals from the layers above get the headers too.
 app.add_middleware(SecurityHeaders)

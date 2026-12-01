@@ -39,6 +39,7 @@ import redis
 from sqlalchemy import func, select, text
 from sqlalchemy.orm import Session, sessionmaker
 
+from app.core import logging as app_logging
 from app.repositories import heartbeat_repository
 from app.repositories import task_repository as repo
 from app.services import notification_service
@@ -309,6 +310,18 @@ class Worker:
         return True
 
     def _execute(self, spec: registry.TaskSpec, info: TaskInfo, timeout: int) -> None:
+        # Runs in its own thread: every log line it writes names the task.
+        token = app_logging.bind(
+            task_id=info.id, task_type=info.task_type, attempt=info.attempt
+        )
+        try:
+            self._run_handler(spec, info, timeout)
+        finally:
+            app_logging.unbind(token)
+
+    def _run_handler(
+        self, spec: registry.TaskSpec, info: TaskInfo, timeout: int
+    ) -> None:
         try:
             with self._handler_sessions() as db:
                 # Bound everything the handler does in the database: it cannot
@@ -446,15 +459,15 @@ def _heartbeat_seconds() -> float:
 
 
 def main() -> None:
+    from app.core.config import get_settings
+    from app.core.logging import configure_logging
     from app.core.startup_checks import check_production
     from app.db.session import get_engine
     from app.workers import handlers  # noqa: F401 - registers task handlers
 
+    settings = get_settings()
+    configure_logging(settings.effective_log_format, settings.log_level)
     check_production()
-
-    logging.basicConfig(
-        level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s"
-    )
     factory = sessionmaker(bind=get_engine(), autoflush=False)
     worker = Worker(
         factory,
