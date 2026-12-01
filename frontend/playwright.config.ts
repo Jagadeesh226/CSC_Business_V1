@@ -8,13 +8,14 @@ export default defineConfig({
   outputDir: './test-results',
   fullyParallel: false,
   workers: 1,
-  retries: 1,
+  retries: 0,
   timeout: 120_000,
   expect: { timeout: 10_000 },
   reporter: [['list']],
   use: {
-    baseURL: 'http://localhost:5180',
-    trace: 'on-first-retry',
+    baseURL: process.env.E2E_BASE_URL ?? 'http://127.0.0.1:5180',
+    // Traces are off on purpose: they would record the run's passwords and the fake Aadhaar.
+    trace: 'off',
     screenshot: 'only-on-failure',
     actionTimeout: 15_000,
     navigationTimeout: 30_000,

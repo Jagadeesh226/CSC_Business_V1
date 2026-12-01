@@ -3,7 +3,6 @@ import { expect, test, type Page } from '@playwright/test'
 // What a counter employee does all day, in a real browser against a real
 // backend and worker (started by e2e/run.mjs). Fake data only.
 
-declare const process: { env: Record<string, string | undefined> }
 const env = (name: string): string => {
   const value = process.env[name]
   if (!value) throw new Error(`${name} is not set. Run this with "npm run e2e".`)
@@ -37,6 +36,12 @@ test('employee takes a job from customer to paid receipt, admin audits it, emplo
   const employeeContext = await browser.newContext()
   const page = await employeeContext.newPage()
   let receiptNumber = ''
+  // Every receipt print the employee's browser sends, from the very start: a print must
+  // only ever happen on a click, never on load.
+  const prints: string[] = []
+  page.on('request', (r) => {
+    if (r.method() === 'POST' && /\/api\/v1\/receipts\/\d+\/print$/.test(r.url())) prints.push(r.url())
+  })
 
   await test.step('employee signs in', async () => {
     await signIn(page, env('E2E_EMPLOYEE_EMAIL'), env('E2E_EMPLOYEE_PASSWORD'))
@@ -87,7 +92,7 @@ test('employee takes a job from customer to paid receipt, admin audits it, emplo
     await page.getByRole('button', { name: 'Reveal hidden values' }).click()
     await expect(number).toHaveValue(AADHAAR_NUMBER)
     await page.getByRole('button', { name: 'Verify document' }).click()
-    await expect(page.getByText(/verified/i).first()).toBeVisible()
+    await expect(page.getByRole('status').filter({ hasText: /^Document verified\. No customer details were changed\.$/ })).toBeVisible()
   })
 
   await test.step('record the cash payment for the balance', async () => {
@@ -104,10 +109,7 @@ test('employee takes a job from customer to paid receipt, admin audits it, emplo
   })
 
   await test.step('print the receipt once and see the PDF', async () => {
-    const prints: string[] = []
-    page.on('request', (r) => {
-      if (r.method() === 'POST' && /\/api\/v1\/receipts\/\d+\/print$/.test(r.url())) prints.push(r.url())
-    })
+    expect(prints, 'recording the payment must not print').toHaveLength(0)
     const response = page.waitForResponse((r) => /\/receipts\/\d+\/print$/.test(r.url()))
     await page.getByRole('button', { name: /^Print receipt/ }).click()
     expect((await response).status()).toBe(200)
@@ -117,7 +119,10 @@ test('employee takes a job from customer to paid receipt, admin audits it, emplo
 
   await test.step('the job shows as paid', async () => {
     await page.goto(jobPath)
+    // The Aadhaar is verified on the checklist too.
+    await expect(page.getByText('Verified', { exact: true }).first()).toBeVisible()
     await expect(page.getByText('Payment status').locator('xpath=following-sibling::dd')).toHaveText('Paid')
+    expect(prints, 'only the click printed').toHaveLength(1)
   })
 
   await test.step('an employee is refused the users page', async () => {
@@ -132,6 +137,17 @@ test('employee takes a job from customer to paid receipt, admin audits it, emplo
     await signIn(admin, env('E2E_ADMIN_EMAIL'), env('E2E_ADMIN_PASSWORD'))
     await admin.goto('/receipts')
     await expect(admin.getByRole('link', { name: receiptNumber })).toBeVisible()
+  })
+
+  await test.step('opening a receipt never prints it', async () => {
+    const adminPrints: string[] = []
+    admin.on('request', (r) => {
+      if (r.method() === 'POST' && /\/print$/.test(r.url())) adminPrints.push(r.url())
+    })
+    await admin.getByRole('link', { name: receiptNumber }).click()
+    await expect(admin.getByRole('heading', { name: new RegExp(receiptNumber) }).first()).toBeVisible()
+    await expect(admin.getByText('Times printed').locator('xpath=following-sibling::dd')).toHaveText('1')
+    expect(adminPrints).toHaveLength(0)
   })
 
   await test.step('admin sees the audit-log entries', async () => {
