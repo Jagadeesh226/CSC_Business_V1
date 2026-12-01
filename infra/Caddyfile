@@ -17,17 +17,25 @@
 	request_header -X-Forwarded-Host
 	request_header -Forwarded
 
-	# Caddy's version, not needed by anyone.
+	# Nobody needs to know what serves the site.
 	header -Server
+	header -Via
 
 	@backend path /api/* /health/*
 	handle @backend {
 		# The API sets its own security headers (stricter for documents).
-		reverse_proxy api:8000 {
-			# The client address the sign-in lockout counts.
-			header_up X-Forwarded-For {remote_host}
-			header_up X-Forwarded-Proto {scheme}
-		}
+		# Caddy replaces any client-sent X-Forwarded-For with the address it
+		# saw, which the sign-in lockout counts.
+		reverse_proxy api:8000
+	}
+
+	# Built files only: a missing one is a 404, never the page (which would
+	# otherwise be cached for a year under that name).
+	handle /assets/* {
+		root * /srv
+		file_server
+		header Cache-Control "public, max-age=31536000, immutable"
+		header X-Content-Type-Options "nosniff"
 	}
 
 	handle {
@@ -45,11 +53,7 @@
 			# PDFs and images are shown from blob: URLs the app creates.
 			Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; object-src blob:; frame-src blob:; connect-src 'self'; font-src 'self'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
 		}
-		# Built files have content hashes in their names: cache them; the
-		# page itself is always checked again so updates show at once.
-		@hashed path /assets/*
-		header @hashed Cache-Control "public, max-age=31536000, immutable"
-		@page not path /assets/*
-		header @page Cache-Control "no-cache"
+		# The page is always checked again, so updates show at once.
+		header Cache-Control "no-cache"
 	}
 }

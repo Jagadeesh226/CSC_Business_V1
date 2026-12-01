@@ -25,8 +25,11 @@ Documents are stored encrypted in the `documents` volume.
 1. **Buy the server** and note its public IP address.
 2. **Buy the domain** (e.g. `yourcentre.in`) and add a DNS **A record**:
    `crm.yourcentre.in → <server IP>`. Wait until
-   `ping crm.yourcentre.in` shows that IP.
-3. In the cloud company's firewall, allow only **22 (SSH), 80 and 443**.
+   `ping crm.yourcentre.in` shows that IP. **Do not add an AAAA (IPv6)
+   record**: this setup counts sign-in attempts by IPv4 address.
+3. In the cloud company's firewall, allow only **TCP 80 and 443**, and
+   **SSH (22) only from your own internet address** if you have a fixed one.
+   (Optionally also UDP 443, for slightly faster HTTP/3.)
 
 ## 2. Prepare the server (one time)
 
@@ -39,7 +42,16 @@ sudo dpkg-reconfigure -plow unattended-upgrades
 sudo ufw allow OpenSSH && sudo ufw allow 80/tcp && sudo ufw allow 443 && sudo ufw --force enable
 curl -fsSL https://get.docker.com | sudo sh
 sudo usermod -aG docker "$USER"
+# Security updates may need a restart: allow one at 03:30 when needed.
+echo 'Unattended-Upgrade::Automatic-Reboot "true";
+Unattended-Upgrade::Automatic-Reboot-Time "03:30";' | sudo tee /etc/apt/apt.conf.d/52csc-reboot
+# 2 GB of swap, so building a new version cannot run the 4 GB server out of memory.
+sudo fallocate -l 2G /swapfile && sudo chmod 600 /swapfile && sudo mkswap /swapfile && sudo swapon /swapfile
+echo '/swapfile none swap sw 0 0' | sudo tee -a /etc/fstab
 ```
+
+Note: ports published by Docker bypass `ufw`. That is fine here, because
+only Caddy publishes ports (80 and 443); never publish the database or Redis.
 
 Sign out and back in (so Docker works without `sudo`), then get the code:
 
@@ -71,7 +83,11 @@ sudo install -m 600 -o "$USER" /dev/null /etc/csc-crm/production.env
 nano /etc/csc-crm/production.env
 ```
 
-Contents (replace everything in `<...>`):
+Contents (replace everything in `<...>`). **Rules for this file:** put
+any value that has spaces or symbols (an address, a centre name) in single
+quotes, like `CENTRE_ADDRESS='Shop #12, Main Road'`; without them,
+everything after ` #` is dropped. The generated passwords and key need no
+quotes (letters, digits, `-` and `_` only); never use `$` in a value.
 
 ```ini
 # --- where the env file is (keep as is) ---
@@ -98,9 +114,9 @@ REDIS_URL=redis://:<same redis password>@redis:6379/0
 DOCUMENT_ENCRYPTION_KEY=<the third value above>
 
 # --- receipts ---
-CENTRE_NAME=<Your Centre Name>
-CENTRE_ADDRESS=<address printed on receipts>
-CENTRE_PHONE=<phone printed on receipts>
+CENTRE_NAME='<Your Centre Name>'
+CENTRE_ADDRESS='<address printed on receipts>'
+CENTRE_PHONE='<phone printed on receipts>'
 
 # --- OCR and vehicle lookup (set when a provider is chosen) ---
 # OCR_PROVIDER=
@@ -166,30 +182,55 @@ see quotes a reference; search the logs for it:
 
 ## 6. Updating to a new version
 
+Every version gets its own images, so the previous ones stay on the server
+for a quick rollback.
+
 ```bash
 cd /opt/csc-crm/app
+C="docker compose -f infra/compose.prod.yaml --env-file /etc/csc-crm/production.env"
+OLD=$(git rev-parse --short HEAD); echo "now running $OLD"   # write this down
 git fetch --tags
-git log --oneline -1                           # note the current version
 git checkout <new tag or commit>
-docker compose -f infra/compose.prod.yaml --env-file /etc/csc-crm/production.env up -d --build
+NEW=$(git rev-parse --short HEAD)
+# Does the update change the database? (any file listed means yes)
+git diff --stat "$OLD" "$NEW" -- backend/migrations/versions
+# Take a backup first (step 7.5), then:
+APP_VERSION=$NEW $C up -d --build
+APP_VERSION=$NEW $C ps
 ```
 
-The database schema is updated automatically (`migrate`) before the API and
-worker restart. Take a backup first (step 7.5). Staff may see one failed
-request during the restart.
+The database is updated automatically (`migrate`) before the API and worker
+restart; staff may see one failed request during the restart. Always start
+with the same `APP_VERSION` afterwards (e.g. after a reboot Docker restarts
+the running containers by itself; if you ever run `up` by hand, pass the
+version).
 
 ## 7. Rolling back
 
-If a new version misbehaves and **it did not change the database schema**:
+If the update **did not change the database** (the `git diff` above listed
+nothing), go back to the old version; its images are still there:
 
 ```bash
-git checkout <previous tag or commit>
-docker compose -f infra/compose.prod.yaml --env-file /etc/csc-crm/production.env up -d --build
+git checkout "$OLD"
+APP_VERSION=$OLD $C up -d
 ```
 
-If it **did** change the schema, restore the backup taken before the update
-(step 7.5's restore guide) together with the previous version. Never run an
-older version against a newer schema.
+If it **did** change the database, restore the backup taken before the
+update (step 7.5's restore guide) together with the old version. Never run
+an older version against a newer database.
+
+## Keeping the server healthy (monthly, 5 minutes)
+
+```bash
+df -h /                          # disk: act before it passes 80 %
+docker image prune -a --filter "until=720h" -f   # old versions' images (keeps the last month)
+docker builder prune --filter "until=720h" -f
+sudo apt-get update && sudo apt-get -y upgrade   # security updates also install by themselves
+```
+
+Set up a free **uptime check** (e.g. UptimeRobot or the cloud company's
+monitoring) on `https://crm.yourcentre.in/api/v1/health/ready`, alerting you
+by email or SMS when it stops answering `"status":"ok"`.
 
 ## 8. If something is wrong
 
@@ -197,7 +238,9 @@ older version against a newer schema.
 |---|---|
 | Site does not open | `$C ps`; `$C logs web` (certificate or DNS problems show here) |
 | "Refusing to start with APP_ENV=production" | the setting it names in `production.env` |
+| Site shows "502", `migrate` shows `exited (1)` | the database update failed: `$C logs migrate`; the API and worker wait for it. Fix the cause or roll back (section 7) |
 | Background work unhealthy | `$C logs worker` |
+| Disk full | `df -h /`; prune old images (above); `$C logs` sizes are capped automatically |
 | Staff locked out of sign-in | an admin uses **Unlock sign-in** on the Users page; if no admin can sign in: `$C run --rm --no-deps worker python -m app.cli unlock-login --email <email>` |
 
 ## Test the package on a computer first

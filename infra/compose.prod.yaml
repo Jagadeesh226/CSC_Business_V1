@@ -90,6 +90,8 @@ services:
         condition: service_completed_successfully
       redis:
         condition: service_healthy
+    # uvicorn finishes requests in flight for up to 20 s.
+    stop_grace_period: 25s
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/live', timeout=3)"]
       interval: 10s
@@ -101,6 +103,8 @@ services:
     command: ["python", "-m", "app.workers.worker"]
     # Room for a headless browser later (the VAHAN connection).
     shm_size: "512m"
+    # Let a running task finish (or be recorded) before the stop.
+    stop_grace_period: 60s
     depends_on:
       migrate:
         condition: service_completed_successfully
