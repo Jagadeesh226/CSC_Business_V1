@@ -103,7 +103,7 @@ def login(
         db.commit()
         raise AuthenticationError(INVALID_LOGIN)
 
-    login_guard.clear_email(db, key)
+    login_guard.clear_email_at_address(db, key, client_ip)
 
     if password_needs_rehash(user.password_hash):
         user.password_hash = hash_password(password)

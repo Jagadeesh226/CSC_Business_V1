@@ -683,3 +683,110 @@ def test_failures_spread_over_addresses_are_not_shown_as_a_lock(
     assert row["login_locked_until"] is None
     office = client_from(make_client, "198.51.100.52")
     assert login(office, employee_user.email, TEST_PASSWORD).status_code == 200
+
+
+# ---------- review of the per-address change (2026-12-01) ----------
+
+
+def test_staff_signing_in_does_not_reset_the_attackers_count(
+    make_client, employee_user
+):
+    """Review S1: a success used to clear the email's failures everywhere,
+    giving a locked-out attacker five fresh guesses each time."""
+    attacker = client_from(make_client, "203.0.113.60")
+    office = client_from(make_client, "198.51.100.60")
+    for _ in range(4):
+        login(attacker, employee_user.email)
+    assert login(office, employee_user.email, TEST_PASSWORD).status_code == 200
+    assert login(attacker, employee_user.email).status_code == 401  # fifth
+    assert login(attacker, employee_user.email, TEST_PASSWORD).status_code == 429
+    assert login(office, employee_user.email, TEST_PASSWORD).status_code == 200
+    assert login(attacker, employee_user.email, TEST_PASSWORD).status_code == 429
+
+
+def test_own_mistakes_are_forgotten_after_signing_in(make_client, employee_user):
+    desk = client_from(make_client, "198.51.100.61")
+    for _ in range(4):
+        login(desk, employee_user.email)
+    assert login(desk, employee_user.email, TEST_PASSWORD).status_code == 200
+    for _ in range(4):
+        assert login(desk, employee_user.email).status_code == 401
+    assert login(desk, employee_user.email, TEST_PASSWORD).status_code == 200
+
+
+def test_an_address_unlock_leaves_no_false_locks(
+    client, make_client, employee_user, db_session, monkeypatch
+):
+    """Review S2: cleared addresses used to join the 'no address' group."""
+    from contextlib import contextmanager
+
+    from app import cli
+
+    @contextmanager
+    def same_session(*_a, **_k):
+        yield db_session
+
+    monkeypatch.setattr(cli, "SessionLocal", same_session)
+    monkeypatch.setattr(cli, "get_engine", lambda: None)
+    desk = client_from(make_client, "198.51.100.62")
+    for _ in range(5):
+        login(desk, employee_user.email)
+    assert cli.main(["unlock-login", "--address", "198.51.100.62"]) == 0
+
+    row = client.get(f"/api/v1/users/{employee_user.id}").json()
+    assert row["login_locked_until"] is None
+    no_address = make_client()  # the test client's host is not an IP
+    assert login(no_address, employee_user.email, TEST_PASSWORD).status_code == 200
+
+
+def test_the_no_address_group_and_real_addresses_are_separate(
+    make_client, employee_user
+):
+    """Review T1."""
+    real = client_from(make_client, "198.51.100.63")
+    no_address = make_client()
+    for _ in range(5):
+        login(real, employee_user.email)
+    assert login(no_address, employee_user.email, TEST_PASSWORD).status_code == 200
+    for _ in range(5):
+        login(no_address, employee_user.email)
+    other_real = client_from(make_client, "198.51.100.64")
+    assert login(other_real, employee_user.email, TEST_PASSWORD).status_code == 200
+
+
+def test_users_list_shows_the_later_of_two_locks(
+    client, employee_user, db_session, monkeypatch
+):
+    """Review T2: a pair lock ending in ~5 minutes and an email-wide lock
+    ending in ~15: the list shows the later end. Rows are written directly:
+    through sign-ins, the first lock would stop the rest being counted."""
+    from datetime import datetime
+
+    from sqlalchemy import insert
+
+    monkeypatch.setattr(get_settings(), "login_max_failures_per_email", 8)
+    key = employee_user.email.lower()
+    now = db_session.scalar(select(func.now()))
+    rows = [
+        {
+            "email_key": key,
+            "client_ip": "198.51.100.65",
+            "created_at": now - timedelta(minutes=10),
+        }
+        for _ in range(5)
+    ] + [
+        {"email_key": key, "client_ip": address, "created_at": now}
+        for address, tries in (
+            ("198.51.100.66", 3),
+            ("198.51.100.67", 3),
+            ("198.51.100.68", 2),
+        )
+        for _ in range(tries)
+    ]
+    db_session.execute(insert(LoginFailure), rows)
+    db_session.flush()
+
+    shown = client.get(f"/api/v1/users/{employee_user.id}").json()["login_locked_until"]
+
+    remaining = datetime.fromisoformat(shown) - now
+    assert remaining > timedelta(minutes=14)

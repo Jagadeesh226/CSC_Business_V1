@@ -15,14 +15,17 @@ Unknown emails lock the same way, so a lockout never shows whether an
 account exists.
 - While locked, the password is not even checked (a correct one is refused
   too); refused attempts are not counted, so a lock always ends.
-- A successful sign-in, an admin unlock or a password reset clears the
-  email's failures. ``python -m app.cli unlock-login`` clears an email or
-  an address from the server, for when no admin can sign in.
+- A successful sign-in clears the email's failures from that address only
+  (staff signing in at the centre must not reset an attacker's count
+  elsewhere). An admin unlock, a password reset or
+  ``python -m app.cli unlock-login --email`` clears all of the email's
+  failures; ``--address`` clears an address, for when no admin can sign in.
 
 Addresses are normalised: an IPv4 address written in IPv6 form counts as
 itself, and IPv6 addresses count per /64 network (one connection usually
-holds a whole /64). Anything that is not an address is not counted per
-address (the per-email limit still applies).
+holds a whole /64). Requests whose address is not an IP address share one
+group per email (5 tries) and are not counted per address; the 20-per-email
+limit still applies.
 
 Times come from the database clock. Checks for one email, and the counting
 for one address, run under transaction-level advisory locks, so parallel
@@ -43,6 +46,9 @@ from app.services.errors import TooManyAttemptsError
 # Stands in for the email on failures whose email lockout was ended; no real
 # email key is ever empty, so these rows only count per address.
 CLEARED = ""
+# Stands in for the address on failures whose address lockout was ended; it
+# is never a real address, and it is not the "no address" group (NULL).
+CLEARED_ADDRESS = "-"
 
 
 def email_key(email: str) -> str:
@@ -176,7 +182,17 @@ def clear_address(db: Session, address: str) -> int:
     return db.execute(
         update(LoginFailure)
         .where(LoginFailure.client_ip == address)
-        .values(client_ip=None)
+        .values(client_ip=CLEARED_ADDRESS)
+    ).rowcount
+
+
+def clear_email_at_address(db: Session, key: str, client_ip: str | None) -> int:
+    """After a successful sign-in: forget that email's failures from the
+    same address only."""
+    return db.execute(
+        update(LoginFailure)
+        .where(LoginFailure.email_key == key, _same_address(client_ip))
+        .values(email_key=CLEARED)
     ).rowcount
 
 
@@ -193,7 +209,7 @@ def locked_until_for(db: Session, emails: list[str]) -> dict[str, datetime]:
         LoginFailure.created_at > now - _window(),
     )
 
-    def nth_rows(partition, limit):
+    def nth_rows(partition, limit, *extra):
         ranked = (
             select(
                 LoginFailure.email_key,
@@ -202,7 +218,7 @@ def locked_until_for(db: Session, emails: list[str]) -> dict[str, datetime]:
                 .over(partition_by=partition, order_by=LoginFailure.created_at.desc())
                 .label("n"),
             )
-            .where(*recent)
+            .where(*recent, *extra)
             .subquery()
         )
         return db.execute(
@@ -210,14 +226,16 @@ def locked_until_for(db: Session, emails: list[str]) -> dict[str, datetime]:
         )
 
     result: dict[str, datetime] = {}
-    for partition, limit in (
+    for partition, limit, extra in (
         (
             [LoginFailure.email_key, LoginFailure.client_ip],
             settings.login_max_failures_per_email_address,
+            # failures whose address lock was ended no longer lock a pair
+            (func.coalesce(LoginFailure.client_ip, "") != CLEARED_ADDRESS,),
         ),
-        ([LoginFailure.email_key], settings.login_max_failures_per_email),
+        ([LoginFailure.email_key], settings.login_max_failures_per_email, ()),
     ):
-        for key, at in nth_rows(partition, limit):
+        for key, at in nth_rows(partition, limit, *extra):
             ends = at + _window()
             if ends > now and ends > result.get(key, now):
                 result[key] = ends
