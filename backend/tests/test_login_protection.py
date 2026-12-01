@@ -128,7 +128,11 @@ def test_lockout_is_audited_once(anon_client, employee_user, db_session):
     locked = actions(db_session, "login_locked")
     assert len(locked) == 1
     assert locked[0].entity_id == employee_user.id
-    assert json.loads(locked[0].details) == {"scope": "email", "known_account": True}
+    assert json.loads(locked[0].details) == {
+        "scope": "email_address",
+        "known_account": True,
+        "address": None,
+    }
     assert len(actions(db_session, "login_failed")) == 5
 
 
@@ -142,12 +146,16 @@ def test_inactive_account_failures_count_too(anon_client, make_user, db_session)
 # ---------- per-address limit ----------
 
 
-def test_one_address_is_refused_after_thirty_failures(
+def test_one_address_is_refused_after_a_hundred_failures(
     make_client, employee_user, db_session
 ):
+    """Owner decision 2026-12-01: 100, so an office sharing one address is
+    not locked out by ordinary typing mistakes."""
     attacker = client_from(make_client, "203.0.113.7")
-    for i in range(30):
+    for i in range(99):
         assert login(attacker, f"guess{i}@example.com").status_code == 401
+    assert login(attacker, employee_user.email, TEST_PASSWORD).status_code == 200
+    assert login(attacker, "guess-last@example.com").status_code == 401  # 100th
 
     assert login(attacker, employee_user.email, TEST_PASSWORD).status_code == 429
     office = client_from(make_client, "198.51.100.2")
@@ -497,21 +505,79 @@ def test_ipv6_addresses_count_per_64(make_client, employee_user, monkeypatch):
 def test_retry_after_is_the_later_of_both_locks(
     make_client, employee_user, db_session, monkeypatch
 ):
-    """The address lock ends in ~5 minutes, the email lock in ~15: wait
-    for the later one."""
+    """The address lock ends in ~5 minutes, the email-everywhere lock in
+    ~15: wait for the later one."""
     monkeypatch.setattr(get_settings(), "login_max_failures_per_ip", 6)
+    monkeypatch.setattr(get_settings(), "login_max_failures_per_email", 5)
     attacker = client_from(make_client, "203.0.113.10")
     for i in range(6):
         login(attacker, f"guess{i}@example.com")
     age_failures(db_session, 10)
-    other = client_from(make_client, "198.51.100.3")
-    for _ in range(5):
-        login(other, employee_user.email)
+    for address, tries in (("198.51.100.3", 3), ("198.51.100.4", 2)):
+        other = client_from(make_client, address)
+        for _ in range(tries):
+            login(other, employee_user.email)
 
     refused = login(attacker, employee_user.email, TEST_PASSWORD)
 
     assert refused.status_code == 429
     assert int(refused.headers["Retry-After"]) > 14 * 60
+
+
+# ---------- owner decision 2026-12-01: per email and address ----------
+
+
+def test_guessing_from_elsewhere_does_not_lock_the_staff_member_out(
+    make_client, employee_user, db_session
+):
+    attacker = client_from(make_client, "203.0.113.20")
+    for _ in range(5):
+        login(attacker, employee_user.email)
+    assert login(attacker, employee_user.email, TEST_PASSWORD).status_code == 429
+
+    office = client_from(make_client, "198.51.100.20")
+    assert login(office, employee_user.email, TEST_PASSWORD).status_code == 200
+    locked = actions(db_session, "login_locked")
+    assert [json.loads(a.details)["address"] for a in locked] == ["203.0.113.20"]
+
+
+def test_twenty_failures_from_many_addresses_lock_the_email_everywhere(
+    make_client, employee_user, db_session
+):
+    for n in range(5):
+        guesser = client_from(make_client, f"203.0.113.{30 + n}")
+        for _ in range(4):
+            assert login(guesser, employee_user.email).status_code == 401
+
+    office = client_from(make_client, "198.51.100.30")
+    assert login(office, employee_user.email, TEST_PASSWORD).status_code == 429
+    scopes = [
+        json.loads(a.details)["scope"] for a in actions(db_session, "login_locked")
+    ]
+    assert scopes == ["email"]
+
+
+def test_admin_list_shows_a_lock_from_one_address_too(
+    client, make_client, employee_user
+):
+    """The employee may be the one mistyping at the centre."""
+    desk = client_from(make_client, "198.51.100.40")
+    for _ in range(5):
+        login(desk, employee_user.email)
+    row = client.get(f"/api/v1/users/{employee_user.id}").json()
+    assert row["login_locked_until"] is not None
+    client.post(f"/api/v1/users/{employee_user.id}/unlock-login")
+    assert login(desk, employee_user.email, TEST_PASSWORD).status_code == 200
+
+
+def test_default_limits_are_the_owners():
+    settings = Settings()
+    assert (
+        settings.login_max_failures_per_email_address,
+        settings.login_max_failures_per_email,
+        settings.login_max_failures_per_ip,
+        settings.login_window_minutes,
+    ) == (5, 20, 100, 15)
 
 
 def test_previous_session_stays_revoked_when_the_sign_in_is_refused(
@@ -602,3 +668,18 @@ def test_unknown_app_env_is_refused(value):
 def test_known_app_env_values():
     assert Settings(app_env="Test").app_env == "test"
     assert not Settings(app_env="development").is_production
+
+
+def test_failures_spread_over_addresses_are_not_shown_as_a_lock(
+    client, make_client, employee_user
+):
+    """Five failures from two addresses lock neither address (under 5
+    each) nor the email (under 20): the Users list must not say locked."""
+    for address, tries in (("198.51.100.50", 3), ("198.51.100.51", 2)):
+        other = client_from(make_client, address)
+        for _ in range(tries):
+            login(other, employee_user.email)
+    row = client.get(f"/api/v1/users/{employee_user.id}").json()
+    assert row["login_locked_until"] is None
+    office = client_from(make_client, "198.51.100.52")
+    assert login(office, employee_user.email, TEST_PASSWORD).status_code == 200

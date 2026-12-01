@@ -27,8 +27,9 @@ class Settings(BaseSettings):
     cors_origins: str = "http://localhost:5173"
     # Sign-in lockout (Phase 6.7): failures counted over the window.
     login_window_minutes: int = Field(15, ge=1, le=1440)
-    login_max_failures_per_email: int = Field(5, ge=3, le=100)
-    login_max_failures_per_ip: int = Field(30, ge=5, le=10000)
+    login_max_failures_per_email_address: int = Field(5, ge=3, le=100)
+    login_max_failures_per_email: int = Field(20, ge=5, le=1000)
+    login_max_failures_per_ip: int = Field(100, ge=5, le=10000)
     session_ttl_hours: int = 12
     cookie_secure: bool = True
     session_cookie_name: str = "csc_session"

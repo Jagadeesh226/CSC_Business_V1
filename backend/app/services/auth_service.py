@@ -77,15 +77,20 @@ def login(
             details={"reason": "inactive" if valid and user else "invalid_credentials"},
         )
         locked = login_guard.record_failure(db, key, client_ip)
-        if locked["email"]:
-            audit_service.record(
-                db,
-                action="login_locked",
-                entity_type="user",
-                entity_id=user.id if user else None,
-                user_id=user.id if user else None,
-                details={"scope": "email", "known_account": user is not None},
-            )
+        for scope in ("email_address", "email"):
+            if locked[scope]:
+                audit_service.record(
+                    db,
+                    action="login_locked",
+                    entity_type="user",
+                    entity_id=user.id if user else None,
+                    user_id=user.id if user else None,
+                    details={
+                        "scope": scope,
+                        "known_account": user is not None,
+                        **({"address": client_ip} if scope == "email_address" else {}),
+                    },
+                )
         if locked["address"]:
             audit_service.record(
                 db,

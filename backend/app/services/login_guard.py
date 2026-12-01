@@ -1,11 +1,18 @@
-"""Sign-in lockout (Phase 6.7, owner-approved 2026-11-30).
+"""Sign-in lockout (Phase 6.7; owner decisions 2026-11-30 and 2026-12-01).
 
-- An email with LOGIN_MAX_FAILURES_PER_EMAIL (5) failed sign-ins in the last
-  LOGIN_WINDOW_MINUTES (15) is locked until the oldest of those failures is
-  a full window old. Unknown emails lock the same way, so a lockout never
-  shows whether an account exists.
-- A network address with LOGIN_MAX_FAILURES_PER_IP (30) failures in the
-  window is refused the same way, whatever email it tries.
+Failed sign-ins in the last LOGIN_WINDOW_MINUTES (15) are counted three ways:
+
+- per email *and* network address: LOGIN_MAX_FAILURES_PER_EMAIL_ADDRESS (5)
+  locks that email from that address only, so someone guessing a staff
+  member's password from elsewhere does not lock them out at the centre;
+- per email from all addresses: LOGIN_MAX_FAILURES_PER_EMAIL (20) locks the
+  email everywhere (guessing spread over many addresses);
+- per address: LOGIN_MAX_FAILURES_PER_IP (100) refuses that address for any
+  email (high enough for an office sharing one address).
+
+A lock lasts until the oldest of the counted failures is a full window old.
+Unknown emails lock the same way, so a lockout never shows whether an
+account exists.
 - While locked, the password is not even checked (a correct one is refused
   too); refused attempts are not counted, so a lock always ends.
 - A successful sign-in, an admin unlock or a password reset clears the
@@ -70,21 +77,23 @@ def _message(seconds: int) -> str:
     )
 
 
-def _locked_until(
-    db: Session, column, value: str, limit: int, now: datetime
-) -> datetime | None:
-    """When the lock on ``value`` ends, or None if it is not locked: the
-    ``limit``-th most recent failure in the window, plus one window."""
-    if not value:
-        return None
+def _locked_until(db: Session, conditions: list, limit: int, now: datetime):
+    """When the lock on the failures matching ``conditions`` ends, or None:
+    the ``limit``-th most recent of them in the window, plus one window."""
     nth = db.scalar(
         select(LoginFailure.created_at)
-        .where(column == value, LoginFailure.created_at > now - _window())
+        .where(*conditions, LoginFailure.created_at > now - _window())
         .order_by(LoginFailure.created_at.desc())
         .offset(limit - 1)
         .limit(1)
     )
     return nth + _window() if nth is not None else None
+
+
+def _same_address(client_ip: str | None):
+    if client_ip is None:
+        return LoginFailure.client_ip.is_(None)
+    return LoginFailure.client_ip == client_ip
 
 
 def lock_for_email(db: Session, key: str) -> None:
@@ -93,38 +102,39 @@ def lock_for_email(db: Session, key: str) -> None:
 
 
 def check(db: Session, key: str, client_ip: str | None) -> None:
-    """Raise TooManyAttemptsError when the email or address is locked."""
+    """Raise TooManyAttemptsError when the email from this address, the
+    email everywhere, or the address is locked."""
     settings = get_settings()
     now = db.scalar(select(func.now()))
-    ends = [
-        t
-        for t in (
+    by_email = LoginFailure.email_key == key
+    locks = [
+        _locked_until(
+            db,
+            [by_email, _same_address(client_ip)],
+            settings.login_max_failures_per_email_address,
+            now,
+        ),
+        _locked_until(db, [by_email], settings.login_max_failures_per_email, now),
+    ]
+    if client_ip:
+        locks.append(
             _locked_until(
                 db,
-                LoginFailure.email_key,
-                key,
-                settings.login_max_failures_per_email,
-                now,
-            ),
-            _locked_until(
-                db,
-                LoginFailure.client_ip,
-                client_ip or "",
+                [LoginFailure.client_ip == client_ip],
                 settings.login_max_failures_per_ip,
                 now,
-            ),
+            )
         )
-        if t is not None and t > now
-    ]
+    ends = [t for t in locks if t is not None and t > now]
     if ends:
         seconds = math.ceil((max(ends) - now).total_seconds())
         raise TooManyAttemptsError(_message(seconds), retry_after=seconds)
 
 
 def record_failure(db: Session, key: str, client_ip: str | None) -> dict[str, bool]:
-    """Count one failure; says whether it just locked the email or address.
-    The caller holds the email's lock; the address is locked here, so each
-    count is exact and a lockout is reported exactly once."""
+    """Count one failure; says which lock it just started. The caller holds
+    the email's lock; the address is locked here, so each count is exact and
+    a lockout is reported exactly once."""
     settings = get_settings()
     if client_ip:
         db.execute(
@@ -132,23 +142,22 @@ def record_failure(db: Session, key: str, client_ip: str | None) -> dict[str, bo
         )
     db.execute(insert(LoginFailure).values(email_key=key, client_ip=client_ip))
     since = db.scalar(select(func.now())) - _window()
-    email_count = db.scalar(
-        select(func.count())
-        .select_from(LoginFailure)
-        .where(LoginFailure.email_key == key, LoginFailure.created_at > since)
-    )
-    ip_count = (
-        db.scalar(
+
+    def count(*conditions) -> int:
+        return db.scalar(
             select(func.count())
             .select_from(LoginFailure)
-            .where(LoginFailure.client_ip == client_ip, LoginFailure.created_at > since)
+            .where(*conditions, LoginFailure.created_at > since)
         )
-        if client_ip
-        else 0
-    )
+
+    by_email = LoginFailure.email_key == key
     return {
-        "email": email_count == settings.login_max_failures_per_email,
-        "address": ip_count == settings.login_max_failures_per_ip,
+        "email_address": count(by_email, _same_address(client_ip))
+        == settings.login_max_failures_per_email_address,
+        "email": count(by_email) == settings.login_max_failures_per_email,
+        "address": bool(client_ip)
+        and count(LoginFailure.client_ip == client_ip)
+        == settings.login_max_failures_per_ip,
     }
 
 
@@ -172,39 +181,46 @@ def clear_address(db: Session, address: str) -> int:
 
 
 def locked_until_for(db: Session, emails: list[str]) -> dict[str, datetime]:
-    """Email key -> when its lock ends, for the emails locked right now."""
+    """Email key -> when its latest lock ends, for emails locked right now
+    from any address or everywhere (what an admin sees on the Users list)."""
     settings = get_settings()
     keys = {email_key(e) for e in emails}
     if not keys:
         return {}
     now = db.scalar(select(func.now()))
-    ranked = (
-        select(
-            LoginFailure.email_key,
-            LoginFailure.created_at,
-            func.row_number()
-            .over(
-                partition_by=LoginFailure.email_key,
-                order_by=LoginFailure.created_at.desc(),
+    recent = (
+        LoginFailure.email_key.in_(keys),
+        LoginFailure.created_at > now - _window(),
+    )
+
+    def nth_rows(partition, limit):
+        ranked = (
+            select(
+                LoginFailure.email_key,
+                LoginFailure.created_at,
+                func.row_number()
+                .over(partition_by=partition, order_by=LoginFailure.created_at.desc())
+                .label("n"),
             )
-            .label("n"),
+            .where(*recent)
+            .subquery()
         )
-        .where(
-            LoginFailure.email_key.in_(keys),
-            LoginFailure.created_at > now - _window(),
+        return db.execute(
+            select(ranked.c.email_key, ranked.c.created_at).where(ranked.c.n == limit)
         )
-        .subquery()
-    )
-    rows = db.execute(
-        select(ranked.c.email_key, ranked.c.created_at).where(
-            ranked.c.n == settings.login_max_failures_per_email
-        )
-    )
-    result = {}
-    for key, at in rows:
-        ends = at + _window()
-        if ends > now:
-            result[key] = ends
+
+    result: dict[str, datetime] = {}
+    for partition, limit in (
+        (
+            [LoginFailure.email_key, LoginFailure.client_ip],
+            settings.login_max_failures_per_email_address,
+        ),
+        ([LoginFailure.email_key], settings.login_max_failures_per_email),
+    ):
+        for key, at in nth_rows(partition, limit):
+            ends = at + _window()
+            if ends > now and ends > result.get(key, now):
+                result[key] = ends
     return result
 
 
