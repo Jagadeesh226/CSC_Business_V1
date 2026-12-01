@@ -93,6 +93,21 @@ def assigned_to_open_job_of_customer(
     )
 
 
+def assigned_job_ids(db: Session, user_id: int, job_ids: set[int]) -> set[int]:
+    """Which of ``job_ids`` the user is assigned to now."""
+    if not job_ids:
+        return set()
+    return set(
+        db.scalars(
+            select(JobAssignment.job_id).where(
+                JobAssignment.job_id.in_(job_ids),
+                JobAssignment.user_id == user_id,
+                JobAssignment.unassigned_at.is_(None),
+            )
+        )
+    )
+
+
 def assigned_to_linked_job(db: Session, user_id: int, document_id: int) -> bool:
     return bool(
         db.scalar(

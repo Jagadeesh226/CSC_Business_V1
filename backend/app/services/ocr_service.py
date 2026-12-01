@@ -300,7 +300,7 @@ def review(
         document_service.apply_reject(db, document, jobs, request.reason, actor)
     db.commit()
     return OcrReviewResponse(
-        document=document_service.get_detail(db, document),
+        document=document_service.get_detail(db, document, actor),
         ocr=_read(db, document, result, reveal=False),
         customer_fields_updated=updated,
     )

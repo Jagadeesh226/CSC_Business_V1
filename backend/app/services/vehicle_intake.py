@@ -510,7 +510,13 @@ def resolve(
     """A person finishes a reading: values for the doubtful fields only,
     and accept (or not) readings that differ from the vehicle. Nothing that
     is already on the vehicle changes without ``accept_changes``."""
-    document = document_service.get_accessible(db, document_id, actor)
+    # A write like verifying or rejecting (review 7.2 F2): lock the
+    # document's jobs, refuse closed jobs for employees, and require review
+    # rights or being the person who uploaded it.
+    document, jobs = document_service.lock_for_write(db, document_id, actor)
+    if document.uploaded_by != actor.id:
+        document_service.ensure_can_review(db, document, actor)
+    document_service.ensure_no_closed_job(jobs, actor, "change")
     if document.archived_at is not None:
         raise BusinessRuleError("The document is archived.")
     if document.status == "rejected":

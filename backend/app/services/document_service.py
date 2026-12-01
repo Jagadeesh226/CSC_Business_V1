@@ -167,8 +167,17 @@ def _ref(users: dict[int, User], user_id: int | None) -> AssigneeRef | None:
     return AssigneeRef.model_validate(user) if user else None
 
 
-def _reads(db: Session, docs: list[Document]) -> list[DocumentRead]:
+def _reads(
+    db: Session, docs: list[Document], viewer: User | None = None
+) -> list[DocumentRead]:
     links = repo.links_for_documents(db, [d.id for d in docs])
+    if viewer is not None and not job_service.is_admin(viewer):
+        # Employees see only the jobs they work on, not every job that uses
+        # a shared document (review 7.2 F3).
+        mine = repo.assigned_job_ids(
+            db, viewer.id, {j for ids in links.values() for j in ids}
+        )
+        links = {d: [j for j in ids if j in mine] for d, ids in links.items()}
     types = _type_refs(db, docs)
     users = repo.users_by_id(
         db, {u for d in docs for u in (d.uploaded_by, d.verified_by)}
@@ -205,18 +214,22 @@ def get_document(db: Session, document_id: int, viewer: User) -> DocumentDetail:
     document = get_accessible(db, document_id, viewer)
     _audit(db, "document_viewed", document.id, viewer)
     db.commit()
-    return _detail(db, document)
+    return _detail(db, document, viewer)
 
 
-def get_detail(db: Session, document: Document) -> DocumentDetail:
-    return _detail(db, document)
+def get_detail(
+    db: Session, document: Document, viewer: User | None = None
+) -> DocumentDetail:
+    return _detail(db, document, viewer)
 
 
-def _detail(db: Session, document: Document) -> DocumentDetail:
+def _detail(
+    db: Session, document: Document, viewer: User | None = None
+) -> DocumentDetail:
     versions = repo.list_versions(db, document.id)
     users = repo.users_by_id(db, {v.uploaded_by for v in versions})
     return DocumentDetail(
-        **_reads(db, [document])[0].model_dump(),
+        **_reads(db, [document], viewer)[0].model_dump(),
         versions=[
             DocumentVersionRead(
                 version=v.version,
@@ -256,7 +269,7 @@ def list_customer_documents(
         status=status.value if status else None,
         only_for_user_jobs=only_for,
     )
-    return _reads(db, docs)
+    return _reads(db, docs, viewer)
 
 
 def read_file(
@@ -433,7 +446,7 @@ def upload(
     )
     _queue_ocr(db, document, actor)
     _commit_or_discard(db, storage_key)
-    return _detail(db, document)
+    return _detail(db, document, actor)
 
 
 def _queue_ocr(db: Session, document: Document, actor: User) -> None:
@@ -465,6 +478,18 @@ def add_version(
     if document.archived_at is not None:
         raise BusinessRuleError("An archived document cannot get new versions.")
     ensure_no_closed_job(jobs, actor, "replace")
+    if (
+        document.status == DocumentStatus.VERIFIED.value
+        and len(jobs) >= 2
+        and not job_service.is_admin(actor)
+    ):
+        # Same rule as rejecting: other jobs rely on this verified file, so
+        # an employee cannot un-verify it for them (review 7.2 F1). An admin
+        # can, to correct a mistake.
+        raise ConflictError(
+            "This verified document is used by other jobs, so only an admin "
+            "can replace its file. Upload a new document for this job instead."
+        )
     if document.status == DocumentStatus.REJECTED.value:
         # Reviving a rejected document must not give a single-document
         # checklist item a second live document (review L-1).
@@ -485,7 +510,7 @@ def add_version(
     _audit(db, "document_version_added", document.id, actor, version=version)
     _queue_ocr(db, document, actor)
     _commit_or_discard(db, storage_key)
-    return _detail(db, document)
+    return _detail(db, document, actor)
 
 
 def apply_verify(db: Session, document: Document, jobs: list[Job], actor: User) -> None:
@@ -539,7 +564,7 @@ def verify(
         )
     apply_verify(db, document, jobs, actor)
     db.commit()
-    return _detail(db, document)
+    return _detail(db, document, actor)
 
 
 def apply_reject(
@@ -593,7 +618,7 @@ def reject(
     ensure_version(document, version)
     apply_reject(db, document, jobs, reason, actor)
     db.commit()
-    return _detail(db, document)
+    return _detail(db, document, actor)
 
 
 def archive(db: Session, document_id: int, reason: str, actor: User) -> DocumentDetail:
@@ -607,7 +632,7 @@ def archive(db: Session, document_id: int, reason: str, actor: User) -> Document
     notification_service.document_handled(db, document.id)
     _audit(db, "document_archived", document.id, actor, reason=reason)
     db.commit()
-    return _detail(db, document)
+    return _detail(db, document, actor)
 
 
 # ---------- checklists ----------
