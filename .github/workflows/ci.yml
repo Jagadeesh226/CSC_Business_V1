@@ -37,6 +37,98 @@ jobs:
         working-directory: frontend
         run: npm run build
 
+      - name: Test frontend
+        working-directory: frontend
+        run: npm test
+
+  e2e:
+    # Real-browser test against the real backend and worker (Phase 6.7 7.3).
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: csc_test
+          POSTGRES_PASSWORD: csc_test_only
+          POSTGRES_DB: csc_crm_e2e
+        ports:
+          - 5433:5432
+        options: >-
+          --health-cmd "pg_isready -U csc_test -d csc_crm_e2e"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+      redis:
+        image: redis:7
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup uv
+        uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+          working-directory: backend
+
+      - name: Install backend dependencies
+        working-directory: backend
+        run: uv sync --locked
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install frontend dependencies
+        working-directory: frontend
+        run: npm ci
+
+      - name: Install Chromium
+        working-directory: frontend
+        run: npx playwright install --with-deps chromium
+
+      - name: Browser test
+        working-directory: frontend
+        run: npm run e2e
+
+      - name: Keep screenshots of a failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-failure-screenshots
+          path: frontend/test-results/**/*.png
+          retention-days: 7
+
+  deploy-images:
+    # The production images still build (Phase 6.7 7.4); nothing is pushed.
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Build backend image
+        run: docker build -t csc-crm-backend:ci backend
+
+      - name: Build website image
+        run: docker build -f infra/web.Dockerfile -t csc-crm-web:ci .
+
+      - name: Check the production compose file
+        run: |
+          printf 'POSTGRES_DB=x\nPOSTGRES_USER=x\nPOSTGRES_PASSWORD=x\nREDIS_PASSWORD=x\nSITE_ADDRESS=localhost\nCSC_ENV_FILE=/dev/null\n' > "$RUNNER_TEMP/ci.env"
+          docker compose -f infra/compose.prod.yaml --env-file "$RUNNER_TEMP/ci.env" config --quiet
+
   backend:
     runs-on: ubuntu-latest
 

@@ -1,0 +1,11 @@
+# Only what the website image needs is sent to Docker (the backend image is
+# built from backend/ with its own backend/.dockerignore). Secrets never.
+*
+!frontend
+!infra/Caddyfile
+frontend/node_modules
+frontend/dist
+frontend/test-results
+frontend/playwright-report
+**/.env*
+**/* 2.*
