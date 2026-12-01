@@ -16,7 +16,8 @@ What runs (all from `infra/compose.prod.yaml`):
 | `postgres` | The database (data in a Docker volume) | No |
 | `redis` | Wakes the worker up quickly | No |
 
-Documents are stored encrypted in the `documents` volume.
+Documents are stored encrypted in the `documents` volume. Backups:
+see **[backups.md](backups.md)** (set them up right after the first start).
 
 ---
 
@@ -189,12 +190,12 @@ for a quick rollback.
 cd /opt/csc-crm/app
 C="docker compose -f infra/compose.prod.yaml --env-file /etc/csc-crm/production.env"
 OLD=$(git rev-parse --short HEAD); echo "now running $OLD"   # write this down
+sudo infra/backup/backup.sh before-update      # always, before updating
 git fetch --tags
 git checkout <new tag or commit>
 NEW=$(git rev-parse --short HEAD)
 # Does the update change the database? (any file listed means yes)
 git diff --stat "$OLD" "$NEW" -- backend/migrations/versions
-# Take a backup first (step 7.5), then:
 APP_VERSION=$NEW $C up -d --build
 APP_VERSION=$NEW $C ps
 ```
@@ -215,8 +216,8 @@ git checkout "$OLD"
 APP_VERSION=$OLD $C up -d
 ```
 
-If it **did** change the database, restore the backup taken before the
-update (step 7.5's restore guide) together with the old version. Never run
+If it **did** change the database, check out the old version and restore
+the `before-update` backup ([backups.md](backups.md), section 6). Never run
 an older version against a newer database.
 
 ## Keeping the server healthy (monthly, 5 minutes)
