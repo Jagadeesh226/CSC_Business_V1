@@ -1,0 +1,161 @@
+import { expect, test, type Page } from '@playwright/test'
+
+// What a counter employee does all day, in a real browser against a real
+// backend and worker (started by e2e/run.mjs). Fake data only.
+
+const env = (name: string): string => {
+  const value = process.env[name]
+  if (!value) throw new Error(`${name} is not set. Run this with "npm run e2e".`)
+  return value
+}
+
+const AADHAAR_NUMBER = '1234 5678 9012'
+const MASKED_PATTERN = /^[X*•●\s-]*9012$/i // only the last four digits may show
+const suffix = String(Date.now() % 10000).padStart(4, '0')
+const CUSTOMER_NAME = `E2E Customer ${suffix}`
+const CUSTOMER_PHONE = `987654${suffix}` // 98765 4xxxx
+
+/** A fake Aadhaar scan: the fake OCR provider reads the answer embedded in it. */
+function fakeScan(): Buffer {
+  const script = {
+    fields: { name: [CUSTOMER_NAME, 0.97], aadhaar_number: [AADHAAR_NUMBER, 0.95], address: ['12 Test Street', 0.9] },
+    raw_text: 'GOVERNMENT OF INDIA',
+  }
+  return Buffer.concat([Buffer.from('\x89PNG\r\n\x1a\n', 'binary'), Buffer.from(`FAKEOCR:${JSON.stringify(script)}`)])
+}
+
+async function signIn(page: Page, email: string, password: string) {
+  await page.goto('/login')
+  await page.getByLabel('Email').fill(email)
+  await page.getByLabel('Password').fill(password)
+  await page.getByRole('button', { name: 'Sign in' }).click()
+  await expect(page).not.toHaveURL(/\/login/)
+}
+
+test('employee takes a job from customer to paid receipt, admin audits it, employee is kept out of admin pages', async ({ browser }) => {
+  const employeeContext = await browser.newContext()
+  const page = await employeeContext.newPage()
+  let receiptNumber = ''
+  // Every receipt print the employee's browser sends, from the very start: a print must
+  // only ever happen on a click, never on load.
+  const prints: string[] = []
+  page.on('request', (r) => {
+    if (r.method() === 'POST' && /\/api\/v1\/receipts\/\d+\/print$/.test(r.url())) prints.push(r.url())
+  })
+
+  await test.step('employee signs in', async () => {
+    await signIn(page, env('E2E_EMPLOYEE_EMAIL'), env('E2E_EMPLOYEE_PASSWORD'))
+    await expect(page.getByRole('navigation').getByRole('link', { name: 'New Job' })).toBeVisible()
+    await expect(page.getByRole('link', { name: 'Users' })).toHaveCount(0)
+  })
+
+  await test.step('create a customer', async () => {
+    await page.goto('/customers')
+    await page.getByRole('button', { name: 'New customer' }).click()
+    const form = page.getByRole('form', { name: 'New customer' })
+    await form.getByLabel('Mobile number').fill(CUSTOMER_PHONE)
+    await form.getByLabel('Name').fill(CUSTOMER_NAME)
+    await form.getByRole('button', { name: /^(Save|Create)/ }).click()
+    await expect(page).toHaveURL(/\/customers\/\d+$/)
+    await expect(page.getByRole('heading', { name: CUSTOMER_NAME })).toBeVisible()
+  })
+
+  await test.step('open a job for that customer', async () => {
+    await page.getByRole('navigation').getByRole('link', { name: 'New Job' }).click()
+    await page.getByLabel('Service', { exact: true }).selectOption({ label: 'E2E PAN Card' })
+    await page.getByLabel('Customer mobile number').fill(CUSTOMER_PHONE)
+    await page.getByRole('button', { name: /Use existing customer/ }).click()
+    await page.getByRole('button', { name: 'Create job' }).click()
+    await expect(page.getByRole('heading', { name: /^Job .+ created$/ })).toBeVisible()
+  })
+
+  let jobPath = ''
+  await test.step('upload the Aadhaar and wait for OCR', async () => {
+    jobPath = (await page.getByRole('link', { name: 'Update status' }).getAttribute('href')) ?? ''
+    expect(jobPath).toMatch(/^\/jobs\/\d+$/)
+    await page.getByLabel('Upload Aadhaar card').setInputFiles({
+      name: 'aadhaar.png',
+      mimeType: 'image/png',
+      buffer: fakeScan(),
+    })
+    // The worker reads it in the background; the page polls until it is ready.
+    await expect(page.getByRole('link', { name: /^Review/ })).toBeVisible({ timeout: 60_000 })
+  })
+
+  await test.step('review: sensitive number is masked, then verify', async () => {
+    await page.getByRole('link', { name: /^Review/ }).click()
+    await expect(page.getByRole('heading', { name: 'Check what was read' })).toBeVisible()
+    const number = page.getByLabel('Aadhaar number')
+    await expect(number).toHaveValue(MASKED_PATTERN)
+    await expect(page.getByText(AADHAAR_NUMBER)).toHaveCount(0)
+
+    await page.getByRole('button', { name: 'Reveal hidden values' }).click()
+    await expect(number).toHaveValue(AADHAAR_NUMBER)
+    await page.getByRole('button', { name: 'Verify document' }).click()
+    await expect(page.getByRole('status').filter({ hasText: /^Document verified\. No customer details were changed\.$/ })).toBeVisible()
+  })
+
+  await test.step('record the cash payment for the balance', async () => {
+    await page.goto(jobPath)
+    const form = page.getByRole('form', { name: 'Record a payment' })
+    await expect(form.getByText('Balance due:')).toContainText('107')
+    await form.getByLabel('Amount received (INR)').fill('107.00')
+    await form.getByLabel('Method').selectOption({ label: 'Cash' })
+    await form.getByRole('button', { name: 'Record payment' }).click()
+    const notice = page.getByRole('status').filter({ hasText: /Payment of .* recorded\. Receipt / })
+    await expect(notice).toBeVisible()
+    receiptNumber = ((await notice.textContent()) ?? '').match(/Receipt (\S+?)\.?$/)?.[1] ?? ''
+    expect(receiptNumber).not.toBe('')
+  })
+
+  await test.step('print the receipt once and see the PDF', async () => {
+    expect(prints, 'recording the payment must not print').toHaveLength(0)
+    const response = page.waitForResponse((r) => /\/receipts\/\d+\/print$/.test(r.url()))
+    await page.getByRole('button', { name: /^Print receipt/ }).click()
+    expect((await response).status()).toBe(200)
+    await expect(page.getByTitle(/^Receipt .* PDF$/)).toBeVisible()
+    expect(prints).toHaveLength(1)
+  })
+
+  await test.step('the job shows as paid', async () => {
+    await page.goto(jobPath)
+    // The Aadhaar is verified on the checklist too.
+    await expect(page.getByText('Verified', { exact: true }).first()).toBeVisible()
+    await expect(page.getByText('Payment status').locator('xpath=following-sibling::dd')).toHaveText('Paid')
+    expect(prints, 'only the click printed').toHaveLength(1)
+  })
+
+  await test.step('an employee is refused the users page', async () => {
+    await page.goto('/users')
+    await expect(page.getByRole('heading', { name: 'Admins only' })).toBeVisible()
+  })
+  await employeeContext.close()
+
+  const adminContext = await browser.newContext()
+  const admin = await adminContext.newPage()
+  await test.step('admin finds the receipt', async () => {
+    await signIn(admin, env('E2E_ADMIN_EMAIL'), env('E2E_ADMIN_PASSWORD'))
+    await admin.goto('/receipts')
+    await expect(admin.getByRole('link', { name: receiptNumber })).toBeVisible()
+  })
+
+  await test.step('opening a receipt never prints it', async () => {
+    const adminPrints: string[] = []
+    admin.on('request', (r) => {
+      if (r.method() === 'POST' && /\/print$/.test(r.url())) adminPrints.push(r.url())
+    })
+    await admin.getByRole('link', { name: receiptNumber }).click()
+    await expect(admin.getByRole('heading', { name: new RegExp(receiptNumber) }).first()).toBeVisible()
+    await expect(admin.getByText('Times printed').locator('xpath=following-sibling::dd')).toHaveText('1')
+    expect(adminPrints).toHaveLength(0)
+  })
+
+  await test.step('admin sees the audit-log entries', async () => {
+    await admin.goto('/audit-log')
+    const table = admin.getByRole('table')
+    for (const action of ['customer_created', 'job_created', 'payment_recorded', 'receipt_printed']) {
+      await expect(table.getByRole('cell', { name: action, exact: true }).first()).toBeVisible()
+    }
+  })
+  await adminContext.close()
+})

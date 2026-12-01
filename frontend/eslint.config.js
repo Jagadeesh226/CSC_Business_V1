@@ -28,4 +28,10 @@ export default tseslint.config(
       ],
     },
   },
+  {
+    // The browser-test runner is plain Node.
+    files: ["e2e/**/*.mjs"],
+    extends: [js.configs.recommended],
+    languageOptions: { ecmaVersion: 2023, sourceType: "module", globals: globals.node },
+  },
 );

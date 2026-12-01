@@ -309,6 +309,13 @@ describe('record payment', () => {
     expect(screen.queryByRole('button', { name: 'Record payment' })).toBeNull()
   })
 
+  it('shows a retry notice, not a query error, when the payments reply has no body', async () => {
+    // test/setup.ts fails any test that logs to console.error, which is where React Query reports undefined data.
+    stubFetch(routes(employeeUser, makeJob({ payment_summary: unpaid }), { 'GET /api/v1/jobs/21/payments': new Response(null, { status: 204 }) }))
+    renderApp('/jobs/21')
+    expect(await screen.findByRole('button', { name: /try again|retry/i })).toBeTruthy()
+  })
+
   it('allows recording on a completed job', async () => {
     stubFetch(routes(employeeUser, makeJob({ status: 'completed', payment_summary: unpaid })))
     renderApp('/jobs/21')
