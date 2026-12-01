@@ -35,7 +35,12 @@ export function PaymentsPanel({ job, isAdmin, canRecord }: { job: Job; isAdmin: 
   const qc = useQueryClient()
   const payments = useQuery({
     queryKey: ['job', job.id, 'payments'],
-    queryFn: () => api.get('/api/v1/jobs/{job_id}/payments', { params: { job_id: job.id } }),
+    queryFn: async () => {
+      const data = await api.get('/api/v1/jobs/{job_id}/payments', { params: { job_id: job.id } })
+      // api.get gives undefined for an empty or unreadable reply; a query must never return that.
+      if (data === undefined) throw new ApiError('http', 200, 'The payments could not be read. Please try again.')
+      return data
+    },
   })
   const [recorded, setRecorded] = useState<PaymentRecorded | null>(null)
   const [voiding, setVoiding] = useState<Payment | null>(null)
