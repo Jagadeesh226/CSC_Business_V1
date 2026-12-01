@@ -1,0 +1,10 @@
+[Unit]
+Description=CSC Business CRM nightly backup
+Wants=network-online.target docker.service
+After=network-online.target docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/opt/csc-crm/app/infra/backup/backup.sh nightly
+# The real work runs inside containers at low priority (see common.sh).
+TimeoutStartSec=3h
