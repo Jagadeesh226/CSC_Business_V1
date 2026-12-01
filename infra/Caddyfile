@@ -1,0 +1,55 @@
+# CSC Business CRM: HTTPS front door (Phase 6.7 step 7.4).
+# SITE_ADDRESS is the public name (e.g. crm.example.in); Caddy gets and
+# renews its Let's Encrypt certificate by itself. For a local test,
+# SITE_ADDRESS=localhost uses Caddy's own local certificate.
+{
+	# No admin API on the server; restart the container to load changes.
+	admin off
+}
+
+{$SITE_ADDRESS} {
+	encode zstd gzip
+
+	# One id per request, set here so a client cannot pick its own; the API
+	# writes it on every log line and quotes it in error messages.
+	request_header X-Request-ID {http.request.uuid}
+	# Never pass a client's own forwarding headers on.
+	request_header -X-Forwarded-Host
+	request_header -Forwarded
+
+	# Caddy's version, not needed by anyone.
+	header -Server
+
+	@backend path /api/* /health/*
+	handle @backend {
+		# The API sets its own security headers (stricter for documents).
+		reverse_proxy api:8000 {
+			# The client address the sign-in lockout counts.
+			header_up X-Forwarded-For {remote_host}
+			header_up X-Forwarded-Proto {scheme}
+		}
+	}
+
+	handle {
+		root * /srv
+		try_files {path} /index.html
+		file_server
+
+		header {
+			Strict-Transport-Security "max-age=31536000"
+			X-Content-Type-Options "nosniff"
+			X-Frame-Options "DENY"
+			Referrer-Policy "no-referrer"
+			Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=()"
+			Cross-Origin-Opener-Policy "same-origin"
+			# PDFs and images are shown from blob: URLs the app creates.
+			Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; object-src blob:; frame-src blob:; connect-src 'self'; font-src 'self'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+		}
+		# Built files have content hashes in their names: cache them; the
+		# page itself is always checked again so updates show at once.
+		@hashed path /assets/*
+		header @hashed Cache-Control "public, max-age=31536000, immutable"
+		@page not path /assets/*
+		header @page Cache-Control "no-cache"
+	}
+}

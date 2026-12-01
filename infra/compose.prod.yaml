@@ -1,0 +1,148 @@
+# CSC Business CRM on one server (Phase 6.7 step 7.4).
+#
+#   docker compose -f infra/compose.prod.yaml --env-file /etc/csc-crm/production.env up -d --build
+#
+# Only Caddy (web) is reachable from outside, on ports 80 and 443. The
+# database, Redis, the API and the worker talk on private networks. All
+# settings and secrets come from the env file named above, which lives on
+# the server only (see docs/deploy/README.md); nothing secret is in git.
+name: csc-crm
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "20m"
+    max-file: "10"
+
+x-backend: &backend
+  image: csc-crm-backend:${APP_VERSION:-current}
+  build: ../backend
+  env_file: ${CSC_ENV_FILE:-/etc/csc-crm/production.env}
+  restart: unless-stopped
+  volumes:
+    - documents:/data/documents
+  networks:
+    - data
+  logging: *logging
+
+services:
+  postgres:
+    image: postgres:17
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:?set POSTGRES_DB in the env file}
+      POSTGRES_USER: ${POSTGRES_USER:?set POSTGRES_USER in the env file}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in the env file}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    networks:
+      - data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    logging: *logging
+
+  redis:
+    image: redis:7
+    restart: unless-stopped
+    command:
+      - sh
+      - -c
+      - exec redis-server --appendonly yes --requirepass "$$REDIS_PASSWORD"
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?set REDIS_PASSWORD in the env file}
+    volumes:
+      - redisdata:/data
+    networks:
+      - data
+    healthcheck:
+      test: ["CMD-SHELL", "REDISCLI_AUTH=\"$$REDIS_PASSWORD\" redis-cli ping | grep -q PONG"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    logging: *logging
+
+  # Brings the database schema up to date, then stops; the API and the
+  # worker start only after it succeeded.
+  migrate:
+    <<: *backend
+    command: ["alembic", "upgrade", "head"]
+    restart: "no"
+    volumes: []
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  api:
+    <<: *backend
+    command: ["python", "-m", "app.serve"]
+    environment:
+      # Only Caddy may say who the client is (the sign-in lockout counts it).
+      FORWARDED_ALLOW_IPS: 172.30.10.2
+    networks:
+      data: {}
+      edge:
+        ipv4_address: 172.30.10.3
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/live', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+
+  worker:
+    <<: *backend
+    command: ["python", "-m", "app.workers.worker"]
+    # Room for a headless browser later (the VAHAN connection).
+    shm_size: "512m"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+
+  web:
+    image: csc-crm-web:${APP_VERSION:-current}
+    build:
+      context: ..
+      dockerfile: infra/web.Dockerfile
+    restart: unless-stopped
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS:?set SITE_ADDRESS in the env file}
+    ports:
+      - "${HTTP_PORT:-80}:80"
+      - "${HTTPS_PORT:-443}:443"
+      - "${HTTPS_PORT:-443}:443/udp"
+    volumes:
+      - caddy_data:/data
+      - caddy_config:/config
+    networks:
+      edge:
+        ipv4_address: 172.30.10.2
+    depends_on:
+      api:
+        condition: service_healthy
+    logging: *logging
+
+networks:
+  # Database, Redis, API and worker. Not published; outbound internet stays
+  # available for the OCR provider and (later) the vehicle portal.
+  data: {}
+  # Caddy and the API only, with fixed addresses so the API trusts just Caddy.
+  edge:
+    ipam:
+      config:
+        - subnet: 172.30.10.0/24
+
+volumes:
+  pgdata:
+  redisdata:
+  documents:
+  caddy_data:
+  caddy_config:

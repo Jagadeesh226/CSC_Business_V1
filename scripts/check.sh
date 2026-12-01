@@ -107,6 +107,13 @@ contract() {
   rm -f "$tmp"
 }
 
+e2e() {
+  # Real-browser test (frontend/e2e/README.md). Needs Docker Postgres on
+  # 5433 with the csc_crm_e2e database and Redis; uses only that database.
+  run "e2e: browser test" \
+    bash -c 'cd frontend && npx playwright install chromium && npm run e2e'
+}
+
 repo() {
   if command -v gitleaks >/dev/null 2>&1; then
     run "repo: Gitleaks" gitleaks detect --no-banner --redact
@@ -126,9 +133,10 @@ case "${1:-all}" in
   frontend) frontend ;;
   contract) contract ;;
   repo) repo ;;
+  e2e) e2e ;;
   all) backend; frontend; repo ;;
   *)
-    echo "Usage: $0 [backend|frontend|contract|repo|all]"
+    echo "Usage: $0 [backend|frontend|contract|repo|e2e|all]"
     exit 2
     ;;
 esac
