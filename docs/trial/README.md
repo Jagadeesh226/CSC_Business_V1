@@ -35,8 +35,19 @@ cd backend && uv run python ../scripts/trial/make_sample_documents.py && cd ..
 
 Then open **https://localhost:8443** in Chrome or Safari. The first time the
 browser warns about the certificate: it is this Mac's own test certificate
-(Caddy's local one). Choose **Advanced → Proceed to localhost**. On the real
-server a trusted certificate is used and there is no warning.
+(Caddy's local one). In **Safari**: Show Details → *visit this website* →
+Visit Website (it may ask for your Mac password). In **Chrome**: Advanced →
+Proceed to localhost. On the real server a trusted certificate is used and
+there is no warning.
+
+To stop the warning in every browser for the trial (optional), trust the
+trial certificate once; after each `reset` it is a new one, so repeat it, and
+remove it when the trial ends (Keychain Access → System → "Caddy Local
+Authority" → delete):
+
+```bash
+sudo security add-trusted-cert -d -r trustRoot -k /Library/Keychains/System.keychain ~/csc-crm-trial/caddy-local-root.crt
+```
 
 What `setup` adds (all marked SAMPLE or FAKE; running it again adds only
 what is missing):
