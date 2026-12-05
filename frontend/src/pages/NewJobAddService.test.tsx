@@ -53,7 +53,7 @@ function setup(opts: Opts = {}) {
       if (res) return res
       // The real server refuses a code that is already taken.
       if (services.some((x) => x.code === body.code)) return jsonResponse(409, { detail: 'A service with this code already exists.' })
-      const created = { ...service, id: 49 + services.length, name: body.name, code: body.code, fee_type: body.fee_type, default_service_fee: body.default_service_fee ?? null }
+      const created = { ...service, id: 49 + services.length, name: body.name, code: body.code, requires_vehicle: body.requires_vehicle, fee_type: body.fee_type, default_service_fee: body.default_service_fee ?? null }
       services.push(created)
       return jsonResponse(201, created)
     },
@@ -67,6 +67,7 @@ function setup(opts: Opts = {}) {
       return jsonResponse(200, opts.existing ?? [])
     },
     'GET /api/v1/customers': page([customerSummary]),
+    'GET /api/v1/vehicles': page([{ id: 5, registration_number: 'KA01AB1234', owner_name: null }]),
     'POST /api/v1/jobs': jsonResponse(201, makeJob({ title: 'Passport photo' })),
     'GET /api/v1/jobs/21': makeJob(),
     'GET /api/v1/jobs': page([]),
@@ -208,6 +209,32 @@ describe('New job: add a new service (admin)', () => {
     await user.click(within(form).getByRole('button', { name: 'Save service' }))
     expect(await within(form).findByText('Database is busy.')).toBeTruthy()
     expect(serviceBodies).toHaveLength(1)
+  })
+
+  it('shows a taken name at the name field and does not retry', async () => {
+    const { serviceBodies } = setup({ postService: () => jsonResponse(409, { detail: 'A service with this name already exists.' }) })
+    renderApp('/jobs/new')
+    const form = await openForm()
+    await fillForm(form)
+    await user.click(within(form).getByRole('button', { name: 'Save service' }))
+    expect(await within(form).findByText('A service with this name already exists. Pick it from the list instead.')).toBeTruthy()
+    expect(serviceBodies).toHaveLength(1)
+    expect(screen.getByRole('form', { name: 'Add a new service' })).toBeTruthy()
+  })
+
+  it('a service that needs a vehicle sends requires_vehicle and shows the vehicle field in step 3', async () => {
+    const { serviceBodies } = setup()
+    renderApp('/jobs/new')
+    const form = await openForm()
+    expect((within(form).getByLabelText('Needs a vehicle') as HTMLInputElement).checked).toBe(false)
+    await fillForm(form, 'RC transfer')
+    await user.click(within(form).getByLabelText('Needs a vehicle'))
+    await user.click(within(form).getByRole('button', { name: 'Save service' }))
+    await screen.findByText(/Service RC transfer added/)
+    expect(serviceBodies[0].requires_vehicle).toBe(true)
+    await user.type(screen.getByLabelText('Customer mobile number'), '98765 43210')
+    await user.click(await screen.findByRole('button', { name: /Use existing customer/ }))
+    expect(await screen.findByLabelText('Vehicle')).toBeTruthy()
   })
 
   it('shows a 403 from the server', async () => {

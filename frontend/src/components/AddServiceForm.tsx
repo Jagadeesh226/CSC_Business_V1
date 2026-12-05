@@ -62,6 +62,8 @@ export function AddServiceForm({
   const [categoryId, setCategoryId] = useState('')
   const [fixed, setFixed] = useState(false)
   const [amount, setAmount] = useState('')
+  const [needsVehicle, setNeedsVehicle] = useState(false)
+  const [nameTaken, setNameTaken] = useState<string | null>(null)
   const [ticked, setTicked] = useState<number[]>([])
   const [touched, setTouched] = useState(false)
   const [saving, setSaving] = useState(false)
@@ -89,7 +91,7 @@ export function AddServiceForm({
   }
 
   /** Returns the service and whether it was just created; null when no unique code could be found. */
-  const createService = async (): Promise<{ service: Service; fresh: boolean } | null> => {
+  const createService = async (): Promise<{ service: Service; fresh: boolean } | 'name-taken' | null> => {
     const base = serviceCodeFromName(trimmed)
     for (let attempt = 1; attempt <= MAX_CODE_TRIES; attempt++) {
       try {
@@ -100,13 +102,18 @@ export function AddServiceForm({
             code: withSuffix(base, attempt),
             fee_type: fixed ? 'fixed' : 'variable',
             ...(fixed ? { default_service_fee: parseFee(amount) } : {}),
-            requires_vehicle: false,
+            requires_vehicle: needsVehicle,
             sort_order: 0,
           },
         })
         return { service, fresh: true }
       } catch (err) {
         if (!(err instanceof ApiError) || err.status !== 409) throw err
+        // A taken name is refused outright: nothing to retry.
+        if (/name/i.test(err.message) && !/code/i.test(err.message)) {
+          setNameTaken('A service with this name already exists. Pick it from the list instead.')
+          return 'name-taken'
+        }
         // A taken code may be this very service, saved by an earlier try whose answer was lost
         // (or before the form was closed). Reuse it rather than make a second one.
         const all = await api.get('/api/v1/services')
@@ -125,11 +132,13 @@ export function AddServiceForm({
     setSaving(true)
     setServerError(null)
     setPartial(null)
+    setNameTaken(null)
     try {
       let service = createdService
       let fresh = false
       if (!service) {
         const made = await createService()
+        if (made === 'name-taken') return
         if (!made) {
           setServerError(UNIQUE_FAILED)
           return
@@ -186,7 +195,7 @@ export function AddServiceForm({
   return (
     <form onSubmit={(e) => void submit(e)} noValidate aria-label="Add a new service" className="card section">
       <h3>Add a new service</h3>
-      <Field label="Service name" error={touched ? errors.name : undefined}>
+      <Field label="Service name" error={(touched ? errors.name : undefined) ?? nameTaken ?? undefined}>
         {(p) => (
           <input {...p} ref={first} type="text" maxLength={200} autoComplete="off" value={name} onChange={(e) => setName(e.target.value)} disabled={locked} />
         )}
@@ -216,6 +225,9 @@ export function AddServiceForm({
           <input type="radio" name="service-fee-type" checked={fixed} onChange={() => setFixed(true)} /> Fixed amount
         </label>
       </fieldset>
+      <label style={{ display: 'block' }}>
+        <input type="checkbox" checked={needsVehicle} disabled={locked} onChange={(e) => setNeedsVehicle(e.target.checked)} /> Needs a vehicle
+      </label>
       {fixed && (
         <Field label="Fixed amount (₹)" error={touched ? errors.amount : undefined}>
           {(p) => <input {...p} type="text" inputMode="decimal" autoComplete="off" value={amount} onChange={(e) => setAmount(e.target.value)} disabled={locked} />}
