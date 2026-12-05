@@ -13,15 +13,20 @@ export function ServicePicker({
   value,
   onChange,
   disabled,
+  onAddingDirty,
 }: {
   value: Service | null
   onChange: (service: Service | null) => void
   disabled?: boolean
+  /** True while the add-a-service form holds something not yet saved. */
+  onAddingDirty?: (dirty: boolean) => void
 }) {
   const isAdmin = useMe().data?.role === 'admin'
   const [adding, setAdding] = useState(false)
   const [added, setAdded] = useState('')
   const addButton = useRef<HTMLButtonElement>(null)
+  const selectRef = useRef<HTMLSelectElement>(null)
+  const focusSelect = () => setTimeout(() => (selectRef.current ?? addButton.current)?.focus(), 0)
   const services = useQuery({
     queryKey: ['services', 'active'],
     queryFn: () => api.get('/api/v1/services', { query: { active: true } }),
@@ -60,9 +65,13 @@ export function ServicePicker({
         {(p) => (
           <select
             {...p}
+            ref={selectRef}
             value={value?.id ?? ''}
             disabled={disabled}
-            onChange={(e) => onChange(services.data.find((s) => s.id === Number(e.target.value)) ?? null)}
+            onChange={(e) => {
+              setAdded('')
+              onChange(services.data.find((s) => s.id === Number(e.target.value)) ?? null)
+            }}
           >
             <option value="">Choose a service</option>
             {grouped.map(([id, g]) => (
@@ -97,14 +106,25 @@ export function ServicePicker({
       )}
       {isAdmin && adding && (
         <AddServiceForm
-          onCancel={() => {
+          onDirtyChange={onAddingDirty}
+          onCancel={(created, missing) => {
             setAdding(false)
-            setTimeout(() => addButton.current?.focus(), 0)
+            if (created) {
+              // Saved already (a document failed): keep it, select it, and say what is missing.
+              setAdded(
+                `Service ${created.name} was saved, but these documents were not added: ${missing.join(', ') || 'none'}. Add them on Admin, Services.`,
+              )
+              onChange(created)
+              focusSelect()
+            } else {
+              setTimeout(() => addButton.current?.focus(), 0)
+            }
           }}
           onSaved={(service, documents) => {
             setAdding(false)
             setAdded(`Service ${service.name} added with ${documents} ${documents === 1 ? 'document' : 'documents'}.`)
             onChange(service)
+            focusSelect()
           }}
         />
       )}

@@ -27,9 +27,10 @@ const docTypes = [docType(11, 'Aadhaar card'), docType(12, 'Photo'), docType(13,
 
 interface Opts {
   me?: object
-  postService?: (body: Record<string, unknown>, n: number) => Response | undefined
+  postService?: (body: Record<string, unknown>, n: number, list: Record<string, unknown>[]) => Response | undefined
   postRequirement?: (body: Record<string, unknown>, n: number) => Response | undefined
-  existing?: { document_type: { id: number } }[]
+  docTypesFail?: boolean
+  existing?: { document_type: { id: number }; sort_order: number }[]
 }
 
 function setup(opts: Opts = {}) {
@@ -42,13 +43,17 @@ function setup(opts: Opts = {}) {
     'GET /api/v1/services': () => jsonResponse(200, services),
     'GET /api/v1/service-categories': [category],
     'GET /api/v1/document-types': (u: URL) =>
-      jsonResponse(200, u.searchParams.get('active') === 'true' ? docTypes.filter((t) => t.is_active) : docTypes),
+      opts.docTypesFail
+        ? jsonResponse(500, { detail: 'Could not load.' })
+        : jsonResponse(200, u.searchParams.get('active') === 'true' ? docTypes.filter((t) => t.is_active) : docTypes),
     'POST /api/v1/services': (_u: URL, init: RequestInit) => {
       const body = JSON.parse(String(init.body))
       serviceBodies.push(body)
-      const res = opts.postService?.(body, serviceBodies.length)
+      const res = opts.postService?.(body, serviceBodies.length, services)
       if (res) return res
-      const created = { ...service, id: 50, name: body.name, code: body.code, fee_type: body.fee_type, default_service_fee: body.default_service_fee ?? null }
+      // The real server refuses a code that is already taken.
+      if (services.some((x) => x.code === body.code)) return jsonResponse(409, { detail: 'A service with this code already exists.' })
+      const created = { ...service, id: 49 + services.length, name: body.name, code: body.code, fee_type: body.fee_type, default_service_fee: body.default_service_fee ?? null }
       services.push(created)
       return jsonResponse(201, created)
     },
@@ -72,7 +77,7 @@ function setup(opts: Opts = {}) {
     'POST /api/v1/auth/logout': jsonResponse(200, {}),
   }
   stubFetch(routes)
-  return { serviceBodies, reqBodies, reqListCalls: () => reqListCalls }
+  return { serviceBodies, reqBodies, services, reqListCalls: () => reqListCalls }
 }
 
 async function openForm() {
@@ -195,17 +200,14 @@ describe('New job: add a new service (admin)', () => {
     expect(serviceBodies.map((b) => b.code)).toEqual(['PASSPORT_PHOTO', 'PASSPORT_PHOTO_2', 'PASSPORT_PHOTO_3'])
   })
 
-  it('shows the server message and does not create a duplicate when the name is taken', async () => {
-    const { serviceBodies } = setup({
-      postService: () => jsonResponse(409, { detail: 'A service with this name already exists.' }),
-    })
+  it('shows any other server error at the top of the form', async () => {
+    const { serviceBodies } = setup({ postService: () => jsonResponse(500, { detail: 'Database is busy.' }) })
     renderApp('/jobs/new')
     const form = await openForm()
     await fillForm(form)
     await user.click(within(form).getByRole('button', { name: 'Save service' }))
-    expect(await within(form).findByText('A service with this name already exists.')).toBeTruthy()
+    expect(await within(form).findByText('Database is busy.')).toBeTruthy()
     expect(serviceBodies).toHaveLength(1)
-    expect(screen.getByRole('form', { name: 'Add a new service' })).toBeTruthy()
   })
 
   it('shows a 403 from the server', async () => {
@@ -222,7 +224,7 @@ describe('New job: add a new service (admin)', () => {
     let failSecond = true
     const { serviceBodies, reqBodies } = setup({
       postRequirement: (body) => (body.document_type_id === 12 && failSecond ? jsonResponse(500, { detail: 'Boom' }) : undefined),
-      existing: [{ document_type: { id: 11 } }],
+      existing: [{ document_type: { id: 11 }, sort_order: 10 }],
     })
     renderApp('/jobs/new')
     const form = await openForm()
@@ -232,6 +234,11 @@ describe('New job: add a new service (admin)', () => {
     expect(alert.textContent).toMatch(/Photo/)
     expect(serviceBodies).toHaveLength(1)
     expect(reqBodies).toHaveLength(2)
+    // The document that was saved is ticked and cannot be unticked; the failed one can.
+    const aadhaar = within(form).getByLabelText(/Aadhaar card/) as HTMLInputElement
+    expect(aadhaar.checked).toBe(true)
+    expect(aadhaar.disabled).toBe(true)
+    expect((within(form).getByLabelText('Photo') as HTMLInputElement).disabled).toBe(false)
 
     failSecond = false
     await user.click(within(form).getByRole('button', { name: 'Save service' }))
@@ -240,5 +247,119 @@ describe('New job: add a new service (admin)', () => {
     // Aadhaar was already there; only Photo was posted again.
     expect(reqBodies.map((b) => b.document_type_id)).toEqual([11, 12, 12])
     expect(reqBodies[2]).toEqual({ document_type_id: 12, allow_multiple: false, is_required: true, sort_order: 20 })
+  })
+
+  it('keeps a saved service when Cancel is pressed after a document failed, and never makes a second one', async () => {
+    const { serviceBodies, services } = setup({
+      postRequirement: () => jsonResponse(500, { detail: 'Boom' }),
+    })
+    renderApp('/jobs/new')
+    const form = await openForm()
+    await fillForm(form, 'Passport photo', ['Photo'])
+    await user.click(within(form).getByRole('button', { name: 'Save service' }))
+    await within(form).findByText(/The service was saved but some documents were not added/)
+    await user.click(within(form).getByRole('button', { name: 'Cancel' }))
+
+    // The saved service is in the list and selected, and the message says what is missing.
+    const select = screen.getByLabelText('Service') as HTMLSelectElement
+    await waitFor(() => expect(select.value).toBe('50'))
+    expect(within(select).getByRole('option', { name: 'Passport photo' })).toBeTruthy()
+    expect(screen.getByText(/Service Passport photo was saved, but these documents were not added: Photo/)).toBeTruthy()
+
+    // Adding the same name and category again reuses it: no CODE_2 service.
+    const again = await openForm()
+    await fillForm(again, 'passport photo ')
+    await user.click(within(again).getByRole('button', { name: 'Save service' }))
+    expect(await screen.findByText('Service Passport photo added with 0 documents.')).toBeTruthy()
+    expect(serviceBodies.map((b) => b.code)).toEqual(['PASSPORT_PHOTO', 'PASSPORT_PHOTO'])
+    expect(services).toHaveLength(2)
+  })
+
+  it('reuses the service when the first answer was lost and the code now clashes', async () => {
+    const { serviceBodies, reqBodies } = setup({
+      postService: (body, n, list) => {
+        if (n !== 1) return undefined
+        // The server saved it, but the answer never arrived.
+        list.push({ ...service, id: 50, name: body.name, code: body.code })
+        throw new TypeError('network down')
+      },
+    })
+    renderApp('/jobs/new')
+    const form = await openForm()
+    await fillForm(form, 'Passport photo', ['Photo'])
+    await user.click(within(form).getByRole('button', { name: 'Save service' }))
+    await within(form).findByRole('alert')
+    await user.click(within(form).getByRole('button', { name: 'Save service' }))
+    expect(await screen.findByText('Service Passport photo added with 1 document.')).toBeTruthy()
+    expect(serviceBodies.map((b) => b.code)).toEqual(['PASSPORT_PHOTO', 'PASSPORT_PHOTO'])
+    expect(reqBodies).toEqual([{ document_type_id: 12, allow_multiple: false, is_required: true, sort_order: 10 }])
+  })
+
+  it('uses a random code for a name with no Latin letters or digits', async () => {
+    const { serviceBodies } = setup()
+    renderApp('/jobs/new')
+    for (const name of ['आधार अपडेट', 'ఆధార్ అప్‌డేట్']) {
+      const form = await openForm()
+      await fillForm(form, name)
+      await user.click(within(form).getByRole('button', { name: 'Save service' }))
+      await screen.findByText(`Service ${name} added with 0 documents.`)
+    }
+    const codes = serviceBodies.map((b) => b.code as string)
+    expect(codes).toHaveLength(2)
+    for (const c of codes) expect(c).toMatch(/^SERVICE_[A-Z0-9]{6}$/)
+    expect(codes[0]).not.toBe(codes[1])
+  })
+
+  it('shows a plain message when no unique code can be found', async () => {
+    const { serviceBodies } = setup({ postService: () => jsonResponse(409, { detail: 'A service with this code already exists.' }) })
+    renderApp('/jobs/new')
+    const form = await openForm()
+    await fillForm(form)
+    await user.click(within(form).getByRole('button', { name: 'Save service' }))
+    expect(await within(form).findByText('Could not save this service. Try a slightly different name.')).toBeTruthy()
+    expect(within(form).queryByText(/code already exists/)).toBeNull()
+    expect(serviceBodies).toHaveLength(5)
+  })
+
+  it('moves focus to the Service list after saving', async () => {
+    setup()
+    renderApp('/jobs/new')
+    const form = await openForm()
+    await fillForm(form)
+    await user.click(within(form).getByRole('button', { name: 'Save service' }))
+    await screen.findByText(/added with 0 documents/)
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText('Service')))
+  })
+
+  it('clears the "added" message when another service is picked', async () => {
+    setup()
+    renderApp('/jobs/new')
+    const form = await openForm()
+    await fillForm(form)
+    await user.click(within(form).getByRole('button', { name: 'Save service' }))
+    await screen.findByText(/added with 0 documents/)
+    await user.selectOptions(screen.getByLabelText('Service'), 'RC renewal')
+    expect(screen.queryByText(/added with 0 documents/)).toBeNull()
+  })
+
+  it('cannot save while document types failed to load', async () => {
+    const { serviceBodies } = setup({ docTypesFail: true })
+    renderApp('/jobs/new')
+    const form = await openForm()
+    await fillForm(form)
+    await within(form).findByText('Could not load.')
+    const save = within(form).getByRole('button', { name: 'Save service' }) as HTMLButtonElement
+    expect(save.disabled).toBe(true)
+    await user.click(save)
+    expect(serviceBodies).toHaveLength(0)
+  })
+
+  it('counts a half-filled add form as unsaved work', async () => {
+    setup()
+    renderApp('/jobs/new')
+    const form = await openForm()
+    await user.type(within(form).getByLabelText('Service name'), 'Draft')
+    await user.click(screen.getByRole('link', { name: 'Jobs' }))
+    expect(await screen.findByRole('alertdialog', { name: 'Leave this page?' })).toBeTruthy()
   })
 })
