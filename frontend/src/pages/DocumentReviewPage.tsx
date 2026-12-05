@@ -254,6 +254,7 @@ export function DocumentReviewPage() {
                 // A new file starts a new reading: wait for it again, and look at the new version.
                 setStarted(Date.now())
                 setSeenVersion(updated.current_version)
+                setOutcome('')
               }}
             />
           </section>

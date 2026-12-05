@@ -593,6 +593,37 @@ describe('document actions', () => {
     expect((forms[0].get('file') as File).name).toBe('new.pdf')
   })
 
+  it('clears the "Document rejected" notice once the file is replaced', async () => {
+    let version = 1
+    const v = makeDoc().versions[0]
+    setup({
+      extra: {
+        'GET /api/v1/documents/90': () =>
+          jsonResponse(200, makeDoc({ current_version: version, status: version > 1 ? 'uploaded' : 'needs_review', versions: version > 1 ? [v, { ...v, version }] : [v] })),
+        'GET /api/v1/documents/90/ocr': () => jsonResponse(200, makeOcr({ document_version: version })),
+        'POST /api/v1/documents/90/reject': () => jsonResponse(200, makeDoc({ status: 'rejected', rejection_reason: 'Blurry' })),
+        'POST /api/v1/documents/90/versions': () => {
+          version = 2
+          return jsonResponse(201, makeDoc({ current_version: 2, status: 'uploaded' }))
+        },
+      },
+    })
+    renderApp('/documents/90')
+    await user.click(await screen.findByRole('button', { name: 'Reject...' }))
+    const reject = await screen.findByRole('alertdialog', { name: 'Reject document' })
+    await user.type(within(reject).getByLabelText('Reason for rejecting'), 'Blurry')
+    await user.click(within(reject).getByRole('button', { name: 'Reject document' }))
+    expect(await screen.findByText(/Document rejected\. The employee can upload a new file\./)).toBeTruthy()
+
+    await user.click(screen.getByRole('button', { name: /^Replace/ }))
+    const dialog = await screen.findByRole('alertdialog', { name: 'Replace file' })
+    await user.upload(within(dialog).getByLabelText('New file'), new File(['abc'], 'new.pdf', { type: 'application/pdf' }))
+    await user.type(within(dialog).getByLabelText('Why is the file being replaced?'), 'Sharper scan')
+    await user.click(within(dialog).getByRole('button', { name: 'Replace file' }))
+    expect(await screen.findByText(/New file uploaded/)).toBeTruthy()
+    expect(screen.queryByText(/Document rejected/)).toBeNull()
+  })
+
   it('closes a dialog with Escape and returns focus to the button that opened it', async () => {
     replaceSetup(employeeUser)
     renderApp('/documents/90')
