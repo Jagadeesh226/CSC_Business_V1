@@ -7,6 +7,7 @@ import { Field } from './Field'
 import { ErrorNotice, Loading } from './Status'
 
 const MAX_CODE_TRIES = 5
+const SWITCHED_OFF = 'A service with this name exists but is switched off. Ask an admin to switch it on in Admin → Services.'
 const UNIQUE_FAILED = 'Could not save this service. Try a slightly different name.'
 
 /** Six random upper-case letters or digits, for names that give no usable code. */
@@ -111,14 +112,23 @@ export function AddServiceForm({
         if (!(err instanceof ApiError) || err.status !== 409) throw err
         // A taken name is refused outright: nothing to retry.
         if (/name/i.test(err.message) && !/code/i.test(err.message)) {
-          setNameTaken('A service with this name already exists. Pick it from the list instead.')
+          const all = await api.get('/api/v1/services')
+          const sameName = all.filter((s) => s.name.trim().toLowerCase() === trimmed.toLowerCase())
+          const switchedOff = sameName.length > 0 && sameName.every((s) => !s.is_active)
+          setNameTaken(switchedOff ? SWITCHED_OFF : 'A service with this name already exists. Pick it from the list instead.')
           return 'name-taken'
         }
         // A taken code may be this very service, saved by an earlier try whose answer was lost
         // (or before the form was closed). Reuse it rather than make a second one.
         const all = await api.get('/api/v1/services')
-        const same = all.find((s) => s.category.id === Number(categoryId) && s.name.trim().toLowerCase() === trimmed.toLowerCase())
+        const matches = all.filter((s) => s.category.id === Number(categoryId) && s.name.trim().toLowerCase() === trimmed.toLowerCase())
+        const same = matches.find((s) => s.is_active)
         if (same) return { service: same, fresh: false }
+        // Only a switched-off service has this name: never add documents to it or make a twin.
+        if (matches.length > 0) {
+          setNameTaken(SWITCHED_OFF)
+          return 'name-taken'
+        }
       }
     }
     return null

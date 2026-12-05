@@ -222,6 +222,39 @@ describe('New job: add a new service (admin)', () => {
     expect(screen.getByRole('form', { name: 'Add a new service' })).toBeTruthy()
   })
 
+  it('does not reuse a switched-off service after a code clash, and says so at the name field', async () => {
+    const { serviceBodies, reqBodies } = setup({
+      postService: (body, n, list) => {
+        if (n !== 1) return undefined
+        list.push({ ...service, id: 60, name: body.name, code: body.code, is_active: false })
+        return jsonResponse(409, { detail: 'A service with this code already exists.' })
+      },
+    })
+    renderApp('/jobs/new')
+    const form = await openForm()
+    await fillForm(form, 'Passport photo', ['Photo'])
+    await user.click(within(form).getByRole('button', { name: 'Save service' }))
+    expect(await within(form).findByText(/exists but is switched off/)).toBeTruthy()
+    expect(serviceBodies).toHaveLength(1)
+    expect(reqBodies).toHaveLength(0)
+  })
+
+  it('says a taken name is switched off when the same-named service is inactive', async () => {
+    const { serviceBodies } = setup({
+      postService: (body, _n, list) => {
+        list.push({ ...service, id: 60, name: body.name, code: 'OTHER', is_active: false })
+        return jsonResponse(409, { detail: 'A service with this name already exists.' })
+      },
+    })
+    renderApp('/jobs/new')
+    const form = await openForm()
+    await fillForm(form)
+    await user.click(within(form).getByRole('button', { name: 'Save service' }))
+    expect(await within(form).findByText(/exists but is switched off/)).toBeTruthy()
+    expect(within(form).queryByText(/Pick it from the list/)).toBeNull()
+    expect(serviceBodies).toHaveLength(1)
+  })
+
   it('a service that needs a vehicle sends requires_vehicle and shows the vehicle field in step 3', async () => {
     const { serviceBodies } = setup()
     renderApp('/jobs/new')
