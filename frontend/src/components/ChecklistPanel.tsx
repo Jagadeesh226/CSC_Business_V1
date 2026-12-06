@@ -25,6 +25,25 @@ function messageOf(err: unknown): string {
   return err instanceof ApiError ? err.message : 'Something went wrong. Please try again.'
 }
 
+/**
+ * Earlier documents of the customer that may be linked to this item, newest first.
+ * Types that need checking: verified documents only. No-check types (photos):
+ * any upload that is not archived, rejected or blocked from reuse.
+ */
+function reuseCandidates(item: ChecklistItem, docs: DocumentRead[]): DocumentRead[] {
+  const fits = docs.filter(
+    (d) =>
+      d.document_type?.id === item.document_type_id &&
+      !d.archived_at &&
+      !item.documents.some((x) => x.id === d.id) &&
+      (item.needs_verification
+        ? d.reusable && d.status === 'verified'
+        : d.status !== 'rejected' && !d.reuse_block_reason),
+  )
+  if (item.needs_verification) return fits
+  return [...fits].sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at))
+}
+
 interface Props {
   jobId: number
   customerId: number
@@ -181,14 +200,7 @@ export function ChecklistPanel({ jobId, customerId, canChange, onBusyChange }: P
             canChange={canChange}
             uploadingName={uploading[item.id]}
             error={errors[item.id]}
-            candidates={(customerDocs.data ?? []).filter(
-              (d) =>
-                d.reusable &&
-                d.status === 'verified' &&
-                !d.archived_at &&
-                d.document_type?.id === item.document_type_id &&
-                !item.documents.some((x) => x.id === d.id),
-            )}
+            candidates={reuseCandidates(item, customerDocs.data ?? [])}
             linking={link.isPending && link.variables?.itemId === item.id}
             onUpload={(file) => void upload(item, file)}
             onReuse={(documentId) => link.mutate({ itemId: item.id, documentId })}
@@ -285,13 +297,15 @@ function ChecklistRow({
           </div>
           {candidates.length > 0 && (
             <div className="field">
-              <label htmlFor={`${id}-reuse`}>Reuse a verified {item.document_type_name}</label>
+              <label htmlFor={`${id}-reuse`}>{item.needs_verification ? `Reuse a verified ${item.document_type_name}` : `Reuse an earlier ${item.document_type_name}`}</label>
               <div className="inline">
                 <select id={`${id}-reuse`} value={reuseId} onChange={(e) => setReuseId(e.target.value)}>
                   <option value="">Choose a document</option>
                   {candidates.map((d) => (
                     <option key={d.id} value={d.id}>
-                      {d.filename} (verified {formatDate(d.verified_at)})
+                      {item.needs_verification
+                        ? `${d.filename} (verified ${formatDate(d.verified_at)})`
+                        : `${d.filename} (uploaded ${formatDate(d.created_at)})`}
                     </option>
                   ))}
                 </select>
