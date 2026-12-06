@@ -256,6 +256,33 @@ class CustomerTests(unittest.TestCase):
         self.assertEqual(st.find_vehicle(api, "GA07T1001")["id"], 9)
 
 
+class CatalogueApi:
+    """Empty catalogue; records what the script creates."""
+
+    def __init__(self):
+        self.posts: list[tuple] = []
+        self._next = 0
+
+    def get(self, path, **query):
+        return []
+
+    def post(self, path, body=None):
+        self.posts.append((path, body))
+        self._next += 1
+        return {"id": self._next, **(body or {})}
+
+
+class CatalogueTests(unittest.TestCase):
+    def test_only_the_photo_skips_checking(self):
+        api = CatalogueApi()
+        st.ensure_catalogue(api, [])
+        types = {b["code"]: b for p, b in api.posts if p == "/api/v1/document-types"}
+        self.assertIs(types["PHOTO"]["needs_verification"], False)
+        others = [b["needs_verification"] for c, b in types.items() if c != "PHOTO"]
+        self.assertTrue(others)
+        self.assertTrue(all(v is True for v in others))
+
+
 class TrialShTests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()

@@ -646,6 +646,10 @@
             "title": "Is Required",
             "type": "boolean"
           },
+          "needs_verification": {
+            "title": "Needs Verification",
+            "type": "boolean"
+          },
           "sensitivity": {
             "$ref": "#/components/schemas/Sensitivity"
           },
@@ -661,6 +665,7 @@
           "sensitivity",
           "is_required",
           "allow_multiple",
+          "needs_verification",
           "state",
           "documents"
         ],
@@ -703,7 +708,8 @@
           "missing",
           "pending",
           "rejected",
-          "verified"
+          "verified",
+          "received"
         ],
         "title": "ChecklistState",
         "type": "string"
@@ -1816,6 +1822,11 @@
             "title": "Name",
             "type": "string"
           },
+          "needs_verification": {
+            "default": true,
+            "title": "Needs Verification",
+            "type": "boolean"
+          },
           "ocr_fields": {
             "default": [],
             "items": {
@@ -1883,6 +1894,10 @@
             "title": "Name",
             "type": "string"
           },
+          "needs_verification": {
+            "title": "Needs Verification",
+            "type": "boolean"
+          },
           "ocr_fields": {
             "items": {
               "$ref": "#/components/schemas/OcrField"
@@ -1915,6 +1930,7 @@
           "description",
           "sensitivity",
           "ocr_fields",
+          "needs_verification",
           "is_active",
           "sort_order"
         ],
@@ -1986,6 +2002,17 @@
               }
             ],
             "title": "Name"
+          },
+          "needs_verification": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Needs Verification"
           },
           "ocr_fields": {
             "anyOf": [
