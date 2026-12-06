@@ -6,6 +6,7 @@ import { formatDate } from '../lib/format'
 import {
   checklistStateLabel,
   documentStatusLabel,
+  documentStatusText,
   isReading,
   pollConfig,
   reviewPath,
@@ -146,7 +147,7 @@ export function ChecklistPanel({ jobId, customerId, canChange, onBusyChange }: P
         <strong>
           {data.required_verified} of {data.required_total}
         </strong>{' '}
-        required documents verified.{data.complete ? ' The checklist is complete.' : ''}
+        required documents ready.{data.complete ? ' The checklist is complete.' : ''}
       </p>
       {reading && (
         <p role="status" className="hint">
@@ -239,7 +240,7 @@ function ChecklistRow({
               </span>
               <span>
                 <span className="status-text" role={item.needs_verification && isReading(d.status) ? 'status' : undefined}>
-                  {item.needs_verification && isReading(d.status) ? `${documentStatusLabel(d.status)}...` : documentStatusLabel(d.status)}
+                  {item.needs_verification && isReading(d.status) ? `${documentStatusLabel(d.status)}...` : documentStatusText(d.status, item.needs_verification)}
                 </span>
                 {' '}
                 <Link to={reviewPath(d.id)}>

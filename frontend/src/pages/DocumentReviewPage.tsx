@@ -3,7 +3,7 @@ import { Link, useParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useMe } from '../auth/useAuth'
 import { ApiError, api } from '../lib/api'
-import { documentStatusLabel, invalidateDocument, isProcessing, pollConfig, reviewErrorMessage } from '../lib/documents'
+import { documentStatusLabel, documentStatusText, invalidateDocument, isProcessing, pollConfig, reviewErrorMessage } from '../lib/documents'
 import { formatDate, formatDateTime } from '../lib/format'
 import { useJobsCancelled } from '../lib/useJobsCancelled'
 import type { CustomerField, DocumentDetail, OcrRead } from '../lib/types'
@@ -173,7 +173,7 @@ export function DocumentReviewPage() {
           <div>
             <dt>Status</dt>
             <dd>
-              {documentStatusLabel(d.status)}
+              {documentStatusText(d.status, !noCheck)}
               {d.archived_at ? ' (archived)' : ''}
             </dd>
           </div>

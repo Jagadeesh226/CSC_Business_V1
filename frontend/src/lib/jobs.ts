@@ -9,7 +9,7 @@ export function documentProgressText(job: Job): string {
   const p = job.document_progress
   if (!p) return '-'
   if (p.required_total === 0) return 'No documents needed'
-  const parts = [`${p.verified} of ${p.required_total} verified`]
+  const parts = [`${p.verified} of ${p.required_total} ready`]
   if (p.processing > 0) parts.push(`${p.processing} being read`)
   if (p.to_review > 0) parts.push(`${p.to_review} to review`)
   if (p.rejected > 0) parts.push(`${p.rejected} rejected`)

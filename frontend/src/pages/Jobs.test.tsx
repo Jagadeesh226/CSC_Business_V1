@@ -33,7 +33,7 @@ describe('jobs page', () => {
     const row = await screen.findByRole('row', { name: /J-0021/ })
     expect(within(row).getByText('In progress')).toBeTruthy()
     expect(within(row).getByText('05-12-2026')).toBeTruthy()
-    expect(within(row).getByText(/0 of 1 verified, 1 missing/)).toBeTruthy()
+    expect(within(row).getByText(/0 of 1 ready, 1 missing/)).toBeTruthy()
     expect(within(row).getByText(/Part paid/)).toBeTruthy()
     expect(within(row).getByText(/₹1,000\.00/)).toBeTruthy()
     expect(within(row).getByText('Ravi Employee')).toBeTruthy()
@@ -223,13 +223,13 @@ describe('job detail', () => {
       expect(screen.queryByRole('button', { name: 'Mark as submitted' })).toBeNull()
     })
 
-    const refusal = jsonResponse(422, { detail: 'Required documents are not verified yet: Aadhaar card.' })
+    const refusal = jsonResponse(422, { detail: 'Required documents are not ready yet: Aadhaar card.' })
 
     it('shows the server message when submitting without verified documents; employees cannot override', async () => {
       stubFetch(detailRoutes(employeeUser, makeJob(), { 'POST /api/v1/jobs/21/status': refusal }))
       renderApp('/jobs/21')
       await user.click(await screen.findByRole('button', { name: 'Mark as submitted' }))
-      expect((await screen.findByRole('alert')).textContent).toContain('Required documents are not verified yet: Aadhaar card.')
+      expect((await screen.findByRole('alert')).textContent).toContain('Required documents are not ready yet: Aadhaar card.')
       expect(screen.queryByRole('button', { name: /Override/ })).toBeNull()
     })
 

@@ -296,6 +296,53 @@ describe('document types: needs checking', () => {
   })
 })
 
+describe('document types: types that OCR reads', () => {
+  const locked = 'Types that OCR reads always need checking.'
+
+  it('keeps the checkbox ticked and disabled once the type has OCR fields or a vehicle role, and sends true', async () => {
+    const fn = setup({ 'POST /api/v1/document-types': jsonResponse(201, docTypes[0]) })
+    renderApp('/services?tab=document-types')
+    await user.click(await screen.findByRole('button', { name: 'Add document type' }))
+    const dialog = screen.getByRole('dialog')
+    const box = within(dialog).getByRole('checkbox', { name: 'Needs checking' }) as HTMLInputElement
+    expect(box.disabled).toBe(false)
+    await user.type(within(dialog).getByLabelText('Name'), 'Licence')
+    await user.type(within(dialog).getByLabelText('Code'), 'DL')
+    await user.click(box) // unticked
+    expect(box.checked).toBe(false)
+    await user.click(within(dialog).getByRole('button', { name: 'Add field' }))
+    expect(box.disabled).toBe(true)
+    expect(box.checked).toBe(true)
+    expect(within(dialog).getByText(locked)).toBeTruthy()
+    await user.type(within(dialog).getByLabelText('Field 1 key'), 'number')
+    await user.type(within(dialog).getByLabelText('Field 1 label'), 'Number')
+    await user.click(within(dialog).getByRole('button', { name: 'Add document type' }))
+    await waitFor(() => expect(calls(fn, 'POST', '/api/v1/document-types')).toHaveLength(1))
+    expect(body(calls(fn, 'POST', '/api/v1/document-types')[0]).needs_verification).toBe(true)
+  })
+
+  it('is disabled for a type with a vehicle role', async () => {
+    setup()
+    renderApp('/services?tab=document-types')
+    await user.click(await screen.findByRole('button', { name: 'Add document type' }))
+    const dialog = screen.getByRole('dialog')
+    await user.selectOptions(within(dialog).getByLabelText('Vehicle role'), 'registration_certificate')
+    expect((within(dialog).getByRole('checkbox', { name: 'Needs checking' }) as HTMLInputElement).disabled).toBe(true)
+  })
+
+  it('shows the server refusal', async () => {
+    setup({ 'POST /api/v1/document-types': jsonResponse(422, { detail: 'Only document types that OCR does not read can skip checking.' }) })
+    renderApp('/services?tab=document-types')
+    await user.click(await screen.findByRole('button', { name: 'Add document type' }))
+    const dialog = screen.getByRole('dialog')
+    await user.type(within(dialog).getByLabelText('Name'), 'Photo')
+    await user.type(within(dialog).getByLabelText('Code'), 'PHOTO')
+    await user.click(within(dialog).getByRole('checkbox', { name: 'Needs checking' }))
+    await user.click(within(dialog).getByRole('button', { name: 'Add document type' }))
+    expect(await within(dialog).findByText(/Only document types that OCR does not read can skip checking/)).toBeTruthy()
+  })
+})
+
 describe('service documents', () => {
   it('lists the requirements with required or optional and the status', async () => {
     setup({

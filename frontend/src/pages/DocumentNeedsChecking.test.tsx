@@ -93,6 +93,7 @@ describe('checklist: received items and document links', () => {
     renderApp('/jobs/21')
     expect(await screen.findByRole('link', { name: /^View\s*photo\.jpg/ })).toBeTruthy()
     expect(screen.queryByRole('link', { name: /^Review/ })).toBeNull()
+    expect(screen.queryByText('Ready for review')).toBeNull()
   })
 
   it('lets the job be submitted when the only open required item is a received photo', async () => {
