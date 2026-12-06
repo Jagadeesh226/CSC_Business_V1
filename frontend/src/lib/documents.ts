@@ -31,11 +31,17 @@ export function documentStatusLabel(status: string): string {
   return DOCUMENT_STATUS[status] ?? status
 }
 
+/** Status text for a document; one that needs no checking is never "ready for review". */
+export function documentStatusText(status: string, needsVerification: boolean): string {
+  return !needsVerification && status === 'needs_review' ? DOCUMENT_STATUS.uploaded : documentStatusLabel(status)
+}
+
 const CHECKLIST_STATE: Record<string, string> = {
   missing: 'Missing',
   pending: 'Waiting for verification',
   rejected: 'Rejected',
   verified: 'Verified',
+  received: 'Received (no check needed)',
 }
 export function checklistStateLabel(state: string): string {
   return CHECKLIST_STATE[state] ?? state

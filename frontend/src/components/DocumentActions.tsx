@@ -13,6 +13,7 @@ export function DocumentActions({
   isAdmin,
   version,
   readOnly = false,
+  noCheck = false,
   onChanged,
 }: {
   doc: DocLike
@@ -21,6 +22,8 @@ export function DocumentActions({
   version?: number
   /** Every job using this document was cancelled: download only. */
   readOnly?: boolean
+  /** The type needs no checking: a new file is simply received. */
+  noCheck?: boolean
   onChanged?: (updated: DocumentDetail) => void
 }) {
   const qc = useQueryClient()
@@ -41,7 +44,7 @@ export function DocumentActions({
       form.append('change_reason', reason)
       return api.postForm('/api/v1/documents/{document_id}/versions', { params: { document_id: doc.id }, form })
     },
-    onSuccess: (d) => finish('New file uploaded. The document needs to be checked again.', d),
+    onSuccess: (d) => finish(noCheck ? 'New file uploaded.' : 'New file uploaded. The document needs to be checked again.', d),
   })
   const archive = useMutation({
     mutationFn: (reason: string) =>

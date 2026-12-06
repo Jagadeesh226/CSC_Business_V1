@@ -281,6 +281,7 @@ export function ServicesPage() {
                       <th scope="col">Document type</th>
                       <th scope="col">Code</th>
                       <th scope="col">Sensitivity</th>
+                      <th scope="col">Needs checking</th>
                       <th scope="col">Vehicle role</th>
                       <th scope="col">OCR fields</th>
                       <th scope="col">Status</th>
@@ -293,6 +294,7 @@ export function ServicesPage() {
                         <td>{t.name}</td>
                         <td>{t.code}</td>
                         <td>{t.sensitivity === 'sensitive' ? 'Sensitive' : 'Normal'}</td>
+                        <td>{t.needs_verification ? 'Yes' : 'No'}</td>
                         <td>{t.vehicle_role === 'registration_certificate' ? 'Registration certificate' : '-'}</td>
                         <td>{t.ocr_fields.length}</td>
                         <td>

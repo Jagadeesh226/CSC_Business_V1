@@ -9,7 +9,7 @@ import { Field } from './Field'
 const message = (err: unknown) => (err instanceof ApiError ? err.message : 'Something went wrong. Please try again.')
 
 // The server's refusal text (backend job_service): only this one can be overridden.
-const DOCUMENTS_NOT_VERIFIED = 'Required documents are not verified yet'
+const DOCUMENTS_NOT_VERIFIED = 'Required documents are not ready yet'
 
 const ACTION_LABELS: Record<string, string> = {
   in_progress: 'Start work',

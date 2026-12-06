@@ -214,6 +214,33 @@ describe('customer profile', () => {
     expect(screen.getByRole('link', { name: 'New job for this customer' }).getAttribute('href')).toBe('/jobs/new?customer_id=7')
   })
 
+  it('says View, and "Uploaded", for a document of a type that needs no checking, Review for the others', async () => {
+    const docOf = (id: number, typeId: number, name: string) => ({
+      id,
+      customer_id: 7,
+      document_type: { id: typeId, code: `t${typeId}`, name: `Type ${typeId}`, sensitivity: 'normal' },
+      filename: name,
+      status: 'needs_review',
+      created_at: '2026-11-20T00:00:00Z',
+      job_ids: [],
+      archived_at: null,
+    })
+    const type = (id: number, needs: boolean) => ({ id, code: `t${id}`, name: `Type ${id}`, description: null, sensitivity: 'normal', needs_verification: needs, ocr_fields: [], is_active: true, sort_order: id })
+    stubFetch({
+      ...base,
+      'GET /api/v1/document-types': [type(11, true), type(15, false)],
+      'GET /api/v1/customers/7/documents': [docOf(90, 11, 'checked.pdf'), docOf(95, 15, 'photo.jpg')],
+    })
+    renderApp('/customers/7?tab=documents')
+    const photo = await screen.findByRole('row', { name: /photo\.jpg/ })
+    await waitFor(() => expect(within(photo).getByRole('link', { name: /^View/ })).toBeTruthy())
+    expect(within(photo).getByText('Uploaded')).toBeTruthy()
+    expect(within(photo).queryByRole('link', { name: /^Review/ })).toBeNull()
+    const checked = screen.getByRole('row', { name: /checked\.pdf/ })
+    expect(within(checked).getByRole('link', { name: /^Review/ })).toBeTruthy()
+    expect(within(checked).getByText('Ready for review')).toBeTruthy()
+  })
+
   it('shows documents with a review link where needed', async () => {
     stubFetch({
       ...base,

@@ -390,7 +390,7 @@ describe('upload validation', () => {
     await user.selectOptions(await screen.findByLabelText('Reuse a verified Aadhaar card'), '70')
     await user.click(screen.getByRole('button', { name: 'Use this document' }))
     await waitFor(() => expect(linked).toEqual({ document_id: 70 }))
-    await waitFor(() => expect(screen.getByText(/required documents verified/).textContent).toContain('1 of 1'))
+    await waitFor(() => expect(screen.getByText(/required documents ready/).textContent).toContain('1 of 1'))
   })
 })
 

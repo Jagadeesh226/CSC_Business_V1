@@ -3,7 +3,7 @@ import { Link, useParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useMe } from '../auth/useAuth'
 import { ApiError, api } from '../lib/api'
-import { documentStatusLabel, invalidateDocument, isProcessing, pollConfig, reviewErrorMessage } from '../lib/documents'
+import { documentStatusLabel, documentStatusText, invalidateDocument, isProcessing, pollConfig, reviewErrorMessage } from '../lib/documents'
 import { formatDate, formatDateTime } from '../lib/format'
 import { useJobsCancelled } from '../lib/useJobsCancelled'
 import type { CustomerField, DocumentDetail, OcrRead } from '../lib/types'
@@ -77,6 +77,18 @@ export function DocumentReviewPage() {
   // A document whose every job was cancelled is read-only. If any job cannot be read (for
   // example an employee not assigned to it) we cannot tell, and the server's refusal is shown.
   const { loading: jobsLoading, allCancelled: allJobsCancelled } = useJobsCancelled(doc.data?.job_ids ?? [])
+
+  // Whether this type needs checking is on the document type list (any signed-in user can read
+  // it), not on the document. If the list cannot be read we show the controls and rely on the
+  // server's own refusal.
+  const docTypes = useQuery({
+    queryKey: ['document-types', 'admin'],
+    queryFn: () => api.get('/api/v1/document-types'),
+    enabled: doc.isSuccess,
+  })
+  const typeId = doc.data?.document_type?.id
+  const noCheck = typeId !== undefined && docTypes.data?.find((t) => t.id === typeId)?.needs_verification === false
+  const typesLoading = doc.isSuccess && typeId !== undefined && docTypes.isPending
 
   const retry = useMutation({
     mutationFn: () => api.post('/api/v1/documents/{document_id}/ocr/retry', { params: { document_id: documentId } }),
@@ -161,7 +173,7 @@ export function DocumentReviewPage() {
           <div>
             <dt>Status</dt>
             <dd>
-              {documentStatusLabel(d.status)}
+              {documentStatusText(d.status, !noCheck)}
               {d.archived_at ? ' (archived)' : ''}
             </dd>
           </div>
@@ -246,7 +258,14 @@ export function DocumentReviewPage() {
             </section>
           )}
           {!stale && jobsLoading && <Loading label="Checking the jobs this document belongs to..." />}
-          {!stale && !jobsLoading && !allJobsCancelled && <ReviewPanel
+          {!stale && !jobsLoading && !allJobsCancelled && typesLoading && <Loading label="Loading the document type..." />}
+          {!stale && !jobsLoading && !allJobsCancelled && !typesLoading && noCheck && (
+            <section className="section">
+              <h2>Review</h2>
+              <p>This document does not need checking. You can view it or replace it.</p>
+            </section>
+          )}
+          {!stale && !jobsLoading && !allJobsCancelled && !typesLoading && !noCheck && <ReviewPanel
             doc={d}
             ocr={ocr}
             onVerified={(o: ReviewOutcome) => {
@@ -268,13 +287,14 @@ export function DocumentReviewPage() {
             retrying={retry.isPending}
             retryError={retry.error}
           />}
-          {!stale && !jobsLoading && !allJobsCancelled && <VehicleIntakePanel key={`${d.id}-${d.current_version}`} doc={d} enabled={ocr.data?.ocr_status === 'completed' && ocr.data.document_version === d.current_version} />}
+          {!stale && !jobsLoading && !allJobsCancelled && !typesLoading && !noCheck && <VehicleIntakePanel key={`${d.id}-${d.current_version}`} doc={d} enabled={ocr.data?.ocr_status === 'completed' && ocr.data.document_version === d.current_version} />}
           <section className="section" aria-label="Document actions">
             <h2>File</h2>
             <DocumentActions
               doc={d}
               isAdmin={isAdmin}
               readOnly={allJobsCancelled || jobsLoading}
+              noCheck={noCheck}
               onChanged={(updated) => {
                 // A new file starts a new reading: wait for it again, and look at the new version.
                 setStarted(Date.now())

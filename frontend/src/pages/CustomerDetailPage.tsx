@@ -3,7 +3,7 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useMe } from '../auth/useAuth'
 import { ApiError, api } from '../lib/api'
-import { documentStatusLabel, reviewPath, uploadDocument } from '../lib/documents'
+import { documentStatusText, reviewPath, uploadDocument } from '../lib/documents'
 import { ACCEPT, validateUpload } from '../lib/files'
 import { formatDate, formatDateTime, formatMoney } from '../lib/format'
 import { expiryLabel } from '../lib/vehicles'
@@ -207,6 +207,12 @@ function CustomerDocuments({ customerId }: { customerId: number }) {
     queryKey: ['customer', customerId, 'documents'],
     queryFn: () => api.get('/api/v1/customers/{customer_id}/documents', { params: { customer_id: customerId } }),
   })
+  // Which types need no checking. If the list cannot be read, every document is treated as needing a check.
+  const allTypes = useQuery({
+    queryKey: ['document-types', 'admin'],
+    queryFn: () => api.get('/api/v1/document-types'),
+  })
+  const needsCheck = (d: DocumentRead) => allTypes.data?.find((t) => t.id === d.document_type?.id)?.needs_verification !== false
   return (
     <div>
       <UploadDocument customerId={customerId} />
@@ -245,16 +251,13 @@ function CustomerDocuments({ customerId }: { customerId: number }) {
                         ))}
                   </td>
                   <td>
-                    <span className="status-text">{documentStatusLabel(d.status)}</span>
+                    <span className="status-text">{documentStatusText(d.status, needsCheck(d))}</span>
                     {d.archived_at && <span className="hint"> (archived)</span>}
-                    {d.status === 'needs_review' && (
-                      <>
-                        {' '}
-                        <Link to={reviewPath(d.id)}>
-                          Review<span className="visually-hidden"> {d.filename}</span>
-                        </Link>
-                      </>
-                    )}
+                    {' '}
+                    <Link to={reviewPath(d.id)}>
+                      {d.status === 'needs_review' && needsCheck(d) ? 'Review' : 'View'}
+                      <span className="visually-hidden"> {d.filename}</span>
+                    </Link>
                   </td>
                   <td>
                     <Link to={reviewPath(d.id)} className="btn">

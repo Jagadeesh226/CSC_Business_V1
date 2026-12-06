@@ -6,6 +6,7 @@ import { formatDate } from '../lib/format'
 import {
   checklistStateLabel,
   documentStatusLabel,
+  documentStatusText,
   isReading,
   pollConfig,
   reviewPath,
@@ -14,6 +15,11 @@ import {
 import { ACCEPT, validateUpload } from '../lib/files'
 import type { ChecklistItem, ChecklistResponse, DocumentRead } from '../lib/types'
 import { ErrorNotice, Loading } from './Status'
+
+/** A document of a no-check type stays "uploaded" for good: it is never being read. */
+function itemReading(item: ChecklistItem): boolean {
+  return item.needs_verification && item.documents.some((d) => isReading(d.status))
+}
 
 function messageOf(err: unknown): string {
   return err instanceof ApiError ? err.message : 'Something went wrong. Please try again.'
@@ -42,7 +48,7 @@ export function ChecklistPanel({ jobId, customerId, canChange, onBusyChange }: P
     // Keep checking while any document is being read; stop when done, after a few
     // minutes, or when this panel is closed.
     refetchInterval: (query) => {
-      const anyReading = query.state.data?.items.some((i) => i.documents.some((d) => isReading(d.status))) ?? false
+      const anyReading = query.state.data?.items.some(itemReading) ?? false
       return anyReading && !timedOut ? pollConfig.ms : false
     },
   })
@@ -58,7 +64,7 @@ export function ChecklistPanel({ jobId, customerId, canChange, onBusyChange }: P
     onBusyChange?.(busy)
   }, [busy, onBusyChange])
 
-  const reading = checklist.data?.items.some((i) => i.documents.some((d) => isReading(d.status))) ?? false
+  const reading = checklist.data?.items.some(itemReading) ?? false
   useEffect(() => {
     if (!reading) return
     const t = setTimeout(() => setTimedOut(true), pollConfig.maxMs)
@@ -141,7 +147,7 @@ export function ChecklistPanel({ jobId, customerId, canChange, onBusyChange }: P
         <strong>
           {data.required_verified} of {data.required_total}
         </strong>{' '}
-        required documents verified.{data.complete ? ' The checklist is complete.' : ''}
+        required documents ready.{data.complete ? ' The checklist is complete.' : ''}
       </p>
       {reading && (
         <p role="status" className="hint">
@@ -233,17 +239,14 @@ function ChecklistRow({
                 {d.filename} <span className="hint">(version {d.current_version})</span>
               </span>
               <span>
-                <span className="status-text" role={isReading(d.status) ? 'status' : undefined}>
-                  {isReading(d.status) ? `${documentStatusLabel(d.status)}...` : documentStatusLabel(d.status)}
+                <span className="status-text" role={item.needs_verification && isReading(d.status) ? 'status' : undefined}>
+                  {item.needs_verification && isReading(d.status) ? `${documentStatusLabel(d.status)}...` : documentStatusText(d.status, item.needs_verification)}
                 </span>
-                {d.status === 'needs_review' && (
-                  <>
-                    {' '}
-                    <Link to={reviewPath(d.id)}>
-                      Review<span className="visually-hidden"> {d.filename}</span>
-                    </Link>
-                  </>
-                )}
+                {' '}
+                <Link to={reviewPath(d.id)}>
+                  {item.needs_verification && d.status === 'needs_review' ? 'Review' : 'View'}
+                  <span className="visually-hidden"> {d.filename}</span>
+                </Link>
               </span>
             </li>
           ))}

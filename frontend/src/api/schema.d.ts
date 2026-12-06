@@ -1657,6 +1657,8 @@ export interface components {
             id: number;
             /** Is Required */
             is_required: boolean;
+            /** Needs Verification */
+            needs_verification: boolean;
             sensitivity: components["schemas"]["Sensitivity"];
             state: components["schemas"]["ChecklistState"];
         };
@@ -1675,7 +1677,7 @@ export interface components {
          * ChecklistState
          * @enum {string}
          */
-        ChecklistState: "missing" | "pending" | "rejected" | "verified";
+        ChecklistState: "missing" | "pending" | "rejected" | "verified" | "received";
         /** CollectionsDay */
         CollectionsDay: {
             /** By Method */
@@ -2017,6 +2019,11 @@ export interface components {
             /** Name */
             name: string;
             /**
+             * Needs Verification
+             * @default true
+             */
+            needs_verification: boolean;
+            /**
              * Ocr Fields
              * @default []
              */
@@ -2042,6 +2049,8 @@ export interface components {
             is_active: boolean;
             /** Name */
             name: string;
+            /** Needs Verification */
+            needs_verification: boolean;
             /** Ocr Fields */
             ocr_fields: components["schemas"]["OcrField"][];
             sensitivity: components["schemas"]["Sensitivity"];
@@ -2067,6 +2076,8 @@ export interface components {
             is_active?: boolean | null;
             /** Name */
             name?: string | null;
+            /** Needs Verification */
+            needs_verification?: boolean | null;
             /** Ocr Fields */
             ocr_fields?: components["schemas"]["OcrField"][] | null;
             sensitivity?: components["schemas"]["Sensitivity"] | null;
