@@ -28,7 +28,8 @@ function messageOf(err: unknown): string {
 /**
  * Earlier documents of the customer that may be linked to this item, newest first.
  * Types that need checking: verified documents only. No-check types (photos):
- * any upload that is not archived, rejected or blocked from reuse.
+ * any live upload that the backend marks reusable (not archived, rejected or blocked).
+ * The list is newest first by first-upload time (the list has no per-version time).
  */
 function reuseCandidates(item: ChecklistItem, docs: DocumentRead[]): DocumentRead[] {
   const fits = docs.filter(
@@ -36,9 +37,8 @@ function reuseCandidates(item: ChecklistItem, docs: DocumentRead[]): DocumentRea
       d.document_type?.id === item.document_type_id &&
       !d.archived_at &&
       !item.documents.some((x) => x.id === d.id) &&
-      (item.needs_verification
-        ? d.reusable && d.status === 'verified'
-        : d.status !== 'rejected' && !d.reuse_block_reason),
+      d.reusable &&
+      (item.needs_verification ? d.status === 'verified' : d.status !== 'rejected'),
   )
   if (item.needs_verification) return fits
   return [...fits].sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at))
@@ -233,6 +233,9 @@ function ChecklistRow({
   const id = useId()
   const [reuseId, setReuseId] = useState('')
   const canAdd = canChange && (item.allow_multiple || item.documents.length === 0 || item.state === 'rejected')
+  // A filled no-check item may take a different file; the backend adds a version or
+  // relinks this job to a new document, so other jobs keep the current one.
+  const canChangeFile = !canAdd && canChange && !item.needs_verification && item.documents.length > 0
   return (
     <li className="checklist-item">
       <div className="row-between">
@@ -276,10 +279,12 @@ function ChecklistRow({
         </p>
       )}
 
-      {canAdd && !uploadingName && (
+      {(canAdd || canChangeFile) && !uploadingName && (
         <div className="checklist-actions">
           <div className="field">
-            <label htmlFor={`${id}-file`}>Upload {item.document_type_name}</label>
+            <label htmlFor={`${id}-file`}>
+              {canChangeFile ? `Upload a different ${item.document_type_name}` : `Upload ${item.document_type_name}`}
+            </label>
             <input
               id={`${id}-file`}
               type="file"
@@ -293,9 +298,10 @@ function ChecklistRow({
             />
             <span id={`${id}-help`} className="hint">
               JPEG, PNG or PDF, up to 10 MB.
+              {canChangeFile && ' Other jobs that use the current photo keep it.'}
             </span>
           </div>
-          {candidates.length > 0 && (
+          {canAdd && candidates.length > 0 && (
             <div className="field">
               <label htmlFor={`${id}-reuse`}>{item.needs_verification ? `Reuse a verified ${item.document_type_name}` : `Reuse an earlier ${item.document_type_name}`}</label>
               <div className="inline">
@@ -305,7 +311,7 @@ function ChecklistRow({
                     <option key={d.id} value={d.id}>
                       {item.needs_verification
                         ? `${d.filename} (verified ${formatDate(d.verified_at)})`
-                        : `${d.filename} (uploaded ${formatDate(d.created_at)})`}
+                        : `${d.filename} (first uploaded ${formatDate(d.created_at)})`}
                     </option>
                   ))}
                 </select>

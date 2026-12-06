@@ -593,6 +593,19 @@ describe('document actions', () => {
     expect((forms[0].get('file') as File).name).toBe('new.pdf')
   })
 
+  it('shows the refusal when an employee replaces a document that other jobs use', async () => {
+    const msg = 'This document is used by other jobs, so only an admin can replace its file. Upload a new document for this job instead.'
+    setup({ extra: { 'POST /api/v1/documents/90/versions': jsonResponse(409, { detail: msg }) } })
+    renderApp('/documents/90')
+    await screen.findByLabelText('Name')
+    await user.click(screen.getByRole('button', { name: /^Replace/ }))
+    const dialog = await screen.findByRole('alertdialog', { name: 'Replace file' })
+    await user.upload(within(dialog).getByLabelText('New file'), new File(['abc'], 'new.pdf', { type: 'application/pdf' }))
+    await user.type(within(dialog).getByLabelText('Why is the file being replaced?'), 'Sharper scan')
+    await user.click(within(dialog).getByRole('button', { name: 'Replace file' }))
+    expect(await within(dialog).findByText(msg)).toBeTruthy()
+  })
+
   it('clears the "Document rejected" notice once the file is replaced', async () => {
     let version = 1
     const v = makeDoc().versions[0]
