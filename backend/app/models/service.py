@@ -6,11 +6,13 @@ from sqlalchemy import (
     CheckConstraint,
     DateTime,
     ForeignKey,
+    Index,
     Integer,
     Numeric,
     String,
     Text,
     func,
+    text,
 )
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -32,6 +34,8 @@ class Service(Base):
             "fee_type = 'variable' OR default_service_fee IS NOT NULL",
             name="ck_services_fixed_fee_required",
         ),
+        # Names are unique regardless of letter case, inactive services too.
+        Index("uq_services_name_lower", text("lower(name)"), unique=True),
     )
 
     id: Mapped[int] = mapped_column(primary_key=True)

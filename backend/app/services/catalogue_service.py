@@ -57,6 +57,10 @@ def _audit(
     )
 
 
+def _constraint(exc: IntegrityError) -> str | None:
+    return getattr(getattr(exc.orig, "diag", None), "constraint_name", None)
+
+
 def _commit_unique(db: Session, message: str) -> None:
     try:
         db.commit()
@@ -171,13 +175,17 @@ def create_service(db: Session, data: ServiceCreate, actor: User) -> ServiceRead
     _check_category(db, data.category_id)
     if repo.code_taken(db, Service, data.code):
         raise ConflictError("A service with this code already exists.")
+    # Names are unique regardless of letter case; inactive services keep
+    # their name (reactivate the old service instead of making a twin).
+    if repo.name_taken(db, Service, data.name):
+        raise ConflictError("A service with this name already exists.")
     values = data.model_dump()
     values["fee_type"] = data.fee_type.value
     service = _add_unique(
-        db, Service(**values), "A service with this code already exists."
+        db, Service(**values), "A service with this code or name already exists."
     )
     _audit(db, "service_created", "service", service.id, actor)
-    _commit_unique(db, "A service with this code already exists.")
+    _commit_unique(db, "A service with this code or name already exists.")
     return get_service(db, service.id)
 
 
@@ -188,6 +196,10 @@ def update_service(
     if service is None:
         raise NotFoundError("Service not found.")
     changes = data.model_dump(exclude_unset=True)
+    if "name" in changes and repo.name_taken(
+        db, Service, changes["name"], exclude_id=service.id
+    ):
+        raise ConflictError("A service with this name already exists.")
     if "category_id" in changes and changes["category_id"] != service.category_id:
         _check_category(db, changes["category_id"])
     if "fee_type" in changes:
@@ -208,7 +220,14 @@ def update_service(
     changed = _apply(service, changes)
     if changed:
         _audit(db, "service_updated", "service", service.id, actor, changed)
-    db.commit()
+    try:
+        db.commit()
+    except IntegrityError as exc:
+        db.rollback()
+        # Only a racing rename is a name clash; other violations stay errors.
+        if _constraint(exc) == "uq_services_name_lower":
+            raise ConflictError("A service with this name already exists.") from None
+        raise
     return get_service(db, service_id)
 
 
