@@ -388,56 +388,96 @@ def test_unstorable_characters_are_rejected(client, category):
     assert "cannot be stored" in response.json()["detail"]
 
 
-def test_concurrent_duplicate_create_is_conflict(test_engine):
-    """Review L-1: the insert race returns 409, not 500."""
-    from sqlalchemy import text
+def test_concurrent_duplicate_create_is_conflict(test_engine, monkeypatch):
+    """Review L-1: the insert race returns 409, not 500.
+
+    Commits for real, so it uses a committed admin (the audit row's user_id
+    has a foreign key to users) and deletes only the rows it created: seeded
+    document types and other tests' data are left alone. It checks the error
+    came from the unique key on document_types.code, so a different failure
+    (say a foreign key) turned into the same ConflictError cannot pass it.
+    """
+    import threading
+
+    from sqlalchemy import delete
+    from sqlalchemy.exc import IntegrityError
     from sqlalchemy.orm import Session
 
-    from app.models import User
+    from app.models import DocumentType, User
+    from app.repositories import catalogue_repository
     from app.schemas.catalogue import DocumentTypeCreate
     from app.services import catalogue_service
     from app.services.errors import ConflictError
 
+    code = "RACE-L1-TEST"
+    email = "race-l1-admin@example.com"
+
+    def cleanup() -> None:
+        with Session(test_engine) as session:
+            user_ids = select(User.id).where(User.email == email)
+            session.execute(delete(AuditLog).where(AuditLog.user_id.in_(user_ids)))
+            session.execute(delete(DocumentType).where(DocumentType.code == code))
+            session.execute(delete(User).where(User.email == email))
+            session.commit()
+
+    cleanup()  # rows left by an earlier, interrupted run
     with Session(test_engine) as setup:
-        setup.execute(text("TRUNCATE document_types RESTART IDENTITY CASCADE"))
+        admin = User(
+            name="Race Admin",
+            email=email,
+            password_hash="not-a-real-hash",
+            role="admin",
+        )
+        setup.add(admin)
         setup.commit()
-    first = Session(test_engine, autoflush=False)
+        actor = User(id=admin.id, role="admin")
+
+    # Bypass the pre-check, as a request that passed it just before the first
+    # commit would. Patched here, in the main thread, before the race starts.
+    precheck_calls: list[str] = []
+
+    def code_not_taken(db, model, value, exclude_id=None):
+        precheck_calls.append(value)
+        return False
+
+    monkeypatch.setattr(catalogue_repository, "code_taken", code_not_taken)
+
+    result: dict[str, object] = {}
+    data = DocumentTypeCreate(code=code, name="Race")
+
+    def second() -> None:
+        with Session(test_engine, autoflush=False) as session:
+            try:
+                catalogue_service.create_document_type(session, data, actor)
+            except Exception as exc:  # noqa: BLE001
+                result["error"] = exc
+
     try:
-        actor = User(id=0, role="admin")
-        data = DocumentTypeCreate(code="RACE", name="Race")
-        # First insert holds the unique key, uncommitted.
-        from app.models import DocumentType
+        first = Session(test_engine, autoflush=False)
+        try:
+            # First insert holds the unique key, uncommitted.
+            first.add(DocumentType(code=code, name="Race"))
+            first.flush()
+            thread = threading.Thread(target=second)
+            thread.start()
+            thread.join(timeout=1)
+            # The second insert must be waiting on the first's uncommitted key.
+            assert thread.is_alive(), result
+            first.commit()
+        finally:
+            first.close()
+        thread.join(timeout=10)
+        assert not thread.is_alive()
 
-        first.add(DocumentType(code="RACE", name="Race"))
-        first.flush()
-
-        import threading
-
-        result: dict[str, object] = {}
-
-        def second():
-            with Session(test_engine, autoflush=False) as session:
-                # Bypass the pre-check, as a request that passed it just before
-                # the first commit would.
-                from app.repositories import catalogue_repository
-
-                original = catalogue_repository.code_taken
-                catalogue_repository.code_taken = lambda *a, **k: False
-                try:
-                    catalogue_service.create_document_type(session, data, actor)
-                except Exception as exc:  # noqa: BLE001
-                    result["error"] = exc
-                finally:
-                    catalogue_repository.code_taken = original
-
-        thread = threading.Thread(target=second)
-        thread.start()
-        thread.join(timeout=1)
-        first.commit()
+        assert precheck_calls == [code]
+        error = result.get("error")
+        assert isinstance(error, ConflictError), result
+        # The service raises ConflictError "from None"; the original error is
+        # still on __context__. It must be the unique key on the code column.
+        cause = error.__context__
+        assert isinstance(cause, IntegrityError), repr(cause)
+        assert cause.orig.sqlstate == "23505", repr(cause.orig)  # unique_violation
+        assert cause.orig.diag.table_name == "document_types"
+        assert cause.orig.diag.constraint_name == "ix_document_types_code"
     finally:
-        first.close()
-    thread.join(timeout=10)
-    assert isinstance(result.get("error"), ConflictError), result
-    with Session(test_engine) as cleanup:
-        cleanup.execute(text("TRUNCATE document_types RESTART IDENTITY CASCADE"))
-        cleanup.commit()
+        cleanup()
