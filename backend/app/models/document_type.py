@@ -1,7 +1,16 @@
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import Boolean, CheckConstraint, DateTime, Integer, String, Text, func
+from sqlalchemy import (
+    Boolean,
+    CheckConstraint,
+    DateTime,
+    Integer,
+    String,
+    Text,
+    func,
+    true,
+)
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -42,6 +51,13 @@ class DocumentType(Base):
     # 'registration_certificate': once OCR reads a document of this type, the
     # customer's vehicle is created or filled automatically (Phase 4.1).
     vehicle_role: Mapped[str | None] = mapped_column(String(40))
+    # Owner rule (7 Dec 2026): False for documents that are kept and shown
+    # but never checked (a passport-size photo). Such a checklist item counts
+    # as done ("received") once a document is uploaded, and its documents
+    # cannot be verified or rejected and never wait in the review queue.
+    needs_verification: Mapped[bool] = mapped_column(
+        Boolean, default=True, server_default=true(), nullable=False
+    )
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     sort_order: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     created_at: Mapped[datetime] = mapped_column(

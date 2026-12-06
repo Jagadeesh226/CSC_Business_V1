@@ -132,6 +132,26 @@ def ensure_can_review(db: Session, document: Document, user: User) -> None:
         )
 
 
+NO_CHECK_NEEDED = "This document type does not need checking."
+
+
+def needs_verification(db: Session, document_type_id: int | None) -> bool:
+    """Owner rule (7 Dec 2026): documents of a type with needs_verification
+    false are kept and shown but never checked. Read from the document type
+    itself (not the job's frozen checklist copy), so turning the setting off
+    also frees jobs already waiting on such a document."""
+    if document_type_id is None:
+        return True
+    doc_type = db.get(DocumentType, document_type_id)
+    return doc_type is None or doc_type.needs_verification
+
+
+def ensure_needs_check(db: Session, document: Document) -> None:
+    """Refuse verifying or rejecting a document that needs no check."""
+    if not needs_verification(db, document.document_type_id):
+        raise BusinessRuleError(NO_CHECK_NEEDED)
+
+
 def ensure_version(document: Document, version: int | None) -> None:
     """Refuse an action made on a version that is no longer the current
     one (a new file was uploaded while someone was reviewing)."""
@@ -529,6 +549,7 @@ def add_version(
 def apply_verify(db: Session, document: Document, jobs: list[Job], actor: User) -> None:
     """Verify an already locked document (caller commits)."""
     ensure_can_review(db, document, actor)
+    ensure_needs_check(db, document)
     if document.archived_at is not None:
         raise BusinessRuleError("An archived document cannot be verified.")
     if document.status not in (
@@ -560,6 +581,7 @@ def verify(
     document, jobs = lock_for_write(db, document_id, actor)
     ensure_version(document, version)
     ensure_can_review(db, document, actor)
+    ensure_needs_check(db, document)
     ensure_not_only_cancelled(jobs)
     # A document read by OCR is verified through the OCR review, so its
     # extracted values are always looked at (review L-6).
@@ -587,6 +609,7 @@ def apply_reject(
 ) -> None:
     """Reject an already locked document (caller commits)."""
     ensure_can_review(db, document, actor)
+    ensure_needs_check(db, document)
     # Before the shared-document flag below, which is a change too.
     ensure_not_only_cancelled(jobs)
     if document.archived_at is not None:
@@ -656,8 +679,17 @@ def archive(db: Session, document_id: int, reason: str, actor: User) -> Document
 # ---------- checklists ----------
 
 
-def _item_state(docs: list[Document]) -> ChecklistState:
+# Checklist states that count as done for ``complete`` and the submit check.
+DONE_STATES = (ChecklistState.VERIFIED, ChecklistState.RECEIVED)
+
+
+def _item_state(docs: list[Document], needs_check: bool = True) -> ChecklistState:
     statuses = {d.status for d in docs}
+    if not needs_check:
+        # Uploaded (in any live state, verified included) is enough.
+        if statuses & set(_ACTIVE_STATES):
+            return ChecklistState.RECEIVED
+        return ChecklistState.REJECTED if statuses else ChecklistState.MISSING
     if DocumentStatus.VERIFIED.value in statuses:
         return ChecklistState.VERIFIED
     if statuses & set(_ACTIVE_STATES):
@@ -672,6 +704,10 @@ def build_checklist(db: Session, job_id: int) -> ChecklistResponse:
     by_item: dict[int, list[Document]] = {i.id: [] for i in items}
     for item_id, doc in repo.documents_for_job_items(db, job_id):
         by_item.setdefault(item_id, []).append(doc)
+    checks = {
+        type_id: needs_verification(db, type_id)
+        for type_id in {i.document_type_id for i in items}
+    }
     reads = [
         ChecklistItemRead(
             id=i.id,
@@ -681,7 +717,8 @@ def build_checklist(db: Session, job_id: int) -> ChecklistResponse:
             sensitivity=i.sensitivity,
             is_required=i.is_required,
             allow_multiple=i.allow_multiple,
-            state=_item_state(by_item[i.id]),
+            needs_verification=checks[i.document_type_id],
+            state=_item_state(by_item[i.id], checks[i.document_type_id]),
             documents=[
                 ChecklistDocument(
                     id=d.id,
@@ -695,12 +732,13 @@ def build_checklist(db: Session, job_id: int) -> ChecklistResponse:
         for i in items
     ]
     required = [r for r in reads if r.is_required]
-    verified = [r for r in required if r.state == ChecklistState.VERIFIED]
+    # Done: verified, or received where no check is needed.
+    done = [r for r in required if r.state in DONE_STATES]
     return ChecklistResponse(
         items=reads,
         required_total=len(required),
-        required_verified=len(verified),
-        complete=len(required) == len(verified),
+        required_verified=len(done),
+        complete=len(required) == len(done),
     )
 
 

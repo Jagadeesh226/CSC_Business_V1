@@ -524,7 +524,7 @@ def test_submit_blocked_until_required_documents_verified(client, job):
     blocked = move(client, job["id"], "submitted")
     assert blocked.status_code == 422
     assert blocked.json()["detail"] == (
-        "Required documents are not verified yet: Aadhaar card, Photo."
+        "Required documents are not ready yet: Aadhaar card, Photo."
     )
 
     for code in ("AADHAAR", "PHOTO"):
