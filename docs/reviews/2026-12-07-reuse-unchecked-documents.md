@@ -170,3 +170,18 @@ Missing backend tests:
   - Frontend on `1ce23e2` (exported with `git archive`, `node_modules` linked from the main checkout): `vitest run` 31 files, 515 tests pass; `eslint .` clean; `tsc -p tsconfig.app.json --noEmit --types vite/client` clean.
   - Backend on `07e3604` (exported with `git archive`): `ruff check app tests` clean; `ruff format --check app tests` clean (199 files).
   - Backend tests not run (test databases in use by another run).
+
+## Resolution (7 Dec 2026)
+
+| Finding | Outcome |
+|---|---|
+| S-1 shared photo unprotected | Fixed (backend `c68b15a`): replace and reject protections apply to any document linked to two or more jobs, whatever its status. Employees cannot replace a shared photo; reject flags it instead of rejecting. Mutation caught. |
+| S-2 employee cannot undo a reused photo | Fixed without a contract change: uploading to a filled no-check item on an open job adds a version if only this job uses the photo, or creates a new document and relinks this job's item if it is shared (`document_relinked` audited). Frontend "Upload a different {type}" control (`f72e131`). Mutations caught. |
+| S-3 setting turned back on strands a job | Pinned by a test (item pending, submit refused, photo in the admin review queue). Behaviour left for the owner's open decision on live vs per-job settings. |
+| N-1 `reusable` meaning | Frontend now uses `reusable` for all types plus status and archived checks. The contract description was skipped (it would change the contract). |
+| N-2 status sets | Now aligned through `reusable` plus the rejected/archived checks. |
+| N-3 refusal text | Fixed: "This document cannot be reused." for photos. |
+| N-4 date | No current-version time in the list read; label says "first uploaded dd-mm-yyyy". |
+| N-5 audit status | Added: `document_linked` records the status at link time. |
+| N-6 to N-8 | No action needed. |
+| N-9 tests | Added: other customer 404, completed target job (employee refused, admin allowed), setting back on, shared replace refused, relink upload. |
