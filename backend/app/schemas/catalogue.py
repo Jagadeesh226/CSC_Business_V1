@@ -185,6 +185,21 @@ def check_vehicle_role(role: "VehicleRole | None", fields: list) -> None:
         )
 
 
+SKIP_CHECK_NEEDS_NO_OCR = (
+    "Only document types that OCR does not read can skip checking."
+)
+
+
+def check_needs_verification(
+    needs_verification: bool, role: "VehicleRole | None", fields: list
+) -> None:
+    """Owner rule (7 Dec 2026, review S-1): only a type OCR never reads (no
+    OCR fields, no vehicle role) may skip checking, so no reading is ever
+    left without a person to look at it."""
+    if not needs_verification and (role is not None or fields):
+        raise ValueError(SKIP_CHECK_NEEDS_NO_OCR)
+
+
 class DocumentTypeCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -194,11 +209,17 @@ class DocumentTypeCreate(BaseModel):
     sensitivity: Sensitivity = Sensitivity.NORMAL
     ocr_fields: OcrFields = []
     vehicle_role: VehicleRole | None = None
+    # False: documents of this type are kept and shown but never checked;
+    # the checklist item counts as done once one is uploaded.
+    needs_verification: bool = True
     sort_order: SortOrder = 0
 
     @model_validator(mode="after")
     def role_needs_registration(self) -> "DocumentTypeCreate":
         check_vehicle_role(self.vehicle_role, self.ocr_fields)
+        check_needs_verification(
+            self.needs_verification, self.vehicle_role, self.ocr_fields
+        )
         return self
 
 
@@ -211,6 +232,7 @@ class DocumentTypeUpdate(_NoNulls):
     sensitivity: Sensitivity | None = None
     ocr_fields: OcrFields | None = None
     vehicle_role: VehicleRole | None = None
+    needs_verification: bool | None = None
     is_active: bool | None = None
     sort_order: SortOrder | None = None
 
@@ -225,6 +247,7 @@ class DocumentTypeRead(BaseModel):
     sensitivity: Sensitivity
     ocr_fields: list[OcrField]
     vehicle_role: VehicleRole | None = None
+    needs_verification: bool
     is_active: bool
     sort_order: int
 
