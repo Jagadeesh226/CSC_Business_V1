@@ -140,8 +140,8 @@ def test_record_payment_issues_a_receipt(client, admin_user, job, db_session):
 
 
 def test_part_payments_until_paid(client, job, db_session):
-    first = pay(client, job["id"], "100", method="upi", reference_number="UTR123456")
-    second = pay(client, job["id"], "50.00", method="card", reference_number="AUTH-9")
+    first = pay(client, job["id"], "100", method="upi", reference_number="412345678901")
+    second = pay(client, job["id"], "50.00", method="card", reference_number="AUTH09")
     assert (first.status_code, second.status_code) == (201, 201)
     assert second.json()["summary"]["state"] == "paid"
     numbers = [
@@ -188,6 +188,109 @@ def test_payment_validation(client, job, body):
         headers={"Idempotency-Key": key()},
     )
     assert response.status_code == 422
+
+
+# ---------- transaction reference rules (owner rule, 6 Dec 2026) ----------
+
+
+@pytest.mark.parametrize(
+    "method, given, stored",
+    [
+        ("upi", "412345678901", "412345678901"),
+        ("upi", "4123 4567 8901", "412345678901"),
+        ("upi", " 4123-4567-8901 ", "412345678901"),
+        ("cheque", "004512", "004512"),
+        ("cheque", "004-512", "004512"),
+        ("card", "ab12cd", "AB12CD"),
+        ("card", "AB-12 CD", "AB12CD"),
+        ("card", "123456", "123456"),
+        ("bank_transfer", "hdfcr52026120612", "HDFCR52026120612"),
+        ("bank_transfer", "123456789012", "123456789012"),  # 12: shortest
+        ("bank_transfer", "A" * 22, "A" * 22),  # 22: longest
+        ("bank_transfer", "SBIN-0001 2345-6789", "SBIN000123456789"),
+        ("other", "Paid via wallet - ref 9", "Paid via wallet - ref 9"),
+        ("other", "x", "x"),
+        ("cash", None, None),
+        ("cash", "Till 2", "Till 2"),  # cash: optional, unchanged
+    ],
+)
+def test_reference_is_normalised_per_method(method, given, stored):
+    payment = PaymentCreate(amount=Decimal(10), method=method, reference_number=given)
+    assert payment.reference_number == stored
+
+
+UPI_MSG = "A UPI transaction ID must be exactly 12 digits."
+CHEQUE_MSG = "A cheque number must be exactly 6 digits."
+CARD_MSG = "A card approval code must be exactly 6 letters or digits."
+BANK_MSG = "A bank transfer reference (UTR) must be 12 to 22 letters or digits."
+REQUIRED_MSG = "A transaction reference is required unless paid in cash."
+
+
+@pytest.mark.parametrize(
+    "method, given, message",
+    [
+        ("upi", "UPI-123", UPI_MSG),
+        ("upi", "41234567890", UPI_MSG),  # 11 digits
+        ("upi", "4123456789012", UPI_MSG),  # 13 digits
+        ("upi", "41234567890A", UPI_MSG),  # a letter
+        ("upi", "4123.4567.8901", UPI_MSG),  # dots are not removed
+        ("cheque", "12345", CHEQUE_MSG),
+        ("cheque", "1234567", CHEQUE_MSG),
+        ("cheque", "12345A", CHEQUE_MSG),
+        ("card", "AUTH7", CARD_MSG),
+        ("card", "AUTH777", CARD_MSG),
+        ("card", "AB12C#", CARD_MSG),
+        ("bank_transfer", "12345678901", BANK_MSG),  # 11
+        ("bank_transfer", "A" * 23, BANK_MSG),
+        ("bank_transfer", "UTR/12345678901", BANK_MSG),
+        ("upi", "- -", UPI_MSG),  # only separators
+        ("upi", None, REQUIRED_MSG),
+        ("cheque", "   ", REQUIRED_MSG),
+        ("card", "", REQUIRED_MSG),
+        ("bank_transfer", None, REQUIRED_MSG),
+        ("other", None, REQUIRED_MSG),
+        ("other", "x" * 101, "at most 100 characters"),
+    ],
+)
+def test_reference_rules_refuse_bad_values(client, job, method, given, message):
+    body = {"amount": "10", "method": method}
+    if given is not None:
+        body["reference_number"] = given
+    response = client.post(
+        f"{API}/jobs/{job['id']}/payments",
+        json=body,
+        headers={"Idempotency-Key": key()},
+    )
+    assert response.status_code == 422
+    assert message in response.json()["detail"][0]["msg"]
+
+
+def test_normalised_reference_is_stored(client, job, db_session):
+    response = pay(client, job["id"], "10", method="card", reference_number="ab-12 cd")
+    assert response.status_code == 201, response.text
+    assert response.json()["reference_number"] == "AB12CD"
+    stored = db_session.get(Payment, response.json()["id"])
+    assert stored.reference_number == "AB12CD"
+    upi = pay(client, job["id"], "10", method="upi", reference_number="4123 4567 8901")
+    assert upi.json()["reference_number"] == "412345678901"
+
+
+def test_reference_rules_do_not_change_existing_payments(client, job, db_session):
+    """Rows saved under the old rule are read back unchanged."""
+    db_session.add(
+        Payment(
+            job_id=job["id"],
+            amount=Decimal("5.00"),
+            payment_method="upi",
+            reference_number="UPI-123",
+            status="received",
+            idempotency_key="legacy-upi-row",
+            request_hash="0" * 64,
+        )
+    )
+    db_session.flush()
+    items = client.get(f"{API}/jobs/{job['id']}/payments").json()["items"]
+    assert [p["reference_number"] for p in items] == ["UPI-123"]
 
 
 @pytest.mark.parametrize("header", [None, "short", "has space in it", "x" * 101])
@@ -253,7 +356,14 @@ def test_same_key_for_a_different_payment_is_refused(
 
     for response in (
         pay(client, job["id"], "41.00", idem=idem),  # different amount
-        pay(client, job["id"], "40.00", method="upi", reference_number="U1", idem=idem),
+        pay(
+            client,
+            job["id"],
+            "40.00",
+            method="upi",
+            reference_number="412345678901",
+            idem=idem,
+        ),
         pay(client, other_job["id"], "40.00", idem=idem),  # different job
         pay(employee, job["id"], "40.00", idem=idem),  # different person
     ):

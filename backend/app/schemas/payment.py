@@ -1,3 +1,4 @@
+import re
 from datetime import datetime
 from decimal import Decimal
 from enum import StrEnum
@@ -29,6 +30,44 @@ class PaymentStatus(StrEnum):
 Reference = Annotated[str, StringConstraints(strip_whitespace=True, max_length=100)]
 Notes = Annotated[str, StringConstraints(strip_whitespace=True, max_length=1000)]
 
+# Owner rule (6 Dec 2026): the reference's shape depends on the method.
+# Spaces and dashes are removed first, then the value is checked and stored
+# in that normalised form (letters upper-case). Cash and "other" keep their
+# earlier rules (cash: optional; other: any text up to 100 characters).
+# Checked in a validator, not a schema pattern, so the published API
+# contract does not change.
+_SEPARATORS = re.compile(r"[\s-]+")
+_REFERENCE_RULES: dict[PaymentMethod, tuple[re.Pattern[str], str]] = {
+    PaymentMethod.UPI: (
+        re.compile(r"[0-9]{12}"),
+        "A UPI transaction ID must be exactly 12 digits.",
+    ),
+    PaymentMethod.CHEQUE: (
+        re.compile(r"[0-9]{6}"),
+        "A cheque number must be exactly 6 digits.",
+    ),
+    PaymentMethod.CARD: (
+        re.compile(r"[A-Z0-9]{6}"),
+        "A card approval code must be exactly 6 letters or digits.",
+    ),
+    PaymentMethod.BANK_TRANSFER: (
+        re.compile(r"[A-Z0-9]{12,22}"),
+        "A bank transfer reference (UTR) must be 12 to 22 letters or digits.",
+    ),
+}
+
+
+def normalise_reference(method: PaymentMethod, value: str) -> str:
+    """The stored form of a non-empty reference, or ValueError."""
+    rule = _REFERENCE_RULES.get(method)
+    if rule is None:
+        return value
+    pattern, message = rule
+    cleaned = _SEPARATORS.sub("", value).upper()
+    if not pattern.fullmatch(cleaned):
+        raise ValueError(message)
+    return cleaned
+
 
 class PaymentCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
@@ -45,6 +84,10 @@ class PaymentCreate(BaseModel):
             self.reference_number = None
         if self.method != PaymentMethod.CASH and not self.reference_number:
             raise ValueError("A transaction reference is required unless paid in cash.")
+        if self.reference_number:
+            self.reference_number = normalise_reference(
+                self.method, self.reference_number
+            )
         if not self.notes:
             self.notes = None
         return self

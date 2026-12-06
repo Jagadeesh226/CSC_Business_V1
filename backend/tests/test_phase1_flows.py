@@ -207,7 +207,8 @@ def test_cancelled_job(client, admin_user, make_client, customer, service, db_se
     )
     assert cancelled.json()["status"] == "cancelled"
 
-    # Closed: employee is read-only; the admin can still correct fees.
+    # Cancelled: read-only for everyone, admins included (owner rule,
+    # 6 Dec 2026).
     assert employee.get(f"{API}/jobs/{job_id}").status_code == 200
     assert (
         employee.post(
@@ -222,14 +223,19 @@ def test_cancelled_job(client, admin_user, make_client, customer, service, db_se
         ).status_code
         == 422
     )
-    fee_id = client.get(f"{API}/jobs/{job_id}/fees").json()["items"][0]["id"]
-    assert client.delete(f"{API}/jobs/{job_id}/fees/{fee_id}").status_code == 204
-    assert client.get(f"{API}/jobs/{job_id}/fees").json()["totals"]["total"] == "0.00"
+    fees_before = client.get(f"{API}/jobs/{job_id}/fees").json()
+    fee_id = fees_before["items"][0]["id"]
+    refused = client.delete(f"{API}/jobs/{job_id}/fees/{fee_id}")
+    assert refused.status_code == 422
+    assert refused.json() == {
+        "detail": "This job is cancelled, so it cannot be changed."
+    }
+    assert client.get(f"{API}/jobs/{job_id}/fees").json() == fees_before
 
     last = client.get(f"{API}/jobs/{job_id}/status-history").json()[-1]
     assert (last["new_status"], last["reason"]) == ("cancelled", "Customer withdrew")
     assert last["changed_by"]["id"] == admin_user.id
-    assert job_audit(db_session, job_id)[-2:] == ["job_cancelled", "fee_removed"]
+    assert job_audit(db_session, job_id)[-1] == "job_cancelled"
 
 
 def test_employee_leaves(client, make_client, customer, service, db_session):

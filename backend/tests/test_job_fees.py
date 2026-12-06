@@ -198,7 +198,7 @@ def test_employee_cannot_add_after_payment_received(
     assert add(client, job["id"]).status_code == 201
 
 
-@pytest.mark.parametrize("status", ["completed", "cancelled"])
+@pytest.mark.parametrize("status", ["completed"])
 def test_employee_cannot_add_to_closed_job(
     client, employee_client, employee_user, job, db_session, status
 ):

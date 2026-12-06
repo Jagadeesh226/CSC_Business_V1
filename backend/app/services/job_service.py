@@ -70,6 +70,17 @@ def is_admin(user: User | None) -> bool:
     return user is not None and user.role == UserRole.ADMIN.value
 
 
+JOB_CANCELLED = "This job is cancelled, so it cannot be changed."
+
+
+def ensure_not_cancelled(job: Job) -> None:
+    """Owner rule (6 Dec 2026): a cancelled job is read-only for everyone,
+    admins included. Completed jobs keep their own rule (admins may correct
+    them), so this checks only for cancelled."""
+    if job.status == JobStatus.CANCELLED.value:
+        raise BusinessRuleError(JOB_CANCELLED)
+
+
 def ensure_job_access(db: Session, job_id: int, viewer: User | None) -> None:
     """Raise 404 unless ``viewer`` may access the job (None = internal call)."""
     if viewer is None or is_admin(viewer):
@@ -343,7 +354,8 @@ def update_job(
     if job is None:
         raise NotFoundError(JOB_NOT_FOUND)
     ensure_job_access(db, job_id, actor)
-    # Closed jobs are read-only for employees; admins can still correct them.
+    ensure_not_cancelled(job)
+    # Completed jobs are read-only for employees; admins can still correct them.
     if job.status in FINAL_STATUSES and actor is not None and not is_admin(actor):
         raise BusinessRuleError(f"A {job.status} job cannot be edited.")
 

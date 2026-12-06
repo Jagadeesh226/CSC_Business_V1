@@ -246,6 +246,9 @@ def review(
 ) -> OcrReviewResponse:
     document, jobs = document_service.lock_for_write(db, document_id, actor)
     document_service.ensure_can_review(db, document, actor)
+    # Checked again by apply_verify/apply_reject; refused here before any
+    # OCR values are looked at or applied to the customer.
+    document_service.ensure_not_only_cancelled(jobs)
     document_service.ensure_version(document, request.document_version)
     if document.status != "needs_review":
         raise BusinessRuleError(
