@@ -376,14 +376,20 @@ function RecordPaymentForm({
     const values = {
       amount: Number(amount.trim()).toFixed(2),
       method,
-      reference: method === 'cash' ? '' : normaliseReference(reference),
+      reference: method === 'cash' ? '' : normaliseReference(method, reference),
       notes: notes.trim(),
     }
     const key = attempt.begin(values)
     void once(() => mutation.mutateAsync({ key, ...values }))
   }
 
-  const showError = mutation.isError && !outcomeUnknown(mutation.error) && !(mutation.error instanceof ApiError && mutation.error.status === 409)
+  // The server's reference rule arrives as a whole-form 422: show it at the reference field.
+  const refusal = mutation.error instanceof ApiError && mutation.error.kind === 'validation' ? mutation.error : null
+  const refRefusal = refusal
+    ? (refusal.fieldErrors.reference_number ??
+      (Object.values(REFERENCE_RULES).some((r) => r?.error === refusal.message) ? refusal.message : undefined))
+    : undefined
+  const showError = !refRefusal && mutation.isError && !outcomeUnknown(mutation.error) && !(mutation.error instanceof ApiError && mutation.error.status === 409)
 
   return (
     <form onSubmit={submit} noValidate aria-label="Record a payment" className="section">
@@ -414,7 +420,7 @@ function RecordPaymentForm({
         )}
       </Field>
       {refRule && (
-        <Field label={refRule.label} hint={refRule.hint} error={touched || reference !== '' ? errors.reference : undefined}>
+        <Field label={refRule.label} hint={refRule.hint} error={touched || reference !== '' ? (errors.reference ?? refRefusal) : undefined}>
           {(p) => <input {...p} type="text" maxLength={100} value={reference} onChange={(e) => setReference(e.target.value)} autoComplete="off" />}
         </Field>
       )}

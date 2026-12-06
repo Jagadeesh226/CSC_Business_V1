@@ -679,7 +679,7 @@ describe('document actions', () => {
     const row = await screen.findByRole('row', { name: /aadhaar.png/ })
     expect(within(row).getByRole('link', { name: /Preview/ }).getAttribute('href')).toBe('/documents/90')
     expect(within(row).getByRole('link', { name: /Download/ }).getAttribute('href')).toBe('/api/v1/documents/90/download')
-    expect(within(row).getByRole('button', { name: /Replace/ })).toBeTruthy()
+    expect(await within(row).findByRole('button', { name: /Replace/ })).toBeTruthy()
     expect(within(row).queryByRole('button', { name: /Archive/ })).toBeNull()
   })
 })

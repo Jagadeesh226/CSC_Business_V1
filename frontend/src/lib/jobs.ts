@@ -3,11 +3,6 @@ import type { Job } from './types'
 export const isClosed = (job: Job) => job.status === 'completed' || job.status === 'cancelled'
 /** A cancelled job is read-only for everyone, admins included. */
 export const isCancelled = (job: Pick<Job, 'status'>) => job.status === 'cancelled'
-/** The cancel reason, when the API provides it (the contract's job record may not carry it yet). */
-export function cancelReasonOf(job: Job): string | null {
-  const r = (job as { cancel_reason?: unknown }).cancel_reason
-  return typeof r === 'string' && r.trim() ? r : null
-}
 export const hasReceivedPayment = (job: Job) => Number(job.payment_summary?.paid ?? 0) > 0
 
 export function documentProgressText(job: Job): string {

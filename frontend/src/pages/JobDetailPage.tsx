@@ -8,7 +8,7 @@ import { ChecklistPanel } from '../components/ChecklistPanel'
 import { FeesPanel } from '../components/FeesPanel'
 import { StatusHistory } from '../components/JobPanels'
 import { PaymentsPanel } from '../components/PaymentsPanel'
-import { cancelReasonOf, hasReceivedPayment, isCancelled, isClosed } from '../lib/jobs'
+import { hasReceivedPayment, isCancelled, isClosed } from '../lib/jobs'
 import { StatusPanel } from '../components/StatusPanel'
 import { ErrorNotice, Loading } from '../components/Status'
 
@@ -69,8 +69,8 @@ export function JobDetailPage() {
         </p>
         {cancelled && (
           <div role="status" className="notice notice-warning" data-testid="cancelled-banner">
-            <strong>This job was cancelled.</strong>
-            {cancelReasonOf(j) && <> Reason: {cancelReasonOf(j)}.</>} It is read-only.
+            <strong>This job was cancelled.</strong>{' '}
+            It is read-only.
           </div>
         )}
         <dl className="facts">

@@ -168,7 +168,8 @@ function mapValidation(detail: unknown): { message: string; fields: Record<strin
   let first = ''
   if (Array.isArray(detail)) {
     for (const raw of detail as ValidationItem[]) {
-      const msg = typeof raw?.msg === 'string' ? raw.msg : ''
+      // pydantic prefixes errors raised by validators with this; it means nothing to a person.
+      const msg = typeof raw?.msg === 'string' ? raw.msg.replace(/^Value error, /, '') : ''
       if (!msg) continue
       first ||= msg
       const loc = Array.isArray(raw.loc) ? raw.loc : []

@@ -1,7 +1,13 @@
 import type { PaymentMethod } from './types'
 
-/** Spaces and dashes are typed for readability and are not part of a reference. */
-export const normaliseReference = (raw: string) => raw.replace(/[\s-]+/g, '')
+/**
+ * Spaces and dashes are typed for readability and are not part of a code, and codes are
+ * stored upper-case. "Other" is free text and is sent trimmed, exactly as typed.
+ */
+export function normaliseReference(method: PaymentMethod, raw: string): string {
+  if (method === 'other') return raw.trim()
+  return raw.replace(/[\s-]+/g, '').toUpperCase()
+}
 
 interface Rule {
   label: string
@@ -35,12 +41,12 @@ export const REFERENCE_RULES: Partial<Record<PaymentMethod, Rule>> = {
   bank_transfer: {
     label: 'Bank transfer reference (12 to 22 letters or digits)',
     hint: 'The bank reference (UTR) of the transfer. Spaces and dashes are ignored.',
-    error: 'A bank transfer reference must be 12 to 22 letters or digits.',
+    error: 'A bank transfer reference (UTR) must be 12 to 22 letters or digits.',
     valid: (v) => v.length >= 12 && v.length <= 22 && ALNUM.test(v),
   },
   other: {
     label: 'Transaction reference',
-    hint: 'Required: any reference that identifies this payment.',
+    hint: 'Required: any reference that identifies this payment. It is saved as you type it.',
     error: 'Enter a reference for this payment.',
     valid: (v) => v.length > 0,
   },
@@ -50,5 +56,5 @@ export const REFERENCE_RULES: Partial<Record<PaymentMethod, Rule>> = {
 export function referenceError(method: PaymentMethod, raw: string): string | undefined {
   const rule = REFERENCE_RULES[method]
   if (!rule) return undefined
-  return rule.valid(normaliseReference(raw)) ? undefined : rule.error
+  return rule.valid(normaliseReference(method, raw)) ? undefined : rule.error
 }

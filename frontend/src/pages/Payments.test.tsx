@@ -545,7 +545,7 @@ describe('transaction reference rules', () => {
     upi: 'A UPI transaction ID must be exactly 12 digits.',
     cheque: 'A cheque number must be exactly 6 digits.',
     card: 'A card approval code must be exactly 6 letters or digits.',
-    bank_transfer: 'A bank transfer reference must be 12 to 22 letters or digits.',
+    bank_transfer: 'A bank transfer reference (UTR) must be 12 to 22 letters or digits.',
     other: 'Enter a reference for this payment.',
   }
 
@@ -586,12 +586,14 @@ describe('transaction reference rules', () => {
     ['upi', '1234 5678-9012', '123456789012'], // spaces and dashes are removed
     ['cheque', '123456', '123456'],
     ['cheque', '12-34 56', '123456'],
-    ['card', 'AB12cd', 'AB12cd'],
-    ['card', 'ab 12-34', 'ab1234'],
+    ['card', 'AB12cd', 'AB12CD'], // codes are sent upper-case
+    ['card', 'ab 12-34', 'AB1234'],
+    ['bank_transfer', 'hdfc12345678', 'HDFC12345678'],
     ['bank_transfer', 'HDFC12345678', 'HDFC12345678'], // 12
     ['bank_transfer', 'ABCDEFGHIJ0123456789AB', 'ABCDEFGHIJ0123456789AB'], // 22
     ['bank_transfer', 'HDFC 1234-5678 99', 'HDFC123456789' + '9'],
-    ['other', 'Deposited at branch', 'Depositedatbranch'],
+    ['other', 'Deposited at branch', 'Deposited at branch'], // free text is kept as typed
+    ['other', '  utr-12 3 ', 'utr-12 3'], // only trimmed
   ]
   it.each(valid)('accepts %s reference %j and sends the normalised value', async (method, typed, sent) => {
     const fn = await submitWith(method, typed)
@@ -614,13 +616,27 @@ describe('transaction reference rules', () => {
     ['bank_transfer', 'ABCDEFGHIJ0123456789ABC'], // 23
     ['bank_transfer', 'HDFC1234567!'],
     ['other', ''],
-    ['other', ' - - '],
+    ['other', '   '],
   ]
   it.each(invalid)('rejects %s reference %j with an inline error and does not submit', async (method, typed) => {
     const fn = await submitWith(method, typed)
     expect(await screen.findByText(refError[method])).toBeTruthy()
     expect(screen.getByLabelText(refLabel[method]).getAttribute('aria-invalid')).toBe('true')
     expect(postsTo(fn).length).toBe(0)
+  })
+
+  it('shows the real FastAPI reference 422 at the reference field, without "Value error, "', async () => {
+    await submitWith('upi', '123456789012', {
+      'POST /api/v1/jobs/21/payments': jsonResponse(422, {
+        detail: [{ type: 'value_error', loc: ['body'], msg: 'Value error, A UPI transaction ID must be exactly 12 digits.', input: { method: 'upi' } }],
+      }),
+    })
+    const field = await screen.findByLabelText('UPI transaction ID (12 digits)')
+    const err = await screen.findByText('A UPI transaction ID must be exactly 12 digits.')
+    expect(err.id).toBeTruthy()
+    expect(field.getAttribute('aria-describedby')).toContain(err.id)
+    expect(screen.queryByText(/Value error/)).toBeNull()
+    expect(err.closest('.notice-error')).toBeNull()
   })
 
   it('shows the backend 422 detail when it refuses a reference', async () => {

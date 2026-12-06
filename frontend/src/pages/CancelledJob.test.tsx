@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { screen, within } from '@testing-library/react'
+import { screen, waitFor, within } from '@testing-library/react'
 import { adminUser, employeeUser, jsonResponse, renderApp, stubFetch } from '../test/utils'
 import { makeChecklist, makeJob, page } from '../test/fixtures'
 import type { Job } from '../lib/types'
@@ -62,11 +62,10 @@ describe('cancelled job is read-only', () => {
     ['employee', employeeUser],
   ] as const) {
     it(`shows the banner and hides every change control for an ${who}`, async () => {
-      stubFetch(routes(me, cancelledJob({ cancel_reason: 'Customer withdrew' })))
+      stubFetch(routes(me, cancelledJob()))
       renderApp('/jobs/21')
       const banner = await screen.findByTestId('cancelled-banner')
       expect(banner.textContent).toMatch(/This job was cancelled\./)
-      expect(banner.textContent).toMatch(/Reason: Customer withdrew/)
       expect(banner.textContent).toMatch(/It is read-only\./)
 
       // Wait for every panel to load before asserting absence.
@@ -92,15 +91,6 @@ describe('cancelled job is read-only', () => {
       expect(screen.queryByRole('button', { name: /^Unassign/ })).toBeNull()
     })
   }
-
-  it('shows the banner without a reason when the API gives none', async () => {
-    stubFetch(routes(adminUser, cancelledJob()))
-    renderApp('/jobs/21')
-    const banner = await screen.findByTestId('cancelled-banner')
-    expect(banner.textContent).toMatch(/This job was cancelled\./)
-    expect(banner.textContent).not.toMatch(/Reason:/)
-    expect(banner.textContent).toMatch(/It is read-only\./)
-  })
 
   it('does not show the banner on an open job', async () => {
     stubFetch(routes(adminUser, makeJob({ payment_summary: summary })))
@@ -278,5 +268,60 @@ describe('document review page for a cancelled job', () => {
     await user.click(await screen.findByRole('button', { name: 'Verify document' }))
     const alert = await screen.findByText(/This job was cancelled, so its documents cannot be changed\./)
     expect(within(alert.closest('[role="alert"]') as HTMLElement).getByText(/cannot be changed/)).toBeTruthy()
+  })
+})
+
+describe('customer documents tab for a cancelled job', () => {
+  const customerDoc = (over: Record<string, unknown> = {}) => ({ ...doc, status: 'verified', ...over })
+  const tabRoutes = (me: object, docs: object[], extra: Record<string, unknown> = {}) => ({
+    'GET /api/v1/auth/me': me,
+    'GET /api/v1/customers/7': { id: 7, name: 'Ravi Kumar', phone: '9876543210', email: null, address: null, notes: null, created_at: '2026-11-01T00:00:00Z' },
+    'GET /api/v1/document-types': [],
+    'GET /api/v1/customers/7/documents': docs,
+    ...extra,
+  })
+
+  it('hides Replace and Archive when every job using the file was cancelled, keeps Download and Preview', async () => {
+    const fn = stubFetch(tabRoutes(adminUser, [customerDoc()], { 'GET /api/v1/jobs/21': cancelledJob() }))
+    renderApp('/customers/7?tab=documents')
+    const row = await screen.findByRole('row', { name: /aadhaar\.png/ })
+    expect(within(row).getByRole('link', { name: /Download\s?aadhaar.png/ })).toBeTruthy()
+    expect(within(row).getByRole('link', { name: /Preview/ })).toBeTruthy()
+    await waitFor(() => expect(fn.mock.calls.some(([u]) => String(u).endsWith('/jobs/21'))).toBe(true))
+    await new Promise((r) => setTimeout(r, 50))
+    expect(within(row).queryByRole('button', { name: /^Replace/ })).toBeNull()
+    expect(within(row).queryByRole('button', { name: /^Archive/ })).toBeNull()
+  })
+
+  it('shows Replace and Archive when a linked job is still open', async () => {
+    stubFetch(
+      tabRoutes(adminUser, [customerDoc({ job_ids: [21, 22] })], { 'GET /api/v1/jobs/21': cancelledJob(), 'GET /api/v1/jobs/22': makeJob({ id: 22 }) }),
+    )
+    renderApp('/customers/7?tab=documents')
+    const row = await screen.findByRole('row', { name: /aadhaar\.png/ })
+    expect(await within(row).findByRole('button', { name: /^Replace/ })).toBeTruthy()
+    expect(within(row).getByRole('button', { name: /^Archive/ })).toBeTruthy()
+  })
+})
+
+describe('document review page while jobs load', () => {
+  it('shows no edit controls until the jobs have answered, then the values read-only for a cancelled job', async () => {
+    let release: (r: Response) => void = () => {}
+    const slow = new Promise<Response>((res) => {
+      release = res
+    })
+    stubFetch(reviewRoutes(adminUser, { 'GET /api/v1/jobs/21': () => slow }))
+    renderApp('/documents/90')
+    await screen.findByText(/Checking the jobs this document belongs to/)
+    expect(screen.queryByRole('button', { name: 'Verify document' })).toBeNull()
+    expect(screen.queryByRole('button', { name: /^Replace/ })).toBeNull()
+    expect(screen.queryByRole('button', { name: /^Archive/ })).toBeNull()
+    release(jsonResponse(200, cancelledJob()))
+    expect(await screen.findByText(/It is read-only/)).toBeTruthy()
+    // The OCR values are still shown, read-only.
+    const values = screen.getByLabelText('What was read')
+    expect(within(values).getByText('Name')).toBeTruthy()
+    expect(within(values).getByText('Ravi K')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Verify document' })).toBeNull()
   })
 })

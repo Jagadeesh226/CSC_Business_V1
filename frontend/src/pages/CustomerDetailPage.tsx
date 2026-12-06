@@ -9,6 +9,8 @@ import { formatDate, formatDateTime, formatMoney } from '../lib/format'
 import { expiryLabel } from '../lib/vehicles'
 import { CustomerEdit } from '../components/CustomerEdit'
 import { DocumentActions } from '../components/DocumentActions'
+import { useJobsCancelled } from '../lib/useJobsCancelled'
+import type { DocumentRead } from '../lib/types'
 import { Field } from '../components/Field'
 import { JobsTable } from '../components/JobsTable'
 import { Pagination } from '../components/Pagination'
@@ -258,7 +260,7 @@ function CustomerDocuments({ customerId }: { customerId: number }) {
                     <Link to={reviewPath(d.id)} className="btn">
                       Preview<span className="visually-hidden"> {d.filename}</span>
                     </Link>{' '}
-                    <DocumentActions doc={d} isAdmin={isAdmin} />
+                    <CustomerDocActions doc={d} isAdmin={isAdmin} />
                   </td>
                 </tr>
               ))}
@@ -268,6 +270,12 @@ function CustomerDocuments({ customerId }: { customerId: number }) {
       )}
     </div>
   )
+}
+
+/** Replace and Archive are hidden while the jobs load, and for good when every job using the file was cancelled. */
+function CustomerDocActions({ doc, isAdmin }: { doc: DocumentRead; isAdmin: boolean }) {
+  const { loading, allCancelled } = useJobsCancelled(doc.job_ids)
+  return <DocumentActions doc={doc} isAdmin={isAdmin} readOnly={loading || allCancelled} />
 }
 
 function UploadDocument({ customerId }: { customerId: number }) {
