@@ -80,6 +80,8 @@ DOCUMENT_TYPES = [
     ("BILL", "Bill to pay", "normal", None,
      [_f("consumer_number", "Consumer number"), _f("amount", "Amount")]),
 ]
+# Owner decision 2026-12-07: photos are viewed and replaced, never checked.
+NO_CHECK = {"PHOTO"}
 
 # code, category, name, fee type, default fee (Rs), needs vehicle,
 # [(document code, required)]
@@ -220,7 +222,8 @@ def ensure_catalogue(api: Api, report: list[str]) -> tuple[dict, dict]:
             types[code] = api.post("/api/v1/document-types", {
                 "code": code, "name": name, "description": SAMPLE_NOTE,
                 "sensitivity": sensitivity,
-                "vehicle_role": role, "ocr_fields": fields, "sort_order": order * 10})
+                "vehicle_role": role, "ocr_fields": fields, "sort_order": order * 10,
+                "needs_verification": code not in NO_CHECK})
             report.append(f"document  {name}")
 
     services = by_code(api.get("/api/v1/services"))
