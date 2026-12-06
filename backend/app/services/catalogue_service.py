@@ -57,6 +57,10 @@ def _audit(
     )
 
 
+def _constraint(exc: IntegrityError) -> str | None:
+    return getattr(getattr(exc.orig, "diag", None), "constraint_name", None)
+
+
 def _commit_unique(db: Session, message: str) -> None:
     try:
         db.commit()
@@ -216,7 +220,14 @@ def update_service(
     changed = _apply(service, changes)
     if changed:
         _audit(db, "service_updated", "service", service.id, actor, changed)
-    _commit_unique(db, "A service with this name already exists.")
+    try:
+        db.commit()
+    except IntegrityError as exc:
+        db.rollback()
+        # Only a racing rename is a name clash; other violations stay errors.
+        if _constraint(exc) == "uq_services_name_lower":
+            raise ConflictError("A service with this name already exists.") from None
+        raise
     return get_service(db, service_id)
 
 

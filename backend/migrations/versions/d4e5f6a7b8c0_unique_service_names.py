@@ -55,9 +55,11 @@ def find_duplicate_names(connection) -> list[tuple[str, list[tuple[int, str, str
 
 def duplicate_names_message(groups) -> str:
     lines = [
-        "Cannot make service names unique: these services share a name "
-        "(letter case ignored). Rename all but one in each group, then run "
-        "the upgrade again."
+        (
+            "Cannot make service names unique: these services share a name "
+            "(letter case ignored). Rename all but one in each group, then run "
+            "the upgrade again."
+        )
     ]
     for _key, services in groups:
         listed = ", ".join(

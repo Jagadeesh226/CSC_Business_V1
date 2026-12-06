@@ -2,6 +2,7 @@
 surrounding spaces ignored); inactive services keep their name."""
 
 import importlib.util
+import re
 from pathlib import Path
 
 import pytest
@@ -18,6 +19,7 @@ from app.services.errors import ConflictError
 
 API = "/api/v1"
 MESSAGE = "A service with this name already exists."
+RACE_CREATE_MESSAGE = "A service with this code or name already exists."
 MIGRATION = (
     Path(__file__).resolve().parents[1]
     / "migrations"
@@ -33,6 +35,16 @@ def category(client):
     )
     assert response.status_code == 201, response.text
     return response.json()
+
+
+def _exactly(message: str) -> str:
+    return f"^{re.escape(message)}$"
+
+
+def _updated_audits(db_session) -> int:
+    return db_session.scalar(
+        select(func.count()).where(AuditLog.action == "service_updated")
+    )
 
 
 def _create(client, category, name, code):
@@ -73,12 +85,16 @@ def test_create_with_same_name_other_case_and_spaces_is_conflict(
     )
 
 
-def test_rename_to_another_services_name_is_conflict(client, pan_new, category):
+def test_rename_to_another_services_name_is_conflict(
+    client, db_session, pan_new, category
+):
     other = _create(client, category, "PAN card: correction", "pan-fix").json()
     url = f"{API}/services/{other['id']}"
+    audits = _updated_audits(db_session)
     response = client.patch(url, json={"name": "pan card: new application "})
     assert response.status_code == 409
     assert response.json()["detail"] == MESSAGE
+    assert _updated_audits(db_session) == audits
     assert client.get(url).json()["name"] == "PAN card: correction"
 
 
@@ -110,8 +126,10 @@ def test_index_turns_a_create_that_skipped_the_check_into_conflict(
         code="PAN-RACE",
         fee_type="variable",
     )
-    with pytest.raises(ConflictError, match="name already exists"):
+    services = db_session.scalar(select(func.count()).select_from(Service))
+    with pytest.raises(ConflictError, match=_exactly(RACE_CREATE_MESSAGE)):
         catalogue_service.create_service(db_session, data, admin_user)
+    assert db_session.scalar(select(func.count()).select_from(Service)) == services
 
 
 def test_index_turns_a_rename_that_skipped_the_check_into_conflict(
@@ -119,11 +137,38 @@ def test_index_turns_a_rename_that_skipped_the_check_into_conflict(
 ):
     other = _create(client, category, "PAN card: correction", "pan-fix").json()
     monkeypatch.setattr(catalogue_repository, "name_taken", lambda *a, **k: False)
-    with pytest.raises(ConflictError, match="name already exists"):
+    audits = _updated_audits(db_session)
+    with pytest.raises(ConflictError, match=_exactly(MESSAGE)):
         catalogue_service.update_service(
             db_session,
             other["id"],
             ServiceUpdate(name="pan card: new application"),
+            admin_user,
+        )
+    assert _updated_audits(db_session) == audits
+    assert db_session.get(Service, other["id"]).name == "PAN card: correction"
+
+
+def test_other_integrity_errors_on_update_are_not_called_a_name_clash(
+    db_session, admin_user, make_service
+):
+    """A racing fee change that breaks ck_services_fixed_fee_required is not
+    reported as "A service with this name already exists." (review N-1)."""
+    service = make_service()  # fixed, fee 100.00
+    service.fee_type = "variable"
+    db_session.flush()
+    # Another admin switches it back to fixed behind this session's back; the
+    # session still holds the stale "variable" copy, so clearing the fee
+    # passes the Python check and only the database constraint catches it.
+    db_session.execute(
+        text("UPDATE services SET fee_type = 'fixed' WHERE id = :id"),
+        {"id": service.id},
+    )
+    with pytest.raises(IntegrityError, match="ck_services_fixed_fee_required"):
+        catalogue_service.update_service(
+            db_session,
+            service.id,
+            ServiceUpdate(default_service_fee=None),
             admin_user,
         )
 
