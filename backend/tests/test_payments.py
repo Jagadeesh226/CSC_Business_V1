@@ -5,7 +5,7 @@ import threading
 from decimal import Decimal
 
 import pytest
-from sqlalchemy import select, text
+from sqlalchemy import func, select, text
 from sqlalchemy.orm import Session
 
 from app.core.security import hash_password
@@ -262,7 +262,40 @@ def test_reference_rules_refuse_bad_values(client, job, method, given, message):
         headers={"Idempotency-Key": key()},
     )
     assert response.status_code == 422
-    assert message in response.json()["detail"][0]["msg"]
+    msg = response.json()["detail"][0]["msg"]
+    if message in (UPI_MSG, CHEQUE_MSG, CARD_MSG, BANK_MSG):
+        assert msg == message  # exactly the rule, no "Value error, " prefix
+    else:
+        assert message in msg
+
+
+def test_retry_with_reference_typed_differently_is_the_same_request(
+    client, job, db_session
+):
+    """The Idempotency-Key check compares the normalised reference, so a
+    retry with the same ID typed with spaces or dashes replays the first
+    payment instead of being refused or recorded twice."""
+    idem = key()
+    first = pay(
+        client,
+        job["id"],
+        "40",
+        method="upi",
+        reference_number="4123 4567 8901",
+        idem=idem,
+    )
+    assert first.status_code == 201, first.text
+    for typed in ("412345678901", "4123-4567-8901"):
+        again = pay(
+            client, job["id"], "40", method="upi", reference_number=typed, idem=idem
+        )
+        assert again.status_code == 200, again.text
+        assert again.json()["replayed"] is True
+        assert again.json()["id"] == first.json()["id"]
+    count = db_session.scalar(
+        select(func.count()).select_from(Payment).where(Payment.job_id == job["id"])
+    )
+    assert count == 1
 
 
 def test_normalised_reference_is_stored(client, job, db_session):

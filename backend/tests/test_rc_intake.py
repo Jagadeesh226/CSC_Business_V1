@@ -642,3 +642,76 @@ def test_worker_actions_are_not_put_on_a_person(desk, customer, rc_type, db_sess
     )
     assert created.user_id is None
     assert json.loads(created.details)["source"] == "document"
+
+
+# ---------- cancelled jobs (owner rule, 6 Dec 2026) ----------
+
+
+def _rc_on_new_job(client, customer, rc_type, make_service, data):
+    job = client.post(
+        f"{API}/jobs",
+        json={
+            "customer_id": customer.id,
+            "service_id": make_service().id,
+            "title": "RC renewal",
+        },
+    ).json()
+    response = client.post(
+        f"{API}/customers/{customer.id}/documents",
+        files={"file": ("rc.png", data, "image/png")},
+        data={"document_type_id": str(rc_type["id"]), "job_id": str(job["id"])},
+    )
+    assert response.status_code == 201, response.text
+    return job, response.json()
+
+
+def _cancel(client, job_id):
+    response = client.post(f"{API}/jobs/{job_id}/cancel", json={"reason": "Withdrew"})
+    assert response.status_code == 200, response.text
+
+
+def test_rc_read_after_its_job_is_cancelled_creates_no_vehicle(
+    client, customer, rc_type, make_service, db_session
+):
+    job, document = _rc_on_new_job(client, customer, rc_type, make_service, rc_scan())
+    _cancel(client, job["id"])  # before OCR finishes
+    run_worker(db_session, expect=1)
+
+    assert vehicles_of(db_session, customer.id) == []
+    assert db_session.scalars(select(VehicleIntake)).all() == []
+    # The reading itself is kept for the record.
+    assert db_session.get(Document, document["id"]).status == "needs_review"
+    ocr = client.get(f"{API}/documents/{document['id']}/ocr").json()
+    assert ocr["ocr_status"] == "completed"
+
+
+def test_rc_read_after_its_job_is_cancelled_leaves_the_vehicle_alone(
+    client, customer, rc_type, make_service, db_session
+):
+    # An earlier RC created the vehicle; its chassis reading was doubtful.
+    upload_rc(
+        client,
+        customer.id,
+        rc_type,
+        rc_scan(chassis_number=(CHASSIS, 0.3), owner_name=("RAVI", 0.95)),
+    )
+    run_worker(db_session, expect=1)
+    [vehicle] = vehicles_of(db_session, customer.id)
+    assert (vehicle.chassis_sealed, vehicle.owner_name) == (None, "RAVI")
+    intakes = len(db_session.scalars(select(VehicleIntake)).all())
+
+    job, _ = _rc_on_new_job(client, customer, rc_type, make_service, rc_scan())
+    _cancel(client, job["id"])
+    run_worker(db_session, expect=1)
+
+    db_session.refresh(vehicle)
+    assert (vehicle.chassis_sealed, vehicle.owner_name) == (None, "RAVI")
+    assert len(db_session.scalars(select(VehicleIntake)).all()) == intakes
+
+
+def test_rc_on_an_active_job_still_creates_the_vehicle(
+    client, customer, rc_type, make_service, db_session
+):
+    _rc_on_new_job(client, customer, rc_type, make_service, rc_scan())
+    run_worker(db_session, expect=1)
+    assert len(vehicles_of(db_session, customer.id)) == 1

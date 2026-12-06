@@ -5,6 +5,7 @@ from enum import StrEnum
 from typing import Annotated
 
 from pydantic import BaseModel, ConfigDict, StringConstraints, model_validator
+from pydantic_core import PydanticCustomError
 
 from app.schemas.fee import Amount
 from app.schemas.job import AssigneeRef, Reason
@@ -58,14 +59,15 @@ _REFERENCE_RULES: dict[PaymentMethod, tuple[re.Pattern[str], str]] = {
 
 
 def normalise_reference(method: PaymentMethod, value: str) -> str:
-    """The stored form of a non-empty reference, or ValueError."""
+    """The stored form of a non-empty reference. A wrong shape is a 422 whose
+    message is exactly the rule (no "Value error, " prefix)."""
     rule = _REFERENCE_RULES.get(method)
     if rule is None:
         return value
     pattern, message = rule
     cleaned = _SEPARATORS.sub("", value).upper()
     if not pattern.fullmatch(cleaned):
-        raise ValueError(message)
+        raise PydanticCustomError("reference_format", message)
     return cleaned
 
 
