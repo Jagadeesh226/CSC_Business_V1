@@ -148,3 +148,22 @@ A document used by an open job and by a cancelled job can be changed by an admin
   - `bash scripts/check.sh frontend` on `45a1cd4`: npm ci, TypeScript build, ESLint and tests all pass (29 files, 490 tests).
   - `ruff check app tests` and `ruff format --check app tests` on `18d89e3`: clean.
   - Backend tests not run (test databases in use by another run).
+
+## Resolution (6 Dec 2026)
+
+| Finding | Outcome |
+|---|---|
+| S-1 OCR worker fills vehicles after cancel | Fixed (backend `6ea59e0`): the worker locks the jobs, then the document, in the same order as cancel; it stores the OCR result but skips vehicle intake when every linked job is cancelled. Tests for a new and an existing vehicle; mutation caught. |
+| S-2 "other" text stripped | Fixed (frontend `69a6dd9`): "other" is sent trimmed, as typed. Matches the backend. |
+| S-3 customer page Replace/Archive | Fixed (frontend `69a6dd9`): hidden when every linked job is cancelled; mutation caught. |
+| N-1 "Value error, " prefix | Fixed on both sides: backend per-method messages use `PydanticCustomError`; the frontend strips the prefix and shows reference errors under the field. |
+| N-2 message / upper-case | Fixed: same UTR message; card and bank codes upper-cased before sending. |
+| N-3 dashes and digits | Accepted: both sides agree. |
+| N-4 retry across the deploy | Accepted: release note. A payment confirmed just before the deploy with an old-style reference may show a 422 on retry; check the job's payments before re-entering it. |
+| N-5 cash reference | Accepted as today: optional, no rule; the form hides it. |
+| N-6 employees on shared documents | Accepted: unchanged earlier rule (employees never change a document used by a closed job). |
+| N-7 review page flash / OCR values | Fixed: controls wait for the jobs; OCR values shown read-only on cancelled jobs. |
+| N-8 cancel_reason not in contract | Fixed: removed; the banner says "This job was cancelled. It is read-only." Showing the reason would need a contract addition. |
+| N-9 test gaps | OCR-after-cancel and same-key retry with differently typed reference added. Cancel-vs-write races rely on the shared row lock, which the review confirmed; no timing test added. |
+
+Checks after fixes are recorded in the PR descriptions.
