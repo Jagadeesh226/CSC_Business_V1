@@ -194,6 +194,9 @@ class DocumentTypeCreate(BaseModel):
     sensitivity: Sensitivity = Sensitivity.NORMAL
     ocr_fields: OcrFields = []
     vehicle_role: VehicleRole | None = None
+    # False: documents of this type are kept and shown but never checked;
+    # the checklist item counts as done once one is uploaded.
+    needs_verification: bool = True
     sort_order: SortOrder = 0
 
     @model_validator(mode="after")
@@ -211,6 +214,7 @@ class DocumentTypeUpdate(_NoNulls):
     sensitivity: Sensitivity | None = None
     ocr_fields: OcrFields | None = None
     vehicle_role: VehicleRole | None = None
+    needs_verification: bool | None = None
     is_active: bool | None = None
     sort_order: SortOrder | None = None
 
@@ -225,6 +229,7 @@ class DocumentTypeRead(BaseModel):
     sensitivity: Sensitivity
     ocr_fields: list[OcrField]
     vehicle_role: VehicleRole | None = None
+    needs_verification: bool
     is_active: bool
     sort_order: int
 

@@ -128,13 +128,15 @@ class DocumentProgress(BaseModel):
     """Required checklist documents of the job, by state."""
 
     required_total: int
+    # Required items that are done: verified, or received where no check is
+    # needed.
     verified: int
     to_review: int
     processing: int
     rejected: int
     missing: int
-    # Every required document is verified (same as the checklist's
-    # ``complete``): the job may be submitted.
+    # Every required document is verified, or received where no check is
+    # needed (same as the checklist's ``complete``): the job may be submitted.
     complete: bool
 
 

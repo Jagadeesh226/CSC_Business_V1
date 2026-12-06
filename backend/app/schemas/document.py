@@ -103,6 +103,9 @@ class ChecklistState(StrEnum):
     PENDING = "pending"  # uploaded, not yet verified
     REJECTED = "rejected"  # every document for it was rejected
     VERIFIED = "verified"
+    # Uploaded, and no check is needed: the document type has
+    # needs_verification false (owner rule, 7 Dec 2026). Counts as done.
+    RECEIVED = "received"
 
 
 class ChecklistDocument(BaseModel):
@@ -120,6 +123,9 @@ class ChecklistItemRead(BaseModel):
     sensitivity: Sensitivity
     is_required: bool
     allow_multiple: bool
+    # False: documents for this item are kept but never checked, so the item
+    # is done ("received") once one is uploaded.
+    needs_verification: bool
     state: ChecklistState
     documents: list[ChecklistDocument]
 
@@ -127,6 +133,9 @@ class ChecklistItemRead(BaseModel):
 class ChecklistResponse(BaseModel):
     items: list[ChecklistItemRead]
     required_total: int
+    # Required items that are done: verified, or received where no check is
+    # needed.
     required_verified: int
-    # True when every required item is verified: the job may be submitted.
+    # True when every required item is verified, or received where no check
+    # is needed: the job may be submitted.
     complete: bool

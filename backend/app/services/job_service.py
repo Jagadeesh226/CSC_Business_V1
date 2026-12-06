@@ -575,13 +575,14 @@ def _check_documents_before_submit(
     db: Session, job: Job, actor: User, reason: str | None, override: bool
 ) -> None:
     """Owner decision: a job is submitted only when every required checklist
-    document is verified. Admins may override, with a reason, and it is
+    document is verified, or received where its type needs no check (owner
+    rule, 7 Dec 2026). Admins may override, with a reason, and it is
     audited. Runs under the job lock, which document writes also take."""
     checklist = document_service.build_checklist(db, job.id)
     missing = [
         i.document_type_name
         for i in checklist.items
-        if i.is_required and i.state != "verified"
+        if i.is_required and i.state not in document_service.DONE_STATES
     ]
     if not missing:
         if override:
