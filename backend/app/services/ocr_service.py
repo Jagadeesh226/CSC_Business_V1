@@ -314,6 +314,7 @@ def retry(db: Session, document_id: int, actor: User) -> OcrRead:
     document that was never read (e.g. uploaded before OCR was set up)."""
     document, jobs = document_service.lock_for_write(db, document_id, actor)
     document_service.ensure_can_review(db, document, actor)
+    document_service.ensure_not_only_cancelled(jobs)
     document_service.ensure_no_closed_job(jobs, actor, "process")
     if document.archived_at is not None:
         raise BusinessRuleError("An archived document cannot be processed.")

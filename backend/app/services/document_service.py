@@ -153,9 +153,9 @@ def ensure_not_only_cancelled(jobs: list[Job]) -> None:
 
 def ensure_no_closed_job(jobs: list[Job], user: User, action: str) -> None:
     """Documents of completed/cancelled jobs are a record; employees cannot
-    change them (admins can correct completed ones). Documents used only by
-    cancelled jobs cannot be changed by anyone."""
-    ensure_not_only_cancelled(jobs)
+    change them (admins can correct completed ones). Callers check
+    ensure_not_only_cancelled (or job_service.ensure_not_cancelled) first,
+    which applies to admins too."""
     if job_service.is_admin(user):
         return
     closed = [j.job_number for j in jobs if j.status in FINAL_STATUSES]
@@ -489,6 +489,7 @@ def add_version(
     ensure_can_review(db, document, actor)
     if document.archived_at is not None:
         raise BusinessRuleError("An archived document cannot get new versions.")
+    ensure_not_only_cancelled(jobs)
     ensure_no_closed_job(jobs, actor, "replace")
     if (
         document.status == DocumentStatus.VERIFIED.value
@@ -542,6 +543,7 @@ def apply_verify(db: Session, document: Document, jobs: list[Job], actor: User) 
                 else ""
             )
         )
+    ensure_not_only_cancelled(jobs)
     ensure_no_closed_job(jobs, actor, "verify")
     document.status = DocumentStatus.VERIFIED.value
     document.verified_by = actor.id
