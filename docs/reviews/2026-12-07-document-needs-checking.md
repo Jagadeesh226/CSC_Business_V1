@@ -158,3 +158,20 @@ On verify, `ensure_needs_check` runs before `ensure_not_only_cancelled`, so a no
   - Backend on `83eb331`: `ruff check app tests` and `ruff format --check app tests` clean. OpenAPI export compared as above.
   - `python3 -m unittest scripts/trial/test_trial.py` on `e27fc73`: 23 tests pass.
   - Backend tests not run (test databases in use by another run).
+
+## Resolution (7 Dec 2026)
+
+| Finding | Outcome |
+|---|---|
+| S-1 no-check RC/OCR types get stuck | Fixed: the backend refuses `needs_verification=false` for types with OCR fields or a vehicle role, on create and update (`72eb986`). The catalogue dialog disables the box for such types and re-ticks it if OCR fields are added (`aa41ec2`). Mutation caught. |
+| S-2 live toggle and audit | Partly fixed: the audit row now records the old and new value, and a submit with received-only items writes `documents_accepted_without_check` listing them (`72eb986`). With S-1, Aadhaar, PAN and every OCR-read type can no longer skip checking. Freezing the setting per job, and an extra block for sensitive types, are left for the owner to decide. |
+| S-3 wording | Fixed: "N of M ready", export column "Documents ready", refusal "Required documents are not ready yet: ...", and the frontend override detection updated to match. |
+| N-1 photo reuse | Owner decision, asked separately. |
+| N-2 merge order | Done: the backend branch merged the contract branch; merge contract, then backend, then frontend. |
+| N-3 trial database | Passport photo unticked once on the trial through the admin API after the deploy. Backend deploys before the new trial script. |
+| N-4 customer page labels | Fixed: View/Review rule and status text match the checklist (`aa41ec2`). |
+| N-5 query key name | Accepted as is. |
+| N-6, N-7, N-8 | No action needed. |
+| N-9 missing tests | Added: OCR review refused for no-check types, audit direction, received-only audit row. |
+
+Checks after fixes are in the PR descriptions.
