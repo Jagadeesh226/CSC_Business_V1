@@ -702,3 +702,199 @@ def test_queue_follows_the_setting(client, job, catalogue):
     set_needs_verification(client, catalogue["photo"], True)
     items = ok(client.get(f"{API}/review-queue"))["items"]
     assert [i["document_id"] for i in items] == [photo["id"]]
+
+
+# ---------- reusing an earlier photo on a new job ----------
+
+REUSE_NEEDS_VERIFIED = "Only verified documents can be reused."
+
+
+def second_job(client, job, catalogue, title="PAN card again"):
+    """Another job for the same customer."""
+    return ok(
+        client.post(
+            f"{API}/jobs",
+            json={
+                "customer_id": job["customer"]["id"],
+                "service_id": catalogue["service"].id,
+                "title": title,
+            },
+        ),
+        201,
+    )
+
+
+def reuse(client, job, code, document_id):
+    target = item(client, job, code)
+    return client.post(
+        f"{API}/jobs/{job['id']}/checklist/{target['id']}/documents",
+        json={"document_id": document_id},
+    )
+
+
+def test_uploaded_photo_is_reused_on_another_job_as_received(
+    client, job, catalogue, db_session
+):
+    photo = upload(client, job, "PHOTO")
+    assert photo["status"] == "uploaded"
+    other = second_job(client, job, catalogue)
+    assert item(client, other, "PHOTO")["state"] == "missing"
+    assert progress(client, other)["verified"] == 0
+
+    body = ok(reuse(client, other, "PHOTO", photo["id"]), 201)
+
+    linked = next(i for i in body["items"] if i["document_type_code"] == "PHOTO")
+    assert linked["state"] == "received"
+    assert [d["id"] for d in linked["documents"]] == [photo["id"]]
+    assert progress(client, other)["verified"] == 1  # counted as done
+    assert sorted(
+        ok(client.get(f"{API}/documents/{photo['id']}"))["job_ids"]
+    ) == sorted([job["id"], other["id"]])
+    stored = db_session.get(Document, photo["id"])
+    db_session.refresh(stored)
+    assert (stored.status, stored.verified_at) == ("uploaded", None)  # never checked
+    audit = db_session.scalars(
+        select(AuditLog).where(
+            AuditLog.action == "document_linked",
+            AuditLog.entity_id == photo["id"],
+        )
+    ).all()
+    assert len(audit) == 1
+    # Linking it twice is still a conflict.
+    assert reuse(client, other, "PHOTO", photo["id"]).status_code == 409
+
+
+@pytest.mark.parametrize("status", ["needs_review", "processing", "verified"])
+def test_photo_in_other_live_states_is_reused(
+    client, job, catalogue, db_session, status
+):
+    photo = upload(client, job, "PHOTO")
+    db_session.get(Document, photo["id"]).status = status
+    db_session.flush()
+    other = second_job(client, job, catalogue)
+    ok(reuse(client, other, "PHOTO", photo["id"]), 201)
+    assert item(client, other, "PHOTO")["state"] == "received"
+
+
+def test_rejected_photo_is_not_reused(client, job, catalogue):
+    # Rejected while the type still needed checking; then the setting
+    # was turned off.
+    set_needs_verification(client, catalogue["photo"], True)
+    photo = upload(client, job, "PHOTO")
+    ok(client.post(f"{API}/documents/{photo['id']}/reject", json={"reason": "Blurry"}))
+    set_needs_verification(client, catalogue["photo"], False)
+    other = second_job(client, job, catalogue)
+
+    response = reuse(client, other, "PHOTO", photo["id"])
+
+    assert response.status_code == 422
+    assert response.json()["detail"] == REUSE_NEEDS_VERIFIED
+    assert item(client, other, "PHOTO")["state"] == "missing"
+
+
+def test_archived_photo_is_not_reused(client, job, catalogue):
+    photo = upload(client, job, "PHOTO")
+    ok(client.post(f"{API}/documents/{photo['id']}/archive", json={"reason": "Old"}))
+    other = second_job(client, job, catalogue)
+
+    response = reuse(client, other, "PHOTO", photo["id"])
+
+    assert response.status_code == 422
+    assert response.json()["detail"] == "An archived document cannot be used."
+
+
+def test_reuse_blocked_photo_is_not_reused(client, job, catalogue, db_session):
+    photo = upload(client, job, "PHOTO")
+    stored = db_session.get(Document, photo["id"])
+    stored.reuse_blocked_at = stored.created_at
+    stored.reuse_block_reason = "Face not visible"
+    db_session.flush()
+    other = second_job(client, job, catalogue)
+
+    response = reuse(client, other, "PHOTO", photo["id"])
+
+    assert response.status_code == 422
+    assert "Face not visible" in response.json()["detail"]
+    assert item(client, other, "PHOTO")["state"] == "missing"
+
+
+def test_unverified_aadhaar_still_cannot_be_reused(client, job, catalogue):
+    aadhaar = upload(client, job, "AADHAAR")
+    assert aadhaar["status"] == "uploaded"
+    other = second_job(client, job, catalogue)
+
+    response = reuse(client, other, "AADHAAR", aadhaar["id"])
+
+    assert response.status_code == 422
+    assert response.json()["detail"] == REUSE_NEEDS_VERIFIED
+    assert item(client, other, "AADHAAR")["state"] == "missing"
+
+
+def test_photo_is_not_reused_on_a_cancelled_job(client, job, catalogue):
+    photo = upload(client, job, "PHOTO")
+    other = second_job(client, job, catalogue)
+    target = item(client, other, "PHOTO")
+    ok(client.post(f"{API}/jobs/{other['id']}/cancel", json={"reason": "Withdrew"}))
+
+    response = client.post(
+        f"{API}/jobs/{other['id']}/checklist/{target['id']}/documents",
+        json={"document_id": photo["id"]},
+    )
+
+    assert response.status_code == 422
+    assert response.json()["detail"] == (
+        "This job is cancelled, so it cannot be changed."
+    )
+
+
+def test_unassigned_employee_cannot_reuse_photo(
+    client, make_client, make_user, job, catalogue
+):
+    photo = upload(client, job, "PHOTO")
+    other = second_job(client, job, catalogue)
+    target = item(client, other, "PHOTO")
+    stranger = make_client(make_user("employee", name="Other Desk"))
+
+    response = stranger.post(
+        f"{API}/jobs/{other['id']}/checklist/{target['id']}/documents",
+        json={"document_id": photo["id"]},
+    )
+
+    assert response.status_code == 404
+    assert item(client, other, "PHOTO")["state"] == "missing"
+
+
+def reusable(client, document_id):
+    return ok(client.get(f"{API}/documents/{document_id}"))["reusable"]
+
+
+def test_reusable_flag_follows_the_reuse_rule_for_no_check_types(
+    client, job, catalogue, db_session
+):
+    live = upload(client, job, "PHOTO")
+    assert live["reusable"] is True
+
+    archived = upload(client, second_job(client, job, catalogue), "PHOTO")
+    ok(client.post(f"{API}/documents/{archived['id']}/archive", json={"reason": "x"}))
+    assert reusable(client, archived["id"]) is False
+
+    stored = db_session.get(Document, live["id"])
+    stored.reuse_blocked_at = stored.created_at
+    stored.reuse_block_reason = "Face not visible"
+    db_session.flush()
+    assert reusable(client, live["id"]) is False
+
+    set_needs_verification(client, catalogue["photo"], True)
+    rejected = upload(client, second_job(client, job, catalogue), "PHOTO")
+    ok(client.post(f"{API}/documents/{rejected['id']}/reject", json={"reason": "x"}))
+    assert reusable(client, rejected["id"]) is True  # needs checking: old meaning
+    set_needs_verification(client, catalogue["photo"], False)
+    assert reusable(client, rejected["id"]) is False
+    listed = ok(client.get(f"{API}/customers/{job['customer']['id']}/documents"))
+    flags = {d["id"]: d["reusable"] for d in listed}
+    assert flags[rejected["id"]] is False
+
+
+def test_reusable_flag_unchanged_for_types_that_need_checking(client, job):
+    aadhaar = upload(client, job, "AADHAAR")
+    assert (aadhaar["status"], aadhaar["reusable"]) == ("uploaded", True)

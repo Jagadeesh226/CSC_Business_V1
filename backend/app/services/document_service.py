@@ -198,6 +198,20 @@ def _ref(users: dict[int, User], user_id: int | None) -> AssigneeRef | None:
     return AssigneeRef.model_validate(user) if user else None
 
 
+def _reusable_flag(db: Session, document: Document) -> bool:
+    """The ``reusable`` flag on document reads.
+
+    Not flagged; and for a type that needs no check, also live (not
+    archived, not rejected), matching what ``link_document`` accepts
+    (owner rule, 7 Dec 2026). Types that need checking keep the old
+    meaning (not flagged), since their verification is shown separately."""
+    if document.reuse_blocked_at is not None:
+        return False
+    if needs_verification(db, document.document_type_id):
+        return True
+    return document.archived_at is None and document.status in _ACTIVE_STATES
+
+
 def _reads(
     db: Session, docs: list[Document], viewer: User | None = None
 ) -> list[DocumentRead]:
@@ -233,7 +247,7 @@ def _reads(
             verified_at=d.verified_at,
             archived_at=d.archived_at,
             archive_reason=d.archive_reason,
-            reusable=d.reuse_blocked_at is None,
+            reusable=_reusable_flag(db, d),
             reuse_block_reason=d.reuse_block_reason,
             job_ids=links[d.id],
         )
@@ -749,10 +763,26 @@ def get_checklist(db: Session, job_id: int, viewer: User) -> ChecklistResponse:
     return build_checklist(db, job_id)
 
 
+REUSE_NEEDS_VERIFIED = "Only verified documents can be reused."
+
+
+def _reusable_status(db: Session, document: Document) -> bool:
+    """Whether the document's status allows reuse on another job.
+
+    Owner rule (7 Dec 2026): a type that needs no check (passport photo)
+    counts as received once uploaded, so any live status may be reused;
+    a rejected document never. Types that need checking: verified only.
+    Archived and flagged documents are refused separately."""
+    if needs_verification(db, document.document_type_id):
+        return document.status == DocumentStatus.VERIFIED.value
+    return document.status in _ACTIVE_STATES
+
+
 def link_document(
     db: Session, job_id: int, item_id: int, document_id: int, actor: User
 ) -> ChecklistResponse:
-    """Reuse a verified customer document for a job's checklist item."""
+    """Reuse a customer document for a job's checklist item: verified, or
+    any live status for a type that needs no check."""
     jobs = repo.lock_jobs(db, [job_id])
     if not jobs:
         raise NotFoundError(job_service.JOB_NOT_FOUND)
@@ -773,8 +803,8 @@ def link_document(
     document = repo.lock_document(db, document_id)
     if document.archived_at is not None:
         raise BusinessRuleError("An archived document cannot be used.")
-    if document.status != DocumentStatus.VERIFIED.value:
-        raise BusinessRuleError("Only verified documents can be reused.")
+    if not _reusable_status(db, document):
+        raise BusinessRuleError(REUSE_NEEDS_VERIFIED)
     if document.reuse_blocked_at is not None:
         raise BusinessRuleError(
             "This document was flagged and cannot be used for new jobs: "
