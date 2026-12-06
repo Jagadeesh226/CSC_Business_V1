@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useMe } from '../auth/useAuth'
 import { ApiError, api } from '../lib/api'
 import { documentStatusLabel, invalidateDocument, isProcessing, pollConfig, reviewErrorMessage } from '../lib/documents'
 import { formatDate, formatDateTime } from '../lib/format'
+import { isCancelled } from '../lib/jobs'
 import type { CustomerField, DocumentDetail, OcrRead } from '../lib/types'
 import { DocumentActions } from '../components/DocumentActions'
 import { DocumentPreview } from '../components/DocumentPreview'
@@ -72,6 +73,18 @@ export function DocumentReviewPage() {
       api.get('/api/v1/customers/{customer_id}', { params: { customer_id: doc.data?.customer_id ?? 0 } }),
     enabled: doc.isSuccess,
   })
+
+  // A document whose every job was cancelled is read-only. If any job cannot be read (for
+  // example an employee not assigned to it) we cannot tell, and the server's refusal is shown.
+  const jobIds = doc.data?.job_ids ?? []
+  const jobQueries = useQueries({
+    queries: jobIds.map((jid) => ({
+      queryKey: ['job', jid],
+      queryFn: () => api.get('/api/v1/jobs/{job_id}', { params: { job_id: jid } }),
+    })),
+  })
+  const allJobsCancelled =
+    jobIds.length > 0 && jobQueries.every((q) => q.isSuccess && isCancelled(q.data))
 
   const retry = useMutation({
     mutationFn: () => api.post('/api/v1/documents/{document_id}/ocr/retry', { params: { document_id: documentId } }),
@@ -222,7 +235,15 @@ export function DocumentReviewPage() {
               </button>
             </div>
           )}
-          {!stale && <ReviewPanel
+          {!stale && allJobsCancelled && (
+            <section className="section">
+              <h2>Review</h2>
+              <div className="notice notice-warning">
+                {d.job_ids.length === 1 ? 'The job using this document was cancelled.' : 'Every job using this document was cancelled.'} It is read-only: it cannot be verified, rejected, replaced or changed.
+              </div>
+            </section>
+          )}
+          {!stale && !allJobsCancelled && <ReviewPanel
             doc={d}
             ocr={ocr}
             onVerified={(o: ReviewOutcome) => {
@@ -244,12 +265,13 @@ export function DocumentReviewPage() {
             retrying={retry.isPending}
             retryError={retry.error}
           />}
-          {!stale && <VehicleIntakePanel key={`${d.id}-${d.current_version}`} doc={d} enabled={ocr.data?.ocr_status === 'completed' && ocr.data.document_version === d.current_version} />}
+          {!stale && !allJobsCancelled && <VehicleIntakePanel key={`${d.id}-${d.current_version}`} doc={d} enabled={ocr.data?.ocr_status === 'completed' && ocr.data.document_version === d.current_version} />}
           <section className="section" aria-label="Document actions">
             <h2>File</h2>
             <DocumentActions
               doc={d}
               isAdmin={isAdmin}
+              readOnly={allJobsCancelled}
               onChanged={(updated) => {
                 // A new file starts a new reading: wait for it again, and look at the new version.
                 setStarted(Date.now())

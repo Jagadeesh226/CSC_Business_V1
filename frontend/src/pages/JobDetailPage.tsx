@@ -8,7 +8,7 @@ import { ChecklistPanel } from '../components/ChecklistPanel'
 import { FeesPanel } from '../components/FeesPanel'
 import { StatusHistory } from '../components/JobPanels'
 import { PaymentsPanel } from '../components/PaymentsPanel'
-import { hasReceivedPayment, isClosed } from '../lib/jobs'
+import { cancelReasonOf, hasReceivedPayment, isCancelled, isClosed } from '../lib/jobs'
 import { StatusPanel } from '../components/StatusPanel'
 import { ErrorNotice, Loading } from '../components/Status'
 
@@ -38,13 +38,17 @@ export function JobDetailPage() {
 
   const j = job.data
   const closed = isClosed(j)
-  const readOnly = closed && !isAdmin
+  const cancelled = isCancelled(j)
+  // Cancelled jobs are read-only for everyone; completed ones only for employees.
+  const readOnly = cancelled || (closed && !isAdmin)
   const paid = hasReceivedPayment(j)
   // Admins correct fees on any job, closed ones included.
-  const canAddFee = isAdmin || (!closed && !paid)
+  const canAddFee = !cancelled && (isAdmin || (!closed && !paid))
   // The same rule as the server: an admin, or an employee assigned to this job.
   const canRecord = isAdmin || j.assignees.some((a) => a.id === me.data?.id)
-  const feeBlocked = closed
+  const feeBlocked = cancelled
+    ? 'This job was cancelled, so fees cannot be changed.'
+    : closed
     ? 'This job is closed, so fees cannot be added.'
     : paid
       ? 'A payment has been received, so only an admin can add fees now.'
@@ -61,8 +65,14 @@ export function JobDetailPage() {
         </h1>
         <p>
           <span className="status-text">{statusLabel(j.status)}</span>
-          {readOnly && <span className="hint"> (read-only: this job is closed)</span>}
+          {readOnly && !cancelled && <span className="hint"> (read-only: this job is closed)</span>}
         </p>
+        {cancelled && (
+          <div role="status" className="notice notice-warning" data-testid="cancelled-banner">
+            <strong>This job was cancelled.</strong>
+            {cancelReasonOf(j) && <> Reason: {cancelReasonOf(j)}.</>} It is read-only.
+          </div>
+        )}
         <dl className="facts">
           <div>
             <dt>Customer</dt>
@@ -105,7 +115,7 @@ export function JobDetailPage() {
 
       <section className="section card" aria-labelledby="fees-heading">
         <h2 id="fees-heading">Fees</h2>
-        <FeesPanel jobId={j.id} isAdmin={isAdmin} canAdd={canAddFee} addBlockedReason={feeBlocked} />
+        <FeesPanel jobId={j.id} isAdmin={isAdmin} canAdd={canAddFee} readOnly={cancelled} addBlockedReason={feeBlocked} />
       </section>
 
       <section className="section card" aria-labelledby="assign-heading">

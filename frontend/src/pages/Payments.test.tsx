@@ -71,14 +71,14 @@ describe('record payment', () => {
     await user.clear(amount)
     await user.type(amount, '400')
     await user.selectOptions(screen.getByLabelText('Method'), 'upi')
-    await user.type(screen.getByLabelText('Transaction reference'), 'UTR123')
+    await user.type(screen.getByLabelText('UPI transaction ID (12 digits)'), '123456789012')
     await user.click(screen.getByRole('button', { name: 'Record payment' }))
 
     expect(await screen.findByText(/Payment of ₹400\.00 recorded\. Receipt RCP-2026-000001/)).toBeTruthy()
     const [call] = postsTo(fn)
     expect(keyOf(call)).toMatch(/^[A-Za-z0-9._:-]{8,100}$/)
     expect((call[1].headers as Record<string, string>)['X-CSRF-Token']).toBe('tok')
-    expect(JSON.parse(String(call[1].body))).toEqual({ amount: '400.00', method: 'upi', reference_number: 'UTR123', notes: null })
+    expect(JSON.parse(String(call[1].body))).toEqual({ amount: '400.00', method: 'upi', reference_number: '123456789012', notes: null })
     expect(screen.getByRole('button', { name: /Print receipt/ })).toBeTruthy()
     expect(screen.getByRole('link', { name: /Open receipt RCP-2026-000001/ }).getAttribute('href')).toBe('/receipts/61')
     // nothing was printed automatically
@@ -268,8 +268,8 @@ describe('record payment', () => {
     await screen.findByLabelText('Amount received (INR)')
     await user.selectOptions(screen.getByLabelText('Method'), 'card')
     await user.click(screen.getByRole('button', { name: 'Record payment' }))
-    expect(await screen.findByText(/Enter the transaction reference/)).toBeTruthy()
-    expect(screen.getByLabelText('Transaction reference').getAttribute('aria-invalid')).toBe('true')
+    expect(await screen.findByText(/A card approval code must be exactly 6 letters or digits./)).toBeTruthy()
+    expect(screen.getByLabelText('Card approval code (6 letters or digits)').getAttribute('aria-invalid')).toBe('true')
     expect(postsTo(fn).length).toBe(0)
   })
 
@@ -407,7 +407,7 @@ describe('payment list and void', () => {
 describe('unconfirmed payment survives a reload (sessionStorage)', () => {
   const storeKey = (jobId = 21) => `csc.pendingPayment.${jobId}`
   const stored = (over: Record<string, unknown> = {}) =>
-    JSON.stringify({ key: 'stored-key-12345', amount: '400.00', method: 'upi', reference: 'UTR9', notes: 'n1', savedAt: Date.now(), ...over })
+    JSON.stringify({ key: 'stored-key-12345', amount: '400.00', method: 'upi', reference: '987654321098', notes: 'n1', savedAt: Date.now(), ...over })
 
   it('restores key and values after a reload and resubmits with the SAME key', async () => {
     let n = 0
@@ -425,18 +425,18 @@ describe('unconfirmed payment survives a reload (sessionStorage)', () => {
     await user.clear(amount)
     await user.type(amount, '400')
     await user.selectOptions(screen.getByLabelText('Method'), 'upi')
-    await user.type(screen.getByLabelText('Transaction reference'), 'UTR9')
+    await user.type(screen.getByLabelText('UPI transaction ID (12 digits)'), '987654321098')
     await user.click(screen.getByRole('button', { name: 'Record payment' }))
     await screen.findByText(/We couldn't confirm this payment/)
     const sentKey = keyOf(postsTo(fn)[0])
-    expect(JSON.parse(sessionStorage.getItem(storeKey()) ?? '{}')).toMatchObject({ key: sentKey, amount: '400.00', method: 'upi', reference: 'UTR9' })
+    expect(JSON.parse(sessionStorage.getItem(storeKey()) ?? '{}')).toMatchObject({ key: sentKey, amount: '400.00', method: 'upi', reference: '987654321098' })
     first.unmount() // a reload
 
     renderApp('/jobs/21')
     expect(await screen.findByText(/We couldn't confirm this payment/)).toBeTruthy()
     expect((await screen.findByLabelText('Amount received (INR)') as HTMLInputElement).value).toBe('400.00')
     expect((screen.getByLabelText('Method') as HTMLSelectElement).value).toBe('upi')
-    expect((screen.getByLabelText('Transaction reference') as HTMLInputElement).value).toBe('UTR9')
+    expect((screen.getByLabelText('UPI transaction ID (12 digits)') as HTMLInputElement).value).toBe('987654321098')
     await user.click(screen.getByRole('button', { name: 'Record payment' }))
     await screen.findByText(/already recorded earlier/)
     expect(keyOf(postsTo(fn)[1])).toBe(sentKey)
@@ -530,5 +530,103 @@ describe('unconfirmed payment survives a reload (sessionStorage)', () => {
     await screen.findByText(/We couldn't confirm/)
     expect(localStorage.length).toBe(0)
     spy.mockRestore()
+  })
+})
+
+describe('transaction reference rules', () => {
+  const refLabel: Record<string, string> = {
+    upi: 'UPI transaction ID (12 digits)',
+    cheque: 'Cheque number (6 digits)',
+    card: 'Card approval code (6 letters or digits)',
+    bank_transfer: 'Bank transfer reference (12 to 22 letters or digits)',
+    other: 'Transaction reference',
+  }
+  const refError: Record<string, string> = {
+    upi: 'A UPI transaction ID must be exactly 12 digits.',
+    cheque: 'A cheque number must be exactly 6 digits.',
+    card: 'A card approval code must be exactly 6 letters or digits.',
+    bank_transfer: 'A bank transfer reference must be 12 to 22 letters or digits.',
+    other: 'Enter a reference for this payment.',
+  }
+
+  async function submitWith(method: string, typed: string, extra: Record<string, unknown> = {}) {
+    const fn = stubFetch(routes(employeeUser, undefined, { 'POST /api/v1/jobs/21/payments': jsonResponse(201, recordedBody()), ...extra }))
+    renderApp('/jobs/21')
+    await screen.findByLabelText('Amount received (INR)')
+    await user.selectOptions(screen.getByLabelText('Method'), method)
+    if (typed) await user.type(screen.getByLabelText(refLabel[method]), typed)
+    await user.click(screen.getByRole('button', { name: 'Record payment' }))
+    return fn
+  }
+
+  it('shows a per-method label and hint, and no reference field for cash', async () => {
+    stubFetch(routes(employeeUser))
+    renderApp('/jobs/21')
+    await screen.findByLabelText('Amount received (INR)')
+    expect(screen.queryByLabelText(/reference|transaction ID|Cheque number|approval code/i)).toBeNull()
+    for (const method of ['upi', 'cheque', 'card', 'bank_transfer', 'other']) {
+      await user.selectOptions(screen.getByLabelText('Method'), method)
+      const input = screen.getByLabelText(refLabel[method])
+      expect(input.getAttribute('aria-describedby')).toBeTruthy()
+    }
+    await user.selectOptions(screen.getByLabelText('Method'), 'card')
+    expect(screen.getByText(/approval code on the card-machine slip/)).toBeTruthy()
+    await user.selectOptions(screen.getByLabelText('Method'), 'cash')
+    expect(screen.queryByLabelText(refLabel.card)).toBeNull()
+  })
+
+  it('sends no reference for cash', async () => {
+    const fn = await submitWith('cash', '')
+    await screen.findByText(/recorded\. Receipt/)
+    expect(JSON.parse(String(postsTo(fn)[0][1].body))).toMatchObject({ method: 'cash', reference_number: null })
+  })
+
+  const valid: [string, string, string][] = [
+    ['upi', '123456789012', '123456789012'],
+    ['upi', '1234 5678-9012', '123456789012'], // spaces and dashes are removed
+    ['cheque', '123456', '123456'],
+    ['cheque', '12-34 56', '123456'],
+    ['card', 'AB12cd', 'AB12cd'],
+    ['card', 'ab 12-34', 'ab1234'],
+    ['bank_transfer', 'HDFC12345678', 'HDFC12345678'], // 12
+    ['bank_transfer', 'ABCDEFGHIJ0123456789AB', 'ABCDEFGHIJ0123456789AB'], // 22
+    ['bank_transfer', 'HDFC 1234-5678 99', 'HDFC123456789' + '9'],
+    ['other', 'Deposited at branch', 'Depositedatbranch'],
+  ]
+  it.each(valid)('accepts %s reference %j and sends the normalised value', async (method, typed, sent) => {
+    const fn = await submitWith(method, typed)
+    await screen.findByText(/recorded\. Receipt/)
+    expect(JSON.parse(String(postsTo(fn)[0][1].body)).reference_number).toBe(sent)
+  })
+
+  const invalid: [string, string][] = [
+    ['upi', ''],
+    ['upi', '12345678901'], // 11 digits
+    ['upi', '1234567890123'], // 13 digits
+    ['upi', '12345678901A'],
+    ['cheque', '12345'],
+    ['cheque', '1234567'],
+    ['cheque', '12345A'],
+    ['card', 'AB12C'],
+    ['card', 'AB12CDE'],
+    ['card', 'AB12C!'],
+    ['bank_transfer', 'HDFC1234567'], // 11
+    ['bank_transfer', 'ABCDEFGHIJ0123456789ABC'], // 23
+    ['bank_transfer', 'HDFC1234567!'],
+    ['other', ''],
+    ['other', ' - - '],
+  ]
+  it.each(invalid)('rejects %s reference %j with an inline error and does not submit', async (method, typed) => {
+    const fn = await submitWith(method, typed)
+    expect(await screen.findByText(refError[method])).toBeTruthy()
+    expect(screen.getByLabelText(refLabel[method]).getAttribute('aria-invalid')).toBe('true')
+    expect(postsTo(fn).length).toBe(0)
+  })
+
+  it('shows the backend 422 detail when it refuses a reference', async () => {
+    await submitWith('upi', '123456789012', {
+      'POST /api/v1/jobs/21/payments': jsonResponse(422, { detail: 'That UPI transaction ID was already used.' }),
+    })
+    expect(await screen.findByText('That UPI transaction ID was already used.')).toBeTruthy()
   })
 })

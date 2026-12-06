@@ -61,7 +61,7 @@ export function StatusPanel({ job, isAdmin }: { job: Job; isAdmin: boolean }) {
     onSuccess: done,
   })
 
-  const next = job.allowed_next_statuses.filter((s) => s !== 'cancelled')
+  const next = job.status === 'cancelled' ? [] : job.allowed_next_statuses.filter((s) => s !== 'cancelled')
   // Cancelling is its own admin action, not a listed next status: any job that is not final.
   const final = job.status === 'completed' || job.status === 'cancelled'
   const canCancel = isAdmin && !final

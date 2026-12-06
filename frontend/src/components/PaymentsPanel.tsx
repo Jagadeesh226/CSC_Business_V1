@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ApiError, api } from '../lib/api'
 import { useOnce } from '../lib/hooks'
 import { newIdempotencyKey } from '../lib/ids'
+import { REFERENCE_RULES, normaliseReference, referenceError } from '../lib/paymentReference'
 import { clearPending, loadPending, savePending, type PendingPayment } from '../lib/pendingPayment'
 import { PAYMENT_METHODS, formatDateTime, formatMoney, paymentMethodLabel, paymentStateLabel } from '../lib/format'
 import type { Job, Payment, PaymentMethod, PaymentRecorded } from '../lib/types'
@@ -24,9 +25,8 @@ function validate(v: { amount: string; method: PaymentMethod; reference: string 
   } else if (paise(amount) > paise(balance)) {
     errors.amount = `The amount is more than the balance due (${formatMoney(balance)}).`
   }
-  if (v.method !== 'cash' && !v.reference.trim()) {
-    errors.reference = 'Enter the transaction reference (UPI, card, cheque or bank number).'
-  }
+  const refProblem = referenceError(v.method, v.reference)
+  if (refProblem) errors.reference = refProblem
   return errors
 }
 
@@ -368,6 +368,7 @@ function RecordPaymentForm({
   })
 
   const errors = validate({ amount, method, reference }, balance)
+  const refRule = REFERENCE_RULES[method as keyof typeof REFERENCE_RULES]
   const submit = (e: FormEvent) => {
     e.preventDefault()
     setTouched(true)
@@ -375,7 +376,7 @@ function RecordPaymentForm({
     const values = {
       amount: Number(amount.trim()).toFixed(2),
       method,
-      reference: reference.trim(),
+      reference: method === 'cash' ? '' : normaliseReference(reference),
       notes: notes.trim(),
     }
     const key = attempt.begin(values)
@@ -412,13 +413,11 @@ function RecordPaymentForm({
           </select>
         )}
       </Field>
-      <Field
-        label="Transaction reference"
-        hint={method === 'cash' ? 'Not needed for cash.' : 'Required: UPI or bank reference, card slip or cheque number.'}
-        error={touched ? errors.reference : undefined}
-      >
-        {(p) => <input {...p} type="text" maxLength={100} value={reference} onChange={(e) => setReference(e.target.value)} autoComplete="off" />}
-      </Field>
+      {refRule && (
+        <Field label={refRule.label} hint={refRule.hint} error={touched || reference !== '' ? errors.reference : undefined}>
+          {(p) => <input {...p} type="text" maxLength={100} value={reference} onChange={(e) => setReference(e.target.value)} autoComplete="off" />}
+        </Field>
+      )}
       <Field label="Notes (optional)">
         {(p) => <textarea {...p} rows={2} maxLength={1000} value={notes} onChange={(e) => setNotes(e.target.value)} />}
       </Field>
