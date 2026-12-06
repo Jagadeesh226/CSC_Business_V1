@@ -198,6 +198,20 @@ def _ref(users: dict[int, User], user_id: int | None) -> AssigneeRef | None:
     return AssigneeRef.model_validate(user) if user else None
 
 
+def _reusable_flag(db: Session, document: Document) -> bool:
+    """The ``reusable`` flag on document reads.
+
+    Not flagged; and for a type that needs no check, also live (not
+    archived, not rejected), matching what ``link_document`` accepts
+    (owner rule, 7 Dec 2026). Types that need checking keep the old
+    meaning (not flagged), since their verification is shown separately."""
+    if document.reuse_blocked_at is not None:
+        return False
+    if needs_verification(db, document.document_type_id):
+        return True
+    return document.archived_at is None and document.status in _ACTIVE_STATES
+
+
 def _reads(
     db: Session, docs: list[Document], viewer: User | None = None
 ) -> list[DocumentRead]:
@@ -233,7 +247,7 @@ def _reads(
             verified_at=d.verified_at,
             archived_at=d.archived_at,
             archive_reason=d.archive_reason,
-            reusable=d.reuse_blocked_at is None,
+            reusable=_reusable_flag(db, d),
             reuse_block_reason=d.reuse_block_reason,
             job_ids=links[d.id],
         )
@@ -372,6 +386,24 @@ def _commit_or_discard(db: Session, storage_key: str) -> None:
         raise
 
 
+ITEM_HAS_DOCUMENT = (
+    "This checklist item already has a document. Upload a new version of it instead."
+)
+ITEM_FILE_CHANGED = "New file uploaded to the checklist item."
+
+
+def _item_document(db: Session, item: JobChecklistItem) -> Document:
+    """The one live document of a single-document checklist item."""
+    docs = [
+        doc
+        for item_id, doc in repo.documents_for_job_items(db, item.job_id)
+        if item_id == item.id and doc.status in _ACTIVE_STATES
+    ]
+    if len(docs) != 1:
+        raise ConflictError(ITEM_HAS_DOCUMENT)
+    return docs[0]
+
+
 def _occupied(db: Session, item: JobChecklistItem) -> bool:
     """A single-document checklist item already has a live document."""
     return any(
@@ -396,6 +428,7 @@ def upload(
         raise BusinessRuleError("A checklist item needs its job_id.")
 
     item = None
+    replaced: Document | None = None
     if job_id is not None:
         job = repo.lock_jobs(db, [job_id])
         if not job:
@@ -419,10 +452,9 @@ def upload(
                 )
             document_type_id = item.document_type_id
             if not item.allow_multiple and _occupied(db, item):
-                raise ConflictError(
-                    "This checklist item already has a document. Upload a new "
-                    "version of it instead."
-                )
+                if needs_verification(db, item.document_type_id):
+                    raise ConflictError(ITEM_HAS_DOCUMENT)
+                replaced = _item_document(db, item)
     elif not job_service.is_admin(actor) and not repo.assigned_to_open_job_of_customer(
         db, actor.id, customer_id, FINAL_STATUSES
     ):
@@ -430,6 +462,15 @@ def upload(
             "You can add customer documents only while assigned to one of the "
             "customer's open jobs."
         )
+
+    if replaced is not None:
+        # Owner intent (7 Dec 2026, review S-2): a no-check item that already
+        # holds a document can take a new file. Lock the document (after the
+        # job, as when linking) so its links cannot change meanwhile.
+        replaced = repo.lock_document(db, replaced.id)
+        if repo.linked_job_ids(db, replaced.id) == [job.id]:
+            # Used only by this job: a new version, exactly like replace.
+            return add_version(db, replaced.id, file, ITEM_FILE_CHANGED, actor)
 
     if document_type_id is not None and item is None:
         doc_type = db.get(DocumentType, document_type_id)
@@ -456,6 +497,10 @@ def upload(
         ),
     )
     storage_key = _store(db, document, file, 1, actor, None)
+    if replaced is not None:
+        # Shared with other jobs: they keep the old document untouched; this
+        # job's item moves to the new one.
+        repo.remove_item_link(db, job_id, replaced.id, checklist_item_id)
     if job_id is not None:
         repo.add(
             db,
@@ -465,6 +510,17 @@ def upload(
                 checklist_item_id=checklist_item_id,
                 linked_by=actor.id,
             ),
+        )
+    if replaced is not None:
+        _audit(
+            db,
+            "document_relinked",
+            replaced.id,
+            actor,
+            job_id=job_id,
+            checklist_item_id=checklist_item_id,
+            old_document_id=replaced.id,
+            new_document_id=document.id,
         )
     _audit(
         db,
@@ -511,17 +567,16 @@ def add_version(
         raise BusinessRuleError("An archived document cannot get new versions.")
     ensure_not_only_cancelled(jobs)
     ensure_no_closed_job(jobs, actor, "replace")
-    if (
-        document.status == DocumentStatus.VERIFIED.value
-        and len(jobs) >= 2
-        and not job_service.is_admin(actor)
-    ):
-        # Same rule as rejecting: other jobs rely on this verified file, so
-        # an employee cannot un-verify it for them (review 7.2 F1). An admin
+    if len(jobs) >= 2 and not job_service.is_admin(actor):
+        # Same rule as rejecting: other jobs rely on this file, so an
+        # employee cannot change it for them (review 7.2 F1), whatever its
+        # status (a reused photo is never verified; review S-1). An admin
         # can, to correct a mistake.
+        verified = document.status == DocumentStatus.VERIFIED.value
         raise ConflictError(
-            "This verified document is used by other jobs, so only an admin "
-            "can replace its file. Upload a new document for this job instead."
+            f"This {'verified ' if verified else ''}document is used by other "
+            "jobs, so only an admin can replace its file. Upload a new "
+            "document for this job instead."
         )
     if document.status == DocumentStatus.REJECTED.value:
         # Reviving a rejected document must not give a single-document
@@ -618,10 +673,10 @@ def apply_reject(
         raise BusinessRuleError("The document is already rejected.")
     if document.status == DocumentStatus.PROCESSING.value:
         raise BusinessRuleError("Wait for processing to finish before rejecting.")
-    if document.status == DocumentStatus.VERIFIED.value and len(jobs) >= 2:
-        # Owner decision: a verified document shared by several jobs is not
-        # un-verified for the jobs already using it; it is flagged so it
-        # cannot be used for any new job.
+    if len(jobs) >= 2:
+        # Owner decision: a document shared by several jobs is not taken
+        # away from the jobs already using it; it is flagged so it cannot be
+        # used for any new job. Applies whatever its status (review S-1).
         if document.reuse_blocked_at is not None:
             raise BusinessRuleError(
                 "The document is already flagged and cannot be reused."
@@ -749,10 +804,27 @@ def get_checklist(db: Session, job_id: int, viewer: User) -> ChecklistResponse:
     return build_checklist(db, job_id)
 
 
+REUSE_NEEDS_VERIFIED = "Only verified documents can be reused."
+CANNOT_REUSE = "This document cannot be reused."
+
+
+def _reusable_status(db: Session, document: Document) -> bool:
+    """Whether the document's status allows reuse on another job.
+
+    Owner rule (7 Dec 2026): a type that needs no check (passport photo)
+    counts as received once uploaded, so any live status may be reused;
+    a rejected document never. Types that need checking: verified only.
+    Archived and flagged documents are refused separately."""
+    if needs_verification(db, document.document_type_id):
+        return document.status == DocumentStatus.VERIFIED.value
+    return document.status in _ACTIVE_STATES
+
+
 def link_document(
     db: Session, job_id: int, item_id: int, document_id: int, actor: User
 ) -> ChecklistResponse:
-    """Reuse a verified customer document for a job's checklist item."""
+    """Reuse a customer document for a job's checklist item: verified, or
+    any live status for a type that needs no check."""
     jobs = repo.lock_jobs(db, [job_id])
     if not jobs:
         raise NotFoundError(job_service.JOB_NOT_FOUND)
@@ -773,8 +845,12 @@ def link_document(
     document = repo.lock_document(db, document_id)
     if document.archived_at is not None:
         raise BusinessRuleError("An archived document cannot be used.")
-    if document.status != DocumentStatus.VERIFIED.value:
-        raise BusinessRuleError("Only verified documents can be reused.")
+    if not _reusable_status(db, document):
+        raise BusinessRuleError(
+            REUSE_NEEDS_VERIFIED
+            if needs_verification(db, document.document_type_id)
+            else CANNOT_REUSE
+        )
     if document.reuse_blocked_at is not None:
         raise BusinessRuleError(
             "This document was flagged and cannot be used for new jobs: "
@@ -802,6 +878,7 @@ def link_document(
         actor,
         job_id=job.id,
         checklist_item_id=item.id,
+        status=document.status,
     )
     db.commit()
     return build_checklist(db, job.id)

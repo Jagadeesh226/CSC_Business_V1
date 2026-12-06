@@ -51,6 +51,8 @@ class DocumentRead(BaseModel):
     archive_reason: str | None
     # False once a verified document shared by several jobs was rejected:
     # the jobs using it keep it, but it cannot be used for new jobs.
+    # For a type that needs no check, also false once archived or rejected
+    # (owner rule, 7 Dec 2026), matching what linking accepts.
     reusable: bool
     reuse_block_reason: str | None
     # Jobs this document is used by.

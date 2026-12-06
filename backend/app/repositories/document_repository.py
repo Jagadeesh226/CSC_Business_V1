@@ -1,4 +1,4 @@
-from sqlalchemy import exists, select
+from sqlalchemy import delete, exists, select
 from sqlalchemy.orm import Session
 
 from app.models import (
@@ -214,6 +214,19 @@ def link_exists(db: Session, job_id: int, document_id: int) -> bool:
             )
         )
         is not None
+    )
+
+
+def remove_item_link(
+    db: Session, job_id: int, document_id: int, checklist_item_id: int
+) -> None:
+    """Remove one job's link of a document to a checklist item."""
+    db.execute(
+        delete(JobDocument).where(
+            JobDocument.job_id == job_id,
+            JobDocument.document_id == document_id,
+            JobDocument.checklist_item_id == checklist_item_id,
+        )
     )
 
 
