@@ -185,6 +185,21 @@ def check_vehicle_role(role: "VehicleRole | None", fields: list) -> None:
         )
 
 
+SKIP_CHECK_NEEDS_NO_OCR = (
+    "Only document types that OCR does not read can skip checking."
+)
+
+
+def check_needs_verification(
+    needs_verification: bool, role: "VehicleRole | None", fields: list
+) -> None:
+    """Owner rule (7 Dec 2026, review S-1): only a type OCR never reads (no
+    OCR fields, no vehicle role) may skip checking, so no reading is ever
+    left without a person to look at it."""
+    if not needs_verification and (role is not None or fields):
+        raise ValueError(SKIP_CHECK_NEEDS_NO_OCR)
+
+
 class DocumentTypeCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -202,6 +217,9 @@ class DocumentTypeCreate(BaseModel):
     @model_validator(mode="after")
     def role_needs_registration(self) -> "DocumentTypeCreate":
         check_vehicle_role(self.vehicle_role, self.ocr_fields)
+        check_needs_verification(
+            self.needs_verification, self.vehicle_role, self.ocr_fields
+        )
         return self
 
 

@@ -349,7 +349,7 @@ def build_jobs(
             "Mobile",
             "Vehicle",
             "Assigned to",
-            "Documents verified",
+            "Documents ready",
             "Documents required",
             "Fees (Rs)",
             "Paid (Rs)",

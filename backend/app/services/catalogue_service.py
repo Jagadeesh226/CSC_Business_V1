@@ -25,6 +25,7 @@ from app.schemas.catalogue import (
     ServiceFeeType,
     ServiceRead,
     ServiceUpdate,
+    check_needs_verification,
     check_vehicle_role,
 )
 from app.services import audit_service
@@ -261,17 +262,40 @@ def update_document_type(
     if doc_type is None:
         raise NotFoundError("Document type not found.")
     changes = data.model_dump(mode="json", exclude_unset=True)
+    role = changes.get("vehicle_role", doc_type.vehicle_role)
+    fields = changes.get("ocr_fields", doc_type.ocr_fields)
     try:
-        check_vehicle_role(
-            changes.get("vehicle_role", doc_type.vehicle_role),
-            changes.get("ocr_fields", doc_type.ocr_fields),
+        check_vehicle_role(role, fields)
+        check_needs_verification(
+            changes.get("needs_verification", doc_type.needs_verification),
+            role,
+            fields,
         )
     except ValueError as exc:
         raise BusinessRuleError(str(exc)) from None
+    old_needs_verification = doc_type.needs_verification
     changed = _apply(doc_type, changes)
     if changed:
+        # Turning the check off or on changes who must check what, so the
+        # direction is recorded (review S-2).
+        extra = (
+            {
+                "needs_verification": {
+                    "from": old_needs_verification,
+                    "to": doc_type.needs_verification,
+                }
+            }
+            if "needs_verification" in changed
+            else None
+        )
         _audit(
-            db, "document_type_updated", "document_type", doc_type.id, actor, changed
+            db,
+            "document_type_updated",
+            "document_type",
+            doc_type.id,
+            actor,
+            changed,
+            extra,
         )
     db.commit()
     return DocumentTypeRead.model_validate(doc_type)

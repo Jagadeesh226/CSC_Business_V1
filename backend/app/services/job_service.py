@@ -14,6 +14,7 @@ from app.repositories import (
     vehicle_repository,
 )
 from app.repositories.job_repository import JobRow
+from app.schemas.document import ChecklistState
 from app.schemas.job import (
     FINAL_STATUSES,
     STATUS_TRANSITIONS,
@@ -584,15 +585,19 @@ def _check_documents_before_submit(
         for i in checklist.items
         if i.is_required and i.state not in document_service.DONE_STATES
     ]
+    received = [
+        i.document_type_name
+        for i in checklist.items
+        if i.is_required and i.state == ChecklistState.RECEIVED
+    ]
     if not missing:
         if override:
-            raise BusinessRuleError(
-                "No override is needed: all documents are verified."
-            )
+            raise BusinessRuleError("No override is needed: all documents are ready.")
+        _record_received(db, job, actor, received)
         return
     if not override:
         raise BusinessRuleError(
-            "Required documents are not verified yet: " + ", ".join(missing) + "."
+            "Required documents are not ready yet: " + ", ".join(missing) + "."
         )
     if not is_admin(actor):
         raise PermissionDeniedError("Only an admin can override the document check.")
@@ -606,6 +611,22 @@ def _check_documents_before_submit(
         user_id=actor.id,
         details={"missing": missing, "reason": reason},
     )
+    _record_received(db, job, actor, received)
+
+
+def _record_received(db: Session, job: Job, actor: User, received: list[str]) -> None:
+    """Review S-2: a submit with required items that were only received
+    (their type needs no check) is recorded, so it can be explained later
+    whatever the document-type setting is by then."""
+    if received:
+        audit_service.record(
+            db,
+            action="documents_accepted_without_check",
+            entity_type="job",
+            entity_id=job.id,
+            user_id=actor.id,
+            details={"items": received},
+        )
 
 
 def cancel_job(db: Session, job_id: int, actor: User, reason: str) -> JobRead:

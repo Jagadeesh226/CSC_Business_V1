@@ -29,6 +29,7 @@ API = "/api/v1"
 PNG = b"\x89PNG\r\n\x1a\n"
 _unique = itertools.count(1)
 NO_CHECK = "This document type does not need checking."
+SKIP_NEEDS_NO_OCR = "Only document types that OCR does not read can skip checking."
 
 
 def image() -> bytes:
@@ -195,11 +196,129 @@ def test_setting_create_update_read_and_audit(client, admin_user, db_session):
         .order_by(AuditLog.id.desc())
     )
     assert entry.user_id == admin_user.id
-    assert json.loads(entry.details) == {"fields": ["needs_verification"]}
+    assert json.loads(entry.details) == {
+        "fields": ["needs_verification"],
+        "needs_verification": {"from": True, "to": False},
+    }
 
     # Not nullable, and not a string.
     assert client.patch(url, json={"needs_verification": None}).status_code == 422
     assert client.patch(url, json={"needs_verification": "maybe"}).status_code == 422
+
+
+def test_audit_records_the_direction_of_the_change(client, catalogue, db_session):
+    photo = catalogue["photo"]
+    set_needs_verification(client, photo, True)
+    set_needs_verification(client, photo, False)
+    # Another field only: no needs_verification entry.
+    ok(
+        client.patch(
+            f"{API}/document-types/{photo.id}", json={"name": "Passport photo"}
+        )
+    )
+    details = [
+        json.loads(d)
+        for d in db_session.scalars(
+            select(AuditLog.details)
+            .where(
+                AuditLog.action == "document_type_updated",
+                AuditLog.entity_id == photo.id,
+            )
+            .order_by(AuditLog.id)
+        )
+    ]
+    assert details == [
+        {
+            "fields": ["needs_verification"],
+            "needs_verification": {"from": False, "to": True},
+        },
+        {
+            "fields": ["needs_verification"],
+            "needs_verification": {"from": True, "to": False},
+        },
+        {"fields": ["name"]},
+    ]
+
+
+OCR_FIELDS = [{"key": "name", "label": "Name", "sensitive": False}]
+RC_FIELDS = [
+    {"key": "registration_number", "label": "Registration number", "sensitive": False}
+]
+
+
+@pytest.mark.parametrize(
+    "extra",
+    [
+        {"ocr_fields": OCR_FIELDS},
+        {"vehicle_role": "registration_certificate", "ocr_fields": RC_FIELDS},
+    ],
+)
+def test_create_refuses_skipping_the_check_for_types_ocr_reads(client, extra):
+    response = client.post(
+        f"{API}/document-types",
+        json={"code": "READ", "name": "Read", "needs_verification": False, **extra},
+    )
+    assert response.status_code == 422
+    assert SKIP_NEEDS_NO_OCR in json.dumps(response.json())
+    # The same type that keeps its check is fine.
+    ok(
+        client.post(
+            f"{API}/document-types", json={"code": "READ", "name": "Read", **extra}
+        ),
+        201,
+    )
+
+
+def test_update_refuses_skipping_the_check_for_types_ocr_reads(
+    client, catalogue, db_session
+):
+    aadhaar_url = f"{API}/document-types/{catalogue['aadhaar'].id}"
+    ok(client.patch(aadhaar_url, json={"ocr_fields": OCR_FIELDS}))
+    refused = client.patch(aadhaar_url, json={"needs_verification": False})
+    assert refused.status_code == 422
+    assert refused.json()["detail"] == SKIP_NEEDS_NO_OCR
+
+    rc = ok(
+        client.post(
+            f"{API}/document-types",
+            json={
+                "code": "RCX",
+                "name": "RC",
+                "vehicle_role": "registration_certificate",
+                "ocr_fields": RC_FIELDS,
+            },
+        ),
+        201,
+    )
+    refused = client.patch(
+        f"{API}/document-types/{rc['id']}", json={"needs_verification": False}
+    )
+    assert refused.status_code == 422
+    assert refused.json()["detail"] == SKIP_NEEDS_NO_OCR
+
+    # Adding OCR fields or a vehicle role to a type that skips checking.
+    photo_url = f"{API}/document-types/{catalogue['photo'].id}"
+    for change in (
+        {"ocr_fields": OCR_FIELDS},
+        {"vehicle_role": "registration_certificate", "ocr_fields": RC_FIELDS},
+    ):
+        refused = client.patch(photo_url, json=change)
+        assert refused.status_code == 422, change
+        assert refused.json()["detail"] == SKIP_NEEDS_NO_OCR
+    db_session.expire_all()
+    photo = db_session.get(DocumentType, catalogue["photo"].id)
+    assert (photo.needs_verification, photo.ocr_fields, photo.vehicle_role) == (
+        False,
+        [],
+        None,
+    )
+    # Both in one request, turning the check back on, is fine.
+    body = ok(
+        client.patch(
+            photo_url, json={"needs_verification": True, "ocr_fields": OCR_FIELDS}
+        )
+    )
+    assert (body["needs_verification"], len(body["ocr_fields"])) == (True, 1)
 
 
 def test_only_admins_change_the_setting(employee_client, catalogue):
@@ -328,12 +447,61 @@ def test_readiness_filters_treat_received_as_done(client, make_job):
 # ---------- submit check ----------
 
 
-def test_submit_allowed_with_uploaded_photo(client, job):
+def accepted_without_check(db_session, job):
+    return [
+        (row.user_id, json.loads(row.details))
+        for row in db_session.scalars(
+            select(AuditLog)
+            .where(
+                AuditLog.action == "documents_accepted_without_check",
+                AuditLog.entity_type == "job",
+                AuditLog.entity_id == job["id"],
+            )
+            .order_by(AuditLog.id)
+        )
+    ]
+
+
+def test_submit_allowed_with_uploaded_photo(client, admin_user, job, db_session):
     upload(client, job, "PHOTO")
     aadhaar = upload(client, job, "AADHAAR")
     ok(client.post(f"{API}/documents/{aadhaar['id']}/verify"))
     ok(move(client, job, "in_progress"))
+    assert accepted_without_check(db_session, job) == []
     assert ok(move(client, job, "submitted"))["status"] == "submitted"
+    # The photo was only received: the submit says so.
+    assert accepted_without_check(db_session, job) == [
+        (admin_user.id, {"items": ["Passport-size photo"]})
+    ]
+
+
+def test_submit_with_every_item_verified_records_no_unchecked_items(
+    client, job, catalogue, db_session
+):
+    set_needs_verification(client, catalogue["photo"], True)
+    for code in ("PHOTO", "AADHAAR"):
+        doc = upload(client, job, code)
+        ok(client.post(f"{API}/documents/{doc['id']}/verify"))
+    ok(move(client, job, "in_progress"))
+    ok(move(client, job, "submitted"))
+    assert accepted_without_check(db_session, job) == []
+
+
+def test_override_submit_also_records_received_items(client, job, db_session):
+    upload(client, job, "PHOTO")  # received; the Aadhaar is missing
+    ok(move(client, job, "in_progress"))
+    ok(
+        move(
+            client,
+            job,
+            "submitted",
+            override_document_check=True,
+            reason="Customer brings Aadhaar later",
+        )
+    )
+    assert [d for _, d in accepted_without_check(db_session, job)] == [
+        {"items": ["Passport-size photo"]}
+    ]
 
 
 def test_submit_refused_with_missing_photo(client, job):
@@ -343,7 +511,7 @@ def test_submit_refused_with_missing_photo(client, job):
     refused = move(client, job, "submitted")
     assert refused.status_code == 422
     assert refused.json()["detail"] == (
-        "Required documents are not verified yet: Passport-size photo."
+        "Required documents are not ready yet: Passport-size photo."
     )
 
 
@@ -354,7 +522,7 @@ def test_unverified_aadhaar_still_blocks_submit(client, job):
     refused = move(client, job, "submitted")
     assert refused.status_code == 422
     assert refused.json()["detail"] == (
-        "Required documents are not verified yet: Aadhaar card."
+        "Required documents are not ready yet: Aadhaar card."
     )
 
 
@@ -400,6 +568,18 @@ def test_verify_and_reject_refused_for_types_that_need_no_check(
     assert item(client, job, "PHOTO")["state"] == "received"
 
 
+def test_ocr_review_refused_for_types_that_need_no_check(client, job, db_session):
+    doc = upload(client, job, "PHOTO")
+    for decision in ("verify", "reject"):
+        response = client.post(
+            f"{API}/documents/{doc['id']}/ocr/review",
+            json={"fields": {}, "decision": decision, "reason": "Blurry"},
+        )
+        assert response.status_code == 422, response.text
+        assert response.json()["detail"] == NO_CHECK
+    assert db_session.get(Document, doc["id"]).status == "uploaded"
+
+
 def test_verify_still_works_for_types_that_need_checking(client, job):
     aadhaar = upload(client, job, "AADHAAR")
     assert ok(client.post(f"{API}/documents/{aadhaar['id']}/verify"))["status"] == (
@@ -426,8 +606,9 @@ def test_replace_preview_download_and_archive_keep_working(client, job):
 
 
 def test_no_check_type_is_not_read_by_ocr(client, job, catalogue, db_session):
-    # Even with OCR fields, a type that needs no check is not read: nobody
-    # would review the values, so it stays uploaded and counts as received.
+    # The API refuses OCR fields on a type that skips checking. For a row
+    # that has both anyway (written directly), the type is still not read:
+    # nobody would review the values, so it stays uploaded and is received.
     catalogue["photo"].ocr_fields = [{"key": "name", "label": "Name"}]
     db_session.flush()
     doc = upload(client, job, "PHOTO")
@@ -485,7 +666,10 @@ def test_document_read_by_ocr_before_the_change_does_not_block(
     assert db_session.get(Document, doc["id"]).status == "needs_review"
     assert item(client, job, "PHOTO")["state"] == "pending"
 
-    set_needs_verification(client, photo_type, False)
+    # The API refuses this combination now; written directly, as a row
+    # changed before the guard existed would be.
+    photo_type.needs_verification = False
+    db_session.flush()
     assert item(client, job, "PHOTO")["state"] == "received"
     assert progress(client, job)["to_review"] == 0
     assert ok(client.get(f"{API}/review-queue"))["total"] == 0

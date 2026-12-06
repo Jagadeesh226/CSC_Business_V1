@@ -135,6 +135,8 @@ def test_jobs_export_from_request_to_download(desk, colleague, priya, db_session
     assert titles == ['\'=HYPERLINK("http://x")', "PAN card application"]
     assert {r["Mobile"].value for r in rows} == {"******3210"}
     assert {r["Assigned to"].value for r in rows} == {"Priya Counter"}
+    # "Ready" counts verified items and received ones that need no check.
+    assert "Documents ready" in rows[0] and "Documents verified" not in rows[0]
     assert all("9876543210" not in str(c.value) for r in rows for c in r.values())
 
     again = ok(desk.c.get(f"{EXPORTS}/{asked['id']}"))
