@@ -41,7 +41,7 @@ from app.schemas.document import (
     DocumentStatus,
     DocumentVersionRead,
 )
-from app.schemas.job import FINAL_STATUSES, AssigneeRef
+from app.schemas.job import FINAL_STATUSES, AssigneeRef, JobStatus
 from app.services import audit_service, job_service, notification_service, task_queue
 from app.services.errors import (
     BusinessRuleError,
@@ -142,9 +142,20 @@ def ensure_version(document: Document, version: int | None) -> None:
         )
 
 
+def ensure_not_only_cancelled(jobs: list[Job]) -> None:
+    """Owner rule (6 Dec 2026): a cancelled job is read-only for everyone.
+    A document-level change is refused when every job using the document is
+    cancelled; a document also used by an active job can still be changed
+    through that job. A document used by no job is not affected."""
+    if jobs and all(j.status == JobStatus.CANCELLED.value for j in jobs):
+        raise BusinessRuleError(job_service.JOB_CANCELLED)
+
+
 def ensure_no_closed_job(jobs: list[Job], user: User, action: str) -> None:
     """Documents of completed/cancelled jobs are a record; employees cannot
-    change them (admins can, to correct mistakes)."""
+    change them (admins can correct completed ones). Callers check
+    ensure_not_only_cancelled (or job_service.ensure_not_cancelled) first,
+    which applies to admins too."""
     if job_service.is_admin(user):
         return
     closed = [j.job_number for j in jobs if j.status in FINAL_STATUSES]
@@ -373,6 +384,7 @@ def upload(
         job_service.ensure_job_access(db, job.id, actor)
         if job.customer_id != customer_id:
             raise BusinessRuleError("That job belongs to another customer.")
+        job_service.ensure_not_cancelled(job)
         ensure_no_closed_job([job], actor, "add")
         if checklist_item_id is not None:
             item = repo.get_checklist_item(db, checklist_item_id)
@@ -477,6 +489,7 @@ def add_version(
     ensure_can_review(db, document, actor)
     if document.archived_at is not None:
         raise BusinessRuleError("An archived document cannot get new versions.")
+    ensure_not_only_cancelled(jobs)
     ensure_no_closed_job(jobs, actor, "replace")
     if (
         document.status == DocumentStatus.VERIFIED.value
@@ -530,6 +543,7 @@ def apply_verify(db: Session, document: Document, jobs: list[Job], actor: User) 
                 else ""
             )
         )
+    ensure_not_only_cancelled(jobs)
     ensure_no_closed_job(jobs, actor, "verify")
     document.status = DocumentStatus.VERIFIED.value
     document.verified_by = actor.id
@@ -546,6 +560,7 @@ def verify(
     document, jobs = lock_for_write(db, document_id, actor)
     ensure_version(document, version)
     ensure_can_review(db, document, actor)
+    ensure_not_only_cancelled(jobs)
     # A document read by OCR is verified through the OCR review, so its
     # extracted values are always looked at (review L-6).
     from app.models import OcrResult
@@ -572,6 +587,8 @@ def apply_reject(
 ) -> None:
     """Reject an already locked document (caller commits)."""
     ensure_can_review(db, document, actor)
+    # Before the shared-document flag below, which is a change too.
+    ensure_not_only_cancelled(jobs)
     if document.archived_at is not None:
         raise BusinessRuleError("An archived document cannot be rejected.")
     if document.status == DocumentStatus.REJECTED.value:
@@ -623,7 +640,8 @@ def reject(
 
 def archive(db: Session, document_id: int, reason: str, actor: User) -> DocumentDetail:
     """Admin only (enforced by the route)."""
-    document, _ = lock_for_write(db, document_id, actor)
+    document, jobs = lock_for_write(db, document_id, actor)
+    ensure_not_only_cancelled(jobs)
     if document.archived_at is not None:
         raise BusinessRuleError("The document is already archived.")
     document.archived_at = _now()
@@ -702,6 +720,7 @@ def link_document(
         raise NotFoundError(job_service.JOB_NOT_FOUND)
     job = jobs[0]
     job_service.ensure_job_access(db, job.id, actor)
+    job_service.ensure_not_cancelled(job)
     ensure_no_closed_job([job], actor, "add")
     item = repo.get_checklist_item(db, item_id)
     if item is None or item.job_id != job.id:

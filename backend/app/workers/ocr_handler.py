@@ -23,6 +23,7 @@ from sqlalchemy.orm import Session
 from app.core.storage import get_storage, seal
 from app.models import BackgroundTask, Document, DocumentType, OcrResult
 from app.repositories import document_repository
+from app.schemas.job import JobStatus
 from app.services import audit_service, notification_service
 from app.services.integration import ocr as ocr_provider
 from app.workers import registry
@@ -110,10 +111,22 @@ def run_document_ocr(db: Session, info: TaskInfo) -> dict:
         raise PermanentTaskError(UNREADABLE) from None
     del data
 
-    # Only now take the lock, and re-check nothing changed meanwhile.
+    # Only now take the locks, and re-check nothing changed meanwhile. Same
+    # lock order as every other write: the document's jobs (id order), then
+    # the document, so a job cancelled meanwhile is seen here.
+    job_ids = document_repository.linked_job_ids(db, document_id)
+    jobs = document_repository.lock_jobs(db, job_ids)
     document = document_repository.lock_document(db, document_id)
     if not _is_current(document, version):
         return {"skipped": "stale"}
+    if document_repository.linked_job_ids(db, document_id) != job_ids:
+        raise TaskError("The document changed while saving. Retrying.")
+    # Owner rule (6 Dec 2026): a cancelled job is read-only. The reading is
+    # still stored for the record, but it does not create or fill a vehicle
+    # when every job using the document is cancelled.
+    only_cancelled = bool(jobs) and all(
+        j.status == JobStatus.CANCELLED.value for j in jobs
+    )
 
     values = {
         s.key: output.fields[s.key].value for s in specs if s.key in output.fields
@@ -140,7 +153,11 @@ def run_document_ocr(db: Session, info: TaskInfo) -> dict:
     document.status = "needs_review"
 
     doc_type = db.get(DocumentType, document.document_type_id)
-    if doc_type is not None and doc_type.vehicle_role == "registration_certificate":
+    if (
+        doc_type is not None
+        and doc_type.vehicle_role == "registration_certificate"
+        and not only_cancelled
+    ):
         # Phase 4.1: create or fill the customer's vehicle from this RC.
         from app.services import vehicle_intake
 

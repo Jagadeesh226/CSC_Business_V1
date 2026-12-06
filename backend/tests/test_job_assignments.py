@@ -455,7 +455,7 @@ def test_concurrent_unassign_is_recorded_once(test_engine, committed_job):
 # ---------- closed jobs (owner decision) ----------
 
 
-@pytest.mark.parametrize("status", ["completed", "cancelled"])
+@pytest.mark.parametrize("status", ["completed"])
 def test_closed_jobs_are_read_only_for_employees(
     client, employee_client, employee_user, job, db_session, status
 ):
@@ -468,9 +468,27 @@ def test_closed_jobs_are_read_only_for_employees(
     assert response.json() == {"detail": f"A {status} job cannot be edited."}
     # Still visible to the employee, just not editable.
     assert employee_client.get(f"{JOBS}/{job['id']}").status_code == 200
-    # Admins can still correct a closed job.
+    # Admins can still correct a completed job.
     admin_edit = client.patch(f"{JOBS}/{job['id']}", json={"title": "Fixed"})
     assert admin_edit.status_code == 200
+
+
+def test_cancelled_jobs_are_read_only_for_everyone(
+    client, employee_client, employee_user, job, db_session
+):
+    """Owner rule (6 Dec 2026): admins cannot edit a cancelled job either."""
+    assign(client, job["id"], employee_user.id)
+    db_session.get(Job, job["id"]).status = "cancelled"
+    db_session.flush()
+
+    for who in (employee_client, client):
+        response = who.patch(f"{JOBS}/{job['id']}", json={"title": "Late"})
+        assert response.status_code == 422
+        assert response.json() == {
+            "detail": "This job is cancelled, so it cannot be changed."
+        }
+        assert who.get(f"{JOBS}/{job['id']}").status_code == 200
+    assert client.get(f"{JOBS}/{job['id']}").json()["title"] == job["title"]
 
 
 @pytest.mark.parametrize("status", ["completed", "cancelled"])

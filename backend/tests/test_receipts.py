@@ -111,7 +111,9 @@ def test_number_in_words_edges():
 
 def test_receipt_detail(client, admin_user, make_job):
     job = make_job()
-    payment = pay(client, job["id"], "100.00", method="upi", reference_number="UTR42")
+    payment = pay(
+        client, job["id"], "100.00", method="upi", reference_number="400000000042"
+    )
     receipt_id = payment["receipt"]["id"]
 
     body = client.get(f"{API}/receipts/{receipt_id}").json()
@@ -133,7 +135,7 @@ def test_receipt_detail(client, admin_user, make_job):
         "100.00",
         "57.00",
     )
-    assert (snapshot["method"], snapshot["reference_number"]) == ("upi", "UTR42")
+    assert (snapshot["method"], snapshot["reference_number"]) == ("upi", "400000000042")
     assert client.get(f"{API}/receipts/999999").status_code == 404
 
 
@@ -144,7 +146,7 @@ def test_first_print_is_the_original_then_duplicates(client, make_job, db_sessio
     job = make_job()
     first_payment = pay(client, job["id"], "100.00")
     second_payment = pay(
-        client, job["id"], "57.00", method="card", reference_number="AUTH7"
+        client, job["id"], "57.00", method="card", reference_number="AUTH07"
     )
     receipt_id = second_payment["receipt"]["id"]
     url = f"{API}/receipts/{receipt_id}/print"
@@ -171,7 +173,7 @@ def test_first_print_is_the_original_then_duplicates(client, make_job, db_sessio
         "Rs. 57.00",  # received now
         "Rs. 0.00",  # balance
         "Rupees Fifty Seven Only",
-        "Card (ref. AUTH7)",
+        "Card (ref. AUTH07)",
         "Admin Test",
         "not a tax invoice",
     ):
@@ -303,7 +305,7 @@ def test_receipts_need_sign_in(anon_client):
 def test_receipt_search(client, make_job, make_customer, make_service, db_session):
     job = make_job("first")
     cash = pay(client, job["id"], "100.00")
-    upi = pay(client, job["id"], "57.00", method="upi", reference_number="U1")
+    upi = pay(client, job["id"], "57.00", method="upi", reference_number="400000000001")
     other_customer = make_customer(name="Meena Devi", phone="9000000002")
     other_job = client.post(
         f"{API}/jobs",

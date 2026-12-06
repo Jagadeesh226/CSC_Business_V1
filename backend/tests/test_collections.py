@@ -33,7 +33,10 @@ def make_job(client, make_customer, make_service):
 
 def pay(client, job_id, amount, method="cash", **extra):
     if method != "cash":
-        extra.setdefault("reference_number", f"REF{next(_keys)}")
+        # A valid reference for the method (12-digit UPI ID, 6-character
+        # card approval code, ...).
+        width = {"card": 6, "cheque": 6}.get(method, 12)
+        extra.setdefault("reference_number", f"{next(_keys):0{width}d}")
     response = client.post(
         f"{API}/jobs/{job_id}/payments",
         json={"amount": amount, "method": method, **extra},

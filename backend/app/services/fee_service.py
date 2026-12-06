@@ -19,8 +19,9 @@ from app.services import audit_service, job_service
 from app.services.errors import BusinessRuleError, NotFoundError
 
 # Rules (owner decisions, docs/contracts/decisions.md section 7):
-# - Admins add, edit and remove fees on any job, including closed ones, to
-#   correct mistakes.
+# - Admins add, edit and remove fees on any job, including completed ones, to
+#   correct mistakes. A cancelled job is read-only for everyone (owner rule,
+#   6 Dec 2026).
 # - Employees add fees only to open jobs they are assigned to, and only until
 #   the job has a payment with status 'received'. They never edit or remove.
 # - Removing a fee marks it; rows are never erased.
@@ -41,6 +42,8 @@ def _locked_job(db: Session, job_id: int, actor: User):
     if job is None:
         raise NotFoundError(job_service.JOB_NOT_FOUND)
     job_service.ensure_job_access(db, job_id, actor)
+    # Every fee write (add, edit, remove) goes through here.
+    job_service.ensure_not_cancelled(job)
     return job
 
 

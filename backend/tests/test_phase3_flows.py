@@ -79,7 +79,7 @@ def test_from_walk_in_to_paid_receipt(client, desk, priya, db_session):
 
     # He pays an advance by UPI; the receipt is printed and handed over.
     advance = ok(
-        desk.take_payment(job, "100.00", "upi", reference_number="UTR4455"), 201
+        desk.take_payment(job, "100.00", "upi", reference_number="405544556677"), 201
     )
     first_receipt = advance["receipt"]
     original = pdf_text(desk.print_receipt(first_receipt["id"]))
@@ -91,7 +91,7 @@ def test_from_walk_in_to_paid_receipt(client, desk, priya, db_session):
         "Rs. 157.00",
         "Rs. 100.00",
         "Rs. 57.00",  # still to pay
-        "UPI (ref. UTR4455)",
+        "UPI (ref. 405544556677)",
         "Priya Counter",
     ):
         assert expected in original, expected
@@ -168,7 +168,7 @@ def test_from_walk_in_to_paid_receipt(client, desk, priya, db_session):
     for stored in (everything, snapshots):
         for secret in ("9876543210", "123456789012"):
             assert secret not in digits(stored)
-        assert "UTR4455" not in everything
+        assert "405544556677" not in everything
 
 
 # ---------- a shaky connection ----------
