@@ -1,22 +1,32 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
+import { useMe } from '../auth/useAuth'
 import { api } from '../lib/api'
 import { formatMoney } from '../lib/format'
 import type { Service } from '../lib/types'
+import { AddServiceForm } from './AddServiceForm'
 import { Field } from './Field'
 import { ErrorNotice, Loading } from './Status'
 
-/** Search by name, then choose from the list grouped by category. */
+/** Choose from the list grouped by category. Admins can also add a service here. */
 export function ServicePicker({
   value,
   onChange,
   disabled,
+  onAddingDirty,
 }: {
   value: Service | null
   onChange: (service: Service | null) => void
   disabled?: boolean
+  /** True while the add-a-service form holds something not yet saved. */
+  onAddingDirty?: (dirty: boolean) => void
 }) {
-  const [filter, setFilter] = useState('')
+  const isAdmin = useMe().data?.role === 'admin'
+  const [adding, setAdding] = useState(false)
+  const [added, setAdded] = useState('')
+  const addButton = useRef<HTMLButtonElement>(null)
+  const selectRef = useRef<HTMLSelectElement>(null)
+  const focusSelect = () => setTimeout(() => (selectRef.current ?? addButton.current)?.focus(), 0)
   const services = useQuery({
     queryKey: ['services', 'active'],
     queryFn: () => api.get('/api/v1/services', { query: { active: true } }),
@@ -40,13 +50,9 @@ export function ServicePicker({
   if (services.isPending) return <Loading label="Loading services..." />
   if (services.isError) return <ErrorNotice error={services.error} onRetry={() => void services.refetch()} />
 
-  const needle = filter.trim().toLowerCase()
-  const matching = services.data.filter(
-    (s) => !needle || s.name.toLowerCase().includes(needle) || s.category.name.toLowerCase().includes(needle),
-  )
   const order = new Map((categories.data ?? []).map((c, i) => [c.id, i]))
   const groups = new Map<number, { name: string; items: Service[] }>()
-  for (const s of matching) {
+  for (const s of services.data) {
     const g = groups.get(s.category.id) ?? { name: s.category.name, items: [] }
     g.items.push(s)
     groups.set(s.category.id, g)
@@ -55,16 +61,17 @@ export function ServicePicker({
 
   return (
     <div>
-      <Field label="Search services">
-        {(p) => <input {...p} type="search" value={filter} onChange={(e) => setFilter(e.target.value)} disabled={disabled} autoComplete="off" />}
-      </Field>
-      <Field label="Service" hint={matching.length === 0 ? 'No service matches your search.' : undefined}>
+      <Field label="Service">
         {(p) => (
           <select
             {...p}
+            ref={selectRef}
             value={value?.id ?? ''}
             disabled={disabled}
-            onChange={(e) => onChange(services.data.find((s) => s.id === Number(e.target.value)) ?? null)}
+            onChange={(e) => {
+              setAdded('')
+              onChange(services.data.find((s) => s.id === Number(e.target.value)) ?? null)
+            }}
           >
             <option value="">Choose a service</option>
             {grouped.map(([id, g]) => (
@@ -81,6 +88,49 @@ export function ServicePicker({
           </select>
         )}
       </Field>
+      {isAdmin && !adding && (
+        <p>
+          <button
+            type="button"
+            className="btn"
+            ref={addButton}
+            disabled={disabled}
+            onClick={() => {
+              setAdded('')
+              setAdding(true)
+            }}
+          >
+            Add a new service
+          </button>
+        </p>
+      )}
+      {isAdmin && adding && (
+        <AddServiceForm
+          onDirtyChange={onAddingDirty}
+          onCancel={(created, missing) => {
+            setAdding(false)
+            if (created) {
+              // Saved already (a document failed): keep it, select it, and say what is missing.
+              setAdded(
+                `Service ${created.name} was saved, but these documents were not added: ${missing.join(', ') || 'none'}. Add them on Admin, Services.`,
+              )
+              onChange(created)
+              focusSelect()
+            } else {
+              setTimeout(() => addButton.current?.focus(), 0)
+            }
+          }}
+          onSaved={(service, documents) => {
+            setAdding(false)
+            setAdded(`Service ${service.name} added with ${documents} ${documents === 1 ? 'document' : 'documents'}.`)
+            onChange(service)
+            focusSelect()
+          }}
+        />
+      )}
+      <p role="status" className="hint">
+        {added}
+      </p>
       {value && (
         <div className="notice" aria-live="polite">
           <p style={{ margin: 0 }}>

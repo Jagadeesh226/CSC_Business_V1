@@ -14,8 +14,10 @@ export function DocumentPreview({ doc }: { doc: DocumentDetail }) {
   const type = meta?.content_type ?? doc.content_type ?? ''
   const isImage = type.startsWith('image/')
   const isPdf = type === 'application/pdf'
-  // The current version needs no ?version.
-  const asked = version === doc.current_version ? undefined : version
+  // Always ask for the version being shown, the current one included. Each version
+  // then has its own address, so a browser (Safari) cannot reuse the old file's
+  // decoded image when a new version replaces it.
+  const asked = version
   const src = previewUrl(doc.id, asked)
   const name = `Preview of ${doc.filename}, version ${version}`
   const [failed, setFailed] = useState(false)

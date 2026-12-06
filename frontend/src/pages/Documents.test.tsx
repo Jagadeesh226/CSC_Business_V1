@@ -182,7 +182,7 @@ describe('review page', () => {
     setup()
     renderApp('/documents/90')
     const img = await screen.findByRole('img', { name: /Preview of aadhaar.png/ })
-    expect(img.getAttribute('src')).toBe('/api/v1/documents/90/preview')
+    expect(img.getAttribute('src')).toBe('/api/v1/documents/90/preview?version=1')
     const name = await screen.findByLabelText('Name')
     expect((name as HTMLInputElement).value).toBe('Ravi K')
     expect(name.getAttribute('aria-describedby')).toBeTruthy()
@@ -190,7 +190,7 @@ describe('review page', () => {
     const address = screen.getByLabelText('Address') as HTMLInputElement
     expect(address.value).toBe('')
     expect(document.getElementById(address.getAttribute('aria-describedby') as string)?.textContent).toMatch(/Not found on the document/)
-    expect(screen.getByRole('link', { name: /Download this file/ }).getAttribute('href')).toBe('/api/v1/documents/90/download')
+    expect(screen.getByRole('link', { name: /Download this file/ }).getAttribute('href')).toBe('/api/v1/documents/90/download?version=1')
   })
 
   it('keeps sensitive values masked until Reveal, then masks them again on Hide', async () => {
@@ -593,6 +593,37 @@ describe('document actions', () => {
     expect((forms[0].get('file') as File).name).toBe('new.pdf')
   })
 
+  it('clears the "Document rejected" notice once the file is replaced', async () => {
+    let version = 1
+    const v = makeDoc().versions[0]
+    setup({
+      extra: {
+        'GET /api/v1/documents/90': () =>
+          jsonResponse(200, makeDoc({ current_version: version, status: version > 1 ? 'uploaded' : 'needs_review', versions: version > 1 ? [v, { ...v, version }] : [v] })),
+        'GET /api/v1/documents/90/ocr': () => jsonResponse(200, makeOcr({ document_version: version })),
+        'POST /api/v1/documents/90/reject': () => jsonResponse(200, makeDoc({ status: 'rejected', rejection_reason: 'Blurry' })),
+        'POST /api/v1/documents/90/versions': () => {
+          version = 2
+          return jsonResponse(201, makeDoc({ current_version: 2, status: 'uploaded' }))
+        },
+      },
+    })
+    renderApp('/documents/90')
+    await user.click(await screen.findByRole('button', { name: 'Reject...' }))
+    const reject = await screen.findByRole('alertdialog', { name: 'Reject document' })
+    await user.type(within(reject).getByLabelText('Reason for rejecting'), 'Blurry')
+    await user.click(within(reject).getByRole('button', { name: 'Reject document' }))
+    expect(await screen.findByText(/Document rejected\. The employee can upload a new file\./)).toBeTruthy()
+
+    await user.click(screen.getByRole('button', { name: /^Replace/ }))
+    const dialog = await screen.findByRole('alertdialog', { name: 'Replace file' })
+    await user.upload(within(dialog).getByLabelText('New file'), new File(['abc'], 'new.pdf', { type: 'application/pdf' }))
+    await user.type(within(dialog).getByLabelText('Why is the file being replaced?'), 'Sharper scan')
+    await user.click(within(dialog).getByRole('button', { name: 'Replace file' }))
+    expect(await screen.findByText(/New file uploaded/)).toBeTruthy()
+    expect(screen.queryByText(/Document rejected/)).toBeNull()
+  })
+
   it('closes a dialog with Escape and returns focus to the button that opened it', async () => {
     replaceSetup(employeeUser)
     renderApp('/documents/90')
@@ -835,7 +866,7 @@ describe('review hardening', () => {
     const v = makeDoc().versions[0]
     setup({ doc: makeDoc({ current_version: 2, versions: [v, { ...v, version: 2 }] }), ocr: makeOcr({ document_version: 2 }) })
     renderApp('/documents/90')
-    expect((await screen.findByRole('img', { name: /version 2/ })).getAttribute('src')).toBe('/api/v1/documents/90/preview')
+    expect((await screen.findByRole('img', { name: /version 2/ })).getAttribute('src')).toBe('/api/v1/documents/90/preview?version=2')
     await user.selectOptions(screen.getByLabelText('Version'), '1')
     expect(screen.getByRole('img', { name: /version 1/ }).getAttribute('src')).toBe('/api/v1/documents/90/preview?version=1')
   })
@@ -862,6 +893,33 @@ describe('review hardening', () => {
     await user.click(within(dialog).getByRole('button', { name: 'Replace file' }))
     expect(await screen.findByText(/Reading the document/)).toBeTruthy()
     expect(screen.queryByText(/A new version was uploaded/)).toBeNull()
+  })
+
+  it('gives the new version its own preview and download address after replacing the file', async () => {
+    let version = 1
+    const v = makeDoc().versions[0]
+    setup({
+      extra: {
+        'GET /api/v1/documents/90': () => jsonResponse(200, makeDoc({ current_version: version, versions: version > 1 ? [v, { ...v, version }] : [v] })),
+        'GET /api/v1/documents/90/ocr': () => jsonResponse(200, makeOcr({ document_version: version })),
+        'POST /api/v1/documents/90/versions': () => {
+          version = 2
+          return jsonResponse(201, makeDoc({ current_version: 2 }))
+        },
+      },
+    })
+    renderApp('/documents/90')
+    const first = (await screen.findByRole('img', { name: /version 1/ })).getAttribute('src')
+    expect(first).toContain('version=1')
+    await user.click(screen.getByRole('button', { name: /^Replace/ }))
+    const dialog = await screen.findByRole('alertdialog')
+    await user.upload(within(dialog).getByLabelText('New file'), new File(['abc'], 'new.png', { type: 'image/png' }))
+    await user.type(within(dialog).getByLabelText('Why is the file being replaced?'), 'Sharper')
+    await user.click(within(dialog).getByRole('button', { name: 'Replace file' }))
+    const second = (await screen.findByRole('img', { name: /version 2/ })).getAttribute('src')
+    expect(second).toContain('version=2')
+    expect(second).not.toBe(first)
+    expect(screen.getByRole('link', { name: /Download this file/ }).getAttribute('href')).toContain('version=2')
   })
 })
 
@@ -1022,6 +1080,7 @@ describe('PDF preview', () => {
   it('fetches the PDF with the session, shows it from a blob address and revokes it afterwards', async () => {
     const { create, revoke } = stubUrls()
     const inits: RequestInit[] = []
+    const asked: (string | null)[] = []
     const v = pdfDoc().versions[0]
     setup({
       doc: pdfDoc({ current_version: 2, versions: [v, { ...v, version: 2 }] }),
@@ -1029,6 +1088,7 @@ describe('PDF preview', () => {
       extra: {
         'GET /api/v1/documents/90/preview': (url: URL, init: RequestInit) => {
           inits.push(init)
+          asked.push(url.searchParams.get('version'))
           return new Response(`%PDF-${url.searchParams.get('version') ?? 'cur'}`, { status: 200, headers: { 'Content-Type': 'application/pdf' } })
         },
       },
@@ -1042,6 +1102,8 @@ describe('PDF preview', () => {
     expect(obj.getAttribute('data')).toBe('blob:pdf-1')
     expect(obj.getAttribute('aria-label')).toMatch(/Preview of a.pdf/)
     expect(inits[0].credentials).toBe('include')
+    // The current version is asked for by number too.
+    expect(asked[0]).toBe('2')
     expect(revoke).not.toHaveBeenCalled()
 
     // Another version: the old address is released and a new one made.
