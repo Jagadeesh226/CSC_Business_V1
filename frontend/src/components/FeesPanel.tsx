@@ -33,10 +33,14 @@ interface Props {
   /** Who may add: admins always; employees until a payment is received (and not on closed jobs). */
   canAdd: boolean
   addBlockedReason?: string
+  /** A cancelled job: no adding, editing or removing, for anyone. */
+  readOnly?: boolean
   onDirtyChange?: (dirty: boolean) => void
 }
 
-export function FeesPanel({ jobId, isAdmin, canAdd, addBlockedReason, onDirtyChange }: Props) {
+export function FeesPanel({ jobId, isAdmin, canAdd: canAddProp, addBlockedReason, readOnly = false, onDirtyChange }: Props) {
+  const canAdd = canAddProp && !readOnly
+  const showActions = isAdmin && !readOnly
   const qc = useQueryClient()
   const once = useOnce()
   const fees = useQuery({
@@ -119,12 +123,12 @@ export function FeesPanel({ jobId, isAdmin, canAdd, addBlockedReason, onDirtyCha
                 <th scope="col" className="num">
                   Amount
                 </th>
-                {isAdmin && <th scope="col">Actions</th>}
+                {showActions && <th scope="col">Actions</th>}
               </tr>
             </thead>
             <tbody>
               {fees.data.items.map((fee) =>
-                editing === fee.id ? (
+                editing === fee.id && !readOnly ? (
                   <FeeEditRow
                     key={fee.id}
                     fee={fee}
@@ -138,7 +142,7 @@ export function FeesPanel({ jobId, isAdmin, canAdd, addBlockedReason, onDirtyCha
                     <td>{FEE_TYPE_LABELS[fee.fee_type]}</td>
                     <td>{fee.description}</td>
                     <td className="num">{formatMoney(fee.amount)}</td>
-                    {isAdmin && (
+                    {showActions && (
                       <td>
                         {removing === fee.id ? (
                           <span className="inline">
@@ -187,7 +191,7 @@ export function FeesPanel({ jobId, isAdmin, canAdd, addBlockedReason, onDirtyCha
                 <td className="num">
                   <strong>{formatMoney(fees.data.totals.total)}</strong>
                 </td>
-                {isAdmin && <td />}
+                {showActions && <td />}
               </tr>
             </tfoot>
           </table>

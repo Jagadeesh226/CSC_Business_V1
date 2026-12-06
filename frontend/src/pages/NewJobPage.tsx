@@ -10,7 +10,7 @@ import { ChecklistPanel } from '../components/ChecklistPanel'
 import { CustomerPicker, type PickedCustomer } from '../components/CustomerPicker'
 import { Field } from '../components/Field'
 import { FeesPanel } from '../components/FeesPanel'
-import { hasReceivedPayment, isClosed } from '../lib/jobs'
+import { hasReceivedPayment, isCancelled, isClosed } from '../lib/jobs'
 import { ServicePicker } from '../components/ServicePicker'
 import { ErrorNotice, Loading } from '../components/Status'
 import { useOnce } from '../lib/hooks'
@@ -233,7 +233,7 @@ function Wizard({ onAnother }: { onAnother: () => void }) {
 
           <section className="card section" aria-labelledby="step-docs">
             <h2 id="step-docs" tabIndex={-1}>4. Documents</h2>
-            <ChecklistPanel jobId={j.id} customerId={j.customer.id} canChange={!isClosed(j) || isAdmin} onBusyChange={onBusy} />
+            <ChecklistPanel jobId={j.id} customerId={j.customer.id} canChange={!isCancelled(j) && (!isClosed(j) || isAdmin)} onBusyChange={onBusy} />
           </section>
 
           <section className="card section" aria-labelledby="step-fees">
@@ -241,7 +241,8 @@ function Wizard({ onAnother }: { onAnother: () => void }) {
             <FeesPanel
               jobId={j.id}
               isAdmin={isAdmin}
-              canAdd={isAdmin || !hasReceivedPayment(j)}
+              canAdd={!isCancelled(j) && (isAdmin || !hasReceivedPayment(j))}
+              readOnly={isCancelled(j)}
               addBlockedReason="A payment has been received, so only an admin can add fees now."
               onDirtyChange={onFeeDirty}
             />

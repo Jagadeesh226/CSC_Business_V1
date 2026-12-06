@@ -1,6 +1,8 @@
 import type { Job } from './types'
 
 export const isClosed = (job: Job) => job.status === 'completed' || job.status === 'cancelled'
+/** A cancelled job is read-only for everyone, admins included. */
+export const isCancelled = (job: Pick<Job, 'status'>) => job.status === 'cancelled'
 export const hasReceivedPayment = (job: Job) => Number(job.payment_summary?.paid ?? 0) > 0
 
 export function documentProgressText(job: Job): string {

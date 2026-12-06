@@ -12,12 +12,15 @@ export function DocumentActions({
   doc,
   isAdmin,
   version,
+  readOnly = false,
   onChanged,
 }: {
   doc: DocLike
   isAdmin: boolean
   /** Download this version instead of the current one. */
   version?: number
+  /** Every job using this document was cancelled: download only. */
+  readOnly?: boolean
   onChanged?: (updated: DocumentDetail) => void
 }) {
   const qc = useQueryClient()
@@ -59,12 +62,12 @@ export function DocumentActions({
         <a className="btn" href={downloadUrl(doc.id, version)} download>
           Download<span className="visually-hidden"> {doc.filename}</span>
         </a>
-        {!doc.archived_at && (
+        {!readOnly && !doc.archived_at && (
           <button type="button" className="btn" onClick={() => open('replace')}>
             Replace<span className="visually-hidden"> {doc.filename}</span>
           </button>
         )}
-        {isAdmin && !doc.archived_at && (
+        {isAdmin && !readOnly && !doc.archived_at && (
           <button type="button" className="btn btn-danger" onClick={() => open('archive')}>
             Archive<span className="visually-hidden"> {doc.filename}</span>
           </button>
