@@ -286,6 +286,7 @@ export function DocumentTypeDialog({ docType, onClose, onSaved }: { docType?: Do
   const [description, setDescription] = useState(docType?.description ?? '')
   const [sensitivity, setSensitivity] = useState<DocumentType['sensitivity']>(docType?.sensitivity ?? 'normal')
   const [vehicleRole, setVehicleRole] = useState(docType?.vehicle_role ?? '')
+  const [needsVerification, setNeedsVerification] = useState(docType?.needs_verification ?? true)
   const [sort, setSort] = useState(String(docType?.sort_order ?? 0))
   const [nextRow, setNextRow] = useState(docType?.ocr_fields.length ?? 0)
   const [fields, setFields] = useState<FieldRow[]>((docType?.ocr_fields ?? []).map((f, i) => ({ ...f, row: i })))
@@ -296,6 +297,7 @@ export function DocumentTypeDialog({ docType, onClose, onSaved }: { docType?: Do
     name: name.trim(),
     description: description.trim() || null,
     sensitivity,
+    needs_verification: needsVerification,
     vehicle_role: (vehicleRole || null) as 'registration_certificate' | null,
     sort_order: Number(sort),
     ocr_fields: fields.map((f) => ({ key: f.key.trim(), label: f.label.trim(), sensitive: f.sensitive })),
@@ -356,6 +358,13 @@ export function DocumentTypeDialog({ docType, onClose, onSaved }: { docType?: Do
           </select>
         )}
       </Field>
+      <div className="field">
+        <label className="check">
+          <input type="checkbox" checked={needsVerification} aria-describedby={`${id}-checking-hint`} onChange={(e) => setNeedsVerification(e.target.checked)} />
+          Needs checking
+        </label>
+        <span id={`${id}-checking-hint`} className="hint">Untick for photos or signatures: they count as done once uploaded.</span>
+      </div>
       <Field label="Vehicle role" hint="A registration certificate creates or fills the customer's vehicle from its OCR fields." error={errors.vehicle_role}>
         {(p) => (
           <select {...p} value={vehicleRole} onChange={(e) => setVehicleRole(e.target.value as '' | 'registration_certificate')}>

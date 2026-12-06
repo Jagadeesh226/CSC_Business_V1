@@ -21,9 +21,9 @@ const body = (c: { init: RequestInit }) => JSON.parse(String(c.init.body))
 const inactiveCategory = { ...category, id: 2, name: 'Old things', code: 'OLD', is_active: false }
 const variableService = { ...service, id: 4, name: 'Typing', code: 'TYPING', fee_type: 'variable' as const, default_service_fee: null }
 const docTypes = [
-  { id: 11, code: 'AADHAAR', name: 'Aadhaar card', description: null, sensitivity: 'sensitive', ocr_fields: [{ key: 'name', label: 'Name', sensitive: false }], vehicle_role: null, is_active: true, sort_order: 1 },
-  { id: 12, code: 'PAN', name: 'PAN card', description: null, sensitivity: 'sensitive', ocr_fields: [], vehicle_role: null, is_active: true, sort_order: 2 },
-  { id: 13, code: 'RC', name: 'Registration certificate', description: null, sensitivity: 'normal', ocr_fields: [{ key: 'registration_number', label: 'Registration number', sensitive: false }], vehicle_role: 'registration_certificate', is_active: false, sort_order: 3 },
+  { id: 11, code: 'AADHAAR', name: 'Aadhaar card', description: null, sensitivity: 'sensitive', needs_verification: true, ocr_fields: [{ key: 'name', label: 'Name', sensitive: false }], vehicle_role: null, is_active: true, sort_order: 1 },
+  { id: 12, code: 'PAN', name: 'PAN card', description: null, sensitivity: 'sensitive', needs_verification: true, ocr_fields: [], vehicle_role: null, is_active: true, sort_order: 2 },
+  { id: 13, code: 'RC', name: 'Registration certificate', description: null, sensitivity: 'normal', needs_verification: true, ocr_fields: [{ key: 'registration_number', label: 'Registration number', sensitive: false }], vehicle_role: 'registration_certificate', is_active: false, sort_order: 3 },
 ]
 
 function setup(extra: Record<string, unknown> = {}) {
@@ -249,10 +249,50 @@ describe('document types', () => {
       code: 'DL',
       description: null,
       sensitivity: 'normal',
+      needs_verification: true,
       vehicle_role: 'registration_certificate',
       sort_order: 0,
       ocr_fields: [{ key: 'registration_number', label: 'Number', sensitive: true }],
     })
+  })
+})
+
+describe('document types: needs checking', () => {
+  const hint = 'Untick for photos or signatures: they count as done once uploaded.'
+
+  it('is ticked by default on create and sends needs_verification false once unticked', async () => {
+    const fn = setup({ 'POST /api/v1/document-types': jsonResponse(201, docTypes[0]) })
+    renderApp('/services?tab=document-types')
+    await user.click(await screen.findByRole('button', { name: 'Add document type' }))
+    const dialog = screen.getByRole('dialog')
+    const box = within(dialog).getByRole('checkbox', { name: 'Needs checking' }) as HTMLInputElement
+    expect(box.checked).toBe(true)
+    expect(within(dialog).getByText(hint)).toBeTruthy()
+    await user.type(within(dialog).getByLabelText('Name'), 'Passport-size photo')
+    await user.type(within(dialog).getByLabelText('Code'), 'PHOTO')
+    await user.click(box)
+    await user.click(within(dialog).getByRole('button', { name: 'Add document type' }))
+    await waitFor(() => expect(calls(fn, 'POST', '/api/v1/document-types')).toHaveLength(1))
+    expect(body(calls(fn, 'POST', '/api/v1/document-types')[0]).needs_verification).toBe(false)
+  })
+
+  it('shows the saved value on edit and sends the changed value', async () => {
+    const photo = { ...docTypes[1], id: 14, code: 'PHOTO', name: 'Passport-size photo', needs_verification: false }
+    const fn = setup({
+      'GET /api/v1/document-types': [docTypes[0], photo],
+      'PATCH /api/v1/document-types/14': jsonResponse(200, { ...photo, needs_verification: true }),
+    })
+    renderApp('/services?tab=document-types')
+    const row = await screen.findByRole('row', { name: /Passport-size photo/ })
+    expect(within(row).getByText('No')).toBeTruthy()
+    await user.click(within(row).getByRole('button', { name: /Edit/ }))
+    const dialog = await screen.findByRole('dialog')
+    const box = within(dialog).getByRole('checkbox', { name: 'Needs checking' }) as HTMLInputElement
+    expect(box.checked).toBe(false)
+    await user.click(box)
+    await user.click(within(dialog).getByRole('button', { name: /^Save/ }))
+    await waitFor(() => expect(calls(fn, 'PATCH', '/api/v1/document-types/14')).toHaveLength(1))
+    expect(body(calls(fn, 'PATCH', '/api/v1/document-types/14')[0]).needs_verification).toBe(true)
   })
 })
 

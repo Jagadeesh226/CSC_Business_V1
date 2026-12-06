@@ -77,6 +77,7 @@ export function makeChecklist(status?: string) {
         document_type_name: 'Aadhaar card',
         sensitivity: 'sensitive',
         is_required: true,
+        needs_verification: true,
         allow_multiple: false,
         state: status ? 'pending' : 'missing',
         documents: status ? [{ id: 90, filename: 'aadhaar.pdf', status, current_version: 1 }] : [],

@@ -36,6 +36,7 @@ const CHECKLIST_STATE: Record<string, string> = {
   pending: 'Waiting for verification',
   rejected: 'Rejected',
   verified: 'Verified',
+  received: 'Received (no check needed)',
 }
 export function checklistStateLabel(state: string): string {
   return CHECKLIST_STATE[state] ?? state
