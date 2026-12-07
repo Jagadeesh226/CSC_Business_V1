@@ -212,3 +212,50 @@ They say "after a fee was lowered". A deleted fee does the same. Optional wordin
 - Frontend on an extracted copy of `08a910d`, using the main checkout's `node_modules`: `vitest run` 32 files, 534 tests passed. `eslint .` passed. `tsc -b` printed only the 16 known "Cannot find type definition file for '<name> 3'" errors, from stray iCloud duplicate folders in the shared `node_modules/@types`; none in `src/`.
 - `src/api/schema.d.ts` is byte-identical to `openapi-typescript` output for `dccc779`. `openapi-typescript` is not in the main checkout's `node_modules`, so `npx` fetched it from the npm registry into its cache for this one check. Nothing was added to the project.
 - Not run: backend tests and `scripts/check.sh` (the test database was in use).
+
+## Resolution
+
+Final commits:
+
+| Branch | Commit |
+|---|---|
+| owner/contract-customer-dues | dccc779 |
+| feat/backend-customer-dues | c5d32cd |
+| feat/frontend-customer-dues | e46a066 |
+
+### Round 1 findings
+
+- **S-1:** fixed in c5d32cd and dccc779. `overpaid` was added to the report and to each day, so billed = received + pending − overpaid. The frontend shows it only when it is above zero (08a910d).
+- **S-2:** fixed in c5d32cd. `viewer` is now required.
+- **S-3:** fixed in c5d32cd with the tests listed in round 2.
+- **N-3:** fixed with comments.
+- **N-5:** fixed by the note text.
+- **N-6:** the frontend was reviewed in round 2.
+- **N-1, N-2, N-4:** accepted. The sizes are small, and the frontend does not assume one row per day.
+
+### Round 2 findings
+
+- **R2-SF1:** fixed in e46a066. The dues tests now compare each row's cells in order. Swapping Paid and Balance makes 2 tests fail.
+- **R2-N1:** fixed. The stub phones now use the server format.
+- **R2-N2:** fixed. The search hint now mentions vehicle numbers.
+- **R2-N3:** fixed. The dialog moves back to the last page, and a test covers it.
+- **R2-N5:** fixed. The eye button has `aria-controls` and a Hide label when open.
+- **R2-N4, R2-N6, R2-N7:** accepted as they are.
+
+### Combined checks
+
+Run on main with all three branches merged, in a worktree outside the Desktop:
+
+| Check | Result |
+|---|---|
+| Backend | 1644 passed, contract in sync |
+| Frontend | 535 passed |
+| e2e | passed |
+
+### Trial browser check (8 Dec 2026, Chromium)
+
+| Screen | Seen |
+|---|---|
+| Customers | "Pending payments: 2 customers, ₹450.00"; the dialog lists customers and their jobs; the row eye expands; Escape closes the dialog |
+| Customer page | "Balance due" section |
+| Reports | "Billed ₹1,465.00 · Received ₹1,015.00 · Pending ₹450.00", the per-day table and the note |
