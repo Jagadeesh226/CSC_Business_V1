@@ -7,10 +7,16 @@ check, its documents cannot be verified or rejected, and they never wait in
 the review queue. Types that need checking are unchanged. All data is fake.
 """
 
+import importlib.util
+import io
 import itertools
 import json
+from pathlib import Path
 
 import pytest
+from alembic.operations import Operations
+from alembic.runtime.migration import MigrationContext
+from openpyxl import load_workbook
 from sqlalchemy import select, text
 
 from app.models import (
@@ -19,17 +25,28 @@ from app.models import (
     Document,
     DocumentType,
     Job,
+    JobChecklistItem,
+    JobDocument,
+    Notification,
     Service,
     ServiceCategory,
     ServiceDocumentRequirement,
 )
+from app.services import export_service, notification_service
 from app.workers import ocr_handler
 from app.workers.registry import TaskInfo
 
 API = "/api/v1"
 PNG = b"\x89PNG\r\n\x1a\n"
 _unique = itertools.count(1)
-NO_CHECK = "This document type does not need checking."
+NO_CHECK = "This document does not need checking."
+NOT_YOUR_CHECK = (
+    "Only the employee assigned to a job that needs this document checked, "
+    "or an admin, can verify or reject it."
+)
+STILL_NEEDS_CHECKING = (
+    "This document still needs checking for another job, so it cannot be reused yet."
+)
 SKIP_NEEDS_NO_OCR = "Only document types that OCR does not read can skip checking."
 
 
@@ -134,6 +151,19 @@ def move(client, job, status, **extra):
     return client.post(
         f"{API}/jobs/{job['id']}/status", json={"status": status, **extra}
     )
+
+
+def freeze(db_session, job, code, value):
+    """Set a job's frozen value directly, as for a job created while the
+    document type had that setting."""
+    row = db_session.scalar(
+        select(JobChecklistItem).where(
+            JobChecklistItem.job_id == job["id"],
+            JobChecklistItem.document_type_code == code,
+        )
+    )
+    row.needs_verification = value
+    db_session.flush()
 
 
 def set_needs_verification(client, doc_type, value):
@@ -360,14 +390,14 @@ def test_checklist_received_for_types_that_need_no_check(client, job):
     assert body["complete"] is True
 
 
-def test_checklist_rejected_only_and_archived_only(client, job, catalogue, db_session):
-    # Rejected while the type still needed a check, then the setting was
-    # turned off: only a rejected document is left, so the item is rejected.
-    photo = catalogue["photo"]
-    set_needs_verification(client, photo, True)
+def test_checklist_rejected_only_and_archived_only(client, job, db_session):
+    # Rejected while this job's photo item still needed a check; then the
+    # item is no-check (as on a job created with that value): only a
+    # rejected document is left, so the item is rejected.
+    freeze(db_session, job, "PHOTO", True)
     doc = upload(client, job, "PHOTO")
     ok(client.post(f"{API}/documents/{doc['id']}/reject", json={"reason": "Blurry"}))
-    set_needs_verification(client, photo, False)
+    freeze(db_session, job, "PHOTO", False)
     photo_item = item(client, job, "PHOTO")
     assert (photo_item["needs_verification"], photo_item["state"]) == (
         False,
@@ -381,27 +411,35 @@ def test_checklist_rejected_only_and_archived_only(client, job, catalogue, db_se
     assert item(client, job, "PHOTO")["state"] == "missing"
 
 
-def test_turning_the_setting_off_frees_existing_jobs(client, job, catalogue):
-    # The setting is read from the document type, not the job's copy, so a
-    # job already stuck on a photo is freed when the admin turns it off.
+def test_turning_the_setting_off_affects_new_jobs_only(client, catalogue, make_job):
+    # Owner decision (7 Dec 2026): a job keeps the value its checklist item
+    # froze when the job was made.
     photo = catalogue["photo"]
     set_needs_verification(client, photo, True)
-    upload(client, job, "PHOTO")
-    assert item(client, job, "PHOTO")["state"] == "pending"
+    old = make_job("old")
+    upload(client, old, "PHOTO")
+    assert item(client, old, "PHOTO")["state"] == "pending"
     set_needs_verification(client, photo, False)
-    assert item(client, job, "PHOTO")["state"] == "received"
+    old_item = item(client, old, "PHOTO")
+    assert (old_item["needs_verification"], old_item["state"]) == (True, "pending")
+    new = make_job("new")
+    assert item(client, new, "PHOTO")["needs_verification"] is False
 
 
-def test_verified_document_counts_as_received_when_check_is_turned_off(
-    client, job, catalogue
+def test_verified_photo_reused_on_a_no_check_job_counts_as_received(
+    client, catalogue, make_job
 ):
     photo = catalogue["photo"]
     set_needs_verification(client, photo, True)
-    doc = upload(client, job, "PHOTO")
+    old = make_job("old")
+    doc = upload(client, old, "PHOTO")
     ok(client.post(f"{API}/documents/{doc['id']}/verify"))
     set_needs_verification(client, photo, False)
-    assert item(client, job, "PHOTO")["state"] == "received"
-    assert progress(client, job)["verified"] == 1
+    new = second_job(client, old, catalogue)
+    ok(reuse(client, new, "PHOTO", doc["id"]), 201)
+    assert item(client, new, "PHOTO")["state"] == "received"
+    assert progress(client, new)["verified"] == 1
+    assert item(client, old, "PHOTO")["state"] == "verified"
 
 
 # ---------- job document progress ----------
@@ -477,9 +515,10 @@ def test_submit_allowed_with_uploaded_photo(client, admin_user, job, db_session)
 
 
 def test_submit_with_every_item_verified_records_no_unchecked_items(
-    client, job, catalogue, db_session
+    client, catalogue, make_job, db_session
 ):
     set_needs_verification(client, catalogue["photo"], True)
+    job = make_job("checked photo")
     for code in ("PHOTO", "AADHAAR"):
         doc = upload(client, job, code)
         ok(client.post(f"{API}/documents/{doc['id']}/verify"))
@@ -628,13 +667,15 @@ def test_no_check_type_is_not_read_by_ocr(client, job, catalogue, db_session):
 def test_document_read_by_ocr_before_the_change_does_not_block(
     client, job, catalogue, db_session
 ):
-    """OCR read the photo while its type still needed a check; then the
-    admin turned the check off. The document waits in needs_review, but it
-    counts as received, is not in the queue, and cannot be OCR-reviewed."""
+    """OCR read the photo for a job whose item needed a check. The item is
+    then "no check" (written directly, as for a row from before the OCR
+    guard): the document waits in needs_review, but it counts as received,
+    is not in the queue, and cannot be OCR-reviewed."""
     photo_type = catalogue["photo"]
     photo_type.needs_verification = True
     photo_type.ocr_fields = [{"key": "name", "label": "Name", "sensitive": False}]
     db_session.flush()
+    freeze(db_session, job, "PHOTO", True)
     script = {"fields": {"name": ["Asha Fakename", 0.95]}, "n": next(_unique)}
     doc = ok(
         client.post(
@@ -667,10 +708,7 @@ def test_document_read_by_ocr_before_the_change_does_not_block(
     assert db_session.get(Document, doc["id"]).status == "needs_review"
     assert item(client, job, "PHOTO")["state"] == "pending"
 
-    # The API refuses this combination now; written directly, as a row
-    # changed before the guard existed would be.
-    photo_type.needs_verification = False
-    db_session.flush()
+    freeze(db_session, job, "PHOTO", False)
     assert item(client, job, "PHOTO")["state"] == "received"
     assert progress(client, job)["to_review"] == 0
     assert ok(client.get(f"{API}/review-queue"))["total"] == 0
@@ -697,12 +735,17 @@ def test_no_check_documents_are_not_in_the_review_queue(client, job):
     assert job_view["total"] == 1
 
 
-def test_queue_follows_the_setting(client, job, catalogue):
+def test_queue_follows_the_jobs_frozen_value(client, job, catalogue, make_job):
     photo = upload(client, job, "PHOTO")
     assert ok(client.get(f"{API}/review-queue"))["total"] == 0
     set_needs_verification(client, catalogue["photo"], True)
+    # The existing job keeps "no check": its photo stays out of the queue.
+    assert ok(client.get(f"{API}/review-queue"))["total"] == 0
+    new = make_job("new")
+    checked = upload(client, new, "PHOTO")
     items = ok(client.get(f"{API}/review-queue"))["items"]
-    assert [i["document_id"] for i in items] == [photo["id"]]
+    assert [i["document_id"] for i in items] == [checked["id"]]
+    assert photo["id"] not in [i["document_id"] for i in items]
 
 
 # ---------- reusing an earlier photo on a new job ----------
@@ -780,10 +823,11 @@ def test_photo_in_other_live_states_is_reused(
 
 
 def test_rejected_photo_is_not_reused(client, job, catalogue):
-    # Rejected while the type still needed checking; then the setting
-    # was turned off.
+    # Rejected on a job created while the type still needed checking; the
+    # setting was then turned off and a new job made.
     set_needs_verification(client, catalogue["photo"], True)
-    photo = upload(client, job, "PHOTO")
+    old = second_job(client, job, catalogue, title="old")
+    photo = upload(client, old, "PHOTO")
     ok(client.post(f"{API}/documents/{photo['id']}/reject", json={"reason": "Blurry"}))
     set_needs_verification(client, catalogue["photo"], False)
     other = second_job(client, job, catalogue)
@@ -887,11 +931,12 @@ def test_reusable_flag_follows_the_reuse_rule_for_no_check_types(
     db_session.flush()
     assert reusable(client, live["id"]) is False
 
-    set_needs_verification(client, catalogue["photo"], True)
-    rejected = upload(client, second_job(client, job, catalogue), "PHOTO")
+    third = second_job(client, job, catalogue)
+    freeze(db_session, third, "PHOTO", True)
+    rejected = upload(client, third, "PHOTO")
     ok(client.post(f"{API}/documents/{rejected['id']}/reject", json={"reason": "x"}))
     assert reusable(client, rejected["id"]) is True  # needs checking: old meaning
-    set_needs_verification(client, catalogue["photo"], False)
+    freeze(db_session, third, "PHOTO", False)
     assert reusable(client, rejected["id"]) is False
     listed = ok(client.get(f"{API}/customers/{job['customer']['id']}/documents"))
     flags = {d["id"]: d["reusable"] for d in listed}
@@ -944,9 +989,12 @@ def test_reuse_onto_a_completed_job_admin_only(
     assert item(client, other, "PHOTO")["state"] == "received"
 
 
-def test_turning_the_check_back_on_after_reuse_blocks_submit(client, job, catalogue):
-    """Pins today's behaviour (owner still deciding, review S-3): the
-    setting is read live, so a reused unchecked photo becomes pending."""
+def test_turning_the_check_back_on_does_not_affect_existing_jobs(
+    client, job, catalogue
+):
+    """Was pinned to the live setting (review S-3). Owner decision (7 Dec
+    2026): the setting applies to new jobs only, so an existing job with a
+    reused unchecked photo stays ready and can be submitted."""
     photo = upload(client, job, "PHOTO")
     other = second_job(client, job, catalogue)
     ok(reuse(client, other, "PHOTO", photo["id"]), 201)
@@ -956,14 +1004,16 @@ def test_turning_the_check_back_on_after_reuse_blocks_submit(client, job, catalo
 
     set_needs_verification(client, catalogue["photo"], True)
 
-    assert item(client, other, "PHOTO")["state"] == "pending"
-    refused = move(client, other, "submitted")
-    assert refused.status_code == 422
-    assert refused.json()["detail"] == (
-        "Required documents are not ready yet: Passport-size photo."
-    )
+    assert item(client, other, "PHOTO")["state"] == "received"
     queue = ok(client.get(f"{API}/review-queue", params={"job_id": other["id"]}))
-    assert [i["document_id"] for i in queue["items"]] == [photo["id"]]
+    assert queue["items"] == []
+    assert ok(move(client, other, "submitted"))["status"] == "submitted"
+    # A job made after the change needs a checked photo: the unchecked one
+    # cannot be reused there.
+    newer = second_job(client, job, catalogue, title="newer")
+    refused = reuse(client, newer, "PHOTO", photo["id"])
+    assert refused.status_code == 422
+    assert refused.json()["detail"] == REUSE_NEEDS_VERIFIED
 
 
 def test_employee_cannot_replace_a_shared_unverified_photo(
@@ -993,20 +1043,20 @@ def test_employee_cannot_replace_a_shared_unverified_photo(
 def test_rejecting_a_shared_unverified_document_flags_it(
     client, make_client, make_user, job, catalogue, db_session
 ):
-    photo = upload(client, job, "PHOTO")
-    other = second_job(client, job, catalogue)
-    desk = assigned_employee(client, make_client, make_user, other)
-    ok(reuse(desk, other, "PHOTO", photo["id"]), 201)
-    set_needs_verification(client, catalogue["photo"], True)
+    # A photo shared by a job that needs it checked and an older job whose
+    # item froze "no check", waiting for a check again (see mixed_photo).
+    checked, photo = mixed_photo(client, job, catalogue)
+    desk = assigned_employee(client, make_client, make_user, checked)
 
     body = ok(
         desk.post(f"{API}/documents/{photo['id']}/reject", json={"reason": "Old"})
     )
 
-    # Not taken away from job 1: it stays uploaded, only flagged.
+    # Not taken away from the other job: it stays uploaded, only flagged.
     assert (body["status"], body["reusable"]) == ("uploaded", False)
     assert body["reuse_block_reason"] == "Old"
-    assert item(client, job, "PHOTO")["state"] == "pending"
+    assert item(client, job, "PHOTO")["state"] == "received"
+    assert item(client, checked, "PHOTO")["state"] == "pending"
     actions = db_session.scalars(
         select(AuditLog.action).where(AuditLog.entity_id == photo["id"])
     ).all()
@@ -1103,3 +1153,465 @@ def test_relink_upload_refused_on_a_cancelled_job(client, job, catalogue):
     assert ok(client.get(f"{API}/documents/{photo['id']}"))["job_ids"] == sorted(
         [job["id"], other["id"]]
     )
+
+
+# ---------- frozen per job (owner decision, 7 Dec 2026) ----------
+
+
+def export_rows(db_session, viewer):
+    _, data, _ = export_service.build_jobs(db_session, viewer, max_rows=100)
+    ws = load_workbook(io.BytesIO(data))["Jobs"]
+    rows = list(ws.iter_rows(values_only=True))
+    return [dict(zip(rows[0], r, strict=True)) for r in rows[1:]]
+
+
+def test_each_job_keeps_the_value_it_was_created_with(
+    client, admin_user, catalogue, make_job, db_session
+):
+    old = make_job("old")  # photo: no check
+    set_needs_verification(client, catalogue["photo"], True)
+    new = make_job("new")  # photo: needs checking
+    for job in (old, new):
+        upload(client, job, "PHOTO")
+        aadhaar = upload(client, job, "AADHAAR")
+        ok(client.post(f"{API}/documents/{aadhaar['id']}/verify"))
+        ok(move(client, job, "in_progress"))
+
+    # Checklist.
+    old_photo, new_photo = item(client, old, "PHOTO"), item(client, new, "PHOTO")
+    assert (old_photo["needs_verification"], old_photo["state"]) == (False, "received")
+    assert (new_photo["needs_verification"], new_photo["state"]) == (True, "pending")
+    assert checklist(client, old)["complete"] is True
+    assert checklist(client, new)["complete"] is False
+    # Progress.
+    assert [progress(client, old)[k] for k in ("verified", "to_review")] == [2, 0]
+    assert [progress(client, new)[k] for k in ("verified", "to_review")] == [1, 1]
+
+    # Readiness filters.
+    def find(readiness):
+        body = ok(client.get(f"{API}/jobs", params={"readiness": readiness}))
+        return {j["id"] for j in body["items"]}
+
+    assert old["id"] in find("ready_to_submit")
+    assert new["id"] not in find("ready_to_submit")
+    assert new["id"] in find("needs_review")
+    assert old["id"] not in find("needs_review")
+
+    # Export.
+    rows = export_rows(db_session, admin_user)
+    ready = {r["Title"]: r["Documents ready"] for r in rows}
+    assert (ready["old"], ready["new"]) == (2, 1)
+
+    # Submit.
+    refused = move(client, new, "submitted")
+    assert refused.status_code == 422
+    assert refused.json()["detail"] == (
+        "Required documents are not ready yet: Passport-size photo."
+    )
+    ok(move(client, old, "submitted"))
+    assert [d for _, d in accepted_without_check(db_session, old)] == [
+        {"items": ["Passport-size photo"]}
+    ]
+
+
+def test_turning_the_check_off_later_does_not_free_an_old_job(
+    client, catalogue, make_job, db_session
+):
+    set_needs_verification(client, catalogue["photo"], True)
+    job = make_job("old")
+    upload(client, job, "PHOTO")
+    aadhaar = upload(client, job, "AADHAAR")
+    ok(client.post(f"{API}/documents/{aadhaar['id']}/verify"))
+    ok(move(client, job, "in_progress"))
+    set_needs_verification(client, catalogue["photo"], False)
+    assert move(client, job, "submitted").status_code == 422
+    assert accepted_without_check(db_session, job) == []
+
+
+ITEMS_MIGRATION = (
+    Path(__file__).resolve().parents[1]
+    / "migrations"
+    / "versions"
+    / "b5e8d2f1c6a9_checklist_item_needs_verification.py"
+)
+
+
+def test_migration_backfills_items_from_the_current_type_value(make_job, db_session):
+    spec = importlib.util.spec_from_file_location("needs_check_items", ITEMS_MIGRATION)
+    migration = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(migration)
+
+    job = make_job()
+    connection = db_session.connection()
+    # Undo the upgrade inside this test's transaction (rolled back afterwards).
+    with Operations.context(MigrationContext.configure(connection)):
+        migration.downgrade()
+    # The types' CURRENT values decide: Aadhaar checked, photo not, and the
+    # signature switched on after the job was created.
+    connection.execute(
+        text("UPDATE document_types SET needs_verification = true WHERE code = 'SIGN'")
+    )
+    with Operations.context(MigrationContext.configure(connection)):
+        migration.upgrade()
+    rows = dict(
+        connection.execute(
+            text(
+                "SELECT document_type_code, needs_verification "
+                "FROM job_checklist_items WHERE job_id = :job"
+            ),
+            {"job": job["id"]},
+        ).all()
+    )
+    assert rows == {"AADHAAR": True, "PHOTO": False, "SIGN": True}
+    column = connection.execute(
+        text(
+            "SELECT is_nullable, column_default FROM information_schema.columns "
+            "WHERE table_name = 'job_checklist_items' "
+            "AND column_name = 'needs_verification'"
+        )
+    ).one()
+    assert (column.is_nullable, column.column_default) == ("NO", "true")
+
+
+# ---------- the document-level rule: any job that needs checking ----------
+
+
+def mixed_photo(client, job, catalogue):
+    """A photo used by a job whose item needs checking and by the older
+    ``job`` whose item froze "no check", and waiting for a check.
+
+    The valid way there (review S-1): checked and verified for the new job,
+    reused on the old one, then an admin replaced the file, so the new job
+    needs it checked again."""
+    set_needs_verification(client, catalogue["photo"], True)
+    checked = second_job(client, job, catalogue, title="checked")
+    photo = upload(client, checked, "PHOTO")
+    ok(client.post(f"{API}/documents/{photo['id']}/verify"))
+    ok(reuse(client, job, "PHOTO", photo["id"]), 201)
+    replaced = ok(
+        client.post(
+            f"{API}/documents/{photo['id']}/versions",
+            files={"file": ("photo2.png", image(), "image/png")},
+            data={"change_reason": "A newer photo"},
+        ),
+        201,
+    )
+    assert replaced["status"] == "uploaded"
+    return checked, photo
+
+
+def doc_view(client, document_id):
+    return ok(client.get(f"{API}/documents/{document_id}"))
+
+
+def queued(client):
+    return [i["document_id"] for i in ok(client.get(f"{API}/review-queue"))["items"]]
+
+
+def test_document_needs_checking_when_any_job_does(client, job, catalogue):
+    checked, photo = mixed_photo(client, job, catalogue)
+    assert doc_view(client, photo["id"])["needs_verification"] is True
+    assert queued(client) == [photo["id"]]
+    assert ok(client.get(f"{API}/work-queue"))["documents_to_review"] == 1
+    # The no-check job counts it as received; the checked one waits.
+    assert item(client, job, "PHOTO")["state"] == "received"
+    assert item(client, checked, "PHOTO")["state"] == "pending"
+    body = ok(client.post(f"{API}/documents/{photo['id']}/verify"))
+    assert body["status"] == "verified"
+    assert item(client, checked, "PHOTO")["state"] == "verified"
+    assert item(client, job, "PHOTO")["state"] == "received"
+
+
+def test_mixed_document_can_be_rejected_and_ocr_reviewed(client, job, catalogue):
+    _, photo = mixed_photo(client, job, catalogue)
+    # Not refused for "no check needed": it fails later, for its own reasons.
+    review = client.post(
+        f"{API}/documents/{photo['id']}/ocr/review",
+        json={"fields": {}, "decision": "verify"},
+    )
+    assert review.status_code == 422
+    assert review.json()["detail"] != NO_CHECK
+    body = ok(
+        client.post(f"{API}/documents/{photo['id']}/reject", json={"reason": "Old"})
+    )
+    assert body["reuse_block_reason"] == "Old"  # shared: flagged, not rejected
+
+
+def test_cancelled_jobs_do_not_count_while_another_job_uses_it(client, job, catalogue):
+    checked, photo = mixed_photo(client, job, catalogue)
+    ok(client.post(f"{API}/jobs/{checked['id']}/cancel", json={"reason": "Withdrew"}))
+
+    view = doc_view(client, photo["id"])
+    assert (view["needs_verification"], view["reusable"]) == (False, True)
+    assert queued(client) == []
+    for path, body in (("verify", None), ("reject", {"reason": "Blurry"})):
+        response = client.post(f"{API}/documents/{photo['id']}/{path}", json=body)
+        assert response.status_code == 422
+        assert response.json()["detail"] == NO_CHECK
+    review = client.post(
+        f"{API}/documents/{photo['id']}/ocr/review",
+        json={"fields": {}, "decision": "verify"},
+    )
+    assert (review.status_code, review.json()["detail"]) == (422, NO_CHECK)
+
+
+def test_document_used_only_by_cancelled_jobs_keeps_their_value(
+    client, catalogue, make_job
+):
+    set_needs_verification(client, catalogue["photo"], True)
+    job = make_job("checked then cancelled")
+    photo = upload(client, job, "PHOTO")
+    set_needs_verification(client, catalogue["photo"], False)
+    ok(client.post(f"{API}/jobs/{job['id']}/cancel", json={"reason": "Withdrew"}))
+    # Still read as needing a check (its record does not change), and the
+    # cancelled-job rule refuses changes.
+    assert doc_view(client, photo["id"])["needs_verification"] is True
+    response = client.post(f"{API}/documents/{photo['id']}/verify")
+    assert response.status_code == 422
+    assert response.json()["detail"] == (
+        "This job is cancelled, so it cannot be changed."
+    )
+    # Cancelled jobs are never in the queue.
+    assert queued(client) == []
+
+
+def test_document_without_a_job_follows_the_type(client, job, catalogue):
+    alone = ok(
+        client.post(
+            f"{API}/customers/{job['customer']['id']}/documents",
+            files={"file": ("photo.png", image(), "image/png")},
+            data={"document_type_id": str(catalogue["photo"].id)},
+        ),
+        201,
+    )
+    assert doc_view(client, alone["id"])["needs_verification"] is False
+    assert alone["id"] not in queued(client)
+    set_needs_verification(client, catalogue["photo"], True)
+    assert doc_view(client, alone["id"])["needs_verification"] is True
+    assert alone["id"] in queued(client)
+
+
+def test_document_reads_say_whether_it_needs_checking(client, job):
+    photo = upload(client, job, "PHOTO")
+    aadhaar = upload(client, job, "AADHAAR")
+    assert (photo["needs_verification"], aadhaar["needs_verification"]) == (
+        False,
+        True,
+    )
+    listed = ok(client.get(f"{API}/customers/{job['customer']['id']}/documents"))
+    assert {d["id"]: d["needs_verification"] for d in listed} == {
+        photo["id"]: False,
+        aadhaar["id"]: True,
+    }
+
+
+# ---------- reuse and relink follow the target item's frozen value ----------
+
+
+def test_reuse_onto_an_old_job_vs_a_new_job(client, job, catalogue):
+    photo = upload(client, job, "PHOTO")  # unchecked
+    old = second_job(client, job, catalogue, title="old")  # no check
+    set_needs_verification(client, catalogue["photo"], True)
+    new = second_job(client, job, catalogue, title="new")  # needs checking
+
+    ok(reuse(client, old, "PHOTO", photo["id"]), 201)
+    assert item(client, old, "PHOTO")["state"] == "received"
+    refused = reuse(client, new, "PHOTO", photo["id"])
+    assert refused.status_code == 422
+    assert refused.json()["detail"] == REUSE_NEEDS_VERIFIED
+    assert item(client, new, "PHOTO")["state"] == "missing"
+
+
+def test_relink_upload_depends_on_the_items_frozen_value(client, job, catalogue):
+    photo = upload(client, job, "PHOTO")
+    # No-check item that already has a photo: a new file is a new version.
+    body = ok(post_upload(client, job, "PHOTO"), 201)
+    assert (body["id"], body["current_version"]) == (photo["id"], 2)
+
+    set_needs_verification(client, catalogue["photo"], True)
+    new = second_job(client, job, catalogue, title="new")
+    upload(client, new, "PHOTO")
+    # Checked item that already has a photo: refused, as for any checked type.
+    response = post_upload(client, new, "PHOTO")
+    assert response.status_code == 409
+    assert response.json()["detail"].startswith(
+        "This checklist item already has a document."
+    )
+    # The old job still takes a new file after the type changed.
+    again = ok(post_upload(client, job, "PHOTO"), 201)
+    assert (again["id"], again["current_version"]) == (photo["id"], 3)
+
+
+# ---------- review fixes (per-job review, 7 Dec 2026) ----------
+
+
+def test_unchecked_document_another_job_needs_checked_is_not_reused(
+    client, job, catalogue
+):
+    """Review S-1: sharing it with a no-check job could leave the checked
+    job unable to fix it. Once verified, it can be reused."""
+    set_needs_verification(client, catalogue["photo"], True)
+    checked = second_job(client, job, catalogue, title="checked")
+    photo = upload(client, checked, "PHOTO")
+
+    refused = reuse(client, job, "PHOTO", photo["id"])
+    assert refused.status_code == 422
+    assert refused.json()["detail"] == STILL_NEEDS_CHECKING
+    assert item(client, job, "PHOTO")["state"] == "missing"
+
+    ok(client.post(f"{API}/documents/{photo['id']}/verify"))
+    ok(reuse(client, job, "PHOTO", photo["id"]), 201)
+    assert item(client, job, "PHOTO")["state"] == "received"
+
+
+def test_review_queue_job_filter_follows_that_jobs_item(client, job, catalogue):
+    checked, photo = mixed_photo(client, job, catalogue)
+
+    def for_job(j):
+        body = ok(client.get(f"{API}/review-queue", params={"job_id": j["id"]}))
+        return [i["document_id"] for i in body["items"]], body["total"]
+
+    assert for_job(checked) == ([photo["id"]], 1)
+    # The old job counts it as received, so its queue is empty too.
+    assert for_job(job) == ([], 0)
+    assert progress(client, job)["to_review"] == 0
+
+
+def test_employee_queue_and_review_follow_their_jobs(
+    client, make_client, make_user, job, catalogue
+):
+    checked, photo = mixed_photo(client, job, catalogue)
+    old_desk = assigned_employee(client, make_client, make_user, job, "Old Desk")
+    new_desk = assigned_employee(client, make_client, make_user, checked, "New Desk")
+
+    assert ok(old_desk.get(f"{API}/review-queue"))["items"] == []
+    assert ok(old_desk.get(f"{API}/work-queue"))["documents_to_review"] == 0
+    new_items = ok(new_desk.get(f"{API}/review-queue"))["items"]
+    assert [i["document_id"] for i in new_items] == [photo["id"]]
+    assert ok(new_desk.get(f"{API}/work-queue"))["documents_to_review"] == 1
+
+    # Their job never needed it checked: they may not verify or reject it.
+    for path, body in (("verify", None), ("reject", {"reason": "Blurry"})):
+        response = old_desk.post(f"{API}/documents/{photo['id']}/{path}", json=body)
+        assert response.status_code == 403, response.text
+        assert response.json()["detail"] == NOT_YOUR_CHECK
+    review = old_desk.post(
+        f"{API}/documents/{photo['id']}/ocr/review",
+        json={"fields": {}, "decision": "verify"},
+    )
+    assert (review.status_code, review.json()["detail"]) == (403, NOT_YOUR_CHECK)
+    assert ok(new_desk.post(f"{API}/documents/{photo['id']}/verify"))["status"] == (
+        "verified"
+    )
+
+
+def test_staff_of_a_no_check_job_can_still_replace_their_photo(
+    client, make_client, make_user, job
+):
+    desk = assigned_employee(client, make_client, make_user, job)
+    photo = upload(desk, job, "PHOTO")
+    body = ok(
+        desk.post(
+            f"{API}/documents/{photo['id']}/versions",
+            files={"file": ("photo2.png", image(), "image/png")},
+            data={"change_reason": "A clearer photo"},
+        ),
+        201,
+    )
+    assert body["current_version"] == 2
+
+
+def ocr_task_id(db_session, document_id):
+    return db_session.scalar(
+        select(BackgroundTask.id).where(
+            BackgroundTask.idempotency_key.like(f"document_ocr:{document_id}:%")
+        )
+    )
+
+
+def ocr_notices(db_session, document_id):
+    return db_session.scalars(
+        select(Notification).where(
+            Notification.kind == "ocr_failed",
+            Notification.document_id == document_id,
+        )
+    ).all()
+
+
+def test_old_no_check_item_is_not_read_after_its_type_gains_ocr(
+    client, admin_user, job, catalogue, make_job, db_session
+):
+    """Review S-3: the job froze "no check", then the type was switched to
+    "needs checking" and given OCR fields. The old job's upload is not read,
+    and nobody is asked to check it by hand; a new job's upload is read."""
+    ok(
+        client.patch(
+            f"{API}/document-types/{catalogue['photo'].id}",
+            json={"needs_verification": True, "ocr_fields": OCR_FIELDS},
+        )
+    )
+    old_doc = upload(client, job, "PHOTO")
+    assert old_doc["status"] == "uploaded"
+    assert ocr_task_id(db_session, old_doc["id"]) is None
+    assert item(client, job, "PHOTO")["state"] == "received"
+    notification_service.ocr_failed(
+        db_session, db_session.get(Document, old_doc["id"]), 1, admin_user.id
+    )
+    db_session.flush()
+    assert ocr_notices(db_session, old_doc["id"]) == []
+
+    new = make_job("new")
+    new_doc = upload(client, new, "PHOTO")
+    assert new_doc["status"] == "processing"
+    assert ocr_task_id(db_session, new_doc["id"]) is not None
+    notification_service.ocr_failed(
+        db_session, db_session.get(Document, new_doc["id"]), 1, admin_user.id
+    )
+    db_session.flush()
+    assert len(ocr_notices(db_session, new_doc["id"])) == 1
+
+
+def test_frozen_needs_checking_item_whose_type_is_now_no_check(
+    client, catalogue, make_job, db_session
+):
+    """Review N-7: the job froze "needs checking"; the type is now "no
+    check". The job's upload stays uploaded, is queued and is verified by
+    hand."""
+    set_needs_verification(client, catalogue["photo"], True)
+    old = make_job("old")
+    set_needs_verification(client, catalogue["photo"], False)
+    photo = upload(client, old, "PHOTO")
+    assert (photo["status"], photo["needs_verification"]) == ("uploaded", True)
+    assert ocr_task_id(db_session, photo["id"]) is None
+    assert photo["id"] in queued(client)
+    assert item(client, old, "PHOTO")["state"] == "pending"
+    ok(client.post(f"{API}/documents/{photo['id']}/verify"))
+    assert item(client, old, "PHOTO")["state"] == "verified"
+
+
+def test_extra_file_links_do_not_count_as_a_job_using_the_document(
+    client, admin_user, catalogue, make_job, db_session
+):
+    """Review N-2, pinned: a link without a checklist item (a job's extra
+    file) carries no frozen value, so it is ignored by the document-level
+    rule. Here the only item using the photo belongs to a cancelled job that
+    needs it checked, so that item decides, even though an open job also
+    holds the file as an extra and the type is now "no check". Counting the
+    extra-file link would mean falling back to the live type value, which
+    the owner's per-job rule avoids."""
+    set_needs_verification(client, catalogue["photo"], True)
+    cancelled = make_job("cancelled")
+    photo = upload(client, cancelled, "PHOTO")
+    set_needs_verification(client, catalogue["photo"], False)
+    open_job = make_job("open")
+    db_session.add(
+        JobDocument(
+            job_id=open_job["id"],
+            document_id=photo["id"],
+            checklist_item_id=None,
+            linked_by=admin_user.id,
+        )
+    )
+    db_session.flush()
+    ok(client.post(f"{API}/jobs/{cancelled['id']}/cancel", json={"reason": "Withdrew"}))
+    assert doc_view(client, photo["id"])["needs_verification"] is True

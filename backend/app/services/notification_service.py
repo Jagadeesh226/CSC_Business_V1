@@ -33,6 +33,7 @@ from app.models import (
     Notification,
     User,
 )
+from app.repositories import document_repository
 from app.schemas.job import FINAL_STATUSES
 
 # Everything that asks a person to do something (not vehicle expiries,
@@ -195,7 +196,12 @@ def ocr_failed(
     attempt: str = "",
 ):
     """Ask someone who can check the document by hand. ``attempt`` tells
-    a later failure (after a retry) apart, so it is announced again."""
+    a later failure (after a retry) apart, so it is announced again.
+
+    Nobody is asked when the document needs no check (review S-3): checking
+    it by hand would be refused."""
+    if not document_repository.needs_check_for(db, [document.id])[document.id]:
+        return
     recipients = _who_can_act(db, document.id, uploaded_by)
     if not recipients:
         return

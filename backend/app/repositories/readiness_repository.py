@@ -5,7 +5,8 @@ queue, so they always agree. It mirrors ``document_service.build_checklist``
 (non-archived documents linked to the job's checklist item):
 
 - ``verified``: at least one document for the item is verified; or, when
-  the item's document type needs no check (``needs_verification`` false),
+  the item froze "no check needed" (``needs_verification`` false, copied
+  from the document type when the job was made),
   at least one live document is uploaded ("received" in the checklist)
 - ``to_review``: otherwise, a document waits for a person (``needs_review``,
   or ``uploaded`` and never read by OCR)
@@ -30,7 +31,7 @@ from sqlalchemy import (
 )
 from sqlalchemy.orm import Session
 
-from app.models import Document, DocumentType, Job, JobChecklistItem, JobDocument
+from app.models import Document, Job, JobChecklistItem, JobDocument
 
 ITEM_STATES = ("verified", "to_review", "processing", "rejected", "missing")
 # Business dates follow the centre's calendar (same zone as job numbers).
@@ -64,7 +65,7 @@ def _item_states(job_statuses: tuple[str, ...] | None) -> Subquery:
     # Owner rule (7 Dec 2026): for a type that needs no check, any live
     # document is enough, so it counts as verified (never to_review or
     # processing), matching document_service.build_checklist.
-    no_check = DocumentType.needs_verification.is_(False)
+    no_check = JobChecklistItem.needs_verification.is_(False)
     state = case(
         (docs.c.any_verified, literal("verified")),
         (
@@ -87,7 +88,6 @@ def _item_states(job_statuses: tuple[str, ...] | None) -> Subquery:
     )
     return (
         select(JobChecklistItem.job_id.label("job_id"), state.label("state"))
-        .join(DocumentType, DocumentType.id == JobChecklistItem.document_type_id)
         .outerjoin(
             docs,
             and_(

@@ -60,13 +60,17 @@ def wants_ocr(db: Session, document: Document) -> bool:
     if not (ocr_provider.configured() and field_specs(db, document)):
         return False
     doc_type = db.get(DocumentType, document.document_type_id)
-    # A type that needs no check (owner rule, 7 Dec 2026) is not read: nobody
-    # reviews its values, so it stays 'uploaded' and counts as received.
-    # Registration certificates are still read, because the reading fills
-    # the vehicle (checked in the vehicle readings queue); the document then
-    # waits in needs_review, which for such a type still counts as received
-    # and never enters the review queue.
-    return doc_type.needs_verification or doc_type.vehicle_role is not None
+    if doc_type.vehicle_role is not None:
+        # Registration certificates are always read: the reading fills the
+        # vehicle, checked in the vehicle readings queue.
+        return True
+    # A document that needs no check (owner decisions, 7 Dec 2026: decided
+    # by the frozen values of the jobs using it, see
+    # document_repository.needs_check_clause) is not read: nobody may review
+    # its values, so it stays 'uploaded' and counts as received. The type
+    # alone cannot decide, because an old job may have frozen "no check"
+    # while the type has since gained OCR fields (review S-3).
+    return document_repository.needs_check_for(db, [document.id])[document.id]
 
 
 def _is_current(document: Document | None, version: int) -> bool:
