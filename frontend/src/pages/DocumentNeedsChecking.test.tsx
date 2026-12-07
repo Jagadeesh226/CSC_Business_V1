@@ -124,6 +124,7 @@ describe('checklist: received items and document links', () => {
 const typeRef = (over: Record<string, unknown> = {}) => ({ id: 11, code: 'aadhaar', name: 'Aadhaar card', sensitivity: 'sensitive', ...over })
 function makeDoc(over: Record<string, unknown> = {}) {
   return {
+    needs_verification: true,
     id: 90,
     customer_id: 7,
     document_type: typeRef(),
@@ -161,25 +162,11 @@ const ocr = {
   reviewed_by: null,
   reviewed_at: null,
 }
-const typeRead = (over: Record<string, unknown> = {}) => ({
-  id: 11,
-  code: 'aadhaar',
-  name: 'Aadhaar card',
-  description: null,
-  sensitivity: 'sensitive',
-  needs_verification: true,
-  ocr_fields: [],
-  is_active: true,
-  sort_order: 1,
-  ...over,
-})
-
-function reviewRoutes(me: object, d: object, types: object, extra: Record<string, unknown> = {}) {
+function reviewRoutes(me: object, d: object, extra: Record<string, unknown> = {}) {
   return {
     'GET /api/v1/auth/me': me,
     'GET /api/v1/documents/90': d,
     'GET /api/v1/documents/90/ocr': ocr,
-    'GET /api/v1/document-types': types,
     'GET /api/v1/customers/7': { id: 7, name: 'Ravi Kumar', phone: '9876543210', email: null, address: null, notes: null, created_at: '2026-11-01T00:00:00Z' },
     'GET /api/v1/documents/90/vehicle-intake': jsonResponse(404, { detail: 'No reading' }),
     'GET /api/v1/jobs/21': makeJob(),
@@ -187,8 +174,7 @@ function reviewRoutes(me: object, d: object, types: object, extra: Record<string
   }
 }
 const noCheckDoc = () =>
-  makeDoc({ document_type: typeRef({ id: 15, code: 'photo', name: 'Passport-size photo' }), filename: 'photo.jpg', content_type: 'image/jpeg', status: 'uploaded' })
-const types = [typeRead(), typeRead({ id: 15, code: 'photo', name: 'Passport-size photo', needs_verification: false })]
+  makeDoc({ document_type: typeRef({ id: 15, code: 'photo', name: 'Passport-size photo' }), filename: 'photo.jpg', content_type: 'image/jpeg', status: 'uploaded', needs_verification: false })
 
 describe('review page for a document type that needs no checking', () => {
   for (const [who, me] of [
@@ -196,7 +182,7 @@ describe('review page for a document type that needs no checking', () => {
     ['employee', employeeUser],
   ] as const) {
     it(`for an ${who}: shows the note, preview, download and Replace, but no Verify, Reject or OCR form`, async () => {
-      stubFetch(reviewRoutes(me, noCheckDoc(), types))
+      stubFetch(reviewRoutes(me, noCheckDoc()))
       renderApp('/documents/90')
       expect(await screen.findByText('This document does not need checking. You can view it or replace it.')).toBeTruthy()
       expect(screen.getByRole('img', { name: /Preview of photo\.jpg/ })).toBeTruthy()
@@ -211,7 +197,7 @@ describe('review page for a document type that needs no checking', () => {
   }
 
   it('keeps the cancelled-job read-only rule: no Replace or Archive, and the cancelled note', async () => {
-    stubFetch(reviewRoutes(adminUser, noCheckDoc(), types, { 'GET /api/v1/jobs/21': makeJob({ status: 'cancelled', allowed_next_statuses: [] }) }))
+    stubFetch(reviewRoutes(adminUser, noCheckDoc(), { 'GET /api/v1/jobs/21': makeJob({ status: 'cancelled', allowed_next_statuses: [] }) }))
     renderApp('/documents/90')
     expect(await screen.findByText(/It is read-only: it cannot be verified, rejected, replaced or changed/)).toBeTruthy()
     expect(screen.queryByText(/does not need checking/)).toBeNull()
@@ -221,17 +207,31 @@ describe('review page for a document type that needs no checking', () => {
   })
 
   it('a type that needs checking is unchanged: the OCR form with Reject, no note', async () => {
-    stubFetch(reviewRoutes(employeeUser, makeDoc(), types))
+    stubFetch(reviewRoutes(employeeUser, makeDoc()))
     renderApp('/documents/90')
     expect(await screen.findByLabelText('Name')).toBeTruthy()
     expect(screen.queryByText(/does not need checking/)).toBeNull()
     expect(screen.getByRole('button', { name: /^Reject/ })).toBeTruthy()
   })
 
-  it('falls back to the normal controls when the type list cannot be read', async () => {
-    stubFetch(reviewRoutes(employeeUser, noCheckDoc(), jsonResponse(403, { detail: 'Forbidden' })))
+  it('decides from the document itself: needs_verification true shows Verify, false does not, and no type list is requested', async () => {
+    const plain = { ...ocr, fields: [] }
+    const run = async (needs: boolean) => {
+      const fn = stubFetch(reviewRoutes(employeeUser, noCheckDoc(), { 'GET /api/v1/documents/90': makeDoc({ ...noCheckDoc(), needs_verification: needs }), 'GET /api/v1/documents/90/ocr': plain }))
+      renderApp('/documents/90')
+      if (needs) expect(await screen.findByRole('button', { name: 'Verify document' })).toBeTruthy()
+      else expect(await screen.findByText(/does not need checking/)).toBeTruthy()
+      expect(screen.queryByRole('button', { name: 'Verify document' }) === null).toBe(!needs)
+      expect(fn.mock.calls.some(([u]) => String(u).includes('document-types'))).toBe(false)
+    }
+    await run(true)
+  })
+
+  it('shows the note and no Verify when the document says false', async () => {
+    const fn = stubFetch(reviewRoutes(employeeUser, noCheckDoc()))
     renderApp('/documents/90')
-    expect(await screen.findByRole('button', { name: 'Verify document' }, { timeout: 4000 })).toBeTruthy()
-    expect(screen.queryByText(/does not need checking/)).toBeNull()
+    expect(await screen.findByText(/does not need checking/)).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Verify document' })).toBeNull()
+    expect(fn.mock.calls.some(([u]) => String(u).includes('document-types'))).toBe(false)
   })
 })

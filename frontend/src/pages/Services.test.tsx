@@ -258,7 +258,7 @@ describe('document types', () => {
 })
 
 describe('document types: needs checking', () => {
-  const hint = 'Untick for photos or signatures: they count as done once uploaded.'
+  const hint = 'Untick for photos or signatures: they count as done once uploaded. Changes apply to new jobs only.'
 
   it('is ticked by default on create and sends needs_verification false once unticked', async () => {
     const fn = setup({ 'POST /api/v1/document-types': jsonResponse(201, docTypes[0]) })

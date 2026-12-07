@@ -122,7 +122,7 @@ describe('cancelled job is read-only', () => {
         status: 'issued',
         payment_id: 51,
         job_id: 21,
-        customer_id: 7,
+        customer_id: 7, needs_verification: true,
         issued_at: '2026-11-28T06:00:00Z',
         issued_by: { id: 2, name: 'Ravi Employee' },
         cancelled_at: null,
@@ -175,7 +175,7 @@ describe('completed job keeps today\'s behaviour', () => {
 const docType = { id: 11, code: 'aadhaar', name: 'Aadhaar card', sensitivity: 'sensitive' }
 const doc = {
   id: 90,
-  customer_id: 7,
+  customer_id: 7, needs_verification: true,
   document_type: docType,
   filename: 'aadhaar.png',
   content_type: 'image/png',

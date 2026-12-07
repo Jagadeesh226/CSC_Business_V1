@@ -207,12 +207,7 @@ function CustomerDocuments({ customerId }: { customerId: number }) {
     queryKey: ['customer', customerId, 'documents'],
     queryFn: () => api.get('/api/v1/customers/{customer_id}/documents', { params: { customer_id: customerId } }),
   })
-  // Which types need no checking. If the list cannot be read, every document is treated as needing a check.
-  const allTypes = useQuery({
-    queryKey: ['document-types', 'admin'],
-    queryFn: () => api.get('/api/v1/document-types'),
-  })
-  const needsCheck = (d: DocumentRead) => allTypes.data?.find((t) => t.id === d.document_type?.id)?.needs_verification !== false
+  const needsCheck = (d: DocumentRead) => d.needs_verification
   return (
     <div>
       <UploadDocument customerId={customerId} />
