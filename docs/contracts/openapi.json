@@ -1458,6 +1458,10 @@
             "title": "Job Ids",
             "type": "array"
           },
+          "needs_verification": {
+            "title": "Needs Verification",
+            "type": "boolean"
+          },
           "page_count": {
             "anyOf": [
               {
@@ -1561,6 +1565,7 @@
           "archive_reason",
           "reusable",
           "reuse_block_reason",
+          "needs_verification",
           "job_ids",
           "versions"
         ],
@@ -1685,6 +1690,10 @@
             "title": "Job Ids",
             "type": "array"
           },
+          "needs_verification": {
+            "title": "Needs Verification",
+            "type": "boolean"
+          },
           "page_count": {
             "anyOf": [
               {
@@ -1781,6 +1790,7 @@
           "archive_reason",
           "reusable",
           "reuse_block_reason",
+          "needs_verification",
           "job_ids"
         ],
         "title": "DocumentRead",
