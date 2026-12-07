@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import { useMe } from '../auth/useAuth'
 import { api } from '../lib/api'
 import { formatDate, formatMoney, paymentMethodLabel, todayInIndia } from '../lib/format'
+import { hasBalance } from '../lib/dues'
 import { ExportsSection } from '../components/ExportsSection'
 import { Field } from '../components/Field'
 import { Empty, ErrorNotice, Loading } from '../components/Status'
@@ -64,6 +65,7 @@ function BillingCard({ from, to }: { from: string; to: string }) {
     queryFn: () => api.get('/api/v1/reports/billing', { query: { date_from: from, date_to: to } }),
   })
   const r = report.data
+  const showOverpaid = Boolean(r?.by_day.some((d) => hasBalance(d.overpaid)))
   return (
     <section className="section card" aria-labelledby="billing-heading">
       <h2 id="billing-heading">Billed vs received</h2>
@@ -78,6 +80,12 @@ function BillingCard({ from, to }: { from: string; to: string }) {
           <p className="billing-summary">
             Billed <strong>{formatMoney(r.billed)}</strong> · Received <strong>{formatMoney(r.received)}</strong> · Pending{' '}
             <strong>{formatMoney(r.pending)}</strong>
+            {hasBalance(r.overpaid) && (
+              <>
+                {' '}
+                · Overpaid <strong>{formatMoney(r.overpaid)}</strong>
+              </>
+            )}
           </p>
           <p>
             {r.job_count} {r.job_count === 1 ? 'job' : 'jobs'}, {r.jobs_with_balance} still with a balance.
@@ -103,6 +111,11 @@ function BillingCard({ from, to }: { from: string; to: string }) {
                     <th scope="col" className="num">
                       Pending
                     </th>
+                    {showOverpaid && (
+                      <th scope="col" className="num">
+                        Overpaid
+                      </th>
+                    )}
                   </tr>
                 </thead>
                 <tbody>
@@ -113,6 +126,7 @@ function BillingCard({ from, to }: { from: string; to: string }) {
                       <td className="num">{formatMoney(d.billed)}</td>
                       <td className="num">{formatMoney(d.received)}</td>
                       <td className="num">{formatMoney(d.pending)}</td>
+                      {showOverpaid && <td className="num">{formatMoney(d.overpaid)}</td>}
                     </tr>
                   ))}
                 </tbody>

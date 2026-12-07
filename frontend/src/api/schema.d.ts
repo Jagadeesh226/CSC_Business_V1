@@ -1589,6 +1589,8 @@ export interface components {
             date: string;
             /** Job Count */
             job_count: number;
+            /** Overpaid */
+            overpaid: string;
             /** Pending */
             pending: string;
             /** Received */
@@ -1616,6 +1618,8 @@ export interface components {
             jobs_with_balance: number;
             /** Note */
             note: string;
+            /** Overpaid */
+            overpaid: string;
             /** Pending */
             pending: string;
             /** Received */

@@ -29,9 +29,10 @@ const billing = {
   billed: '7500.00',
   received: '4000.00',
   pending: '3500.00',
+  overpaid: '0.00',
   job_count: 5,
   jobs_with_balance: 2,
-  by_day: [{ date: '2026-12-08', billed: '7500.00', received: '4000.00', pending: '3500.00', job_count: 5 }],
+  by_day: [{ date: '2026-12-08', billed: '7500.00', received: '4000.00', pending: '3500.00', overpaid: '0.00', job_count: 5 }],
 }
 const billingRoute = { 'GET /api/v1/reports/billing': billing }
 
@@ -68,6 +69,32 @@ describe('reports page', () => {
     expect(queries[0].get('date_from')).toMatch(/^\d{4}-\d{2}-01$/)
     expect(screen.getByRole('heading', { name: 'Collections' })).toBeTruthy()
     expect(screen.getByText(/includes old dues paid/)).toBeTruthy()
+    // nothing overpaid: no Overpaid text and no column
+    expect(within(card).queryByText(/Overpaid/)).toBeNull()
+    expect(within(card).queryByRole('columnheader', { name: 'Overpaid' })).toBeNull()
+  })
+
+  it('shows Overpaid after Pending, and a column, when something is overpaid', async () => {
+    const over = {
+      ...billing,
+      received: '4300.00',
+      overpaid: '300.00',
+      by_day: [{ ...billing.by_day[0], received: '4300.00', overpaid: '300.00' }],
+    }
+    stubFetch({
+      'GET /api/v1/reports/billing': over,
+      'GET /api/v1/auth/me': adminUser,
+      'GET /api/v1/reports/collections': report,
+    })
+    renderApp('/reports')
+    const card = await screen.findByRole('region', { name: 'Billed vs received' })
+    await within(card).findByText(/Billed/, { selector: 'p.billing-summary' })
+    expect(card.querySelector('p.billing-summary')?.textContent).toBe(
+      'Billed ₹7,500.00 · Received ₹4,300.00 · Pending ₹3,500.00 · Overpaid ₹300.00',
+    )
+    expect(within(card).getByRole('columnheader', { name: 'Overpaid' })).toBeTruthy()
+    const row = within(card).getByRole('row', { name: /08-12-2026/ })
+    expect(within(row).getAllByRole('cell').map((c) => c.textContent)).toEqual(['08-12-2026', '5', '₹7,500.00', '₹4,300.00', '₹3,500.00', '₹300.00'])
   })
 
   it('shows collections for admins, labelled Collections, never profit', async () => {
