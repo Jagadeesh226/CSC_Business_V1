@@ -26,6 +26,8 @@ function doc(id: number, over: Record<string, unknown> = {}) {
     archived_at: null,
     // the backend sends reusable true for a live no-check photo; false once archived/rejected/blocked
     reusable: true,
+    // false: no job using it needs it checked, so a no-check item may reuse it
+    needs_verification: false,
     reuse_block_reason: null,
     job_ids: [],
     ...over,
@@ -78,6 +80,7 @@ describe('reuse an earlier document', () => {
         doc(64, { reusable: false, reuse_block_reason: 'Photo is of someone else', created_at: '2026-11-22T05:00:00Z' }),
         doc(66, { status: 'rejected', created_at: '2026-11-24T05:00:00Z' }),
         doc(67, { archived_at: '2026-11-24T05:00:00Z', created_at: '2026-11-24T05:00:00Z' }),
+        doc(69, { needs_verification: true, created_at: '2026-11-26T05:00:00Z' }),
         doc(68, { reusable: false, created_at: '2026-11-25T05:00:00Z' }),
         doc(65, { document_type: aadhaarType, status: 'verified', reusable: true, created_at: '2026-11-23T05:00:00Z' }),
       ]),

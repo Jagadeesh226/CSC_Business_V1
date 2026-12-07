@@ -365,7 +365,7 @@ export function DocumentTypeDialog({ docType, onClose, onSaved }: { docType?: Do
           <input type="checkbox" checked={readByOcr || needsVerification} disabled={readByOcr} aria-describedby={`${id}-checking-hint`} onChange={(e) => setNeedsVerification(e.target.checked)} />
           Needs checking
         </label>
-        <span id={`${id}-checking-hint`} className="hint">{readByOcr ? 'Types that OCR reads always need checking.' : 'Untick for photos or signatures: they count as done once uploaded. Changes apply to new jobs only.'}</span>
+        <span id={`${id}-checking-hint`} className="hint">{readByOcr ? 'Types that OCR reads always need checking.' : `Untick for photos or signatures: they count as done once uploaded.${docType ? ' Changes apply to new jobs only.' : ''}`}</span>
       </div>
       <Field label="Vehicle role" hint="A registration certificate creates or fills the customer's vehicle from its OCR fields." error={errors.vehicle_role}>
         {(p) => (

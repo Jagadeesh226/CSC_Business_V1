@@ -214,17 +214,14 @@ describe('review page for a document type that needs no checking', () => {
     expect(screen.getByRole('button', { name: /^Reject/ })).toBeTruthy()
   })
 
-  it('decides from the document itself: needs_verification true shows Verify, false does not, and no type list is requested', async () => {
-    const plain = { ...ocr, fields: [] }
-    const run = async (needs: boolean) => {
-      const fn = stubFetch(reviewRoutes(employeeUser, noCheckDoc(), { 'GET /api/v1/documents/90': makeDoc({ ...noCheckDoc(), needs_verification: needs }), 'GET /api/v1/documents/90/ocr': plain }))
-      renderApp('/documents/90')
-      if (needs) expect(await screen.findByRole('button', { name: 'Verify document' })).toBeTruthy()
-      else expect(await screen.findByText(/does not need checking/)).toBeTruthy()
-      expect(screen.queryByRole('button', { name: 'Verify document' }) === null).toBe(!needs)
-      expect(fn.mock.calls.some(([u]) => String(u).includes('document-types'))).toBe(false)
-    }
-    await run(true)
+  it('a document that says needs_verification true shows Verify, with no type list requested', async () => {
+    const fn = stubFetch(
+      reviewRoutes(employeeUser, makeDoc({ ...noCheckDoc(), needs_verification: true }), { 'GET /api/v1/documents/90/ocr': { ...ocr, fields: [] } }),
+    )
+    renderApp('/documents/90')
+    expect(await screen.findByRole('button', { name: 'Verify document' })).toBeTruthy()
+    expect(screen.queryByText(/does not need checking/)).toBeNull()
+    expect(fn.mock.calls.some(([u]) => String(u).includes('document-types'))).toBe(false)
   })
 
   it('shows the note and no Verify when the document says false', async () => {

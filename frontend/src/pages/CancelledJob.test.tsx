@@ -122,7 +122,7 @@ describe('cancelled job is read-only', () => {
         status: 'issued',
         payment_id: 51,
         job_id: 21,
-        customer_id: 7, needs_verification: true,
+        customer_id: 7,
         issued_at: '2026-11-28T06:00:00Z',
         issued_by: { id: 2, name: 'Ravi Employee' },
         cancelled_at: null,
