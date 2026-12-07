@@ -8,9 +8,11 @@ import { ACCEPT, validateUpload } from '../lib/files'
 import { formatDate, formatDateTime, formatMoney } from '../lib/format'
 import { expiryLabel } from '../lib/vehicles'
 import { CustomerEdit } from '../components/CustomerEdit'
+import { CustomerDueJobs } from '../components/DueJobs'
 import { DocumentActions } from '../components/DocumentActions'
 import { useJobsCancelled } from '../lib/useJobsCancelled'
 import type { DocumentRead } from '../lib/types'
+import { hasBalance } from '../lib/dues'
 import { Field } from '../components/Field'
 import { JobsTable } from '../components/JobsTable'
 import { Pagination } from '../components/Pagination'
@@ -176,6 +178,15 @@ function Overview({ customerId }: { customerId: number }) {
           <dd>{formatDate(c.created_at)}</dd>
         </div>
       </dl>
+      {hasBalance(c.balance_due) && (
+        <section aria-labelledby="balance-due-heading" className="section">
+          <h2 id="balance-due-heading">Balance due</h2>
+          <p>
+            <strong>{formatMoney(c.balance_due)}</strong> is still to be paid for these jobs.
+          </p>
+          <CustomerDueJobs customerId={c.id} name={c.name} />
+        </section>
+      )}
       <button type="button" className="btn" onClick={() => setEditing(true)}>
         Edit details
       </button>

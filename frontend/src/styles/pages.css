@@ -121,3 +121,13 @@ label.check input { width: 1.25rem; height: 1.25rem; }
 .json-details dt { font-weight: 600; }
 .json-details dd { margin: 0 0 var(--space-1); overflow-wrap: anywhere; }
 .task-error { max-width: 24rem; overflow-wrap: anywhere; }
+
+/* Pending payments */
+.dialog-wide { min-width: 0; }
+.dialog:has(.dialog-wide) { max-width: 52rem; }
+.due-customer { padding: var(--space-3) 0; border-top: 1px solid var(--color-border); }
+.due-customer h3 { margin: 0; }
+.due-cell { display: inline-flex; align-items: center; gap: var(--space-2); }
+.btn-icon { padding: var(--space-1) var(--space-2); }
+.eye-icon { vertical-align: -0.2em; }
+.billing-summary { font-size: var(--font-size-lg, 1.125rem); }

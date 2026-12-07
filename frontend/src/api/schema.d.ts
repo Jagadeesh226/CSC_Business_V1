@@ -411,6 +411,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/dues": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Dues
+         * @description Customers who still owe money on jobs that are not cancelled, most
+         *     owed first, with each job's fees, payments and balance.
+         */
+        get: operations["list_dues_api_v1_dues_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/exports": {
         parameters: {
             query?: never;
@@ -898,6 +919,27 @@ export interface paths {
          *     sent). Opening the WhatsApp link does not do this.
          */
         post: operations["mark_done_api_v1_reminders__reminder_id__done_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/reports/billing": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Billing
+         * @description Jobs opened per day: fees billed, paid so far and still pending.
+         *     Billing, not profit.
+         */
+        get: operations["billing_api_v1_reports_billing_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1536,6 +1578,49 @@ export interface components {
             /** Workers */
             workers: components["schemas"]["WorkerStatus"][];
         };
+        /** BillingDay */
+        BillingDay: {
+            /** Billed */
+            billed: string;
+            /**
+             * Date
+             * Format: date
+             */
+            date: string;
+            /** Job Count */
+            job_count: number;
+            /** Pending */
+            pending: string;
+            /** Received */
+            received: string;
+        };
+        /** BillingReport */
+        BillingReport: {
+            /** Billed */
+            billed: string;
+            /** By Day */
+            by_day: components["schemas"]["BillingDay"][];
+            /**
+             * Date From
+             * Format: date
+             */
+            date_from: string;
+            /**
+             * Date To
+             * Format: date
+             */
+            date_to: string;
+            /** Job Count */
+            job_count: number;
+            /** Jobs With Balance */
+            jobs_with_balance: number;
+            /** Note */
+            note: string;
+            /** Pending */
+            pending: string;
+            /** Received */
+            received: string;
+        };
         /** Body_add_version_api_v1_documents__document_id__versions_post */
         Body_add_version_api_v1_documents__document_id__versions_post: {
             /** Change Reason */
@@ -1771,6 +1856,21 @@ export interface components {
             /** Possible Duplicates */
             possible_duplicates: components["schemas"]["CustomerSummary"][];
         };
+        /** CustomerDues */
+        CustomerDues: {
+            /** Id */
+            id: number;
+            /** Job Count */
+            job_count: number;
+            /** Jobs */
+            jobs: components["schemas"]["DueJob"][];
+            /** Name */
+            name: string;
+            /** Phone Masked */
+            phone_masked: string | null;
+            /** Total Due */
+            total_due: string;
+        };
         /**
          * CustomerDuplicateConflict
          * @description 409 from POST /customers: nothing was created.
@@ -1807,6 +1907,11 @@ export interface components {
             /** Address */
             address: string | null;
             /**
+             * Balance Due
+             * @default 0.00
+             */
+            balance_due: string;
+            /**
              * Created At
              * Format: date-time
              */
@@ -1836,6 +1941,11 @@ export interface components {
          * @description List and search results: the phone number is masked.
          */
         CustomerSummary: {
+            /**
+             * Balance Due
+             * @default 0.00
+             */
+            balance_due: string;
             /**
              * Created At
              * Format: date-time
@@ -2123,6 +2233,50 @@ export interface components {
          * @enum {string}
          */
         DueFilter: "overdue" | "today";
+        /**
+         * DueJob
+         * @description A job that still owes money: the same figures as its payment summary.
+         */
+        DueJob: {
+            /** Balance */
+            balance: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Fees Total */
+            fees_total: string;
+            /** Id */
+            id: number;
+            /** Job Number */
+            job_number: string;
+            /** Paid */
+            paid: string;
+            /** Service Name */
+            service_name: string | null;
+            /** Status */
+            status: string;
+            /** Title */
+            title: string;
+        };
+        /** DuesListResponse */
+        DuesListResponse: {
+            /** Customer Count */
+            customer_count: number;
+            /** Items */
+            items: components["schemas"]["CustomerDues"][];
+            /** Page */
+            page: number;
+            /** Page Size */
+            page_size: number;
+            /** Total */
+            total: number;
+            /** Total Due */
+            total_due: string;
+            /** Total Pages */
+            total_pages: number;
+        };
         /**
          * EmployeeWorkload
          * @description Every active person (admins too) and the jobs they are on now. A job
@@ -5408,6 +5562,59 @@ export interface operations {
             };
         };
     };
+    list_dues_api_v1_dues_get: {
+        parameters: {
+            query?: {
+                page?: number;
+                page_size?: number;
+                /** @description Name, 4+ digits of the phone number, or a vehicle registration number (as for GET /customers) */
+                search?: string | null;
+                customer_id?: number | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DuesListResponse"];
+                };
+            };
+            /** @description Not signed in or session expired */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not allowed, or CSRF missing */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_exports_api_v1_exports_get: {
         parameters: {
             query?: {
@@ -7394,6 +7601,58 @@ export interface operations {
             };
             /** @description Reminder not found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    billing_api_v1_reports_billing_get: {
+        parameters: {
+            query?: {
+                /** @description First day, inclusive (default: date_to) */
+                date_from?: string | null;
+                /** @description Last day, inclusive (default: today, centre's calendar) */
+                date_to?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BillingReport"];
+                };
+            };
+            /** @description Not signed in or session expired */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not allowed, or CSRF missing */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

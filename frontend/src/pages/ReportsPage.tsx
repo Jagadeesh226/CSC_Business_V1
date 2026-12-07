@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useMe } from '../auth/useAuth'
 import { api } from '../lib/api'
@@ -49,12 +49,93 @@ export function ReportsPage() {
 }
 
 function CollectionsSection() {
+  const [applied, setApplied] = useState<{ from: string; to: string } | null>(null)
+  return (
+    <>
+      <CollectionsCard onApplied={setApplied} />
+      {applied && <BillingCard from={applied.from} to={applied.to} />}
+    </>
+  )
+}
+
+function BillingCard({ from, to }: { from: string; to: string }) {
+  const report = useQuery({
+    queryKey: ['reports', 'billing', { from, to }],
+    queryFn: () => api.get('/api/v1/reports/billing', { query: { date_from: from, date_to: to } }),
+  })
+  const r = report.data
+  return (
+    <section className="section card" aria-labelledby="billing-heading">
+      <h2 id="billing-heading">Billed vs received</h2>
+      <p className="notes">Jobs created in the period, using the same dates as Collections above.</p>
+      {report.isPending && <Loading label="Loading billed vs received..." />}
+      {report.isError && <ErrorNotice error={report.error} onRetry={() => void report.refetch()} />}
+      {r && (
+        <div>
+          <p>
+            <strong>Period:</strong> {formatDate(r.date_from)} to {formatDate(r.date_to)}
+          </p>
+          <p className="billing-summary">
+            Billed <strong>{formatMoney(r.billed)}</strong> · Received <strong>{formatMoney(r.received)}</strong> · Pending{' '}
+            <strong>{formatMoney(r.pending)}</strong>
+          </p>
+          <p>
+            {r.job_count} {r.job_count === 1 ? 'job' : 'jobs'}, {r.jobs_with_balance} still with a balance.
+          </p>
+          {r.by_day.length === 0 ? (
+            <Empty>No jobs were created in this period.</Empty>
+          ) : (
+            <div className="table-wrap">
+              <table>
+                <caption className="visually-hidden">Billed vs received by day</caption>
+                <thead>
+                  <tr>
+                    <th scope="col">Date</th>
+                    <th scope="col" className="num">
+                      Jobs
+                    </th>
+                    <th scope="col" className="num">
+                      Billed
+                    </th>
+                    <th scope="col" className="num">
+                      Received
+                    </th>
+                    <th scope="col" className="num">
+                      Pending
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {r.by_day.map((d) => (
+                    <tr key={d.date}>
+                      <td>{formatDate(d.date)}</td>
+                      <td className="num">{d.job_count}</td>
+                      <td className="num">{formatMoney(d.billed)}</td>
+                      <td className="num">{formatMoney(d.received)}</td>
+                      <td className="num">{formatMoney(d.pending)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+          <p className="notes">
+            <small>{r.note}</small>
+          </p>
+        </div>
+      )}
+    </section>
+  )
+}
+
+function CollectionsCard({ onApplied }: { onApplied: (p: { from: string; to: string }) => void }) {
   const [today] = useState(() => todayInIndia())
   const monthStart = `${today.slice(0, 8)}01`
   const [from, setFrom] = useState(monthStart)
   const [to, setTo] = useState(today)
   const [applied, setApplied] = useState({ from: monthStart, to: today })
   const [touched, setTouched] = useState(false)
+  useEffect(() => onApplied(applied), [applied, onApplied])
   const errors = validateRange(from, to)
   const invalid = Boolean(errors.from || errors.to)
 
@@ -73,6 +154,7 @@ function CollectionsSection() {
   return (
     <section className="section card" aria-labelledby="collections-heading">
       <h2 id="collections-heading">Collections</h2>
+      <p className="notes">Money collected in the period (includes old dues paid).</p>
       <form onSubmit={submit} noValidate aria-label="Collections period" className="filters">
         <Field label="From" error={touched ? errors.from : undefined}>
           {(p) => <input {...p} type="date" min={EARLIEST} max={LATEST} value={from} onChange={(e) => setFrom(e.target.value)} />}
