@@ -16,7 +16,7 @@ import { ACCEPT, validateUpload } from '../lib/files'
 import type { ChecklistItem, ChecklistResponse, DocumentRead } from '../lib/types'
 import { ErrorNotice, Loading } from './Status'
 
-/** A document of a no-check type stays "uploaded" for good: it is never being read. */
+/** Documents are polled while any is being read. An item that needs no checking is never read, so its documents stay "uploaded" and are not polled. */
 function itemReading(item: ChecklistItem): boolean {
   return item.needs_verification && item.documents.some((d) => isReading(d.status))
 }
@@ -38,7 +38,7 @@ function reuseCandidates(item: ChecklistItem, docs: DocumentRead[]): DocumentRea
       !d.archived_at &&
       !item.documents.some((x) => x.id === d.id) &&
       d.reusable &&
-      (item.needs_verification ? d.status === 'verified' : d.status !== 'rejected'),
+      (item.needs_verification ? d.status === 'verified' : d.status !== 'rejected' && (d.status === 'verified' || d.needs_verification === false)),
   )
   if (item.needs_verification) return fits
   return [...fits].sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at))

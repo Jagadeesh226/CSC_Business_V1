@@ -215,7 +215,8 @@ describe('customer profile', () => {
   })
 
   it('says View, and "Uploaded", for a document of a type that needs no checking, Review for the others', async () => {
-    const docOf = (id: number, typeId: number, name: string) => ({
+    const docOf = (id: number, typeId: number, name: string, needs: boolean) => ({
+      needs_verification: needs,
       id,
       customer_id: 7,
       document_type: { id: typeId, code: `t${typeId}`, name: `Type ${typeId}`, sensitivity: 'normal' },
@@ -225,11 +226,10 @@ describe('customer profile', () => {
       job_ids: [],
       archived_at: null,
     })
-    const type = (id: number, needs: boolean) => ({ id, code: `t${id}`, name: `Type ${id}`, description: null, sensitivity: 'normal', needs_verification: needs, ocr_fields: [], is_active: true, sort_order: id })
     stubFetch({
       ...base,
-      'GET /api/v1/document-types': [type(11, true), type(15, false)],
-      'GET /api/v1/customers/7/documents': [docOf(90, 11, 'checked.pdf'), docOf(95, 15, 'photo.jpg')],
+      'GET /api/v1/document-types': [],
+      'GET /api/v1/customers/7/documents': [docOf(90, 11, 'checked.pdf', true), docOf(95, 15, 'photo.jpg', false)],
     })
     renderApp('/customers/7?tab=documents')
     const photo = await screen.findByRole('row', { name: /photo\.jpg/ })
@@ -252,6 +252,7 @@ describe('customer profile', () => {
           document_type: { id: 11, code: 'aadhaar', name: 'Aadhaar card', sensitivity: 'sensitive' },
           filename: 'aadhaar.pdf',
           status: 'needs_review',
+          needs_verification: true,
           created_at: '2026-11-20T00:00:00Z',
           job_ids: [21],
           archived_at: null,

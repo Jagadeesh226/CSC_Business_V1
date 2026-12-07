@@ -23,6 +23,7 @@ function makeDoc(over: Record<string, unknown> = {}) {
   return {
     id: 90,
     customer_id: 7,
+    needs_verification: true,
     document_type: docType,
     filename: 'aadhaar.png',
     content_type: 'image/png',

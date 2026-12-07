@@ -259,6 +259,7 @@ describe('document types', () => {
 
 describe('document types: needs checking', () => {
   const hint = 'Untick for photos or signatures: they count as done once uploaded.'
+  const editHint = `${hint} Changes apply to new jobs only.`
 
   it('is ticked by default on create and sends needs_verification false once unticked', async () => {
     const fn = setup({ 'POST /api/v1/document-types': jsonResponse(201, docTypes[0]) })
@@ -289,6 +290,7 @@ describe('document types: needs checking', () => {
     const dialog = await screen.findByRole('dialog')
     const box = within(dialog).getByRole('checkbox', { name: 'Needs checking' }) as HTMLInputElement
     expect(box.checked).toBe(false)
+    expect(within(dialog).getByText(editHint)).toBeTruthy()
     await user.click(box)
     await user.click(within(dialog).getByRole('button', { name: /^Save/ }))
     await waitFor(() => expect(calls(fn, 'PATCH', '/api/v1/document-types/14')).toHaveLength(1))

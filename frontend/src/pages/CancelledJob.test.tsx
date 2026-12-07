@@ -175,7 +175,7 @@ describe('completed job keeps today\'s behaviour', () => {
 const docType = { id: 11, code: 'aadhaar', name: 'Aadhaar card', sensitivity: 'sensitive' }
 const doc = {
   id: 90,
-  customer_id: 7,
+  customer_id: 7, needs_verification: true,
   document_type: docType,
   filename: 'aadhaar.png',
   content_type: 'image/png',

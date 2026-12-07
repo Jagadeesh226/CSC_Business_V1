@@ -1927,6 +1927,8 @@ export interface components {
             id: number;
             /** Job Ids */
             job_ids: number[];
+            /** Needs Verification */
+            needs_verification: boolean;
             /** Page Count */
             page_count: number | null;
             /** Rejection Reason */
@@ -1989,6 +1991,8 @@ export interface components {
             id: number;
             /** Job Ids */
             job_ids: number[];
+            /** Needs Verification */
+            needs_verification: boolean;
             /** Page Count */
             page_count: number | null;
             /** Rejection Reason */
