@@ -45,10 +45,14 @@ function PendingDialog({ onClose }: { onClose: () => void }) {
     placeholderData: keepPreviousData,
   })
   const d = dues.data
+  const lastPage = d ? Math.max(d.total_pages, 1) : 1
+  const stale = dues.isPlaceholderData
+  // After a search or refresh the current page may no longer exist: go back to the last one.
+  if (d && !stale && page > lastPage) setPage(lastPage)
   return (
     <Dialog title="Pending payments" onClose={onClose}>
       <div className="dialog-wide">
-        <Field label="Search pending payments" hint="Customer name or mobile number.">
+        <Field label="Search pending payments" hint="Customer name, mobile number or vehicle number.">
           {(p) => (
             <input
               {...p}

@@ -118,8 +118,9 @@ export function CustomersPage() {
                               <button
                                 type="button"
                                 className="btn btn-icon"
-                                aria-label={`Show pending payment for ${c.name}`}
+                                aria-label={`${expanded ? 'Hide' : 'Show'} pending payment for ${c.name}`}
                                 aria-expanded={expanded}
+                                aria-controls={`due-row-${c.id}`}
                                 onClick={() => setOpenDue(expanded ? null : c.id)}
                               >
                                 <EyeIcon />
@@ -129,7 +130,7 @@ export function CustomersPage() {
                         </td>
                       </tr>
                       {expanded && (
-                        <tr>
+                        <tr id={`due-row-${c.id}`}>
                           <td colSpan={5}>
                             <CustomerDueJobs customerId={c.id} name={c.name} />
                           </td>

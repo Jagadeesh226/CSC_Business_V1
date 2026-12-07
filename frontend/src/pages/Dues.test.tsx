@@ -21,7 +21,7 @@ const dueJob = {
   paid: '200.00',
   balance: '250.00',
 }
-const dueCustomer = { id: 7, name: 'Ravi Kumar', phone_masked: 'XXXXXX3210', total_due: '250.00', job_count: 1, jobs: [dueJob] }
+const dueCustomer = { id: 7, name: 'Ravi Kumar', phone_masked: '******3210', total_due: '250.00', job_count: 1, jobs: [dueJob] }
 const dues = (items: unknown[], extra: Record<string, unknown> = {}) => ({
   items,
   total: items.length,
@@ -32,7 +32,8 @@ const dues = (items: unknown[], extra: Record<string, unknown> = {}) => ({
   total_due: items.length ? '1250.00' : '0.00',
   ...extra,
 })
-const owing = { ...customerSummary, balance_due: '250.00' }
+const cellsOf = (row: HTMLElement) => within(row).getAllByRole('cell').map((c) => c.textContent)
+const owing = { ...customerSummary, phone_masked: '******3210', balance_due: '250.00' }
 const clear = { ...customerSummary, id: 8, name: 'Meena Devi', balance_due: '0.00' }
 
 describe('pending payments on the customers page', () => {
@@ -58,14 +59,10 @@ describe('pending payments on the customers page', () => {
     const dialog = await screen.findByRole('dialog', { name: 'Pending payments' })
     const section = await within(dialog).findByRole('region', { name: 'Pending payment: Ravi Kumar' })
     expect(within(section).getByRole('link', { name: 'Ravi Kumar' }).getAttribute('href')).toBe('/customers/7')
-    expect(within(section).getByText('XXXXXX3210', { exact: false })).toBeTruthy()
+    expect(within(section).getByText('******3210', { exact: false })).toBeTruthy()
     expect(within(section).getByRole('link', { name: 'JOB-0021' }).getAttribute('href')).toBe('/jobs/21')
     const row = within(section).getByRole('row', { name: /JOB-0021/ })
-    expect(within(row).getByText('RC renewal')).toBeTruthy()
-    expect(within(row).getByText('05-12-2026')).toBeTruthy()
-    expect(within(row).getByText('₹450.00')).toBeTruthy()
-    expect(within(row).getByText('₹200.00')).toBeTruthy()
-    expect(within(row).getByText('₹250.00')).toBeTruthy()
+    expect(cellsOf(row)).toEqual(['JOB-0021', 'RC renewal', '05-12-2026', '₹450.00', '₹200.00', '₹250.00'])
   })
 
   it('searches inside the dialog', async () => {
@@ -74,6 +71,26 @@ describe('pending payments on the customers page', () => {
     await userEvent.click(await screen.findByRole('button', { name: /Pending payments/ }))
     await userEvent.type(await screen.findByLabelText('Search pending payments'), 'Ravi')
     await waitFor(() => expect(fn.mock.calls.some(([u]) => String(u).includes('/dues') && String(u).includes('search=Ravi'))).toBe(true))
+  })
+
+  it('goes back to the last page when the current page no longer exists', async () => {
+    let shrunk = false
+    stubFetch({
+      ...routes(adminUser, dues([dueCustomer])),
+      'GET /api/v1/dues': (url: URL) => {
+        if (url.searchParams.get('page') === '2') {
+          shrunk = true
+          return jsonResponse(200, dues([], { page: 2, total_pages: 1, total: 1 }))
+        }
+        return jsonResponse(200, shrunk ? dues([dueCustomer], { total_pages: 1, total: 1 }) : dues([dueCustomer], { total_pages: 2, total: 11 }))
+      },
+    })
+    renderApp('/customers')
+    await userEvent.click(await screen.findByRole('button', { name: /Pending payments/ }))
+    const dialog = await screen.findByRole('dialog', { name: 'Pending payments' })
+    await userEvent.click(await within(dialog).findByRole('button', { name: 'Next' }))
+    expect(await within(dialog).findByText(/Page 1 of 1/)).toBeTruthy()
+    expect(within(dialog).queryByText(/Page 2 of 1/)).toBeNull()
   })
 
   it('says nobody has a payment pending when there are none', async () => {
@@ -95,7 +112,11 @@ describe('pending payments on the customers page', () => {
     await userEvent.click(eye)
     expect(await screen.findByRole('link', { name: 'JOB-0021' })).toBeTruthy()
     expect(eye.getAttribute('aria-expanded')).toBe('true')
+    expect(eye.getAttribute('aria-label')).toBe('Hide pending payment for Ravi Kumar')
+    const controlled = document.getElementById(eye.getAttribute('aria-controls') ?? '')
+    expect(controlled?.textContent).toContain('JOB-0021')
     await userEvent.click(eye)
+    expect(eye.getAttribute('aria-label')).toBe('Show pending payment for Ravi Kumar')
     expect(screen.queryByRole('link', { name: 'JOB-0021' })).toBeNull()
   })
 
@@ -104,10 +125,7 @@ describe('pending payments on the customers page', () => {
     renderApp('/customers')
     await userEvent.click(await screen.findByRole('button', { name: 'Show pending payment for Ravi Kumar' }))
     const jobRow = await screen.findByRole('row', { name: /JOB-0021/ })
-    const cells = within(jobRow).getAllByRole('cell').map((c) => c.textContent)
-    expect(cells).toContain('₹450.00')
-    expect(cells).toContain('₹200.00')
-    expect(cells).toContain('₹250.00')
+    expect(cellsOf(jobRow)).toEqual(['JOB-0021', 'RC renewal', '05-12-2026', '₹450.00', '₹200.00', '₹250.00'])
     expect(screen.getByText('₹250.00 due')).toBeTruthy()
   })
 
