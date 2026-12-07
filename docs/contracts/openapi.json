@@ -282,6 +282,98 @@
         "title": "BackgroundStatus",
         "type": "object"
       },
+      "BillingDay": {
+        "properties": {
+          "billed": {
+            "title": "Billed",
+            "type": "string"
+          },
+          "date": {
+            "format": "date",
+            "title": "Date",
+            "type": "string"
+          },
+          "job_count": {
+            "title": "Job Count",
+            "type": "integer"
+          },
+          "pending": {
+            "title": "Pending",
+            "type": "string"
+          },
+          "received": {
+            "title": "Received",
+            "type": "string"
+          }
+        },
+        "required": [
+          "date",
+          "billed",
+          "received",
+          "pending",
+          "job_count"
+        ],
+        "title": "BillingDay",
+        "type": "object"
+      },
+      "BillingReport": {
+        "properties": {
+          "billed": {
+            "title": "Billed",
+            "type": "string"
+          },
+          "by_day": {
+            "items": {
+              "$ref": "#/components/schemas/BillingDay"
+            },
+            "title": "By Day",
+            "type": "array"
+          },
+          "date_from": {
+            "format": "date",
+            "title": "Date From",
+            "type": "string"
+          },
+          "date_to": {
+            "format": "date",
+            "title": "Date To",
+            "type": "string"
+          },
+          "job_count": {
+            "title": "Job Count",
+            "type": "integer"
+          },
+          "jobs_with_balance": {
+            "title": "Jobs With Balance",
+            "type": "integer"
+          },
+          "note": {
+            "title": "Note",
+            "type": "string"
+          },
+          "pending": {
+            "title": "Pending",
+            "type": "string"
+          },
+          "received": {
+            "title": "Received",
+            "type": "string"
+          }
+        },
+        "required": [
+          "note",
+          "date_from",
+          "date_to",
+          "billed",
+          "received",
+          "pending",
+          "job_count",
+          "jobs_with_balance",
+          "by_day"
+        ],
+        "title": "BillingReport",
+        "type": "object"
+      },
       "Body_add_version_api_v1_documents__document_id__versions_post": {
         "properties": {
           "change_reason": {
@@ -977,6 +1069,54 @@
         "title": "CustomerCreated",
         "type": "object"
       },
+      "CustomerDues": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "job_count": {
+            "title": "Job Count",
+            "type": "integer"
+          },
+          "jobs": {
+            "items": {
+              "$ref": "#/components/schemas/DueJob"
+            },
+            "title": "Jobs",
+            "type": "array"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "phone_masked": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Phone Masked"
+          },
+          "total_due": {
+            "title": "Total Due",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "phone_masked",
+          "total_due",
+          "job_count",
+          "jobs"
+        ],
+        "title": "CustomerDues",
+        "type": "object"
+      },
       "CustomerDuplicateConflict": {
         "description": "409 from POST /customers: nothing was created.",
         "properties": {
@@ -1058,6 +1198,11 @@
               }
             ],
             "title": "Address"
+          },
+          "balance_due": {
+            "default": "0.00",
+            "title": "Balance Due",
+            "type": "string"
           },
           "created_at": {
             "format": "date-time",
@@ -1151,6 +1296,11 @@
       "CustomerSummary": {
         "description": "List and search results: the phone number is masked.",
         "properties": {
+          "balance_due": {
+            "default": "0.00",
+            "title": "Balance Due",
+            "type": "string"
+          },
           "created_at": {
             "format": "date-time",
             "title": "Created At",
@@ -2177,6 +2327,114 @@
         ],
         "title": "DueFilter",
         "type": "string"
+      },
+      "DueJob": {
+        "description": "A job that still owes money: the same figures as its payment summary.",
+        "properties": {
+          "balance": {
+            "title": "Balance",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "fees_total": {
+            "title": "Fees Total",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "job_number": {
+            "title": "Job Number",
+            "type": "string"
+          },
+          "paid": {
+            "title": "Paid",
+            "type": "string"
+          },
+          "service_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Service Name"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "job_number",
+          "title",
+          "service_name",
+          "status",
+          "created_at",
+          "fees_total",
+          "paid",
+          "balance"
+        ],
+        "title": "DueJob",
+        "type": "object"
+      },
+      "DuesListResponse": {
+        "properties": {
+          "customer_count": {
+            "title": "Customer Count",
+            "type": "integer"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/CustomerDues"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "page": {
+            "title": "Page",
+            "type": "integer"
+          },
+          "page_size": {
+            "title": "Page Size",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          },
+          "total_due": {
+            "title": "Total Due",
+            "type": "string"
+          },
+          "total_pages": {
+            "title": "Total Pages",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "page_size",
+          "total_pages",
+          "customer_count",
+          "total_due"
+        ],
+        "title": "DuesListResponse",
+        "type": "object"
       },
       "EmployeeWorkload": {
         "description": "Every active person (admins too) and the jobs they are on now. A job\ncompleted by two people counts for each of them, so these totals can\nadd up to more than the centre's completed count.",
@@ -9718,6 +9976,121 @@
         ]
       }
     },
+    "/api/v1/dues": {
+      "get": {
+        "description": "Customers who still owe money on jobs that are not cancelled, most\nowed first, with each job's fees, payments and balance.",
+        "operationId": "list_dues_api_v1_dues_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "maximum": 1000000,
+              "minimum": 1,
+              "title": "Page",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page_size",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Page Size",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Name, 4+ digits of the phone number, or a vehicle registration number (as for GET /customers)",
+            "in": "query",
+            "name": "search",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 200,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Name, 4+ digits of the phone number, or a vehicle registration number (as for GET /customers)",
+              "title": "Search"
+            }
+          },
+          {
+            "in": "query",
+            "name": "customer_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "exclusiveMinimum": 0,
+                  "maximum": 2147483647,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Customer Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DuesListResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not signed in or session expired"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not allowed, or CSRF missing"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Dues",
+        "tags": [
+          "dues"
+        ]
+      }
+    },
     "/api/v1/exports": {
       "get": {
         "description": "Your exports, newest first.",
@@ -12785,6 +13158,98 @@
         "summary": "Mark Done",
         "tags": [
           "reminders"
+        ]
+      }
+    },
+    "/api/v1/reports/billing": {
+      "get": {
+        "description": "Jobs opened per day: fees billed, paid so far and still pending.\nBilling, not profit.",
+        "operationId": "billing_api_v1_reports_billing_get",
+        "parameters": [
+          {
+            "description": "First day, inclusive (default: date_to)",
+            "in": "query",
+            "name": "date_from",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "First day, inclusive (default: date_to)",
+              "title": "Date From"
+            }
+          },
+          {
+            "description": "Last day, inclusive (default: today, centre's calendar)",
+            "in": "query",
+            "name": "date_to",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Last day, inclusive (default: today, centre's calendar)",
+              "title": "Date To"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BillingReport"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not signed in or session expired"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not allowed, or CSRF missing"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Billing",
+        "tags": [
+          "reports"
         ]
       }
     },
