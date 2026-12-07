@@ -1,5 +1,6 @@
 from datetime import date, datetime, time, timedelta
 from decimal import Decimal
+from typing import NamedTuple
 from zoneinfo import ZoneInfo
 
 from sqlalchemy import func, select
@@ -51,12 +52,23 @@ def voids_in_period(db: Session, date_from: date, date_to: date) -> tuple[int, D
     return int(count), Decimal(total).quantize(Decimal("0.01"))
 
 
+class BillingDayTotals(NamedTuple):
+    day: date
+    job_count: int
+    billed: Decimal
+    received: Decimal
+    pending: Decimal
+    overpaid: Decimal
+    jobs_with_balance: int
+
+
 def billing_by_day(
     db: Session, date_from: date, date_to: date
-) -> list[tuple[date, int, Decimal, Decimal, Decimal, int]]:
-    """(business day, job count, billed, received, pending, jobs with a
-    balance) for jobs created in the period, cancelled jobs left out.
-    Pending adds up each job's balance, never below zero."""
+) -> list[BillingDayTotals]:
+    """Per business day, for jobs created in the period (cancelled jobs left
+    out): fees billed, payments received, pending (each job's balance, never
+    below zero) and overpaid (each job's payments above its fees, never below
+    zero). So billed = received + pending - overpaid on every day."""
     fees, paid = job_repository.money_columns()
     jobs = (
         select(
@@ -79,12 +91,21 @@ def billing_by_day(
             func.coalesce(func.sum(jobs.c.fees_total), 0),
             func.coalesce(func.sum(jobs.c.paid), 0),
             func.coalesce(func.sum(func.greatest(balance, 0)), 0),
+            func.coalesce(func.sum(func.greatest(-balance, 0)), 0),
             func.count().filter(balance > 0),
         )
         .group_by(jobs.c.day)
         .order_by(jobs.c.day)
     ).all()
     return [
-        (day, int(n), Decimal(billed), Decimal(received), Decimal(pending), int(owing))
-        for day, n, billed, received, pending, owing in rows
+        BillingDayTotals(
+            day=day,
+            job_count=int(n),
+            billed=Decimal(billed),
+            received=Decimal(received),
+            pending=Decimal(pending),
+            overpaid=Decimal(overpaid),
+            jobs_with_balance=int(owing),
+        )
+        for day, n, billed, received, pending, overpaid, owing in rows
     ]

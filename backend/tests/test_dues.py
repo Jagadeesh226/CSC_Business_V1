@@ -3,10 +3,12 @@ report (GET /reports/billing). Fake customers only."""
 
 import itertools
 from datetime import UTC, datetime
+from decimal import Decimal
 
 import pytest
+from sqlalchemy import func, select
 
-from app.models import Job
+from app.models import AuditLog, Job
 from app.repositories.readiness_repository import business_today
 
 API = "/api/v1"
@@ -338,10 +340,6 @@ def test_dues_need_sign_in(anon_client):
 
 
 def test_dues_reads_are_not_audited(client, make_customer, new_job, db_session):
-    from sqlalchemy import func, select
-
-    from app.models import AuditLog
-
     new_job("100.00", customer=make_customer())
     before = db_session.scalar(select(func.count()).select_from(AuditLog))
     dues(client)
@@ -355,6 +353,17 @@ def billing(who, **params):
     response = who.get(f"{API}/reports/billing", params=params)
     assert response.status_code == 200, response.text
     return response.json()
+
+
+def assert_billing_adds_up(body):
+    """The owner reads billed = received + pending - overpaid, for the
+    period and for every day."""
+    for figures in (body, *body["by_day"]):
+        billed, received, pending, overpaid = (
+            Decimal(figures[k]) for k in ("billed", "received", "pending", "overpaid")
+        )
+        assert billed == received + pending - overpaid, figures
+        assert pending >= 0 and overpaid >= 0, figures
 
 
 def test_billing_today(client, make_customer, new_job, db_session):
@@ -391,10 +400,14 @@ def test_billing_today(client, make_customer, new_job, db_session):
             "billed": "1160.00",
             "received": "600.00",
             "pending": "600.00",
+            "overpaid": "40.00",
             "job_count": 5,
         }
     ]
-    assert "never below zero" in body["note"]
+    assert body["overpaid"] == "40.00"
+    assert_billing_adds_up(body)
+    assert "Billed = received + pending \u2212 overpaid." in body["note"]
+    assert "Later fee changes, payments or cancellations" in body["note"]
     assert "_" not in body["note"]
 
 
@@ -403,12 +416,14 @@ def test_billing_counts_overpaid_jobs_without_negative_pending(client, new_job):
     pay(client, job["id"], "100.00")
     set_fee(client, job["id"], "30.00")
     body = billing(client)
-    assert (body["billed"], body["received"], body["pending"]) == (
+    assert (body["billed"], body["received"], body["pending"], body["overpaid"]) == (
         "30.00",
         "100.00",
         "0.00",
+        "70.00",
     )
     assert body["jobs_with_balance"] == 0
+    assert_billing_adds_up(body)
 
 
 def test_billing_follows_job_creation_day_in_india(client, new_job, db_session):
@@ -465,4 +480,152 @@ def test_new_customer_fields_in_the_contract():
     schemas = app.openapi()["components"]["schemas"]
     assert "balance_due" in schemas["CustomerRead"]["properties"]
     assert "balance_due" in schemas["CustomerSummary"]["properties"]
-    assert "note" in schemas["BillingReport"]["required"]
+    assert {"note", "overpaid"} <= set(schemas["BillingReport"]["required"])
+    assert "overpaid" in schemas["BillingDay"]["required"]
+
+
+def test_billing_adds_up_on_normal_and_overpaid_days(client, new_job, db_session):
+    normal = [new_job("450.00"), new_job("300.00"), new_job("100.00")]
+    pay(client, normal[0]["id"], "200.00")
+    pay(client, normal[1]["id"], "300.00")
+    over = [new_job("100.00"), new_job("250.00")]
+    pay(client, over[0]["id"], "100.00")
+    set_fee(client, over[0]["id"], "60.00")  # 40 above the fees
+    pay(client, over[1]["id"], "100.00")
+    for job, when in [
+        *((j, datetime(2026, 3, 1, 6, 0, tzinfo=UTC)) for j in normal),
+        *((j, datetime(2026, 3, 2, 6, 0, tzinfo=UTC)) for j in over),
+    ]:
+        db_session.get(Job, job["id"]).created_at = when
+    db_session.flush()
+
+    body = billing(client, date_from="2026-03-01", date_to="2026-03-02")
+    assert [
+        (d["date"], d["billed"], d["received"], d["pending"], d["overpaid"])
+        for d in body["by_day"]
+    ] == [
+        ("2026-03-01", "850.00", "500.00", "350.00", "0.00"),
+        ("2026-03-02", "310.00", "200.00", "150.00", "40.00"),
+    ]
+    assert (body["billed"], body["received"], body["pending"], body["overpaid"]) == (
+        "1160.00",
+        "700.00",
+        "500.00",
+        "40.00",
+    )
+    assert_billing_adds_up(body)
+    empty = billing(client, date_from="2026-03-03", date_to="2026-03-03")
+    assert (empty["billed"], empty["overpaid"]) == ("0.00", "0.00")
+    assert_billing_adds_up(empty)
+
+
+def test_billing_writes_no_audit_row(client, new_job, db_session):
+    new_job("100.00")
+    before = db_session.scalar(select(func.count()).select_from(AuditLog))
+    billing(client)
+    assert db_session.scalar(select(func.count()).select_from(AuditLog)) == before
+
+
+# ---------- more access paths (review S-3) ----------
+
+
+@pytest.fixture
+def shared_customer(make_customer, new_job, make_user, make_client):
+    """A customer owing 200 on an employee's job and 300 on someone else's."""
+    employee = make_user("employee")
+    desk = make_client(employee)
+    customer = make_customer("Dup Person", phone="9811100000")
+    new_job("200.00", customer=customer, who=desk)
+    new_job("300.00", customer=customer)
+    return customer, desk
+
+
+def test_employee_duplicate_check_shows_only_their_dues(client, shared_customer):
+    customer, desk = shared_customer
+    body = {"name": "Another Person", "phone": "9811100000"}
+
+    refused = desk.post(f"{API}/customers", json=body)
+    assert refused.status_code == 409, refused.text
+    [dup] = refused.json()["possible_duplicates"]
+    assert (dup["id"], dup["balance_due"]) == (customer.id, "200.00")
+
+    admin_refused = client.post(f"{API}/customers", json=body)
+    assert admin_refused.json()["possible_duplicates"][0]["balance_due"] == "500.00"
+
+    created = desk.post(f"{API}/customers", json={**body, "allow_duplicate": True})
+    assert created.status_code == 201, created.text
+    [dup] = created.json()["possible_duplicates"]
+    assert (dup["id"], dup["balance_due"]) == (customer.id, "200.00")
+    assert created.json()["customer"]["balance_due"] == "0.00"
+
+
+def test_employee_patch_response_shows_only_their_dues(client, shared_customer):
+    customer, desk = shared_customer
+    response = desk.patch(
+        f"{API}/customers/{customer.id}", json={"notes": "Prefers mornings"}
+    )
+    assert response.status_code == 200, response.text
+    assert response.json()["balance_due"] == "200.00"
+    response = client.patch(f"{API}/customers/{customer.id}", json={"notes": "Ok"})
+    assert response.json()["balance_due"] == "500.00"
+
+
+def test_dues_search_by_a_hidden_vehicle_does_not_leak(
+    client, make_customer, new_job, make_user, make_client, db_session
+):
+    employee = make_user("employee")
+    desk = make_client(employee)
+    owner = make_customer("Hidden Owner")
+    # The employee's job for this customer is completed: the due stays
+    # theirs, but the customer's vehicle is not visible to them.
+    job = new_job("200.00", customer=owner, who=desk)
+    db_session.get(Job, job["id"]).status = "completed"
+    db_session.flush()
+    response = client.post(
+        f"{API}/vehicles",
+        json={
+            "customer_id": owner.id,
+            "registration_number": "GA 07 HD 4321",
+            "category": "private_four_wheeler",
+        },
+    )
+    assert response.status_code == 201, response.text
+    assert desk.get(f"{API}/vehicles/{response.json()['id']}").status_code == 404
+
+    assert [c["id"] for c in dues(client, search="GA07HD4321")["items"]] == [owner.id]
+    hidden = dues(desk, search="GA07HD4321")
+    assert (hidden["items"], hidden["customer_count"], hidden["total_due"]) == (
+        [],
+        0,
+        "0.00",
+    )
+    # The employee still sees the due itself.
+    assert [c["id"] for c in dues(desk)["items"]] == [owner.id]
+
+
+def test_a_deleted_fee_is_not_owed(client, make_customer, new_job):
+    customer = make_customer()
+    job = new_job("100.00", customer=customer)
+    [old] = client.get(f"{API}/jobs/{job['id']}/fees").json()["items"]
+    response = client.post(
+        f"{API}/jobs/{job['id']}/fees",
+        json={"fee_type": "department", "description": "Stamp", "amount": "75.00"},
+    )
+    assert response.status_code == 201, response.text
+    response = client.delete(
+        f"{API}/jobs/{job['id']}/fees/{old['id']}", params={"reason": "Waived"}
+    )
+    assert response.status_code in (200, 204), response.text
+    pay(client, job["id"], "25.00")
+
+    [item] = dues(client)["items"]
+    [due] = item["jobs"]
+    assert (due["fees_total"], due["paid"], due["balance"]) == (
+        "75.00",
+        "25.00",
+        "50.00",
+    )
+    money = summary(client, job["id"])
+    assert (money["fees_total"], money["balance"]) == ("75.00", "50.00")
+    assert balance_due(client, customer.id) == "50.00"
+    assert billing(client)["billed"] == "75.00"

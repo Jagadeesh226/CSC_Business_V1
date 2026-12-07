@@ -48,14 +48,14 @@ class PossibleDuplicateCustomer(ConflictError):
 ZERO = Decimal("0.00")
 
 
-def dues_visible_to(viewer: User | None) -> int | None:
+def dues_visible_to(viewer: User) -> int | None:
     """Whose dues a viewer sees: everyone's for admins (None), otherwise only
     those on jobs the viewer is actively assigned to."""
-    return viewer.id if viewer is not None and viewer.role != "admin" else None
+    return None if viewer.role == "admin" else viewer.id
 
 
 def _balances(
-    db: Session, customers: list[Customer], viewer: User | None
+    db: Session, customers: list[Customer], viewer: User
 ) -> dict[int, Decimal]:
     return dues_repository.balances_for_customers(
         db, [c.id for c in customers], dues_visible_to(viewer)
@@ -72,7 +72,7 @@ def _summary(customer: Customer, balances: dict[int, Decimal]) -> CustomerSummar
     )
 
 
-def _read(db: Session, customer: Customer, viewer: User | None) -> CustomerRead:
+def _read(db: Session, customer: Customer, viewer: User) -> CustomerRead:
     return CustomerRead.model_validate(customer).model_copy(
         update={"balance_due": _balances(db, [customer], viewer).get(customer.id, ZERO)}
     )
@@ -98,7 +98,7 @@ def _parse_search(search: str | None) -> tuple[str | None, str | None]:
     return None, d if len(d) >= 4 else None
 
 
-def search_filters(search: str | None, viewer: User | None) -> dict | None:
+def search_filters(search: str | None, viewer: User) -> dict | None:
     """Keyword arguments for ``customer_repository.search_conditions``, or
     None when the query can match nothing (a phone-style query with fewer
     than 4 digits). Shared by the customer list and the dues list."""
@@ -112,15 +112,11 @@ def search_filters(search: str | None, viewer: User | None) -> dict | None:
         if name_query and looks_like_registration(name_query)
         else None,
         # Employees find owners only of vehicles they may see.
-        "vehicles_visible_to": viewer.id
-        if viewer is not None and viewer.role != "admin"
-        else None,
+        "vehicles_visible_to": None if viewer.role == "admin" else viewer.id,
     }
 
 
-def get_customer(
-    db: Session, customer_id: int, viewer: User | None = None
-) -> CustomerRead:
+def get_customer(db: Session, customer_id: int, *, viewer: User) -> CustomerRead:
     customer = repo.get_customer(db, customer_id)
     if customer is None:
         raise NotFoundError("Customer not found.")
@@ -133,7 +129,7 @@ def list_customers(
     page: int,
     page_size: int,
     search: str | None = None,
-    viewer: User | None = None,
+    viewer: User,
 ) -> CustomerListResponse:
     filters = search_filters(search, viewer)
     if filters is None:

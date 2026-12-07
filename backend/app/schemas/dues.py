@@ -36,7 +36,9 @@ class CustomerDues(BaseModel):
 class DuesListResponse(BaseModel):
     # Customers on this page, most owed first.
     items: list[CustomerDues]
-    # Customers matching the filters (for paging).
+    # Customers matching the filters (for paging). Always equal to
+    # customer_count by design: both count the customers who owe money and
+    # match the filters; total is kept for the list paging convention.
     total: int
     page: int
     page_size: int

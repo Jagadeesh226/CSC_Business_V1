@@ -131,18 +131,19 @@ def collections(
 def billing(db: Session, date_from: date | None, date_to: date | None) -> BillingReport:
     """Jobs opened in the period (cancelled left out): their fees, what has
     been paid on them so far, and what is still owed (never below zero per
-    job). Not audited, like the other report views."""
+    job), and what was paid above the fees. Not audited, like the other report views."""
     date_from, date_to = _period(db, date_from, date_to)
     rows = report_repository.billing_by_day(db, date_from, date_to)
     days = [
         BillingDay(
-            date=day,
-            billed=billed.quantize(ZERO),
-            received=received.quantize(ZERO),
-            pending=pending.quantize(ZERO),
-            job_count=n,
+            date=r.day,
+            billed=r.billed.quantize(ZERO),
+            received=r.received.quantize(ZERO),
+            pending=r.pending.quantize(ZERO),
+            overpaid=r.overpaid.quantize(ZERO),
+            job_count=r.job_count,
         )
-        for day, n, billed, received, pending, _ in rows
+        for r in rows
     ]
     return BillingReport(
         note=BILLING_NOTE,
@@ -151,7 +152,8 @@ def billing(db: Session, date_from: date | None, date_to: date | None) -> Billin
         billed=sum((d.billed for d in days), ZERO),
         received=sum((d.received for d in days), ZERO),
         pending=sum((d.pending for d in days), ZERO),
+        overpaid=sum((d.overpaid for d in days), ZERO),
         job_count=sum(d.job_count for d in days),
-        jobs_with_balance=sum(owing for *_, owing in rows),
+        jobs_with_balance=sum(r.jobs_with_balance for r in rows),
         by_day=days,
     )

@@ -83,6 +83,7 @@ def list_dues(
             )
             for customer, customer_total, job_count in rows
         ],
+        # The same number as customer_count, by design (see the schema).
         total=count,
         page=page,
         page_size=page_size,
