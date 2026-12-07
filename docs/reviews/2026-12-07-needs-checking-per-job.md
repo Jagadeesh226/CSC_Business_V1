@@ -143,3 +143,18 @@ The rewritten tests follow the new rule, and the removed ones were only about th
 - Frontend: no `document-types` lookup left on the review page or the customer documents tab; `useJobsCancelled` still runs first; the reuse filter and checklist labels use the item's frozen value.
 - Frontend checks on an extracted copy of `2affa20`, using the main checkout's `node_modules`: `vitest run` 31 files, 523 tests passed. `eslint .` passed. `tsc -b` printed only 16 "Cannot find type definition file for '<name> 3'" errors, from stray duplicate folders in the shared `node_modules/@types`; no errors in the branch's code.
 - Not run: backend tests and `scripts/check.sh` (the test databases were in use).
+
+## Resolution (7 Dec 2026)
+
+| Finding | Outcome |
+|---|---|
+| S-1 checked job stuck after reuse | Fixed (backend `22d48ec`): reuse onto a no-check item is refused while the document is unverified and still needs checking ("This document still needs checking for another job, so it cannot be reused yet."). A verified document can be reused. The frontend candidate filter matches. `mixed_photo` rebuilt by valid steps. Mutation caught. |
+| S-2 queue not job-aware | Fixed: the job filter and employee queues and counts follow the job's link (frozen item value; links without an item use the document rule). Employees may verify, reject or OCR-review only through a job of theirs that needs it checked (403). Replace keeps the wider right, so staff can change their own photo. Mutation caught. |
+| S-3 OCR reads the live type | Fixed: `wants_ocr` and the OCR-failure notice follow the document-level rule; RC types are always read. Mutation caught. |
+| N-1 message | Fixed: "This document does not need checking." |
+| N-2 extra-file links | Kept; pinned by a test with the reason. |
+| N-3 migration | No action. |
+| N-4 comments | Updated. |
+| N-5 frontend tests | Fixed. |
+| N-6 hint on create | Fixed: "Changes apply to new jobs only." shows only when editing. |
+| N-7 missing tests | Added: frozen "needs checking" with type now "no check", queues, S-1, S-3, N-2. |
