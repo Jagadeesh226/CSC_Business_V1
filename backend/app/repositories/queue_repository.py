@@ -2,12 +2,14 @@
 
 A document is in the queue when it is not archived, its status is
 ``needs_review`` or ``uploaded`` (never read by OCR), and someone can act on
-it (documents of a type with ``needs_verification`` false are never
-checked, so they are never in the queue):
+it (documents that need no check, by
+``document_repository.needs_check_clause``, are never in the queue):
 - admins: it is used by at least one open job, or by no job at all (a
   customer document uploaded on its own);
-- employees: it is used by an open job they are assigned to, and by no
-  closed job (they cannot change documents of closed jobs).
+- employees: it is used by an open job they are assigned to whose link to
+  it needs checking (``document_repository.job_link_needs_check``), and by
+  no closed job (they cannot change documents of closed jobs).
+With a job filter, only documents that job needs checked are listed.
 """
 
 from datetime import datetime
@@ -26,6 +28,10 @@ from app.models import (
     OcrResult,
     Vehicle,
     VehicleIntake,
+)
+from app.repositories.document_repository import (
+    job_link_needs_check,
+    needs_check_clause,
 )
 from app.schemas.job import FINAL_STATUSES
 
@@ -55,8 +61,8 @@ def _conditions(
     conditions: list[ColumnElement[bool]] = [
         Document.archived_at.is_(None),
         Document.status.in_(WAITING_STATUSES),
-        # DocumentType is outer-joined in _base: NULL (no type) still counts.
-        DocumentType.needs_verification.is_not(False),
+        # Same rule as document reads and the verify/reject refusal.
+        needs_check_clause(),
     ]
     if employee_id is None:
         conditions.append(
@@ -66,16 +72,16 @@ def _conditions(
             )
         )
     else:
-        conditions.append(_linked_job(open_job, _assigned(employee_id)))
+        # Only through a job of theirs that needs the document checked
+        # (review S-2), not any job of theirs that uses it.
+        conditions.append(job_link_needs_check(open_job, _assigned(employee_id)))
         conditions.append(~_linked_job(Job.status.in_(FINAL_STATUSES)))
     if customer_id is not None:
         conditions.append(Document.customer_id == customer_id)
     if job_id is not None:
-        conditions.append(
-            exists().where(
-                JobDocument.document_id == Document.id, JobDocument.job_id == job_id
-            )
-        )
+        # Only if that job needs the document checked (review S-2), so the
+        # job's queue agrees with its checklist and readiness.
+        conditions.append(job_link_needs_check(JobDocument.job_id == job_id))
     return conditions
 
 

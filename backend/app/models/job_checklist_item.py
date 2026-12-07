@@ -9,6 +9,7 @@ from sqlalchemy import (
     String,
     UniqueConstraint,
     func,
+    true,
 )
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
@@ -19,8 +20,9 @@ from app.db.base import Base
 class JobChecklistItem(Base):
     """A document a job needs, copied from its service when the job is made.
 
-    The copy (name, sensitivity, OCR fields, required flag) is frozen, so
-    later catalogue edits never change an existing job's checklist.
+    The copy (name, sensitivity, OCR fields, needs-checking and required
+    flags) is frozen, so later catalogue edits never change an existing
+    job's checklist.
     """
 
     __tablename__ = "job_checklist_items"
@@ -41,6 +43,12 @@ class JobChecklistItem(Base):
     ocr_fields: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, nullable=False)
     is_required: Mapped[bool] = mapped_column(Boolean, nullable=False)
     allow_multiple: Mapped[bool] = mapped_column(Boolean, nullable=False)
+    # Copied from the document type when the job is made (owner decision,
+    # 7 Dec 2026): changing the type's "Needs checking" setting affects new
+    # jobs only. False: the item is done ("received") once uploaded.
+    needs_verification: Mapped[bool] = mapped_column(
+        Boolean, default=True, server_default=true(), nullable=False
+    )
     sort_order: Mapped[int] = mapped_column(Integer, nullable=False)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
