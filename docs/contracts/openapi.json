@@ -297,6 +297,10 @@
             "title": "Job Count",
             "type": "integer"
           },
+          "overpaid": {
+            "title": "Overpaid",
+            "type": "string"
+          },
           "pending": {
             "title": "Pending",
             "type": "string"
@@ -311,6 +315,7 @@
           "billed",
           "received",
           "pending",
+          "overpaid",
           "job_count"
         ],
         "title": "BillingDay",
@@ -351,6 +356,10 @@
             "title": "Note",
             "type": "string"
           },
+          "overpaid": {
+            "title": "Overpaid",
+            "type": "string"
+          },
           "pending": {
             "title": "Pending",
             "type": "string"
@@ -367,6 +376,7 @@
           "billed",
           "received",
           "pending",
+          "overpaid",
           "job_count",
           "jobs_with_balance",
           "by_day"
