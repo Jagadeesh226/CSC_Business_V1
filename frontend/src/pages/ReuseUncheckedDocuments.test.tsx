@@ -74,7 +74,7 @@ describe('reuse an earlier document', () => {
     stubFetch(
       routes([
         doc(60, { created_at: '2026-09-01T05:00:00Z' }),
-        doc(61, { status: 'verified', created_at: '2026-11-15T05:00:00Z', verified_at: '2026-11-16T05:00:00Z' }),
+        doc(61, { status: 'verified', needs_verification: true, created_at: '2026-11-15T05:00:00Z', verified_at: '2026-11-16T05:00:00Z' }),
         doc(62, { status: 'rejected', reusable: false, created_at: '2026-11-20T05:00:00Z' }),
         doc(63, { reusable: false, archived_at: '2026-11-21T05:00:00Z', created_at: '2026-11-21T05:00:00Z' }),
         doc(64, { reusable: false, reuse_block_reason: 'Photo is of someone else', created_at: '2026-11-22T05:00:00Z' }),

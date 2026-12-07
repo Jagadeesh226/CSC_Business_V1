@@ -38,7 +38,7 @@ function reuseCandidates(item: ChecklistItem, docs: DocumentRead[]): DocumentRea
       !d.archived_at &&
       !item.documents.some((x) => x.id === d.id) &&
       d.reusable &&
-      (item.needs_verification ? d.status === 'verified' : d.status !== 'rejected' && !d.needs_verification),
+      (item.needs_verification ? d.status === 'verified' : d.status !== 'rejected' && (d.status === 'verified' || d.needs_verification === false)),
   )
   if (item.needs_verification) return fits
   return [...fits].sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at))
