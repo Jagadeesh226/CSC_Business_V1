@@ -132,7 +132,11 @@ def ensure_can_review(db: Session, document: Document, user: User) -> None:
         )
 
 
-NO_CHECK_NEEDED = "This document type does not need checking."
+NO_CHECK_NEEDED = "This document does not need checking."
+NOT_YOUR_CHECK = (
+    "Only the employee assigned to a job that needs this document checked, "
+    "or an admin, can verify or reject it."
+)
 
 
 def document_needs_check(db: Session, document: Document) -> bool:
@@ -144,10 +148,18 @@ def document_needs_check(db: Session, document: Document) -> bool:
     return repo.needs_check_for(db, [document.id])[document.id]
 
 
-def ensure_needs_check(db: Session, document: Document) -> None:
-    """Refuse verifying or rejecting a document that needs no check."""
+def ensure_needs_check(db: Session, document: Document, user: User) -> None:
+    """Refuse verifying or rejecting a document that needs no check (422).
+    Review S-2: an employee must also be assigned to a job whose link to
+    the document needs checking (403); admins go by the document-level rule.
+    Replacing a file keeps the wider ``ensure_can_review`` right, so staff
+    of a no-check job can still replace their photo."""
     if not document_needs_check(db, document):
         raise BusinessRuleError(NO_CHECK_NEEDED)
+    if not job_service.is_admin(user) and not repo.assigned_job_needs_check(
+        db, user.id, document.id
+    ):
+        raise PermissionDeniedError(NOT_YOUR_CHECK)
 
 
 def ensure_version(document: Document, version: int | None) -> None:
@@ -604,7 +616,7 @@ def add_version(
 def apply_verify(db: Session, document: Document, jobs: list[Job], actor: User) -> None:
     """Verify an already locked document (caller commits)."""
     ensure_can_review(db, document, actor)
-    ensure_needs_check(db, document)
+    ensure_needs_check(db, document, actor)
     if document.archived_at is not None:
         raise BusinessRuleError("An archived document cannot be verified.")
     if document.status not in (
@@ -636,7 +648,7 @@ def verify(
     document, jobs = lock_for_write(db, document_id, actor)
     ensure_version(document, version)
     ensure_can_review(db, document, actor)
-    ensure_needs_check(db, document)
+    ensure_needs_check(db, document, actor)
     ensure_not_only_cancelled(jobs)
     # A document read by OCR is verified through the OCR review, so its
     # extracted values are always looked at (review L-6).
@@ -664,7 +676,7 @@ def apply_reject(
 ) -> None:
     """Reject an already locked document (caller commits)."""
     ensure_can_review(db, document, actor)
-    ensure_needs_check(db, document)
+    ensure_needs_check(db, document, actor)
     # Before the shared-document flag below, which is a change too.
     ensure_not_only_cancelled(jobs)
     if document.archived_at is not None:
@@ -803,6 +815,9 @@ def get_checklist(db: Session, job_id: int, viewer: User) -> ChecklistResponse:
 
 REUSE_NEEDS_VERIFIED = "Only verified documents can be reused."
 CANNOT_REUSE = "This document cannot be reused."
+STILL_NEEDS_CHECKING = (
+    "This document still needs checking for another job, so it cannot be reused yet."
+)
 
 
 def _reusable_status(document: Document, item: JobChecklistItem) -> bool:
@@ -821,8 +836,10 @@ def _reusable_status(document: Document, item: JobChecklistItem) -> bool:
 def link_document(
     db: Session, job_id: int, item_id: int, document_id: int, actor: User
 ) -> ChecklistResponse:
-    """Reuse a customer document for a job's checklist item: verified, or
-    any live status for a type that needs no check."""
+    """Reuse a customer document for a job's checklist item. Decided by the
+    TARGET item's frozen value: verified only if it needs checking; any live
+    status if not, unless the document still needs checking for another job
+    (then verified only)."""
     jobs = repo.lock_jobs(db, [job_id])
     if not jobs:
         raise NotFoundError(job_service.JOB_NOT_FOUND)
@@ -847,6 +864,15 @@ def link_document(
         raise BusinessRuleError(
             REUSE_NEEDS_VERIFIED if item.needs_verification else CANNOT_REUSE
         )
+    if (
+        not item.needs_verification
+        and document.status != DocumentStatus.VERIFIED.value
+        and document_needs_check(db, document)
+    ):
+        # Review S-1: an unchecked document another job still needs checked
+        # is not shared with a no-check job, or that job's staff could be
+        # left unable to fix it. Once verified it can be reused.
+        raise BusinessRuleError(STILL_NEEDS_CHECKING)
     if document.reuse_blocked_at is not None:
         raise BusinessRuleError(
             "This document was flagged and cannot be used for new jobs: "

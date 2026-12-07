@@ -1,10 +1,12 @@
 from sqlalchemy import (
     ColumnElement,
+    and_,
     case,
     delete,
     exists,
     false,
     func,
+    or_,
     select,
     true,
 )
@@ -68,6 +70,45 @@ def needs_check_clause() -> ColumnElement[bool]:
         (any_item(item.needs_verification.is_(True)), true()),
         (any_item(), false()),
         else_=func.coalesce(type_value, true()),
+    )
+
+
+def job_link_needs_check(*conditions: ColumnElement[bool]) -> ColumnElement[bool]:
+    """A job uses the document (correlated to ``Document``) through a link
+    that needs checking, and matches ``conditions`` (on ``Job``,
+    ``JobDocument``). Review S-2: the job filter of the review queue, the
+    employee queue and who may verify or reject go by the job, not only by
+    the document.
+
+    A link through a checklist item needs checking when that item froze
+    true. A link without an item (a job's extra file) has no frozen value,
+    so the document-level rule decides for it."""
+    item = aliased(JobChecklistItem)
+    return (
+        select(JobDocument.id)
+        .join(Job, Job.id == JobDocument.job_id)
+        .outerjoin(item, item.id == JobDocument.checklist_item_id)
+        .where(
+            JobDocument.document_id == Document.id,
+            or_(
+                item.needs_verification.is_(True),
+                and_(JobDocument.checklist_item_id.is_(None), needs_check_clause()),
+            ),
+            *conditions,
+        )
+        .exists()
+    )
+
+
+def assigned_job_needs_check(db: Session, user_id: int, document_id: int) -> bool:
+    """The user is assigned to a job whose link to the document needs
+    checking (see ``job_link_needs_check``)."""
+    return bool(
+        db.scalar(
+            select(job_link_needs_check(_active_assignment(user_id))).where(
+                Document.id == document_id
+            )
+        )
     )
 
 
