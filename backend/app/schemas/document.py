@@ -51,10 +51,16 @@ class DocumentRead(BaseModel):
     archive_reason: str | None
     # False once a verified document shared by several jobs was rejected:
     # the jobs using it keep it, but it cannot be used for new jobs.
-    # For a type that needs no check, also false once archived or rejected
-    # (owner rule, 7 Dec 2026), matching what linking accepts.
+    # For a document that needs no check (``needs_verification`` false),
+    # also false once archived or rejected (owner rule, 7 Dec 2026).
     reusable: bool
     reuse_block_reason: str | None
+    # Whether a person must verify or reject this document. True if any
+    # not-cancelled job using it froze "needs checking" on its checklist
+    # item; only cancelled jobs: their items decide; no checklist item: the
+    # document type's current setting (owner decision, 7 Dec 2026). False:
+    # verify, reject and OCR review are refused, and it is never queued.
+    needs_verification: bool
     # Jobs this document is used by.
     job_ids: list[int]
 

@@ -135,20 +135,18 @@ def ensure_can_review(db: Session, document: Document, user: User) -> None:
 NO_CHECK_NEEDED = "This document type does not need checking."
 
 
-def needs_verification(db: Session, document_type_id: int | None) -> bool:
-    """Owner rule (7 Dec 2026): documents of a type with needs_verification
-    false are kept and shown but never checked. Read from the document type
-    itself (not the job's frozen checklist copy), so turning the setting off
-    also frees jobs already waiting on such a document."""
-    if document_type_id is None:
-        return True
-    doc_type = db.get(DocumentType, document_type_id)
-    return doc_type is None or doc_type.needs_verification
+def document_needs_check(db: Session, document: Document) -> bool:
+    """Owner decisions (7 Dec 2026): documents of a type with
+    needs_verification false are kept and shown but never checked, and each
+    job keeps the value its checklist item froze when the job was made. A
+    document used by several jobs needs checking if any of them (not
+    cancelled) does; see ``document_repository.needs_check_clause``."""
+    return repo.needs_check_for(db, [document.id])[document.id]
 
 
 def ensure_needs_check(db: Session, document: Document) -> None:
     """Refuse verifying or rejecting a document that needs no check."""
-    if not needs_verification(db, document.document_type_id):
+    if not document_needs_check(db, document):
         raise BusinessRuleError(NO_CHECK_NEEDED)
 
 
@@ -198,7 +196,7 @@ def _ref(users: dict[int, User], user_id: int | None) -> AssigneeRef | None:
     return AssigneeRef.model_validate(user) if user else None
 
 
-def _reusable_flag(db: Session, document: Document) -> bool:
+def _reusable_flag(document: Document, needs_check: bool) -> bool:
     """The ``reusable`` flag on document reads.
 
     Not flagged; and for a type that needs no check, also live (not
@@ -207,7 +205,7 @@ def _reusable_flag(db: Session, document: Document) -> bool:
     meaning (not flagged), since their verification is shown separately."""
     if document.reuse_blocked_at is not None:
         return False
-    if needs_verification(db, document.document_type_id):
+    if needs_check:
         return True
     return document.archived_at is None and document.status in _ACTIVE_STATES
 
@@ -224,6 +222,7 @@ def _reads(
         )
         links = {d: [j for j in ids if j in mine] for d, ids in links.items()}
     types = _type_refs(db, docs)
+    checks = repo.needs_check_for(db, [d.id for d in docs])
     users = repo.users_by_id(
         db, {u for d in docs for u in (d.uploaded_by, d.verified_by)}
     )
@@ -247,7 +246,8 @@ def _reads(
             verified_at=d.verified_at,
             archived_at=d.archived_at,
             archive_reason=d.archive_reason,
-            reusable=_reusable_flag(db, d),
+            reusable=_reusable_flag(d, checks[d.id]),
+            needs_verification=checks[d.id],
             reuse_block_reason=d.reuse_block_reason,
             job_ids=links[d.id],
         )
@@ -452,7 +452,7 @@ def upload(
                 )
             document_type_id = item.document_type_id
             if not item.allow_multiple and _occupied(db, item):
-                if needs_verification(db, item.document_type_id):
+                if item.needs_verification:
                     raise ConflictError(ITEM_HAS_DOCUMENT)
                 replaced = _item_document(db, item)
     elif not job_service.is_admin(actor) and not repo.assigned_to_open_job_of_customer(
@@ -759,10 +759,6 @@ def build_checklist(db: Session, job_id: int) -> ChecklistResponse:
     by_item: dict[int, list[Document]] = {i.id: [] for i in items}
     for item_id, doc in repo.documents_for_job_items(db, job_id):
         by_item.setdefault(item_id, []).append(doc)
-    checks = {
-        type_id: needs_verification(db, type_id)
-        for type_id in {i.document_type_id for i in items}
-    }
     reads = [
         ChecklistItemRead(
             id=i.id,
@@ -772,8 +768,9 @@ def build_checklist(db: Session, job_id: int) -> ChecklistResponse:
             sensitivity=i.sensitivity,
             is_required=i.is_required,
             allow_multiple=i.allow_multiple,
-            needs_verification=checks[i.document_type_id],
-            state=_item_state(by_item[i.id], checks[i.document_type_id]),
+            # Frozen when the job was made (owner decision, 7 Dec 2026).
+            needs_verification=i.needs_verification,
+            state=_item_state(by_item[i.id], i.needs_verification),
             documents=[
                 ChecklistDocument(
                     id=d.id,
@@ -808,14 +805,15 @@ REUSE_NEEDS_VERIFIED = "Only verified documents can be reused."
 CANNOT_REUSE = "This document cannot be reused."
 
 
-def _reusable_status(db: Session, document: Document) -> bool:
-    """Whether the document's status allows reuse on another job.
+def _reusable_status(document: Document, item: JobChecklistItem) -> bool:
+    """Whether the document's status allows reuse on the target item.
 
-    Owner rule (7 Dec 2026): a type that needs no check (passport photo)
-    counts as received once uploaded, so any live status may be reused;
-    a rejected document never. Types that need checking: verified only.
-    Archived and flagged documents are refused separately."""
-    if needs_verification(db, document.document_type_id):
+    Owner rules (7 Dec 2026): decided by the TARGET item's frozen value. An
+    item that needs no check (passport photo) counts as received once a
+    document is there, so any live status may be reused; a rejected
+    document never. An item that needs checking: verified only. Archived
+    and flagged documents are refused separately."""
+    if item.needs_verification:
         return document.status == DocumentStatus.VERIFIED.value
     return document.status in _ACTIVE_STATES
 
@@ -845,11 +843,9 @@ def link_document(
     document = repo.lock_document(db, document_id)
     if document.archived_at is not None:
         raise BusinessRuleError("An archived document cannot be used.")
-    if not _reusable_status(db, document):
+    if not _reusable_status(document, item):
         raise BusinessRuleError(
-            REUSE_NEEDS_VERIFIED
-            if needs_verification(db, document.document_type_id)
-            else CANNOT_REUSE
+            REUSE_NEEDS_VERIFIED if item.needs_verification else CANNOT_REUSE
         )
     if document.reuse_blocked_at is not None:
         raise BusinessRuleError(
@@ -897,6 +893,7 @@ def create_checklist(db: Session, job: Job, service_id: int) -> None:
                 document_type_name=doc_type.name,
                 sensitivity=doc_type.sensitivity,
                 ocr_fields=doc_type.ocr_fields,
+                needs_verification=doc_type.needs_verification,
                 is_required=req.is_required,
                 allow_multiple=req.allow_multiple,
                 sort_order=req.sort_order,

@@ -2,8 +2,8 @@
 
 A document is in the queue when it is not archived, its status is
 ``needs_review`` or ``uploaded`` (never read by OCR), and someone can act on
-it (documents of a type with ``needs_verification`` false are never
-checked, so they are never in the queue):
+it (documents that need no check, by
+``document_repository.needs_check_clause``, are never in the queue):
 - admins: it is used by at least one open job, or by no job at all (a
   customer document uploaded on its own);
 - employees: it is used by an open job they are assigned to, and by no
@@ -27,6 +27,7 @@ from app.models import (
     Vehicle,
     VehicleIntake,
 )
+from app.repositories.document_repository import needs_check_clause
 from app.schemas.job import FINAL_STATUSES
 
 WAITING_STATUSES = ("needs_review", "uploaded")
@@ -55,8 +56,8 @@ def _conditions(
     conditions: list[ColumnElement[bool]] = [
         Document.archived_at.is_(None),
         Document.status.in_(WAITING_STATUSES),
-        # DocumentType is outer-joined in _base: NULL (no type) still counts.
-        DocumentType.needs_verification.is_not(False),
+        # Same rule as document reads and the verify/reject refusal.
+        needs_check_clause(),
     ]
     if employee_id is None:
         conditions.append(

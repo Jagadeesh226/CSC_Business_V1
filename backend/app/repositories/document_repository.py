@@ -1,8 +1,18 @@
-from sqlalchemy import delete, exists, select
-from sqlalchemy.orm import Session
+from sqlalchemy import (
+    ColumnElement,
+    case,
+    delete,
+    exists,
+    false,
+    func,
+    select,
+    true,
+)
+from sqlalchemy.orm import Session, aliased
 
 from app.models import (
     Document,
+    DocumentType,
     DocumentVersion,
     Job,
     JobAssignment,
@@ -16,6 +26,59 @@ def add(db: Session, obj):
     db.add(obj)
     db.flush()
     return obj
+
+
+def needs_check_clause() -> ColumnElement[bool]:
+    """Does a document need checking? A SQL expression correlated to
+    ``Document``, so the review queue and document reads share one rule.
+
+    A document can be used by several jobs whose checklist items froze
+    different values (owner decision, 7 Dec 2026):
+    - it needs checking if any checklist item of a job that is not
+      cancelled, using it, froze ``needs_verification`` true;
+    - if it is used only by cancelled jobs, their items decide (the same
+      "any" rule), so a cancelled job's record keeps reading the same;
+    - if no checklist item uses it (a customer document uploaded on its
+      own, or a job's extra file), the document type's current value
+      decides; with no type, it needs checking.
+    """
+    item = aliased(JobChecklistItem)
+    link = aliased(JobDocument)
+    job = aliased(Job)
+    doc_type = aliased(DocumentType)
+
+    def any_item(*conditions: ColumnElement[bool]) -> ColumnElement[bool]:
+        return (
+            select(link.id)
+            .join(item, item.id == link.checklist_item_id)
+            .join(job, job.id == link.job_id)
+            .where(link.document_id == Document.id, *conditions)
+            .exists()
+        )
+
+    live = job.status != "cancelled"
+    type_value = (
+        select(doc_type.needs_verification)
+        .where(doc_type.id == Document.document_type_id)
+        .scalar_subquery()
+    )
+    return case(
+        (any_item(live, item.needs_verification.is_(True)), true()),
+        (any_item(live), false()),
+        (any_item(item.needs_verification.is_(True)), true()),
+        (any_item(), false()),
+        else_=func.coalesce(type_value, true()),
+    )
+
+
+def needs_check_for(db: Session, document_ids: list[int]) -> dict[int, bool]:
+    """``needs_check_clause`` for each document, in one query."""
+    if not document_ids:
+        return {}
+    rows = db.execute(
+        select(Document.id, needs_check_clause()).where(Document.id.in_(document_ids))
+    )
+    return {document_id: bool(value) for document_id, value in rows}
 
 
 def get_document(db: Session, document_id: int) -> Document | None:
