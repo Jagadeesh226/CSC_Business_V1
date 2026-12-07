@@ -119,3 +119,96 @@ Billed uses fees as they are now; received counts later payments; a job cancelle
 - Day boundaries: `billing_by_day` uses `_start()` (aware midnight in Asia/Kolkata) for the range and `timezone(Asia/Kolkata, created_at)` for the day, like `payment_totals`. The backend test checks 23:59 and 00:00 India time.
 - Permission matrix entries and the owner-rule lists were updated for both routes.
 - Not run: backend tests and `scripts/check.sh` (the test databases were in use). No frontend checks: no frontend code on the branch yet.
+
+## Round 2: backend fixes and frontend
+
+- Backend fix commit: `c5d32cd` on `feat/backend-customer-dues`
+- Contract fix commit: `dccc779` on `owner/contract-customer-dues`
+- Frontend: `feat/frontend-customer-dues` at `08a910d` (commits `3a51db6`, `7992e87` merge of the contract, `08a910d`), diffed against `244e89c`, the parent of `d2db379`
+- Static reading of the backend. No backend tests run (the test database was in use). Frontend tests, lint and type check run on an extracted copy of `08a910d`.
+
+### Summary
+
+All backend findings that needed action are resolved. The contract change is additive. The frontend matches the contract, shows money only through `formatMoney`, never calls the billing report for employees, and shows only masked phones. No blocking findings. One should-fix (a test gap) and seven notes.
+
+### Backend fixes: status
+
+| Finding | Status | Evidence |
+|---|---|---|
+| S-1 billed ≠ received + pending | Resolved | `report_repository.py` `billing_by_day` adds `sum(greatest(-balance, 0))` as `overpaid`, per day; the report sums it. `BillingReport.overpaid` and `BillingDay.overpaid` added (contract `dccc779`, required in responses only). The note now says "Billed = received + pending − overpaid." `tests/test_dues.py:358` `assert_billing_adds_up` checks the relation for the period and every day, and that pending and overpaid are never negative. Used in `test_billing_today` (overpaid 40), the overpaid-only test (70) and `:487`, a two-day case with one normal and one overpaid day. |
+| S-2 missing viewer means admin | Resolved | `customer_service.py`: `dues_visible_to`, `_balances`, `_read`, `search_filters` take `User`, not `User \| None`. `get_customer(..., *, viewer: User)` and `list_customers(..., viewer: User)` are keyword-only with no default, so a call without a viewer fails with a TypeError. The only callers are the customer routes and `dues_service`, and they all pass the user. |
+| S-3 untested access paths | Resolved | `:543` employee 409 and 201 duplicate summaries show 200, admin sees 500, new customer 0.00. `:562` PATCH response 200 vs 500. `:573` registration search for a vehicle the employee cannot see returns nothing (precondition checked: the vehicle is 404 for them), while their due still shows. `:606` one deleted fee and one active fee: dues, job page, `balance_due` and billing all show 75 billed, 50 owed. `:522` billing writes no audit row. Each access test would fail if the viewer were replaced by an admin, because the expected amounts differ (200 vs 500). |
+| N-3 `total` = `customer_count` | Resolved | Comments in `schemas/dues.py` and `dues_service.py`. |
+| N-5 past periods change | Resolved | The note now says "Later fee changes, payments or cancellations change past periods." |
+| N-1, N-2, N-4 | No change | No action needed, as before. The frontend handles an empty `by_day`. |
+
+The backend's generated `app.openapi()` again equals the contract at `dccc779` exactly. The frontend branch's `docs/contracts/openapi.json` is byte-identical to `dccc779`.
+
+### Frontend: what it does
+
+- Customers page: a "Pending payments" button with the count and total (from `GET /dues?page_size=1`). It opens a dialog with search, paging, one section per customer (name linked, masked phone, total) and a jobs table (job linked, service, date, fees, paid, balance).
+- Customer list: a Balance column. Only rows with a balance above zero show "₹… due" and an eye button. The eye opens a row below with that customer's due jobs (`GET /dues?customer_id=`).
+- Customer detail: a "Balance due" section with the total and the due jobs, shown only when `balance_due` is above zero. No `/dues` call when it is zero (tested).
+- Reports: a "Billed vs received" card under Collections, using the same applied dates. It shows billed, received, pending, and overpaid only when above zero, a per-day table (Overpaid column only when a day has some), and the server's note.
+
+### Frontend: checks against the request
+
+- **Contract:** `src/api/schema.d.ts` is byte-identical to what `openapi-typescript` generates from `dccc779`. The new types (`DueJob`, `CustomerDues`, `DuesListResponse`, `BillingReport`) come from it. Query parameters used (`page`, `page_size`, `search`, `customer_id`, `date_from`, `date_to`) are all in the contract.
+- **Money:** every amount goes through `formatMoney`, which returns "-" for a missing or non-numeric value, never "NaN". Visibility decisions use `hasBalance`, which treats a non-numeric value as no balance. Nothing does arithmetic on money in the browser; all figures come from the server.
+- **Billing for employees:** `ReportsPage` renders `CollectionsSection` (and so `BillingCard`) only when `me.role === 'admin'`, after `me` has loaded. The existing employee test now also checks that no `billing` URL is fetched.
+- **Private data:** only `phone_masked` is shown. No Aadhaar, PAN, chassis or engine data. The dues dialog and rows show names and job numbers, as the customer and job lists already do.
+- **Dialog and eye:** the existing `Dialog` makes the page inert, keeps Tab inside, closes on Escape and returns focus to the button. The trigger has `aria-haspopup="dialog"`. Each customer is a labelled region. The tables have hidden captions and `scope="col"`. The eye button has a per-customer `aria-label` and `aria-expanded`, and the SVG is `aria-hidden`. Pagination is the shared component with its own label. Typing in search resets to page 1.
+- **Stubs vs real shapes:** the dues and billing stubs have every required field of the contract with the right types. In the overpaid stub, 7500 = 4300 + 3500 − 300, so it is a shape the server can return. Two harmless differences: see R2-N1.
+- **Would the tests catch a wrong value:** for billing, yes. The summary line and each day's cells are compared as exact strings in order, with distinct values (3500 pending, 300 overpaid). Swapping pending and overpaid, hiding overpaid, or showing it at 0 all fail. For dues, only partly: see R2-SF1.
+
+### Blocking
+
+None.
+
+### Should-fix
+
+**R2-SF1: The dues tests do not check which column a value is in** (frontend `src/pages/Dues.test.tsx:54` "opens a dialog listing…", `:102` "renders the 450 fee with 200 paid as 250 due")
+
+Both tests look for "₹450.00", "₹200.00" and "₹250.00" anywhere in the row (`getByText`, `toContain`). If `DueJobsTable` put `paid` under Balance and `balance` under Paid, both tests would still pass.
+
+Fix direction: compare the row's cells in order, as `Reports.test.tsx` already does, for example `['JOB-0021', 'RC renewal', '05-12-2026', '₹450.00', '₹200.00', '₹250.00']`.
+
+### Notes
+
+**R2-N1: Two stub details differ from the server** (frontend `src/pages/Dues.test.tsx:24-33`, `src/test/fixtures.ts:21`)
+
+- `phone_masked: 'XXXXXX3210'`. The server's `mask_phone` returns `'******3210'`. The `X` form comes from the existing shared fixture, so this is not new. Using the real form would let a test catch a UI that re-masks or reformats the value.
+- The `dues()` helper sets `total_due: '1250.00'` for a single customer owing 250. Harmless, because only the button test reads it, and it passes explicit values.
+
+**R2-N2: The dialog's search hint leaves out registration numbers** (frontend `src/components/PendingPayments.tsx:51`)
+
+The hint says "Customer name or mobile number." The server also finds customers by vehicle registration, as the contract describes. Suggest "Name, mobile number or vehicle number."
+
+**R2-N3: A page that runs past the end says nobody owes anything** (frontend `src/components/PendingPayments.tsx:40`, `:67`)
+
+On page 2 of the dialog, if a payment elsewhere drops the list to one page, the next fetch returns no items. The dialog then says "Nobody has a payment pending." while the pager says "Page 2 of 1". Rare. Fix: when `page > total_pages` and `total_pages > 0`, go back to the last page.
+
+**R2-N4: Money views are not invalidated after a payment, fee change or cancel** (frontend `components/PaymentsPanel.tsx:88-90`, `FeesPanel.tsx:63-64`, `StatusPanel.tsx:38-39`)
+
+These invalidate `['job', id]` and `['jobs']`, but not `['dues']`, `['customers']`, `['customer', id]` or `['reports', 'billing']`. Today this is fine: those views are on other pages, and the default `staleTime` of 0 refetches them when the page mounts. If a dues view and a payment form are ever on one page, add the invalidations.
+
+**R2-N5: The eye button could point to the row it opens** (frontend `src/pages/CustomersPage.tsx:121`)
+
+`aria-expanded` is there, so screen readers hear "expanded" and "collapsed". Optional: add `aria-controls` with an id on the expanded row. The label could also change to "Hide pending payment for …" when open.
+
+**R2-N6: The Pending payments button computes all dues on every customers page view**
+
+`GET /dues?page_size=1` still runs the full count and total (backend N-1). Fine at this size. Worth knowing if the customers page ever feels slow.
+
+**R2-N7: The overpaid comments name only one cause** (backend `schemas/report.py:81`, `:95`, and the note)
+
+They say "after a fee was lowered". A deleted fee does the same. Optional wording: "after a fee was lowered or removed".
+
+### What I verified in round 2
+
+- `git fetch`; `79c540a..c5d32cd` and `d2db379..dccc779` read in full. The frontend diff is against `244e89c`.
+- Backend: every caller of `get_customer`, `list_customers`, `search_filters` and `dues_visible_to` passes a `User`. The `overpaid` SQL mirrors the pending SQL and uses the same subquery, so billed = received + pending − overpaid holds exactly for each job, and so for each day and the period.
+- `app.openapi()` of an extracted `c5d32cd` equals the contract at `dccc779` (main checkout's virtualenv, no database).
+- Frontend on an extracted copy of `08a910d`, using the main checkout's `node_modules`: `vitest run` 32 files, 534 tests passed. `eslint .` passed. `tsc -b` printed only the 16 known "Cannot find type definition file for '<name> 3'" errors, from stray iCloud duplicate folders in the shared `node_modules/@types`; none in `src/`.
+- `src/api/schema.d.ts` is byte-identical to `openapi-typescript` output for `dccc779`. `openapi-typescript` is not in the main checkout's `node_modules`, so `npx` fetched it from the npm registry into its cache for this one check. Nothing was added to the project.
+- Not run: backend tests and `scripts/check.sh` (the test database was in use).
