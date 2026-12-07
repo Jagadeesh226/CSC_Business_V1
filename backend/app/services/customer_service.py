@@ -1,5 +1,6 @@
 import math
 import re
+from decimal import Decimal
 
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
@@ -8,6 +9,7 @@ from app.core.masking import digits, mask_phone
 from app.core.vehicle_numbers import looks_like_registration, normalize
 from app.models import Customer, User
 from app.repositories import customer_repository as repo
+from app.repositories import dues_repository
 from app.schemas.customer import (
     CustomerCreate,
     CustomerCreated,
@@ -43,12 +45,36 @@ class PossibleDuplicateCustomer(ConflictError):
 # own record. Audit entries record which fields changed, never the values.
 
 
-def _summary(customer: Customer) -> CustomerSummary:
+ZERO = Decimal("0.00")
+
+
+def dues_visible_to(viewer: User | None) -> int | None:
+    """Whose dues a viewer sees: everyone's for admins (None), otherwise only
+    those on jobs the viewer is actively assigned to."""
+    return viewer.id if viewer is not None and viewer.role != "admin" else None
+
+
+def _balances(
+    db: Session, customers: list[Customer], viewer: User | None
+) -> dict[int, Decimal]:
+    return dues_repository.balances_for_customers(
+        db, [c.id for c in customers], dues_visible_to(viewer)
+    )
+
+
+def _summary(customer: Customer, balances: dict[int, Decimal]) -> CustomerSummary:
     return CustomerSummary(
         id=customer.id,
         name=customer.name,
         phone_masked=mask_phone(customer.phone),
         created_at=customer.created_at,
+        balance_due=balances.get(customer.id, ZERO),
+    )
+
+
+def _read(db: Session, customer: Customer, viewer: User | None) -> CustomerRead:
+    return CustomerRead.model_validate(customer).model_copy(
+        update={"balance_due": _balances(db, [customer], viewer).get(customer.id, ZERO)}
     )
 
 
@@ -72,11 +98,33 @@ def _parse_search(search: str | None) -> tuple[str | None, str | None]:
     return None, d if len(d) >= 4 else None
 
 
-def get_customer(db: Session, customer_id: int) -> CustomerRead:
+def search_filters(search: str | None, viewer: User | None) -> dict | None:
+    """Keyword arguments for ``customer_repository.search_conditions``, or
+    None when the query can match nothing (a phone-style query with fewer
+    than 4 digits). Shared by the customer list and the dues list."""
+    name_query, phone_digits = _parse_search(search)
+    if search and search.strip() and not name_query and not phone_digits:
+        return None
+    return {
+        "name_query": name_query,
+        "phone_digits": phone_digits,
+        "registration_key": normalize(name_query)
+        if name_query and looks_like_registration(name_query)
+        else None,
+        # Employees find owners only of vehicles they may see.
+        "vehicles_visible_to": viewer.id
+        if viewer is not None and viewer.role != "admin"
+        else None,
+    }
+
+
+def get_customer(
+    db: Session, customer_id: int, viewer: User | None = None
+) -> CustomerRead:
     customer = repo.get_customer(db, customer_id)
     if customer is None:
         raise NotFoundError("Customer not found.")
-    return CustomerRead.model_validate(customer)
+    return _read(db, customer, viewer)
 
 
 def list_customers(
@@ -87,28 +135,19 @@ def list_customers(
     search: str | None = None,
     viewer: User | None = None,
 ) -> CustomerListResponse:
-    name_query, phone_digits = _parse_search(search)
-    if search and search.strip() and not name_query and not phone_digits:
+    filters = search_filters(search, viewer)
+    if filters is None:
         # A phone-style query with fewer than 4 digits matches nothing.
         return CustomerListResponse(
             items=[], total=0, page=page, page_size=page_size, total_pages=0
         )
     customers, total = repo.list_customers(
-        db,
-        offset=(page - 1) * page_size,
-        limit=page_size,
-        name_query=name_query,
-        phone_digits=phone_digits,
-        registration_key=normalize(name_query)
-        if name_query and looks_like_registration(name_query)
-        else None,
-        # Employees find owners only of vehicles they may see.
-        vehicles_visible_to=viewer.id
-        if viewer is not None and viewer.role != "admin"
-        else None,
+        db, offset=(page - 1) * page_size, limit=page_size, **filters
     )
+    # One query for the whole page.
+    balances = _balances(db, customers, viewer)
     return CustomerListResponse(
-        items=[_summary(c) for c in customers],
+        items=[_summary(c, balances) for c in customers],
         total=total,
         page=page,
         page_size=page_size,
@@ -138,7 +177,8 @@ def create_customer(db: Session, data: CustomerCreate, actor: User) -> CustomerC
     )
     duplicates, more = found[:MAX_DUPLICATES_SHOWN], len(found) > MAX_DUPLICATES_SHOWN
     if duplicates and not data.allow_duplicate:
-        summaries = [_summary(c) for c in duplicates]  # before the rollback
+        balances = _balances(db, duplicates, actor)
+        summaries = [_summary(c, balances) for c in duplicates]  # before the rollback
         db.rollback()
         raise PossibleDuplicateCustomer(summaries)
     customer = repo.add_customer(
@@ -165,10 +205,12 @@ def create_customer(db: Session, data: CustomerCreate, actor: User) -> CustomerC
         if duplicates
         else None,
     )
+    balances = _balances(db, duplicates, actor)
     db.commit()
     return CustomerCreated(
+        # A new customer has no jobs, so owes nothing.
         customer=CustomerRead.model_validate(customer),
-        possible_duplicates=[_summary(c) for c in duplicates],
+        possible_duplicates=[_summary(c, balances) for c in duplicates],
     )
 
 
@@ -194,4 +236,4 @@ def update_customer(
             details={"fields": sorted(changed)},
         )
     db.commit()
-    return CustomerRead.model_validate(customer)
+    return _read(db, customer, actor)

@@ -38,6 +38,7 @@ MATRIX = {
     ("POST", "/api/v1/customers/{customer_id}/documents"): STAFF,
     ("GET", "/api/v1/dashboard"): STAFF,
     ("GET", "/api/v1/document-types"): STAFF,
+    ("GET", "/api/v1/dues"): STAFF,
     ("POST", "/api/v1/document-types"): ADMIN,
     ("PATCH", "/api/v1/document-types/{type_id}"): ADMIN,
     ("GET", "/api/v1/documents/{document_id}"): STAFF,
@@ -86,6 +87,7 @@ MATRIX = {
     ("GET", "/api/v1/reminders"): STAFF,
     ("POST", "/api/v1/reminders/{reminder_id}/dismiss"): STAFF,
     ("POST", "/api/v1/reminders/{reminder_id}/done"): STAFF,
+    ("GET", "/api/v1/reports/billing"): ADMIN,
     ("GET", "/api/v1/reports/collections"): ADMIN,
     ("GET", "/api/v1/reports/vehicles.xlsx"): STAFF,
     ("GET", "/api/v1/review-queue"): STAFF,
@@ -257,6 +259,7 @@ def test_the_matrix_matches_the_owners_permission_rules():
         ("DELETE", "/api/v1/jobs/{job_id}/fees/{fee_id}"),
         ("POST", "/api/v1/payments/{payment_id}/void"),
         ("GET", "/api/v1/reports/collections"),
+        ("GET", "/api/v1/reports/billing"),
         ("POST", "/api/v1/documents/{document_id}/archive"),
     ]
     assert set(must_be_admin) <= admin_only
@@ -272,5 +275,6 @@ def test_the_matrix_matches_the_owners_permission_rules():
         ("POST", "/api/v1/vehicles/{vehicle_id}/lookups"),
         ("POST", "/api/v1/reminders/{reminder_id}/done"),
         ("POST", "/api/v1/exports"),
+        ("GET", "/api/v1/dues"),  # dues on their own jobs
     ]
     assert set(must_be_open_to_employees) <= staff

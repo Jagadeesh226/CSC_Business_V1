@@ -59,3 +59,35 @@ class CollectionsReport(BaseModel):
     # Voids made during the period, whenever the payment was received:
     # money handed back or a mistake corrected on these days.
     voids_in_period: CollectionsVoided
+
+
+BILLING_NOTE = (
+    "Jobs opened in this period, cancelled jobs left out. Billed is the total "
+    "of their fees as they stand now. Received is what has been paid on those "
+    "jobs so far, whenever it was paid, not counting voided payments. Pending "
+    "is what is still owed on them: each job's fees less what was paid, never "
+    "below zero, so a job paid more than its fees adds nothing to pending. "
+    "This is billing, not profit."
+)
+
+
+class BillingDay(BaseModel):
+    # The day the jobs were opened (centre's calendar).
+    date: date
+    billed: Decimal
+    received: Decimal
+    pending: Decimal
+    job_count: int
+
+
+class BillingReport(BaseModel):
+    note: str = Field(...)
+    # Inclusive, in the centre's calendar (Asia/Kolkata).
+    date_from: date
+    date_to: date
+    billed: Decimal
+    received: Decimal
+    pending: Decimal
+    job_count: int
+    jobs_with_balance: int
+    by_day: list[BillingDay]

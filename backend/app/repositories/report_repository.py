@@ -5,7 +5,8 @@ from zoneinfo import ZoneInfo
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.models import Payment
+from app.models import Job, Payment
+from app.repositories import job_repository
 from app.repositories.readiness_repository import BUSINESS_TIMEZONE
 
 
@@ -48,3 +49,42 @@ def voids_in_period(db: Session, date_from: date, date_to: date) -> tuple[int, D
         )
     ).one()
     return int(count), Decimal(total).quantize(Decimal("0.01"))
+
+
+def billing_by_day(
+    db: Session, date_from: date, date_to: date
+) -> list[tuple[date, int, Decimal, Decimal, Decimal, int]]:
+    """(business day, job count, billed, received, pending, jobs with a
+    balance) for jobs created in the period, cancelled jobs left out.
+    Pending adds up each job's balance, never below zero."""
+    fees, paid = job_repository.money_columns()
+    jobs = (
+        select(
+            func.date(func.timezone(BUSINESS_TIMEZONE, Job.created_at)).label("day"),
+            fees.label("fees_total"),
+            paid.label("paid"),
+        )
+        .where(
+            Job.status != "cancelled",
+            Job.created_at >= _start(date_from),
+            Job.created_at < _start(date_to + timedelta(days=1)),
+        )
+        .subquery()
+    )
+    balance = jobs.c.fees_total - jobs.c.paid
+    rows = db.execute(
+        select(
+            jobs.c.day,
+            func.count(),
+            func.coalesce(func.sum(jobs.c.fees_total), 0),
+            func.coalesce(func.sum(jobs.c.paid), 0),
+            func.coalesce(func.sum(func.greatest(balance, 0)), 0),
+            func.count().filter(balance > 0),
+        )
+        .group_by(jobs.c.day)
+        .order_by(jobs.c.day)
+    ).all()
+    return [
+        (day, int(n), Decimal(billed), Decimal(received), Decimal(pending), int(owing))
+        for day, n, billed, received, pending, owing in rows
+    ]
