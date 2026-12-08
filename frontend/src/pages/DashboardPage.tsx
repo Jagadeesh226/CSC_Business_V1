@@ -3,14 +3,21 @@ import { Link } from 'react-router-dom'
 import { api } from '../lib/api'
 import type { components } from '../api/schema'
 import { formatDate, formatDateTime, statusLabel } from '../lib/format'
+import { Icon, type IconName } from '../components/Icon'
 import { Empty, ErrorNotice, Loading } from '../components/Status'
+import { StatusBadge } from '../components/StatusBadge'
+import { jobStatusTone } from '../lib/statusTone'
 
 type DashboardData = components['schemas']['DashboardSummary']
 
 interface TileData {
   label: string
   value: number
+  icon: IconName
   attention?: boolean
+  /** Finished work is shown with a green edge. */
+  done?: boolean
+  /** The list this number counts, using a filter that list already supports. */
   to?: string
 }
 
@@ -18,9 +25,20 @@ function Tiles({ tiles }: { tiles: TileData[] }) {
   return (
     <ul className="tiles">
       {tiles.map((t) => (
-        <li key={t.label} className={t.attention && t.value > 0 ? 'tile tile-attention' : 'tile'}>
+        <li key={t.label} className={t.attention && t.value > 0 ? 'tile tile-attention' : t.done ? 'tile tile-done' : 'tile tile-work'}>
           <span className="value">{t.value}</span>
-          <span className="label">{t.to ? <Link to={t.to}>{t.label}</Link> : t.label}</span>
+          <span className="tile-icon">
+            <Icon name={t.icon} />
+          </span>
+          <span className="label">
+            {t.to ? (
+              <Link to={t.to} aria-label={`${t.label}: ${t.value}${t.attention && t.value > 0 ? ', needs attention' : ''}`}>
+                {t.label}
+              </Link>
+            ) : (
+              t.label
+            )}
+          </span>
           {t.attention && t.value > 0 && <span className="label"> (needs attention)</span>}
         </li>
       ))}
@@ -40,7 +58,12 @@ export function DashboardPage() {
 
   return (
     <div>
-      <h1>Dashboard</h1>
+      <div className="page-head">
+        <h1>Dashboard</h1>
+        <Link className="btn btn-primary" to="/jobs/new">
+          New job
+        </Link>
+      </div>
 
       <section className="section" aria-labelledby="jobs-heading">
         <h2 id="jobs-heading">Jobs</h2>
@@ -56,20 +79,21 @@ export function DashboardPage() {
         {queue.data && (
           <Tiles
             tiles={[
-              { label: 'Documents to review', value: queue.data.documents_to_review },
-              { label: 'Reminders to send', value: queue.data.reminders_to_send, to: '/reminders' },
-              { label: 'Unread notifications', value: queue.data.unread_notifications },
-              { label: 'Jobs missing documents', value: queue.data.jobs_missing_documents },
-              { label: 'Jobs ready to submit', value: queue.data.jobs_ready_to_submit },
-              { label: 'Jobs ready to resume', value: queue.data.jobs_ready_to_resume },
-              { label: 'Jobs with balance due', value: queue.data.jobs_with_balance_due },
-              { label: 'Vehicle readings to check', value: queue.data.vehicle_readings_to_check },
-              { label: 'Lookups waiting for captcha', value: queue.data.lookups_waiting_for_captcha },
+              { label: 'Documents to review', value: queue.data.documents_to_review, icon: 'documents', to: '/documents' },
+              { label: 'Reminders to send', value: queue.data.reminders_to_send, icon: 'reminders', to: '/reminders' },
+              { label: 'Unread notifications', value: queue.data.unread_notifications, icon: 'bell', to: '/notifications' },
+              { label: 'Jobs missing documents', value: queue.data.jobs_missing_documents, icon: 'jobs', to: '/jobs?readiness=missing_documents' },
+              { label: 'Jobs ready to submit', value: queue.data.jobs_ready_to_submit, icon: 'jobs', to: '/jobs?readiness=ready_to_submit' },
+              { label: 'Jobs ready to resume', value: queue.data.jobs_ready_to_resume, icon: 'jobs', to: '/jobs?readiness=ready_to_resume' },
+              { label: 'Jobs with balance due', value: queue.data.jobs_with_balance_due, icon: 'receipts', to: '/jobs?payment=due' },
+              // No list shows only these, so they are not links.
+              { label: 'Vehicle readings to check', value: queue.data.vehicle_readings_to_check, icon: 'vehicle' },
+              { label: 'Lookups waiting for captcha', value: queue.data.lookups_waiting_for_captcha, icon: 'vehicle' },
               ...(queue.data.unassigned_jobs != null
-                ? [{ label: 'Unassigned jobs', value: queue.data.unassigned_jobs }]
+                ? [{ label: 'Unassigned jobs', value: queue.data.unassigned_jobs, icon: 'users' as const, to: '/jobs?unassigned=1' }]
                 : []),
               ...(queue.data.jobs_overpaid != null
-                ? [{ label: 'Overpaid jobs', value: queue.data.jobs_overpaid }]
+                ? [{ label: 'Overpaid jobs', value: queue.data.jobs_overpaid, icon: 'receipts' as const, to: '/jobs?payment=overpaid' }]
                 : []),
             ]}
           />
@@ -89,24 +113,25 @@ function JobsSection({ data }: { data: DashboardData }) {
       </p>
       <Tiles
         tiles={[
-          { label: 'Open jobs', value: openTotal },
-          { label: 'Due today', value: data.jobs.due_today },
-          { label: 'Overdue', value: data.jobs.overdue, attention: true },
-          { label: 'Created today', value: data.jobs.created_today },
-          { label: 'Completed today', value: data.jobs.completed_today },
-          { label: 'Completed this month', value: data.jobs.completed_this_month },
+          // Open jobs, Created today and the completed counts have no matching list filter, so they are not links.
+          { label: 'Open jobs', value: openTotal, icon: 'jobs' },
+          { label: 'Due today', value: data.jobs.due_today, icon: 'reminders', to: '/jobs?due=today' },
+          { label: 'Overdue', value: data.jobs.overdue, icon: 'reminders', attention: true, to: '/jobs?due=overdue' },
+          { label: 'Created today', value: data.jobs.created_today, icon: 'plus' },
+          { label: 'Completed today', value: data.jobs.completed_today, icon: 'audit', done: true },
+          { label: 'Completed this month', value: data.jobs.completed_this_month, icon: 'audit', done: true },
           ...(data.unassigned_open_jobs != null
-            ? [{ label: 'Unassigned open jobs', value: data.unassigned_open_jobs, attention: true }]
+            ? [{ label: 'Unassigned open jobs', value: data.unassigned_open_jobs, icon: 'users' as const, attention: true, to: '/jobs?unassigned=1' }]
             : []),
         ]}
       />
       <h3>Open jobs by status</h3>
       <Tiles
         tiles={[
-          { label: statusLabel('pending'), value: open.pending },
-          { label: statusLabel('in_progress'), value: open.in_progress },
-          { label: statusLabel('waiting_for_documents'), value: open.waiting_for_documents },
-          { label: statusLabel('submitted'), value: open.submitted },
+          { label: statusLabel('pending'), value: open.pending, icon: 'jobs', to: '/jobs?status=pending' },
+          { label: statusLabel('in_progress'), value: open.in_progress, icon: 'jobs', to: '/jobs?status=in_progress' },
+          { label: statusLabel('waiting_for_documents'), value: open.waiting_for_documents, icon: 'documents', to: '/jobs?status=waiting_for_documents' },
+          { label: statusLabel('submitted'), value: open.submitted, icon: 'jobs', to: '/jobs?status=submitted' },
         ]}
       />
 
@@ -135,7 +160,7 @@ function JobsSection({ data }: { data: DashboardData }) {
                   <td>{j.title}</td>
                   <td>{j.customer_name}</td>
                   <td>
-                    <span className="status-text">{statusLabel(j.status)}</span>
+                    <StatusBadge tone={jobStatusTone(j.status)}>{statusLabel(j.status)}</StatusBadge>
                   </td>
                   <td>{formatDateTime(j.last_activity_at)}</td>
                 </tr>

@@ -77,8 +77,9 @@ describe('cancelled job is read-only', () => {
       expect(screen.queryByLabelText(/^Upload /)).toBeNull()
       expect(screen.queryByText(/^Reuse a verified/)).toBeNull()
       // Fees
+      expect(screen.queryByRole('button', { name: 'Edit job' })).toBeNull()
       expect(screen.queryByRole('button', { name: 'Add fee' })).toBeNull()
-      expect(screen.queryByRole('button', { name: /^Edit/ })).toBeNull()
+      expect(screen.queryByRole('button', { name: /^Edit(?! job)/ })).toBeNull()
       expect(screen.queryByRole('button', { name: /^Remove/ })).toBeNull()
       // Money
       expect(screen.queryByRole('button', { name: 'Record payment' })).toBeNull()
@@ -156,7 +157,7 @@ describe('completed job keeps today\'s behaviour', () => {
     renderApp('/jobs/21')
     expect(await screen.findByLabelText(/^Upload Aadhaar card/)).toBeTruthy()
     expect(await screen.findByRole('button', { name: 'Add fee' })).toBeTruthy()
-    expect(screen.getByRole('button', { name: /^Edit/ })).toBeTruthy()
+    expect(screen.getByRole('button', { name: /^Edit(?! job)/ })).toBeTruthy()
     expect(screen.getByRole('button', { name: /^Remove/ })).toBeTruthy()
     expect(await screen.findByRole('form', { name: 'Record a payment' })).toBeTruthy()
     expect(screen.queryByTestId('cancelled-banner')).toBeNull()

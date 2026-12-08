@@ -93,6 +93,7 @@ export function NotificationsPage() {
           {markAll.isPending ? 'Marking...' : 'Mark all as read'}
         </button>
       </div>
+      <p className="hint">Notifications tell you what has happened in the system. Reminders are vehicle dates you need to chase with the customer.</p>
       <p className="hint">
         Notifications appear here only; nothing is sent by SMS or email. They are marked as read, never deleted.
       </p>

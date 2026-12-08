@@ -101,7 +101,7 @@ describe('receipts list', () => {
       },
     })
     renderApp('/receipts?method=bitcoin&status=weird')
-    await screen.findByText(/No receipts yet/)
+    await screen.findByText('Receipts are created when a payment is recorded on a job.')
     expect(queries[0].get('method')).toBeNull()
     expect(queries[0].get('status')).toBeNull()
   })

@@ -94,7 +94,7 @@ function VehicleDetail() {
             <dd>{v.assigned_to?.name ?? 'Nobody yet'}</dd>
           </div>
           <div>
-            <dt>Reminder mobile</dt>
+            <dt>Reminder mobile number</dt>
             <dd>
               {v.contact_phone ?? 'Customer’s own number'}
               {v.contact_phone_source && <span className="hint"> ({sourceLabel(v.contact_phone_source)})</span>}

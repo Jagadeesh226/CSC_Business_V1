@@ -12,6 +12,7 @@ import { Field } from '../components/Field'
 import { FeesPanel } from '../components/FeesPanel'
 import { hasReceivedPayment, isCancelled, isClosed } from '../lib/jobs'
 import { ServicePicker } from '../components/ServicePicker'
+import { VehicleFormDialog } from '../components/VehicleFormDialog'
 import { ErrorNotice, Loading } from '../components/Status'
 import { useOnce } from '../lib/hooks'
 import { UnsavedWarning } from '../components/UnsavedWarning'
@@ -39,9 +40,9 @@ function Wizard({ onAnother }: { onAnother: () => void }) {
   const [createdId, setCreatedId] = useState<number | null>(null)
   const [uploading, setUploading] = useState(false)
   const [feeDraft, setFeeDraft] = useState(false)
-  const [addingService, setAddingService] = useState(false)
   const [touched, setTouched] = useState(false)
   const [confirmAnother, setConfirmAnother] = useState(false)
+  const [addingVehicle, setAddingVehicle] = useState(false)
   const once = useOnce()
   const createdHeading = useRef<HTMLHeadingElement>(null)
 
@@ -118,7 +119,6 @@ function Wizard({ onAnother }: { onAnother: () => void }) {
   const created = createdId !== null
   const beforeDirty =
     service !== null ||
-    addingService ||
     mobile.trim() !== '' ||
     titleText !== null ||
     dueDate !== '' ||
@@ -143,7 +143,7 @@ function Wizard({ onAnother }: { onAnother: () => void }) {
         <>
           <section className="card section" aria-labelledby="step-service">
             <h2 id="step-service">1. Service</h2>
-            <ServicePicker value={service} onChange={chooseService} onAddingDirty={setAddingService} />
+            <ServicePicker value={service} onChange={chooseService} />
             {touched && errors.service && (
               <p role="alert" className="field-error">
                 {errors.service}
@@ -180,9 +180,12 @@ function Wizard({ onAnother }: { onAnother: () => void }) {
                 {customer && vehicles.isPending && <Loading label="Loading vehicles..." />}
                 {customer && vehicles.isError && <ErrorNotice error={vehicles.error} onRetry={() => void vehicles.refetch()} />}
                 {customer && vehicles.data && vehicles.data.items.length === 0 && (
-                  <p className="notice notice-warning">
-                    This service needs a vehicle, but {customer.name} has none recorded yet. Adding vehicles comes in a later step.
-                  </p>
+                  <div className="notice notice-warning">
+                    <p style={{ margin: 0 }}>This service needs a vehicle, but {customer.name} has none recorded yet.</p>
+                    <button type="button" className="btn" style={{ marginTop: 8 }} onClick={() => setAddingVehicle(true)}>
+                      Add vehicle
+                    </button>
+                  </div>
                 )}
                 {customer && vehicles.data && vehicles.data.items.length > 0 && (
                   <Field label="Vehicle">
@@ -199,6 +202,13 @@ function Wizard({ onAnother }: { onAnother: () => void }) {
                     )}
                   </Field>
                 )}
+                {customer && vehicles.data && vehicles.data.items.length > 0 && (
+                  <p>
+                    <button type="button" className="btn" onClick={() => setAddingVehicle(true)}>
+                      Add vehicle
+                    </button>
+                  </p>
+                )}
               </>
             )}
           </section>
@@ -214,6 +224,20 @@ function Wizard({ onAnother }: { onAnother: () => void }) {
             </button>
           </div>
           </form>
+        {addingVehicle && customer && (
+        <VehicleFormDialog
+          mode={{ kind: 'create', customer: { id: customer.id, name: customer.name } }}
+          isAdmin={isAdmin}
+          meId={me.data?.id}
+          onClose={() => setAddingVehicle(false)}
+          onSaved={(v) => {
+            // The other fields stay as they are; only the vehicle list is refreshed and the new one chosen.
+            void qc.invalidateQueries({ queryKey: ['vehicles'] })
+            setVehicleId(String(v.id))
+            setAddingVehicle(false)
+          }}
+        />
+      )}
         </>
       )}
 
@@ -250,6 +274,7 @@ function Wizard({ onAnother }: { onAnother: () => void }) {
 
           <section className="card section" aria-labelledby="step-assign">
             <h2 id="step-assign">6. Assigned to</h2>
+            {!isAdmin && <p className="hint">You are assigned so you can keep working on it. An admin can change this.</p>}
             <AssigneesPanel job={j} isAdmin={isAdmin} />
           </section>
 
@@ -271,11 +296,11 @@ function Wizard({ onAnother }: { onAnother: () => void }) {
                 Add document
               </button>
               <Link className="btn" to={`/jobs/${j.id}`}>
-                Update status
+                Open job
               </Link>
-              <button type="button" className="btn" disabled aria-describedby="pay-note">
+              <Link className="btn" to={`/jobs/${j.id}#pay-heading`}>
                 Record payment
-              </button>
+              </Link>
               <button
                 type="button"
                 className="btn btn-primary"
@@ -299,9 +324,7 @@ function Wizard({ onAnother }: { onAnother: () => void }) {
                 </div>
               </div>
             )}
-            <p id="pay-note" className="hint">
-              Payments are recorded on the job page, once fees are added.
-            </p>
+            <p className="hint">Payments are recorded on the job page, once fees are added.</p>
           </section>
         </>
       )}

@@ -10,6 +10,8 @@ import { ConfirmDialog } from '../components/ConfirmDialog'
 import { Field } from '../components/Field'
 import { Pagination } from '../components/Pagination'
 import { Empty, ErrorNotice, Loading } from '../components/Status'
+import { StatusBadge } from '../components/StatusBadge'
+import { activeTone } from '../lib/statusTone'
 import { ResetPasswordDialog, UserFormDialog } from '../components/UserDialogs'
 
 type UserQuery = NonNullable<GetQuery<'/api/v1/users'>>
@@ -171,21 +173,21 @@ export function UsersPage() {
                     <td>{u.email}</td>
                     <td>{roleLabel(u.role)}</td>
                     <td>
-                      <span className="status-text">{u.is_active ? 'Active' : 'Inactive'}</span>
+                      <StatusBadge tone={activeTone(u.is_active)}>{u.is_active ? 'Active' : 'Inactive'}</StatusBadge>
                       {u.must_change_password && <span className="hint"> Must change password</span>}
                       {lockedUntil && <span className="status-text"> Sign-in locked until {formatTime(lockedUntil)}</span>}
                     </td>
                     <td>{formatDate(u.created_at)}</td>
                     <td>
-                      <button type="button" className="btn" onClick={() => setActing({ kind: 'edit', user: u })}>
+                      <button type="button" className="btn btn-quiet" onClick={() => setActing({ kind: 'edit', user: u })}>
                         Edit<span className="visually-hidden">: {u.name}</span>
                       </button>{' '}
-                      <button type="button" className="btn" onClick={() => setActing({ kind: 'reset', user: u })}>
+                      <button type="button" className="btn btn-quiet" onClick={() => setActing({ kind: 'reset', user: u })}>
                         Reset password<span className="visually-hidden">: {u.name}</span>
                       </button>{' '}
                       {lockedUntil && (
                         <>
-                          <button type="button" className="btn" disabled={unlock.isPending} onClick={() => unlock.mutate(u)}>
+                          <button type="button" className="btn btn-quiet" disabled={unlock.isPending} onClick={() => unlock.mutate(u)}>
                             Unlock sign-in<span className="visually-hidden">: {u.name}</span>
                           </button>{' '}
                         </>
@@ -193,12 +195,12 @@ export function UsersPage() {
                       {u.is_active ? (
                         // Deactivating yourself is refused by the server: no button.
                         !self && (
-                          <button type="button" className="btn btn-danger" onClick={() => setActing({ kind: 'deactivate', user: u })}>
+                          <button type="button" className="btn btn-quiet btn-danger" onClick={() => setActing({ kind: 'deactivate', user: u })}>
                             Deactivate<span className="visually-hidden">: {u.name}</span>
                           </button>
                         )
                       ) : (
-                        <button type="button" className="btn" onClick={() => setActing({ kind: 'reactivate', user: u })}>
+                        <button type="button" className="btn btn-quiet" onClick={() => setActing({ kind: 'reactivate', user: u })}>
                           Reactivate<span className="visually-hidden">: {u.name}</span>
                         </button>
                       )}

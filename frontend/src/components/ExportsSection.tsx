@@ -80,7 +80,7 @@ export function ExportsSection() {
   const items = list.data?.items ?? []
   return (
     <section className="section card" aria-labelledby="exports-heading">
-      <h2 id="exports-heading">Exports</h2>
+      <h2 id="exports-heading">Request an export</h2>
       <p className="hint">
         An Excel file is built in the background with what you may see. Aadhaar, PAN, chassis and engine numbers are masked. Limits: 3 exports waiting at a
         time, 20 a day, 50,000 rows each. You are notified when it is ready; the file is kept for 24 hours, then deleted. Only you can download it.

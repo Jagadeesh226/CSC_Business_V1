@@ -91,7 +91,7 @@ export function CustomerPicker({
           {matches.data.items.map((c) => (
             <li key={c.id} className="row-between">
               <span>
-                {c.name} · {c.phone_masked ?? 'no phone'} · customer ID {c.id}
+                {c.name} · {c.phone_masked ?? 'no mobile number'} · customer ID {c.id}
               </span>
               <button type="button" className="btn" onClick={() => onChange({ id: c.id, name: c.name, phone: c.phone_masked })}>
                 Use existing customer<span className="visually-hidden">: {c.name}</span>

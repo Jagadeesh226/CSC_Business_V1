@@ -1,22 +1,55 @@
+import type { IconName } from './components/Icon'
+
 export interface NavItem {
   to: string
   label: string
-  adminOnly?: boolean
+  icon: IconName
+  /** A different name for employees (the page is the same). */
+  employeeLabel?: string
 }
 
-export const NAV_ITEMS: NavItem[] = [
-  { to: '/', label: 'Dashboard' },
-  { to: '/customers', label: 'Customers' },
-  { to: '/jobs/new', label: 'New Job' },
-  { to: '/jobs', label: 'Jobs' },
-  { to: '/documents', label: 'Documents' },
-  { to: '/vehicles', label: 'Vehicles & Expiries' },
-  { to: '/reminders', label: 'Reminders' },
-  { to: '/notifications', label: 'Notifications' },
-  { to: '/receipts', label: 'Receipts' },
-  { to: '/reports', label: 'Reports & Exports' },
-  { to: '/services', label: 'Services', adminOnly: true },
-  { to: '/users', label: 'Users', adminOnly: true },
-  { to: '/audit-log', label: 'Audit log', adminOnly: true },
-  { to: '/background', label: 'Background work', adminOnly: true },
+export interface NavGroup {
+  heading: string
+  adminOnly?: boolean
+  items: NavItem[]
+}
+
+/** Shown as a filled button above the groups. */
+export const NEW_JOB_ITEM: NavItem = { to: '/jobs/new', label: 'New Job', icon: 'plus' }
+
+export const NAV_GROUPS: NavGroup[] = [
+  {
+    heading: 'Work',
+    items: [
+      { to: '/', label: 'Dashboard', icon: 'dashboard' },
+      { to: '/jobs', label: 'Jobs', icon: 'jobs' },
+      { to: '/documents', label: 'Documents to review', icon: 'documents' },
+    ],
+  },
+  {
+    heading: 'Records',
+    items: [
+      { to: '/customers', label: 'Customers', icon: 'customers' },
+      { to: '/vehicles', label: 'Vehicles & Expiries', icon: 'vehicle' },
+      { to: '/reminders', label: 'Reminders', icon: 'reminders' },
+      { to: '/notifications', label: 'Notifications', icon: 'bell' },
+    ],
+  },
+  {
+    heading: 'Money',
+    items: [
+      { to: '/receipts', label: 'Receipts', icon: 'receipts' },
+      { to: '/reports', label: 'Reports & Exports', employeeLabel: 'Exports', icon: 'reports' },
+    ],
+  },
+  {
+    heading: 'Admin',
+    adminOnly: true,
+    items: [
+      { to: '/services', label: 'Service catalogue', icon: 'services' },
+      { to: '/users', label: 'Users', icon: 'users' },
+      { to: '/audit-log', label: 'Audit log', icon: 'audit' },
+      { to: '/background', label: 'Background work', icon: 'background' },
+    ],
+  },
 ]

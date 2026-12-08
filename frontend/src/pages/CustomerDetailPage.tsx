@@ -18,6 +18,8 @@ import { JobsTable } from '../components/JobsTable'
 import { Pagination } from '../components/Pagination'
 import { VehicleFormDialog } from '../components/VehicleFormDialog'
 import { Empty, ErrorNotice, Loading } from '../components/Status'
+import { StatusBadge } from '../components/StatusBadge'
+import { documentStatusTone } from '../lib/statusTone'
 
 type TabKey = 'overview' | 'jobs' | 'documents' | 'vehicles' | 'receipts' | 'activity'
 const TABS: { key: TabKey; label: string; adminOnly?: boolean }[] = [
@@ -94,7 +96,7 @@ export function CustomerDetailPage() {
             <dd>{c.id}</dd>
           </div>
           <div>
-            <dt>Mobile</dt>
+            <dt>Mobile number</dt>
             <dd>{c.phone ?? '-'}</dd>
           </div>
         </dl>
@@ -257,7 +259,7 @@ function CustomerDocuments({ customerId }: { customerId: number }) {
                         ))}
                   </td>
                   <td>
-                    <span className="status-text">{documentStatusText(d.status, needsCheck(d))}</span>
+                    <StatusBadge tone={documentStatusTone(d.status, needsCheck(d))}>{documentStatusText(d.status, needsCheck(d))}</StatusBadge>
                     {d.archived_at && <span className="hint"> (archived)</span>}
                     {' '}
                     <Link to={reviewPath(d.id)}>
