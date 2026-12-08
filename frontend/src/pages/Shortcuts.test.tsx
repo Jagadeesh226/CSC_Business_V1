@@ -6,7 +6,7 @@ import { VehicleFormDialog } from '../components/VehicleFormDialog'
 
 afterEach(() => vi.unstubAllGlobals())
 
-const tileLink = (label: string) => within(screen.getByRole('main')).getByRole('link', { name: label }).getAttribute('href')
+const tileLink = (label: string) => within(screen.getByRole('main')).getByRole('link', { name: new RegExp(`^${label}: \\d+`) }).getAttribute('href')
 
 describe('dashboard links', () => {
   const queue = { ...emptyQueue, unassigned_jobs: 3, jobs_overpaid: 1 }
@@ -35,6 +35,16 @@ describe('dashboard links', () => {
     expect(tileLink('Submitted')).toBe('/jobs?status=submitted')
   })
 
+  it('puts the number (and the attention flag) in the link name', async () => {
+    stubFetch({ 'GET /api/v1/auth/me': adminUser, 'GET /api/v1/dashboard': dashboard, 'GET /api/v1/work-queue': queue })
+    renderApp('/')
+    await screen.findByText('Open jobs')
+    const main = within(screen.getByRole('main'))
+    expect(main.getByRole('link', { name: 'Overdue: 2, needs attention' })).toBeTruthy()
+    expect(main.getByRole('link', { name: 'Due today: 1' })).toBeTruthy()
+    expect(main.getByRole('link', { name: 'Documents to review: 5' })).toBeTruthy()
+  })
+
   it('leaves tiles without a matching list filter as plain numbers', async () => {
     stubFetch({ 'GET /api/v1/auth/me': adminUser, 'GET /api/v1/dashboard': dashboard, 'GET /api/v1/work-queue': queue })
     renderApp('/')
@@ -42,7 +52,7 @@ describe('dashboard links', () => {
     await screen.findByText('Open jobs')
     for (const label of ['Open jobs', 'Created today', 'Completed today', 'Completed this month', 'Vehicle readings to check', 'Lookups waiting for captcha']) {
       expect(screen.getByText(label), label).toBeTruthy()
-      expect(screen.queryByRole('link', { name: label }), label).toBeNull()
+      expect(screen.queryByRole('link', { name: new RegExp(`^${label}`) }), label).toBeNull()
     }
   })
 

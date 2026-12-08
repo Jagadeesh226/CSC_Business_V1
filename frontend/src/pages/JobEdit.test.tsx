@@ -133,7 +133,45 @@ describe('Edit job', () => {
   })
 })
 
+describe('Edit job: details', () => {
+  it('sends the notes exactly as typed, including inner spacing and line breaks', async () => {
+    const fn = stubFetch(routes(adminUser, makeJob(), { 'PATCH /api/v1/jobs/21': jsonResponse(200, makeJob()) }))
+    renderApp('/jobs/21')
+    await user.click(await screen.findByRole('button', { name: 'Edit job' }))
+    const dialog = await screen.findByRole('dialog')
+    await user.type(within(dialog).getByLabelText('Notes (optional)'), 'line one{Enter}  indented   line')
+    await user.click(within(dialog).getByRole('button', { name: 'Save changes' }))
+    await waitFor(() => expect(patchCalls(fn)).toHaveLength(1))
+    expect(patchCalls(fn)[0].description).toBe('line one\n  indented   line')
+  })
+
+  it('clears the saved notice after a few seconds', async () => {
+    stubFetch(routes(adminUser, makeJob(), { 'PATCH /api/v1/jobs/21': jsonResponse(200, makeJob()) }))
+    renderApp('/jobs/21')
+    await user.click(await screen.findByRole('button', { name: 'Edit job' }))
+    await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Save changes' }))
+    expect(await screen.findByText('Job details saved.')).toBeTruthy()
+    await waitFor(() => expect(screen.queryByText('Job details saved.')).toBeNull(), { timeout: 8000 })
+  }, 12000)
+
+  it('clears the saved notice when the next edit starts', async () => {
+    stubFetch(routes(adminUser, makeJob(), { 'PATCH /api/v1/jobs/21': jsonResponse(200, makeJob()) }))
+    renderApp('/jobs/21')
+    await user.click(await screen.findByRole('button', { name: 'Edit job' }))
+    await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Save changes' }))
+    await screen.findByText('Job details saved.')
+    await user.click(screen.getByRole('button', { name: 'Edit job' }))
+    expect(screen.queryByText('Job details saved.')).toBeNull()
+  })
+})
+
 describe('job page anchors', () => {
+  it('still opens the job when the address has a malformed hash', async () => {
+    stubFetch(routes(adminUser))
+    renderApp('/jobs/21#%E0')
+    expect(await screen.findByRole('heading', { name: /J-0021: RC renewal/ })).toBeTruthy()
+  })
+
   it('opens at the payments section when the link ends with #pay-heading', async () => {
     const scroll = vi.fn()
     Element.prototype.scrollIntoView = scroll

@@ -288,3 +288,10 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
 /* Login: same card and accent line as the app header. */
 .centered-page .card { border-top: 3px solid var(--color-accent); }
 .centered-page h1 { color: var(--color-primary); }
+
+/* Keep the focus ring on hover, and the New Job icon readable on its blue button. */
+.btn:hover:focus-visible, .btn-primary:hover:focus-visible, .btn-quiet:hover:focus-visible { box-shadow: var(--focus-ring); }
+.header .btn:hover:focus-visible { box-shadow: 0 0 0 3px var(--color-primary), 0 0 0 5px #ffffff; }
+.nav a.nav-new-job-link .icon, .nav a.nav-new-job-link[aria-current='page'] .icon { color: inherit; }
+.badge { max-width: 100%; }
+@media (max-width: 480px) { .badge { white-space: normal; } }

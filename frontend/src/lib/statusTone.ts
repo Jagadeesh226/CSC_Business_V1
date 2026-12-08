@@ -37,5 +37,5 @@ export function checklistStateTone(state: string): Tone {
 }
 
 export function activeTone(isActive: boolean): Tone {
-  return isActive ? 'success' : 'danger'
+  return isActive ? 'success' : 'neutral'
 }

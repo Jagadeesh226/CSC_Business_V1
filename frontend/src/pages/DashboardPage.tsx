@@ -30,7 +30,15 @@ function Tiles({ tiles }: { tiles: TileData[] }) {
           <span className="tile-icon">
             <Icon name={t.icon} />
           </span>
-          <span className="label">{t.to ? <Link to={t.to}>{t.label}</Link> : t.label}</span>
+          <span className="label">
+            {t.to ? (
+              <Link to={t.to} aria-label={`${t.label}: ${t.value}${t.attention && t.value > 0 ? ', needs attention' : ''}`}>
+                {t.label}
+              </Link>
+            ) : (
+              t.label
+            )}
+          </span>
           {t.attention && t.value > 0 && <span className="label"> (needs attention)</span>}
         </li>
       ))}

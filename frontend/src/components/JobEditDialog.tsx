@@ -36,7 +36,7 @@ export function JobEditDialog({ job, onClose, onSaved }: { job: Job; onClose: ()
         body: {
           title: title.trim(),
           due_date: dueDate || null,
-          description: notes.trim() || null,
+          description: notes.trim() === '' ? null : notes,
           ...(showVehicle ? { vehicle_id: vehicleId ? Number(vehicleId) : null } : {}),
         },
       }),

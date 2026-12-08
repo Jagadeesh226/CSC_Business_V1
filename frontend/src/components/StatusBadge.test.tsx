@@ -33,7 +33,7 @@ describe('StatusBadge', () => {
     expect(checklistStateTone('missing')).toBe('warning')
     expect(checklistStateTone('rejected')).toBe('danger')
     expect(activeTone(true)).toBe('success')
-    expect(activeTone(false)).toBe('danger')
+    expect(activeTone(false)).toBe('neutral')
   })
 })
 

@@ -30,6 +30,7 @@ function FormDialog({
   wide,
   submitLabel,
   cancelLabel = 'Cancel',
+  submitDisabled = false,
   pending,
   error,
   hideError,
@@ -41,6 +42,7 @@ function FormDialog({
   wide?: boolean
   submitLabel: string
   cancelLabel?: string
+  submitDisabled?: boolean
   pending: boolean
   error: unknown
   hideError?: boolean
@@ -58,7 +60,7 @@ function FormDialog({
         {children}
         <Failure error={error} hide={hideError} />
         <div className="actions">
-          <button type="submit" className="btn btn-primary" disabled={pending}>
+          <button type="submit" className="btn btn-primary" disabled={pending || submitDisabled}>
             {pending ? 'Saving...' : submitLabel}
           </button>
           <button type="button" className="btn" onClick={onClose} disabled={pending}>
@@ -235,6 +237,19 @@ export function ServiceDialog({
     onError: (err) => fromServer(err, conflictField),
   })
 
+  /** The active service with this name and category, if one exists. */
+  const findSameService = async (): Promise<Service | 'switched-off' | null> => {
+    try {
+      const all = await api.get('/api/v1/services')
+      const matches = all.filter((s) => s.category.id === Number(categoryId) && s.name.trim().toLowerCase() === name.trim().toLowerCase())
+      const active = matches.find((s) => s.is_active)
+      if (active) return active
+      return matches.length > 0 ? 'switched-off' : null
+    } catch {
+      return null
+    }
+  }
+
   const createAndAddDocuments = async (finalCode: string) => {
     if (busy.current) return
     busy.current = true
@@ -258,9 +273,20 @@ export function ServiceDialog({
             },
           })
         } catch (err) {
-          fromServer(err, conflictField)
-          setCreateError(err)
-          return
+          // A 409 may mean an earlier try saved this very service and its answer was lost.
+          // Reuse an active service with the same name and category rather than strand the documents.
+          const same = err instanceof ApiError && err.status === 409 ? await findSameService() : null
+          if (same === 'switched-off') {
+            setErrors({ name: 'A service with this name exists but is switched off. Switch it on in the Service catalogue, or use another name.' })
+            setCreateError(null)
+            return
+          }
+          if (!same) {
+            fromServer(err, conflictField)
+            setCreateError(err)
+            return
+          }
+          svc = same
         }
         setCreated(svc)
         // A saved service must show in the lists even if a document fails below.
@@ -284,7 +310,9 @@ export function ServiceDialog({
           })
           done.add(t.id)
         } catch (err) {
-          failures.push(`${t.name} (${err instanceof ApiError ? err.message : 'Something went wrong'})`)
+          // "Already lists this document type" means an earlier try saved it and its answer was lost.
+          if (err instanceof ApiError && err.status === 409 && /already lists/i.test(err.message)) done.add(t.id)
+          else failures.push(`${t.name} (${err instanceof ApiError ? err.message : 'Something went wrong'})`)
         }
       }
       setAdded([...done])
@@ -340,6 +368,7 @@ export function ServiceDialog({
       submitLabel={service ? 'Save changes' : partial ? 'Try again' : 'Add service'}
       cancelLabel={partial ? 'Close' : 'Cancel'}
       pending={isPending}
+      submitDisabled={!service && !locked && (docTypes.isPending || docTypes.isError)}
       error={error}
       hideError={Object.keys(errors).length > 0}
       onSubmit={submit}

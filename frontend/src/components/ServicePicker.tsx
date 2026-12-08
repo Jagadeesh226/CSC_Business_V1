@@ -20,7 +20,9 @@ export function ServicePicker({
   const services = useQuery({
     queryKey: ['services', 'active'],
     queryFn: () => api.get('/api/v1/services', { query: { active: true } }),
-    staleTime: 5 * 60 * 1000,
+    // A service added in another tab (the catalogue link) appears when this tab is shown again.
+    staleTime: 0,
+    refetchOnWindowFocus: true,
   })
   const categories = useQuery({
     queryKey: ['service-categories', 'active'],
@@ -80,7 +82,7 @@ export function ServicePicker({
         <p className="hint">
           Service not listed?{' '}
           <a href="/services" target="_blank" rel="noopener">
-            Add it in the Service catalogue.
+            Add it in the Service catalogue.<span className="visually-hidden"> (opens in a new tab)</span>
           </a>
         </p>
       )}

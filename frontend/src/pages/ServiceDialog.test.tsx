@@ -30,7 +30,7 @@ const types = [docType(11, 'Aadhaar card'), docType(12, 'Photo'), docType(13, 'O
 interface Opts {
   types?: unknown[]
   categories?: unknown[]
-  postService?: () => Response | undefined
+  postService?: (n: number, list: Record<string, unknown>[], created: Record<string, unknown>) => Response | undefined
   postRequirement?: (body: Record<string, unknown>) => Response | undefined
 }
 
@@ -38,14 +38,15 @@ function setup(opts: Opts = {}) {
   const serviceBodies: Record<string, unknown>[] = []
   const reqBodies: Record<string, unknown>[] = []
   const created = { ...service, id: 9, name: 'Passport photo', code: 'PASSPORT_PHOTO' }
+  const list: Record<string, unknown>[] = [service]
   stubFetch({
     'GET /api/v1/auth/me': adminUser,
     'GET /api/v1/service-categories': opts.categories ?? [category],
-    'GET /api/v1/services': [service],
+    'GET /api/v1/services': () => jsonResponse(200, list),
     'GET /api/v1/document-types': opts.types ?? types,
     'POST /api/v1/services': (_u: URL, init: RequestInit) => {
       serviceBodies.push(JSON.parse(String(init.body)))
-      return opts.postService?.() ?? jsonResponse(201, created)
+      return opts.postService?.(serviceBodies.length, list, created) ?? jsonResponse(201, created)
     },
     'POST /api/v1/services/9/document-requirements': (_u: URL, init: RequestInit) => {
       const body = JSON.parse(String(init.body))
@@ -193,6 +194,85 @@ describe('Services: add service with documents', () => {
     const dialog = await screen.findByRole('dialog', { name: 'Add a service' })
     expect(await within(dialog).findByText('No document types yet. Add one on the Document types tab.')).toBeTruthy()
     expect(within(dialog).getByText('No categories yet. Add one on the Categories tab first.')).toBeTruthy()
+  })
+})
+
+describe('Services: recovering from a lost reply', () => {
+  it('reuses the service that an earlier try saved, and still posts the ticked documents', async () => {
+    const { serviceBodies, reqBodies } = setup({
+      postService: (n, list, created) => {
+        if (n !== 1) return jsonResponse(409, { detail: 'A service with this code already exists.' })
+        // The server saved it, but the answer never arrived.
+        list.push(created)
+        throw new TypeError('network down')
+      },
+    })
+    renderApp('/services')
+    const dialog = await openDialog()
+    await fill(dialog)
+    await user.click(within(dialog).getByLabelText('Photo'))
+    await user.click(within(dialog).getByRole('button', { name: 'Add service' }))
+    await within(dialog).findByRole('alert')
+    await user.click(within(dialog).getByRole('button', { name: 'Add service' }))
+    expect(await screen.findByRole('heading', { name: 'Passport photo' })).toBeTruthy()
+    expect(serviceBodies).toHaveLength(2)
+    expect(reqBodies).toEqual([{ document_type_id: 12, is_required: true, allow_multiple: false, description: null, sort_order: 20 }])
+  })
+
+  it('does not reuse a switched-off service with that name, and says so at the name field', async () => {
+    const { reqBodies } = setup({
+      postService: (_n, list, created) => {
+        list.push({ ...created, is_active: false })
+        return jsonResponse(409, { detail: 'A service with this name already exists.' })
+      },
+    })
+    renderApp('/services')
+    const dialog = await openDialog()
+    await fill(dialog)
+    await user.click(within(dialog).getByLabelText('Photo'))
+    await user.click(within(dialog).getByRole('button', { name: 'Add service' }))
+    expect(await within(dialog).findByText(/exists but is switched off/)).toBeTruthy()
+    expect(reqBodies).toHaveLength(0)
+  })
+
+  it('counts a document the server already lists as added when Try again meets a 409', async () => {
+    let first = true
+    const { reqBodies } = setup({
+      postRequirement: (b) => {
+        if (b.document_type_id !== 12) return undefined
+        if (first) {
+          first = false
+          return jsonResponse(500, { detail: 'Boom' }) // the server saved it, but this answer is an error
+        }
+        return jsonResponse(409, { detail: 'This service already lists this document type.' })
+      },
+    })
+    renderApp('/services')
+    const dialog = await openDialog()
+    await fill(dialog)
+    await user.click(within(dialog).getByLabelText('Photo'))
+    await user.click(within(dialog).getByRole('button', { name: 'Add service' }))
+    await within(dialog).findByText(/was saved, but these documents were not added/)
+    await user.click(within(dialog).getByRole('button', { name: 'Try again' }))
+    expect(await screen.findByRole('heading', { name: 'Passport photo' })).toBeTruthy()
+    expect(reqBodies.map((b) => b.document_type_id)).toEqual([12, 12])
+  })
+
+  it('cannot save while the document types failed to load', async () => {
+    const { serviceBodies } = setup()
+    stubFetch({
+      'GET /api/v1/auth/me': adminUser,
+      'GET /api/v1/service-categories': [category],
+      'GET /api/v1/services': [service],
+      'GET /api/v1/document-types': jsonResponse(500, { detail: 'Could not load.' }),
+    })
+    renderApp('/services')
+    await user.click(await screen.findByRole('button', { name: 'Add service' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Add a service' })
+    await within(dialog).findByText('Could not load.')
+    const save = within(dialog).getByRole('button', { name: 'Add service' }) as HTMLButtonElement
+    expect(save.disabled).toBe(true)
+    expect(serviceBodies).toHaveLength(0)
   })
 })
 

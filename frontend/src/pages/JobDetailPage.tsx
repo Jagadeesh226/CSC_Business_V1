@@ -29,12 +29,23 @@ export function JobDetailPage() {
   })
   const [editing, setEditing] = useState(false)
   const [saved, setSaved] = useState(false)
+  useEffect(() => {
+    if (!saved) return
+    const t = setTimeout(() => setSaved(false), 6000)
+    return () => clearTimeout(t)
+  }, [saved])
   // A link such as /jobs/21#pay-heading scrolls to that section once the job has loaded.
   const { hash } = useLocation()
   const loaded = job.isSuccess
   useEffect(() => {
     if (!loaded || !hash) return
-    const el = document.getElementById(decodeURIComponent(hash.slice(1)))
+    let id = hash.slice(1)
+    try {
+      id = decodeURIComponent(id)
+    } catch {
+      // A malformed address: use the text as it is.
+    }
+    const el = document.getElementById(id)
     el?.scrollIntoView?.()
     el?.focus()
   }, [loaded, hash])
@@ -80,7 +91,10 @@ export function JobDetailPage() {
             {j.job_number}: {j.title}
           </h1>
           {!readOnly && (
-            <button type="button" className="btn" onClick={() => setEditing(true)}>
+            <button type="button" className="btn" onClick={() => {
+                setSaved(false)
+                setEditing(true)
+              }}>
               Edit job
             </button>
           )}
