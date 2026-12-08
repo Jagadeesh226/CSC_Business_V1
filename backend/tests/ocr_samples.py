@@ -1,0 +1,237 @@
+"""Synthetic, FAKE document images for the local OCR engine tests.
+
+Every name, number and address here is made up. The layouts only imitate
+the general arrangement of each card type (labels, order), drawn with
+Pillow's bundled font so the images are the same on every machine.
+"""
+
+import io
+import random
+
+import segno
+from PIL import Image, ImageDraw, ImageFont
+
+from app.services.integration import aadhaar_qr
+from app.services.integration.ocr_validators import verhoeff_digit
+
+FAKE_AADHAAR = "2345 6789 012" + verhoeff_digit("23456789012")
+FAKE_AADHAAR_DIGITS = FAKE_AADHAAR.replace(" ", "")
+FAKE_PAN = "ABCPV1234K"
+FAKE_DL = "KA01 20190001234"
+FAKE_REG = "KA01AB1234"
+FAKE_CHASSIS = "MA3FJEB1S00123456"
+FAKE_ENGINE = "K12MN1234567"
+
+QR_FIELDS = {
+    "indicator": "3",
+    "reference_id": FAKE_AADHAAR_DIGITS[-4:] + "20260101120000123",
+    "name": "Asha Verma",
+    "dob": "14-08-1991",
+    "gender": "F",
+    "care_of": "D/O Ramesh Verma",
+    "district": "Bengaluru Urban",
+    "landmark": "Near Lake Park",
+    "house": "12",
+    "location": "MG Layout",
+    "pincode": "560001",
+    "post_office": "Shanthinagar",
+    "state": "Karnataka",
+    "street": "2nd Cross",
+    "sub_district": "Bengaluru South",
+    "vtc": "Bengaluru",
+}
+
+
+def font(size: int = 34):
+    return ImageFont.load_default(size=size)
+
+
+def card(
+    lines: list[str], size=(1000, 630), top=40, gap=70, fsize=34, ink=(20, 20, 20)
+) -> Image.Image:
+    image = Image.new("RGB", size, (250, 250, 245))
+    draw = ImageDraw.Draw(image)
+    draw.rectangle([0, 0, size[0], 18], fill=(230, 120, 40))
+    for i, text in enumerate(lines):
+        draw.text((40, top + gap * i), text, fill=ink, font=font(fsize))
+    return image
+
+
+def png(image: Image.Image) -> bytes:
+    out = io.BytesIO()
+    image.save(out, format="PNG")
+    return out.getvalue()
+
+
+def jpeg(image: Image.Image, exif_orientation: int | None = None) -> bytes:
+    out = io.BytesIO()
+    exif = Image.Exif()
+    if exif_orientation:
+        exif[0x0112] = exif_orientation
+    image.save(out, format="JPEG", quality=92, exif=exif)
+    return out.getvalue()
+
+
+def aadhaar_front(number: str = FAKE_AADHAAR) -> Image.Image:
+    return card(
+        [
+            "GOVERNMENT OF INDIA",
+            "",
+            "Asha Verma",
+            "DOB: 14/08/1991",
+            "FEMALE",
+            "",
+            number,
+        ]
+    )
+
+
+def aadhaar_back() -> Image.Image:
+    return card(
+        [
+            "Unique Identification Authority of India",
+            "Address:",
+            "D/O Ramesh Verma, 12, 2nd Cross,",
+            "MG Layout, Bengaluru,",
+            "Karnataka - 560001",
+            "",
+            FAKE_AADHAAR,
+        ]
+    )
+
+
+def secure_qr_number(
+    fields: dict | None = None, version: str | None = "V2", photo_bytes: int = 0
+) -> str:
+    """``photo_bytes``: a random (fixed seed) fake photo of that size, to make
+    a QR as large as real ones."""
+    extra = {}
+    if photo_bytes:
+        extra["photo"] = random.Random(7).randbytes(photo_bytes)
+    return aadhaar_qr.encode_for_tests(fields or QR_FIELDS, version=version, **extra)
+
+
+def with_qr(
+    image: Image.Image, number: str, box: int = 560, error: str = "m"
+) -> Image.Image:
+    """A copy of ``image`` widened with the QR on the right."""
+    qr = segno.make(number, mode="numeric", error=error, micro=False)
+    buf = io.BytesIO()
+    qr.save(buf, kind="png", scale=1, border=4)
+    code = Image.open(buf).convert("RGB")
+    code = code.resize((box, box), Image.Resampling.NEAREST)
+    out = Image.new(
+        "RGB", (image.width + box + 40, max(image.height, box + 40)), "white"
+    )
+    out.paste(image, (0, 0))
+    out.paste(code, (image.width + 20, 20))
+    return out
+
+
+def pan_card(ink=(20, 20, 20)) -> Image.Image:
+    return card(
+        ink=ink,
+        lines=[
+            "INCOME TAX DEPARTMENT     GOVT. OF INDIA",
+            "Permanent Account Number Card",
+            FAKE_PAN,
+            "Name",
+            "ASHA VERMA",
+            "Father's Name",
+            "RAMESH VERMA",
+            "Date of Birth",
+            "14/08/1991",
+        ],
+        size=(1000, 720),
+        gap=72,
+    )
+
+
+def dl_card() -> Image.Image:
+    return card(
+        [
+            "Indian Union Driving Licence",
+            "Issued by Karnataka",
+            f"DL No: {FAKE_DL}",
+            "Name: Asha Verma",
+            "Date of Birth: 14-08-1991",
+            "Issue Date: 05-03-2019",
+            "Valid Till: 04-03-2039",
+        ]
+    )
+
+
+def rc_card(ink=(20, 20, 20)) -> Image.Image:
+    return card(
+        ink=ink,
+        lines=[
+            "Certificate of Registration",
+            f"Regn. No: {FAKE_REG}",
+            "Owner Name: Asha Verma",
+            f"Chassis No: {FAKE_CHASSIS}",
+            f"Engine No: {FAKE_ENGINE}",
+            "Vehicle Class: MOTOR CAR (LMV)",
+            "Regn. Date: 10-01-2020",
+        ],
+    )
+
+
+def pdf(images: list[Image.Image]) -> bytes:
+    out = io.BytesIO()
+    images[0].save(
+        out, format="PDF", save_all=True, append_images=images[1:], resolution=150
+    )
+    return out.getvalue()
+
+
+def labelled_card(title: str, rows: list[tuple[str, str]]) -> Image.Image:
+    """Like the trial's sample cards: "Label:" on the left, the value at
+    x=330 (a long value may wrap onto following lines), and a pale diagonal
+    "SAMPLE" watermark across the values."""
+    image = Image.new("RGB", (1000, 640), "white")
+    draw = ImageDraw.Draw(image)
+    draw.rectangle([8, 8, 991, 631], outline="#555555", width=4)
+    draw.rectangle([8, 8, 991, 90], fill="#b00020")
+    draw.text((30, 26), "SAMPLE - NOT A REAL DOCUMENT", fill="white", font=font(38))
+    draw.text((30, 110), title, fill="#111111", font=font(40))
+    y = 220
+    for label, value in rows:
+        if label:
+            draw.text((30, y), label + ":", fill="#555555", font=font(26))
+        draw.text((330, y), value, fill="#111111", font=font(30))
+        y += 60
+    mark = Image.new("RGBA", image.size, (0, 0, 0, 0))
+    ImageDraw.Draw(mark).text(
+        (120, 300), "SAMPLE", fill=(176, 0, 32, 60), font=font(200)
+    )
+    return Image.alpha_composite(image.convert("RGBA"), mark.rotate(20)).convert("RGB")
+
+
+def transparent_card() -> Image.Image:
+    """Dark text on a fully transparent background (a cropped scan)."""
+    image = Image.new("RGBA", (1000, 400), (0, 0, 0, 0))
+    draw = ImageDraw.Draw(image)
+    draw.text((40, 60), f"Regn. No: {FAKE_REG}", fill=(10, 10, 10, 255), font=font(36))
+    draw.text(
+        (40, 160), f"Chassis No: {FAKE_CHASSIS}", fill=(10, 10, 10, 255), font=font(36)
+    )
+    return image
+
+
+FADED_INK = (208, 208, 208)  # a faded thermal slip or light photocopy
+
+
+def photo_like(image: Image.Image, seed: int = 3) -> Image.Image:
+    """Blurred, noisy, slightly dim: like a quick phone photo."""
+    from PIL import ImageFilter
+
+    rng = random.Random(seed)
+    blurred = image.filter(ImageFilter.GaussianBlur(1.4)).convert("L")
+    noisy = blurred.point(lambda v: v)
+    pixels = noisy.load()
+    for y in range(noisy.height):
+        for x in range(noisy.width):
+            pixels[x, y] = max(
+                0, min(255, int(pixels[x, y] * 0.9) + rng.randint(-28, 28))
+            )
+    return noisy.convert("RGB")

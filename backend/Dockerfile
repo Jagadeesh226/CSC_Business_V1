@@ -30,6 +30,12 @@ COPY alembic.ini ./
 COPY migrations ./migrations
 COPY app ./app
 
+# Local OCR (OCR_PROVIDER=local): the model files come inside the rapidocr
+# wheel, which uv installed from uv.lock with its hash checked. Check the
+# models' own SHA-256 now, at build time, so a bad image fails to build;
+# nothing is ever downloaded when the container runs.
+RUN python -c "from app.services.integration import ocr_local; ocr_local.verify_models()"
+
 # Run as an unprivileged user; documents live on a mounted volume.
 RUN useradd --system --uid 10001 --no-create-home --home-dir /app crm \
     && mkdir -p /data/documents \
