@@ -2,13 +2,14 @@
 
 Every provider turns a file plus the list of fields a document type wants
 into an ``OcrOutput``: raw text and, per field, a value and a confidence
-(0..1). The real provider is chosen by the owner after testing candidates on
-their own sample documents (sending identity documents to a cloud service
-needs a legal/privacy review first).
+(0..1).
 
 ``OCR_PROVIDER`` must be set explicitly; when it is not, documents are not
-sent to OCR at all (they wait for manual review). ``fake`` is for
-development and tests only: it trusts instructions embedded in the file.
+sent to OCR at all (they wait for manual review).
+- ``local``: the real engine, entirely on this machine (``ocr_local``);
+  owner decision: no cloud OCR provider, now or later.
+- ``fake``: development and tests only; it trusts instructions embedded in
+  the file.
 
 Provider errors:
 - ``OcrTemporaryError``: try again later (service busy, network) -> retried.
@@ -60,8 +61,11 @@ class OcrProvider(Protocol):
         content_type: str,
         fields: list[FieldSpec],
         timeout_seconds: float,
+        document_type_code: str | None = None,
     ) -> OcrOutput:
-        """Must give up (OcrTemporaryError) after ``timeout_seconds``."""
+        """Must give up (OcrTemporaryError) after ``timeout_seconds``.
+        ``document_type_code`` (e.g. "AADHAAR") lets a provider use the
+        right field readers; providers may ignore it."""
         ...
 
 
@@ -84,6 +88,7 @@ class FakeOcrProvider:
         content_type: str,
         fields: list[FieldSpec],
         timeout_seconds: float = 60,
+        document_type_code: str | None = None,
     ) -> OcrOutput:
         script: dict = {}
         start = data.find(self.MARKER)
@@ -112,7 +117,14 @@ class FakeOcrProvider:
         )
 
 
-_PROVIDERS = {"fake": FakeOcrProvider}
+def _local_provider():
+    # Imported on first use: the API process never loads the OCR engine.
+    from app.services.integration.ocr_local import LocalOcrProvider
+
+    return LocalOcrProvider()
+
+
+_PROVIDERS = {"fake": FakeOcrProvider, "local": _local_provider}
 
 
 def configured() -> bool:

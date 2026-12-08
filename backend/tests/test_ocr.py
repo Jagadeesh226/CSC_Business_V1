@@ -799,3 +799,79 @@ def test_maintenance_recovers_documents_the_hook_missed(committed):
     assert _doc_status(factory, doc_id) == "needs_review"
     with factory() as session:
         assert session.scalar(select(OcrResult)).failure_reason == "Timed out."
+
+
+# ---------- the real local engine, end to end ----------
+
+
+def test_local_engine_reads_an_uploaded_aadhaar_end_to_end(
+    client, job, db_session, monkeypatch, caplog
+):
+    """OCR_PROVIDER=local: upload a synthetic (fake) Aadhaar card with its
+    Secure QR, run the task with the real engine, and read the result."""
+    import ocr_samples
+
+    monkeypatch.setenv("OCR_PROVIDER", "local")
+    image = ocr_samples.with_qr(
+        ocr_samples.aadhaar_front(), ocr_samples.secure_qr_number()
+    )
+    doc = upload_aadhaar(client, job, ocr_samples.png(image))
+
+    outcome = run_ocr(db_session, doc["id"])
+
+    assert outcome == {
+        "document_id": doc["id"],
+        "version": 1,
+        "fields": 4,
+        "missing": 0,
+        "low_confidence": 0,
+    }
+    result = db_session.scalar(
+        select(OcrResult).where(OcrResult.document_id == doc["id"])
+    )
+    assert result.provider == "local"
+    assert result.confidences == {
+        "name": 0.99,
+        "aadhaar_number": 0.99,
+        "date_of_birth": 0.99,
+        "address": 0.99,
+    }
+    revealed = client.get(f"{API}/documents/{doc['id']}/ocr?reveal=true").json()
+    values = {f["key"]: f["value"] for f in revealed["fields"]}
+    assert values["aadhaar_number"] == ocr_samples.FAKE_AADHAAR
+    assert values["name"] == "Asha Verma"
+    assert values["date_of_birth"] == "1991-08-14"
+    masked = client.get(f"{API}/documents/{doc['id']}/ocr").json()
+    number = next(f for f in masked["fields"] if f["key"] == "aadhaar_number")
+    assert number["value"] == "**** **** " + ocr_samples.FAKE_AADHAAR[-4:]
+    # Nothing read appears in the logs, the task result or the audit log.
+    for secret in (ocr_samples.FAKE_AADHAAR, "Asha", "1991"):
+        assert secret not in caplog.text
+        assert secret not in json.dumps(outcome)
+    for entry in db_session.scalars(select(AuditLog)):
+        assert "Asha" not in (entry.details or "")
+
+
+def test_rc_reader_is_chosen_by_vehicle_role(db_session):
+    """Whatever the owner named the RC type's code, its vehicle role picks
+    the RC reader (review S-5)."""
+    from types import SimpleNamespace
+
+    rc = DocumentType(
+        code="VEHICLE_PAPERS",
+        name="Vehicle papers",
+        vehicle_role="registration_certificate",
+        ocr_fields=[{"key": "registration_number", "label": "Registration"}],
+    )
+    pan = DocumentType(code="PAN_CARD", name="PAN card", ocr_fields=[])
+    db_session.add_all([rc, pan])
+    db_session.flush()
+
+    def code(type_id):
+        return ocr_handler.type_code(
+            db_session, SimpleNamespace(document_type_id=type_id)
+        )
+
+    assert code(rc.id) == "RC"
+    assert code(pan.id) == "PAN_CARD"  # the provider reads it as PAN
+    assert code(None) is None
