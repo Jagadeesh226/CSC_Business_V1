@@ -23,16 +23,13 @@ def _escape_like(value: str) -> str:
     return value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
 
 
-def list_customers(
-    db: Session,
+def search_conditions(
     *,
-    offset: int,
-    limit: int,
     name_query: str | None,
     phone_digits: str | None,
     registration_key: str | None = None,
     vehicles_visible_to: int | None = None,
-) -> tuple[list[Customer], int]:
+) -> list[ColumnElement[bool]]:
     """Search either by name or by phone digits, never both at once. A name
     query that looks like a registration number also finds the customers
     owning a matching vehicle."""
@@ -58,6 +55,25 @@ def list_customers(
             conditions.append(func.right(_phone_digits(), 10) == phone_digits[-10:])
         else:
             conditions.append(_phone_digits().like(f"%{phone_digits}%"))
+    return conditions
+
+
+def list_customers(
+    db: Session,
+    *,
+    offset: int,
+    limit: int,
+    name_query: str | None,
+    phone_digits: str | None,
+    registration_key: str | None = None,
+    vehicles_visible_to: int | None = None,
+) -> tuple[list[Customer], int]:
+    conditions = search_conditions(
+        name_query=name_query,
+        phone_digits=phone_digits,
+        registration_key=registration_key,
+        vehicles_visible_to=vehicles_visible_to,
+    )
     total = db.scalar(select(func.count()).select_from(Customer).where(*conditions))
     customers = db.scalars(
         select(Customer)

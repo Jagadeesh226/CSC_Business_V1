@@ -1,12 +1,15 @@
-import { useState } from 'react'
+import { Fragment, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { api } from '../lib/api'
-import { formatDate } from '../lib/format'
+import { formatDate, formatMoney } from '../lib/format'
 import { KEEP_INPUT, debounceConfig, useDebounced, useTypedText } from '../lib/hooks'
 import { CustomerForm } from '../components/CustomerForm'
+import { hasBalance } from '../lib/dues'
 import { Field } from '../components/Field'
+import { CustomerDueJobs, EyeIcon } from '../components/DueJobs'
 import { Pagination } from '../components/Pagination'
+import { PendingPayments } from '../components/PendingPayments'
 import { Empty, ErrorNotice, Loading } from '../components/Status'
 
 const PAGE_SIZE = 20
@@ -19,6 +22,7 @@ export function CustomersPage() {
   const [text, setText] = useTypedText()
   const urlSearch = useDebounced(text.trim(), debounceConfig.ms)
   const [creating, setCreating] = useState(false)
+  const [openDue, setOpenDue] = useState<number | null>(null)
 
   const list = useQuery({
     queryKey: ['customers', { search: urlSearch, page }],
@@ -46,11 +50,14 @@ export function CustomersPage() {
     <div>
       <div className="page-head">
         <h1>Customers</h1>
-        {!creating && (
-          <button type="button" className="btn btn-primary" onClick={() => setCreating(true)}>
-            New customer
-          </button>
-        )}
+        <div className="actions">
+          <PendingPayments />
+          {!creating && (
+            <button type="button" className="btn btn-primary" onClick={() => setCreating(true)}>
+              New customer
+            </button>
+          )}
+        </div>
       </div>
 
       {creating && (
@@ -88,19 +95,50 @@ export function CustomersPage() {
                   <th scope="col">Name</th>
                   <th scope="col">Mobile</th>
                   <th scope="col">Added</th>
+                  <th scope="col">Balance</th>
                 </tr>
               </thead>
               <tbody>
-                {list.data.items.map((c) => (
-                  <tr key={c.id}>
-                    <td>{c.id}</td>
-                    <td>
-                      <Link to={`/customers/${c.id}`}>{c.name}</Link>
-                    </td>
-                    <td>{c.phone_masked ?? '-'}</td>
-                    <td>{formatDate(c.created_at)}</td>
-                  </tr>
-                ))}
+                {list.data.items.map((c) => {
+                  const due = hasBalance(c.balance_due)
+                  const expanded = due && openDue === c.id
+                  return (
+                    <Fragment key={c.id}>
+                      <tr>
+                        <td>{c.id}</td>
+                        <td>
+                          <Link to={`/customers/${c.id}`}>{c.name}</Link>
+                        </td>
+                        <td>{c.phone_masked ?? '-'}</td>
+                        <td>{formatDate(c.created_at)}</td>
+                        <td>
+                          {due && (
+                            <span className="due-cell">
+                              <span>{formatMoney(c.balance_due)} due</span>
+                              <button
+                                type="button"
+                                className="btn btn-icon"
+                                aria-label={`${expanded ? 'Hide' : 'Show'} pending payment for ${c.name}`}
+                                aria-expanded={expanded}
+                                aria-controls={`due-row-${c.id}`}
+                                onClick={() => setOpenDue(expanded ? null : c.id)}
+                              >
+                                <EyeIcon />
+                              </button>
+                            </span>
+                          )}
+                        </td>
+                      </tr>
+                      {expanded && (
+                        <tr id={`due-row-${c.id}`}>
+                          <td colSpan={5}>
+                            <CustomerDueJobs customerId={c.id} name={c.name} />
+                          </td>
+                        </tr>
+                      )}
+                    </Fragment>
+                  )
+                })}
               </tbody>
             </table>
           </div>

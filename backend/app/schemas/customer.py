@@ -1,5 +1,6 @@
 import re
 from datetime import datetime
+from decimal import Decimal
 from typing import Annotated
 
 from pydantic import (
@@ -77,6 +78,11 @@ class CustomerRead(BaseModel):
     address: str | None
     notes: str | None
     created_at: datetime
+    # Money still owed on this customer's jobs that the viewer may see
+    # (all jobs for admins, actively assigned jobs for employees); cancelled
+    # jobs and overpaid jobs are not counted. Always returned; optional only
+    # so older clients' schemas stay valid.
+    balance_due: Decimal = Decimal("0.00")
 
 
 class CustomerSummary(BaseModel):
@@ -86,6 +92,11 @@ class CustomerSummary(BaseModel):
     name: str
     phone_masked: str | None
     created_at: datetime
+    # Money still owed on this customer's jobs that the viewer may see
+    # (all jobs for admins, actively assigned jobs for employees); cancelled
+    # jobs and overpaid jobs are not counted. Always returned; optional only
+    # so older clients' schemas stay valid.
+    balance_due: Decimal = Decimal("0.00")
 
 
 class CustomerCreated(BaseModel):
