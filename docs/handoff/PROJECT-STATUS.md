@@ -84,13 +84,14 @@ Run the app for development (three terminals):
 
 ```bash
 cd backend && uv run uvicorn app.main:app --reload --port 8000
-cd backend && OCR_PROVIDER=fake uv run python -m app.workers.worker
+cd backend && OCR_PROVIDER=local uv run python -m app.workers.worker
 cd frontend && npm install && npm run dev        # http://localhost:5173
 ```
 
 (Local backend settings come from `backend/.env`, which only the owner edits;
 for plain-HTTP development it needs `COOKIE_SECURE=false`, and
-`OCR_PROVIDER=fake` must be set for both the API and the worker.)
+`OCR_PROVIDER` must be set for both the API and the worker: `local` reads
+documents on this computer, `fake` is for tests only.)
 
 Checks (all must pass before any pull request):
 
@@ -114,7 +115,7 @@ Test databases on the local Postgres (port 5433, user `csc_test`):
 | # | Item | Status / what is needed | Who |
 |---|---|---|---|
 | 1 | **6.8 Staff trial**: staff use the app for real counter work with **fake customers**; collect feedback; fix | **Decision pending**: where the app runs during the trial. The client has 3 staff computers. Options: **A** one counter PC hosts it temporarily (free; needs Docker on that PC; tell us its operating system); **B** buy the cloud server early and run the trial on it (about ₹2,000–2,500 for a month; recommended: it rehearses the real install, and the same server goes live afterwards); **C** on the developer Mac (one person at a time). In production **no counter PC stays on**: the app runs on the cloud server and staff only need a browser. | Owner decides; Claude prepares trial data (sample services, fees, document types), a one-page staff guide and a feedback checklist |
-| 2 | **Real OCR provider** | Document reading still uses the **test** provider (`OCR_PROVIDER=fake`, which reads nothing from real files; staff type the values). Test real providers on a few real sample Aadhaar/PAN/RC documents, choose one (cost estimate given earlier: ₹200–6,000/month by provider and volume). Cloud processing of Aadhaar needs a legal check. | Owner gives samples; Claude connects and compares |
+| 2 | **OCR accuracy on real documents** | Done 8 Dec 2026: a local OCR engine (`OCR_PROVIDER=local`: PaddleOCR models via RapidOCR on the CPU, Aadhaar QR read first) runs on our own machine, with no provider. The first document after a worker start waits about 10 s while the engine loads. Left: the owner runs `cd backend && uv run python -m app.cli ocr-accuracy <folder> --type AADHAAR --expected expected.csv` on their own real documents (it prints only rates) and reports the numbers. | Owner runs the accuracy check |
 | 3 | **Buy server + domain, install** | Suggested: AWS Lightsail Mumbai (2 vCPU, 4 GB), S3 Hyderabad for backups, a `.in` domain, app at `crm.<domain>`. Guide: `docs/deploy/README.md`. Owner plans to buy only when the app is ready. | Owner buys; Claude guides |
 | 4 | **Backups on the server + one test restore** | Guide: `docs/deploy/backups.md` (S3 bucket, healthchecks.io alert, timer, the drill on a spare server). | Owner, with the guide |
 | 5 | **Keep two keys offline** | `DOCUMENT_ENCRYPTION_KEY` (in `production.env`) and `RESTIC_PASSWORD` (in `backup.env`): password manager + paper. Without them documents and backups can never be read. | Owner |

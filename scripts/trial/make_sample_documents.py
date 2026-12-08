@@ -2,10 +2,10 @@
 """Make SAMPLE document images for the staff trial (Phase 6.8).
 
 Plain cards marked "SAMPLE - NOT A REAL DOCUMENT" with the fake customers'
-made-up details. They do not copy any government design. Each card also
-carries the values in a form the test OCR provider (OCR_PROVIDER=fake)
-reads, so staff see what automatic reading will look like: fields filled
-in, one doubtful value highlighted, and one card that cannot be read at all.
+made-up details. They do not copy any government design. The trial reads
+them with the local OCR engine (OCR_PROVIDER=local), which reads only the
+printed text. Each card also carries the values in a form the test provider
+(OCR_PROVIDER=fake, development only) reads.
 
     cd backend && uv run python ../scripts/trial/make_sample_documents.py [folder]
 

@@ -71,15 +71,28 @@ DOCUMENT_ENCRYPTION_KEY=$key
 CENTRE_NAME='Sample Centre (TRIAL)'
 CENTRE_ADDRESS='Trial only - not a real address'
 CENTRE_PHONE='0000000000'
-# Test providers: OCR reads only the SAMPLE documents; vehicle lookups are made up.
-OCR_PROVIDER=fake
+# OCR runs on this computer (local engine, nothing is sent out); vehicle lookups are made up.
+OCR_PROVIDER=local
 VEHICLE_LOOKUP_PROVIDER=fake
 EOF
     chmod 600 "$ENV_FILE"
     echo "Created $ENV_FILE (readable only by you). Next: bash scripts/trial/trial.sh up"
 }
 
+# Trials created before the local OCR engine read documents with the test
+# provider; switch them over once (only that one line changes).
+use_local_ocr() {
+    [ -f "$ENV_FILE" ] || return 0
+    if grep -qx 'OCR_PROVIDER=fake' "$ENV_FILE"; then
+        local tmp="$ENV_FILE.tmp"
+        (umask 077; sed 's/^OCR_PROVIDER=fake$/OCR_PROVIDER=local/' "$ENV_FILE" > "$tmp")
+        mv "$tmp" "$ENV_FILE"
+        echo "Document reading now uses the local OCR engine on this computer."
+    fi
+}
+
 cmd_up() {
+    use_local_ocr
     compose up -d --build
     echo "Waiting for the site..."
     local i

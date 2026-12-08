@@ -308,6 +308,29 @@ class TrialShTests(unittest.TestCase):
         return subprocess.run(["bash", str(HERE / "trial.sh"), *args], env=env,
                               capture_output=True, text=True, input="")
 
+    def test_up_switches_an_old_trial_to_the_local_ocr_engine(self):
+        self.sh("init")
+        env_file = Path(self.dir, "trial.env")
+        old = env_file.read_text().replace("OCR_PROVIDER=local", "OCR_PROVIDER=fake")
+        env_file.write_text(old)
+        env_file.chmod(0o600)
+        result = self.sh("up")  # the stand-in docker fails, after the switch
+        text = env_file.read_text()
+        self.assertIn("OCR_PROVIDER=local", text)
+        self.assertNotIn("OCR_PROVIDER=fake", text)
+        self.assertEqual(text, old.replace("OCR_PROVIDER=fake", "OCR_PROVIDER=local"))
+        self.assertEqual(stat.S_IMODE(env_file.stat().st_mode), 0o600)
+        self.assertIn("local OCR engine", result.stdout)
+        self.assertFalse(Path(self.dir, "trial.env.tmp").exists())
+
+    def test_up_leaves_other_ocr_settings_alone(self):
+        self.sh("init")
+        env_file = Path(self.dir, "trial.env")
+        before = env_file.read_text()
+        result = self.sh("up")
+        self.assertEqual(env_file.read_text(), before)
+        self.assertNotIn("local OCR engine", result.stdout)
+
     def test_init_writes_a_private_settings_file(self):
         result = self.sh("init")
         self.assertEqual(result.returncode, 0, result.stderr)
@@ -317,7 +340,8 @@ class TrialShTests(unittest.TestCase):
         text = env_file.read_text()
         self.assertNotIn(text.split("POSTGRES_PASSWORD=")[1].split()[0], result.stdout)
         self.assertIn("APP_ENV=production", text)
-        self.assertIn("OCR_PROVIDER=fake", text)
+        self.assertIn("OCR_PROVIDER=local", text)
+        self.assertNotIn("OCR_PROVIDER=fake", text)
 
     def test_site_listens_only_on_this_computer(self):
         self.sh("init")
