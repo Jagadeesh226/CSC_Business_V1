@@ -105,8 +105,8 @@ services:
     shm_size: "512m"
     # Let a running task finish (or be recorded) before the stop.
     stop_grace_period: 60s
-    # The local OCR engine peaks below 1 GB; this caps a hostile file
-    # (e.g. a huge image inside a PDF) and leaves room for odd PDFs.
+    # The local OCR engine was measured at 0.5-1.7 GB; this caps a hostile
+    # file (e.g. a huge image inside a PDF) and leaves room for odd PDFs.
     mem_limit: 3g
     depends_on:
       migrate:
