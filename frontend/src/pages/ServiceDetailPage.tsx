@@ -9,6 +9,7 @@ import { RequirementDialog, ServiceDialog } from '../components/CatalogueDialogs
 import { ConfirmDialog } from '../components/ConfirmDialog'
 import { Empty, ErrorNotice, Loading } from '../components/Status'
 import { StatusBadge } from '../components/StatusBadge'
+import { activeTone } from '../lib/statusTone'
 import { NotFoundPage } from './NotFoundPage'
 
 type Acting = { kind: 'add' | 'edit-service' | 'deactivate-service' } | { kind: 'edit' | 'deactivate'; requirement: Requirement }
@@ -108,7 +109,7 @@ export function ServiceDetailPage() {
         </div>
       </div>
       <p>
-        <StatusBadge tone={s.is_active ? 'success' : 'danger'}>{s.is_active ? 'Active' : 'Inactive'}</StatusBadge>
+        <StatusBadge tone={activeTone(s.is_active)}>{s.is_active ? 'Active' : 'Inactive'}</StatusBadge>
       </p>
       <p className="hint">
         {s.category.name} · code {s.code} · service fee: {s.fee_type === 'fixed' ? `${formatMoney(s.default_service_fee)} fixed amount (added to every job)` : 'varies per job'} ·{' '}
@@ -155,18 +156,18 @@ export function ServiceDetailPage() {
                   <td>{r.allow_multiple ? 'Yes' : 'No'}</td>
                   <td>{r.sort_order}</td>
                   <td>
-                    <StatusBadge tone={r.is_active ? 'success' : 'danger'}>{r.is_active ? 'Active' : 'Inactive'}</StatusBadge>
+                    <StatusBadge tone={activeTone(r.is_active)}>{r.is_active ? 'Active' : 'Inactive'}</StatusBadge>
                   </td>
                   <td>
-                    <button type="button" className="btn" onClick={() => setActing({ kind: 'edit', requirement: r })}>
+                    <button type="button" className="btn btn-quiet" onClick={() => setActing({ kind: 'edit', requirement: r })}>
                       Edit<span className="visually-hidden">: {r.document_type.name}</span>
                     </button>{' '}
                     {r.is_active ? (
-                      <button type="button" className="btn btn-danger" onClick={() => setActing({ kind: 'deactivate', requirement: r })}>
+                      <button type="button" className="btn btn-quiet btn-danger" onClick={() => setActing({ kind: 'deactivate', requirement: r })}>
                         Deactivate<span className="visually-hidden">: {r.document_type.name}</span>
                       </button>
                     ) : (
-                      <button type="button" className="btn" disabled={setActive.isPending} onClick={() => setActive.mutate({ r, to: true })}>
+                      <button type="button" className="btn btn-quiet" disabled={setActive.isPending} onClick={() => setActive.mutate({ r, to: true })}>
                         Activate<span className="visually-hidden">: {r.document_type.name}</span>
                       </button>
                     )}

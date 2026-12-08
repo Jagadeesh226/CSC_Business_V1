@@ -2,6 +2,8 @@ import { useState } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { ApiError, api } from '../lib/api'
 import { statusLabel } from '../lib/format'
+import { jobStatusTone } from '../lib/statusTone'
+import { StatusBadge } from './StatusBadge'
 import { useOnce } from '../lib/hooks'
 import type { Job, JobStatus } from '../lib/types'
 import { Field } from './Field'
@@ -81,7 +83,7 @@ export function StatusPanel({ job, isAdmin }: { job: Job; isAdmin: boolean }) {
   return (
     <div>
       <p>
-        Current status: <strong className="status-text">{statusLabel(job.status)}</strong>
+        Current status: <StatusBadge tone={jobStatusTone(job.status)}>{statusLabel(job.status)}</StatusBadge>
       </p>
       {closed && <p className="hint">This job is {statusLabel(job.status).toLowerCase()}. No further status changes are possible.</p>}
       {next.length > 0 && (

@@ -15,6 +15,8 @@ import {
 import { ACCEPT, validateUpload } from '../lib/files'
 import type { ChecklistItem, ChecklistResponse, DocumentRead } from '../lib/types'
 import { ErrorNotice, Loading } from './Status'
+import { StatusBadge } from './StatusBadge'
+import { checklistStateTone, documentStatusTone } from '../lib/statusTone'
 
 /** Documents are polled while any is being read. An item that needs no checking is never read, so its documents stay "uploaded" and are not polled. */
 function itemReading(item: ChecklistItem): boolean {
@@ -243,7 +245,7 @@ function ChecklistRow({
           {item.document_type_name}
           {!item.is_required && <span className="hint"> (optional)</span>}
         </h3>
-        <span className="status-text">{checklistStateLabel(item.state)}</span>
+        <StatusBadge tone={checklistStateTone(item.state)}>{checklistStateLabel(item.state)}</StatusBadge>
       </div>
 
       {item.documents.length > 0 && (
@@ -254,8 +256,10 @@ function ChecklistRow({
                 {d.filename} <span className="hint">(version {d.current_version})</span>
               </span>
               <span>
-                <span className="status-text" role={item.needs_verification && isReading(d.status) ? 'status' : undefined}>
-                  {item.needs_verification && isReading(d.status) ? `${documentStatusLabel(d.status)}...` : documentStatusText(d.status, item.needs_verification)}
+                <span role={item.needs_verification && isReading(d.status) ? 'status' : undefined}>
+                  <StatusBadge tone={documentStatusTone(d.status, item.needs_verification)}>
+                    {item.needs_verification && isReading(d.status) ? `${documentStatusLabel(d.status)}...` : documentStatusText(d.status, item.needs_verification)}
+                  </StatusBadge>
                 </span>
                 {' '}
                 <Link to={reviewPath(d.id)}>

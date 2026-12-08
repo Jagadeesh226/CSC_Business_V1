@@ -11,6 +11,8 @@ import { PaymentsPanel } from '../components/PaymentsPanel'
 import { hasReceivedPayment, isCancelled, isClosed } from '../lib/jobs'
 import { StatusPanel } from '../components/StatusPanel'
 import { ErrorNotice, Loading } from '../components/Status'
+import { StatusBadge } from '../components/StatusBadge'
+import { jobStatusTone } from '../lib/statusTone'
 
 export function JobDetailPage() {
   const { id } = useParams()
@@ -64,7 +66,7 @@ export function JobDetailPage() {
           {j.job_number}: {j.title}
         </h1>
         <p>
-          <span className="status-text">{statusLabel(j.status)}</span>
+          <StatusBadge tone={jobStatusTone(j.status)}>{statusLabel(j.status)}</StatusBadge>
           {readOnly && !cancelled && <span className="hint"> (read-only: this job is closed)</span>}
         </p>
         {cancelled && (

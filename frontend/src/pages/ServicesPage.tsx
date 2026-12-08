@@ -9,7 +9,9 @@ import { CategoryDialog, DocumentTypeDialog, ServiceDialog } from '../components
 import { ConfirmDialog } from '../components/ConfirmDialog'
 import { Field } from '../components/Field'
 import { Empty, ErrorNotice, Loading } from '../components/Status'
+import { StatusBadge } from '../components/StatusBadge'
 import { Tabs } from '../components/Tabs'
+import { activeTone } from '../lib/statusTone'
 
 type TabKey = 'services' | 'categories' | 'document-types'
 const TABS: { key: TabKey; label: string }[] = [
@@ -134,15 +136,15 @@ export function ServicesPage() {
 
   const actionButtons = (isActive: boolean, label: string, onEdit: () => void, onDeactivate: () => void, onActivate: () => void) => (
     <>
-      <button type="button" className="btn" onClick={onEdit}>
+      <button type="button" className="btn btn-quiet" onClick={onEdit}>
         Edit<span className="visually-hidden">: {label}</span>
       </button>{' '}
       {isActive ? (
-        <button type="button" className="btn btn-danger" onClick={onDeactivate}>
+        <button type="button" className="btn btn-quiet btn-danger" onClick={onDeactivate}>
           Deactivate<span className="visually-hidden">: {label}</span>
         </button>
       ) : (
-        <button type="button" className="btn" disabled={activate.isPending} onClick={onActivate}>
+        <button type="button" className="btn btn-quiet" disabled={activate.isPending} onClick={onActivate}>
           Activate<span className="visually-hidden">: {label}</span>
         </button>
       )}
@@ -205,7 +207,7 @@ export function ServicesPage() {
                         <td>{s.fee_type === 'fixed' ? `Fixed ${formatMoney(s.default_service_fee)}` : 'Varies per job'}</td>
                         <td>{s.requires_vehicle ? 'Needs a vehicle' : '-'}</td>
                         <td>
-                          <span className="status-text">{s.is_active ? 'Active' : 'Inactive'}</span>
+                          <StatusBadge tone={activeTone(s.is_active)}>{s.is_active ? 'Active' : 'Inactive'}</StatusBadge>
                         </td>
                         <td>
                           {actionButtons(
@@ -249,7 +251,7 @@ export function ServicesPage() {
                         <td>{c.code}</td>
                         <td>{(services.data ?? []).filter((s) => s.category.id === c.id).length}</td>
                         <td>
-                          <span className="status-text">{c.is_active ? 'Active' : 'Inactive'}</span>
+                          <StatusBadge tone={activeTone(c.is_active)}>{c.is_active ? 'Active' : 'Inactive'}</StatusBadge>
                         </td>
                         <td>
                           {actionButtons(
@@ -299,7 +301,7 @@ export function ServicesPage() {
                         <td>{t.vehicle_role === 'registration_certificate' ? 'Registration certificate' : '-'}</td>
                         <td>{t.ocr_fields.length}</td>
                         <td>
-                          <span className="status-text">{t.is_active ? 'Active' : 'Inactive'}</span>
+                          <StatusBadge tone={activeTone(t.is_active)}>{t.is_active ? 'Active' : 'Inactive'}</StatusBadge>
                         </td>
                         <td>
                           {actionButtons(

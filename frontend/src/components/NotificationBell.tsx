@@ -1,5 +1,6 @@
 import { Link } from 'react-router-dom'
 import { useUnreadCount } from '../lib/notifications'
+import { Icon } from './Icon'
 
 /** Header link to the notifications page, with the unread count in its name. */
 export function NotificationBell() {
@@ -9,7 +10,10 @@ export function NotificationBell() {
   const name = count === undefined ? 'Alerts' : `Alerts, ${count} unread`
   return (
     <Link className="btn bell" to="/notifications" aria-label={name}>
-      <span aria-hidden="true">Alerts{count ? <span className="bell-count"> {count > 99 ? '99+' : count}</span> : null}</span>
+      <span aria-hidden="true" className="with-icon">
+        <Icon name="bell" />
+        Alerts{count ? <span className="bell-count"> {count > 99 ? '99+' : count}</span> : null}
+      </span>
     </Link>
   )
 }

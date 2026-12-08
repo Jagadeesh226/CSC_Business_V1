@@ -74,7 +74,7 @@ describe('navigation by role', () => {
     renderApp('/')
     const nav = await screen.findByRole('navigation', { name: 'Main' })
     expect(within(nav).getByRole('link', { name: 'Customers' })).toBeTruthy()
-    for (const name of ['Services', 'Users', 'Audit log', 'Background work']) {
+    for (const name of ['Service catalogue', 'Users', 'Audit log', 'Background work']) {
       expect(within(nav).queryByRole('link', { name })).toBeNull()
     }
   })
@@ -83,7 +83,7 @@ describe('navigation by role', () => {
     stubFetch({ 'GET /api/v1/auth/me': adminUser, ...routes })
     renderApp('/')
     const nav = await screen.findByRole('navigation', { name: 'Main' })
-    for (const name of ['Services', 'Users', 'Audit log', 'Background work']) {
+    for (const name of ['Service catalogue', 'Users', 'Audit log', 'Background work']) {
       expect(within(nav).getByRole('link', { name })).toBeTruthy()
     }
   })

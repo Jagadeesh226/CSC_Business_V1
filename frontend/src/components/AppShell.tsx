@@ -2,7 +2,8 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom'
 import { useLogout, useMe } from '../auth/useAuth'
 import { CENTRE_NAME } from '../config'
-import { NAV_ITEMS } from '../nav'
+import { NAV_GROUPS, NEW_JOB_ITEM, type NavItem } from '../nav'
+import { Icon } from './Icon'
 import { CommandPalette } from './CommandPalette'
 import { NotificationBell } from './NotificationBell'
 
@@ -78,21 +79,21 @@ export function AppShell() {
 
   const user = me.data
   if (!user) return null
-  const items = NAV_ITEMS.filter((i) => !i.adminOnly || user.role === 'admin')
-  const mainItems = items.filter((i) => !i.adminOnly)
-  const adminItems = items.filter((i) => i.adminOnly)
-  const roleLabel = user.role === 'admin' ? 'Admin' : 'Employee'
+  const isAdmin = user.role === 'admin'
+  const roleLabel = isAdmin ? 'Admin' : 'Employee'
+  const initials =
+    user.name
+      .split(/\s+/)
+      .filter(Boolean)
+      .slice(0, 2)
+      .map((w) => w[0].toUpperCase())
+      .join('') || '?'
 
-  const renderLinks = (list: typeof items) => (
-    <ul>
-      {list.map((i) => (
-        <li key={i.to}>
-          <NavLink to={i.to} end>
-            {i.label}
-          </NavLink>
-        </li>
-      ))}
-    </ul>
+  const renderLink = (i: NavItem, className?: string) => (
+    <NavLink to={i.to} end className={className}>
+      <Icon name={i.icon} />
+      <span>{!isAdmin && i.employeeLabel ? i.employeeLabel : i.label}</span>
+    </NavLink>
   )
 
   return (
@@ -114,6 +115,7 @@ export function AppShell() {
         <span className="centre-name">{CENTRE_NAME}</span>
         <button type="button" className="btn" ref={searchRef}
           onClick={openPalette}>
+          <Icon name="search" />
           Search<span className="visually-hidden"> customers, jobs and vehicles</span>
           <small className="shortcut-hint" aria-hidden="true">{isMac ? '⌘K' : 'Ctrl+K'}</small>
         </button>
@@ -127,6 +129,9 @@ export function AppShell() {
             ref={toggleRef}
             onClick={() => setMenuOpen((v) => !v)}
           >
+            <span className="avatar" aria-hidden="true">
+              {initials}
+            </span>
             <span className="user-label">{user.name}</span>
             <span className="role-label"> ({roleLabel})</span>
           </button>
@@ -147,13 +152,19 @@ export function AppShell() {
       </header>
       <div className="shell-body">
         <nav id="main-nav" className="nav" aria-label="Main" data-open={navOpen}>
-          {renderLinks(mainItems)}
-          {adminItems.length > 0 && (
-            <>
-              <p className="nav-heading">Admin</p>
-              {renderLinks(adminItems)}
-            </>
-          )}
+          <p className="nav-new-job">{renderLink(NEW_JOB_ITEM, 'nav-new-job-link')}</p>
+          {NAV_GROUPS.filter((g) => !g.adminOnly || isAdmin).map((g) => (
+            <div key={g.heading} role="group" aria-labelledby={`nav-${g.heading}`} className="nav-group">
+              <p className="nav-heading" id={`nav-${g.heading}`}>
+                {g.heading}
+              </p>
+              <ul>
+                {g.items.map((i) => (
+                  <li key={i.to}>{renderLink(i)}</li>
+                ))}
+              </ul>
+            </div>
+          ))}
         </nav>
         <main id="main" className="content" tabIndex={-1}>
           <Outlet />
