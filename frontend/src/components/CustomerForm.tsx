@@ -92,7 +92,7 @@ export function CustomerForm({
           {conflict.duplicates.map((d) => (
             <li key={d.id} className="row-between">
               <span>
-                {d.name} · {d.phone_masked ?? 'no phone'} · customer ID {d.id} · added {formatDate(d.created_at)}
+                {d.name} · {d.phone_masked ?? 'no mobile number'} · customer ID {d.id} · added {formatDate(d.created_at)}
               </span>
               <button type="button" className="btn" disabled={create.isPending} onClick={() => onUseExisting(d)}>
                 Use this customer<span className="visually-hidden">: {d.name}</span>

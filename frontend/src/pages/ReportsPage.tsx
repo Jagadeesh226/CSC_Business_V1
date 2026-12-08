@@ -35,15 +35,9 @@ export function ReportsPage() {
   return (
     <div>
       <div className="page-head">
-        <h1>Reports &amp; Exports</h1>
+        <h1>{isAdmin ? 'Reports & Exports' : 'Exports'}</h1>
       </div>
-      {isAdmin ? (
-        <CollectionsSection />
-      ) : (
-        <div className="notice">
-          <p style={{ margin: 0 }}>Reports are for admins. Ask an admin if you need a report.</p>
-        </div>
-      )}
+      {isAdmin && <CollectionsSection />}
       <ExportsSection />
     </div>
   )

@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { adminUser, employeeUser, jsonResponse, renderApp, stubFetch } from '../test/utils'
-import { category, customer, customerSummary, makeChecklist, makeJob, noFees, page, requirements, service } from '../test/fixtures'
+import { category, customer, customerSummary, makeChecklist, makeJob, makeVehicle, noFees, page, requirements, service } from '../test/fixtures'
 import { debounceConfig } from '../lib/hooks'
 import { pollConfig } from '../lib/documents'
 
@@ -117,8 +117,8 @@ describe('new job wizard', () => {
 
     // next actions
     expect(screen.getByRole('link', { name: 'Open customer' }).getAttribute('href')).toBe('/customers/7')
-    expect(screen.getByRole('link', { name: 'Update status' }).getAttribute('href')).toBe('/jobs/21')
-    expect((screen.getByRole('button', { name: 'Record payment' }) as HTMLButtonElement).disabled).toBe(true)
+    expect(screen.getByRole('link', { name: 'Open job' }).getAttribute('href')).toBe('/jobs/21')
+    expect(screen.getByRole('link', { name: 'Record payment' }).getAttribute('href')).toBe('/jobs/21#pay-heading')
   })
 
   it('stops polling when the person leaves the page', async () => {
@@ -466,6 +466,81 @@ describe('vehicle on a new job', () => {
     expect((await screen.findByLabelText('Vehicle') as HTMLSelectElement).value).toBe('')
     await user.click(screen.getByRole('button', { name: 'Create job' }))
     await waitFor(() => expect(state.posted).toMatchObject({ vehicle_id: null }))
+  })
+})
+
+describe('adding a vehicle from the new job form', () => {
+  const added = { ...makeVehicle({ id: 77, registration_number: 'KA09ZZ9999', owner_name: null }) }
+
+  function setup() {
+    const { routes, state } = wizardRoutes()
+    const list: Record<string, unknown>[] = []
+    const posted: Record<string, unknown>[] = []
+    stubFetch({
+      ...routes,
+      'GET /api/v1/services': [service, vehicleService],
+      'GET /api/v1/services/4/document-requirements': [],
+      'GET /api/v1/vehicles': () => jsonResponse(200, page(list)),
+      'POST /api/v1/vehicles': (_u: URL, init: RequestInit) => {
+        posted.push(JSON.parse(String(init.body)))
+        list.push({ id: 77, registration_number: 'KA09ZZ9999', owner_name: null })
+        return jsonResponse(201, added)
+      },
+    })
+    return { state, posted }
+  }
+
+  it('replaces the "later step" text with an Add vehicle button', async () => {
+    setup()
+    renderApp('/jobs/new')
+    await user.selectOptions(await screen.findByLabelText('Service'), 'Vehicle transfer')
+    await user.type(screen.getByLabelText('Customer mobile number'), '98765 43210')
+    await user.click(await screen.findByRole('button', { name: /Use existing customer/ }))
+    expect(await screen.findByRole('button', { name: 'Add vehicle' })).toBeTruthy()
+    expect(screen.queryByText(/comes in a later step/)).toBeNull()
+  })
+
+  it('saves the vehicle for the chosen customer, selects it, and keeps the other fields', async () => {
+    const { state, posted } = setup()
+    renderApp('/jobs/new')
+    await user.selectOptions(await screen.findByLabelText('Service'), 'Vehicle transfer')
+    await user.type(screen.getByLabelText('Customer mobile number'), '98765 43210')
+    await user.click(await screen.findByRole('button', { name: /Use existing customer/ }))
+    await user.type(screen.getByLabelText('Job title'), ' for Ravi')
+    await user.type(screen.getByLabelText('Notes (optional)'), 'Bring the old RC')
+    await user.click(await screen.findByRole('button', { name: 'Add vehicle' }))
+    const dialog = await screen.findByRole('dialog', { name: /Add vehicle for Ravi Kumar/ })
+    await user.type(within(dialog).getByLabelText('Registration number'), 'KA09ZZ9999')
+    await user.selectOptions(within(dialog).getByLabelText('Category'), 'two_wheeler')
+    await user.click(within(dialog).getByRole('button', { name: 'Add vehicle' }))
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    // The new vehicle is chosen, and nothing else was lost or submitted.
+    await waitFor(() => expect((screen.getByLabelText('Vehicle') as HTMLSelectElement).value).toBe('77'))
+    expect(posted[0]).toMatchObject({ customer_id: 7, registration_number: 'KA09ZZ9999', category: 'two_wheeler' })
+    expect((screen.getByLabelText('Job title') as HTMLInputElement).value).toBe('Vehicle transfer for Ravi')
+    expect((screen.getByLabelText('Notes (optional)') as HTMLTextAreaElement).value).toBe('Bring the old RC')
+    expect(state.posted).toBeUndefined() // the job itself was not created by saving the vehicle
+    await user.click(screen.getByRole('button', { name: 'Create job' }))
+    await waitFor(() => expect(state.posted).toMatchObject({ service_id: 4, vehicle_id: 77 }))
+  })
+})
+
+describe('after the job is created', () => {
+  it('tells an employee why they are assigned', async () => {
+    const { routes } = wizardRoutes()
+    stubFetch(routes)
+    renderApp('/jobs/new')
+    await fillAndCreate()
+    expect(screen.getByText('You are assigned so you can keep working on it. An admin can change this.')).toBeTruthy()
+  })
+
+  it('does not show that hint to an admin', async () => {
+    const { routes } = wizardRoutes({ me: adminUser })
+    stubFetch(routes)
+    renderApp('/jobs/new')
+    await fillAndCreate()
+    expect(screen.queryByText(/You are assigned so you can keep working on it/)).toBeNull()
   })
 })
 

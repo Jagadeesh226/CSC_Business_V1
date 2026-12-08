@@ -40,10 +40,11 @@ beforeEach(() => vi.useRealTimers())
 afterEach(() => vi.unstubAllGlobals())
 
 describe('reports page', () => {
-  it('shows employees a note and never asks for the report', async () => {
+  it('shows employees only Exports, with no notice, and never asks for the report', async () => {
     const fn = stubFetch({ 'GET /api/v1/auth/me': employeeUser })
     renderApp('/reports')
-    expect(await screen.findByText(/Reports are for admins/)).toBeTruthy()
+    expect(await screen.findByRole('heading', { name: 'Exports' })).toBeTruthy()
+    expect(screen.queryByText(/Reports are for admins/)).toBeNull()
     expect(fn.mock.calls.some(([u]) => String(u).includes('collections'))).toBe(false)
     expect(fn.mock.calls.some(([u]) => String(u).includes('billing'))).toBe(false)
   })

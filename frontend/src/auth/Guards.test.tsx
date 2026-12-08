@@ -102,8 +102,8 @@ describe('navigation by role', () => {
       'GET /api/v1/document-types': [],
     })
     renderApp('/services')
-    expect(await screen.findByRole('heading', { name: 'Services' })).toBeTruthy()
-    expect(await screen.findByText('No services match.')).toBeTruthy()
+    expect(await screen.findByRole('heading', { name: 'Service catalogue' })).toBeTruthy()
+    expect(await screen.findByText('No services yet. Use "Add service" to add the first one.')).toBeTruthy()
     expect(screen.queryByText('Coming in a later step.')).toBeNull()
   })
 })

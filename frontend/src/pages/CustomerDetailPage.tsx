@@ -96,7 +96,7 @@ export function CustomerDetailPage() {
             <dd>{c.id}</dd>
           </div>
           <div>
-            <dt>Mobile</dt>
+            <dt>Mobile number</dt>
             <dd>{c.phone ?? '-'}</dd>
           </div>
         </dl>

@@ -1,9 +1,11 @@
-import { Link, useParams } from 'react-router-dom'
+import { useEffect, useState } from 'react'
+import { Link, useLocation, useParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { useMe } from '../auth/useAuth'
 import { ApiError, api } from '../lib/api'
 import { formatDate, statusLabel } from '../lib/format'
 import { AssigneesPanel } from '../components/AssigneesPanel'
+import { JobEditDialog } from '../components/JobEditDialog'
 import { ChecklistPanel } from '../components/ChecklistPanel'
 import { FeesPanel } from '../components/FeesPanel'
 import { StatusHistory } from '../components/JobPanels'
@@ -25,6 +27,17 @@ export function JobDetailPage() {
     queryFn: () => api.get('/api/v1/jobs/{job_id}', { params: { job_id: jobId } }),
     enabled: valid,
   })
+  const [editing, setEditing] = useState(false)
+  const [saved, setSaved] = useState(false)
+  // A link such as /jobs/21#pay-heading scrolls to that section once the job has loaded.
+  const { hash } = useLocation()
+  const loaded = job.isSuccess
+  useEffect(() => {
+    if (!loaded || !hash) return
+    const el = document.getElementById(decodeURIComponent(hash.slice(1)))
+    el?.scrollIntoView?.()
+    el?.focus()
+  }, [loaded, hash])
 
   if (!valid || (job.isError && job.error instanceof ApiError && job.error.status === 404)) {
     return (
@@ -62,9 +75,21 @@ export function JobDetailPage() {
         <Link to="/jobs">All jobs</Link>
       </p>
       <header className="job-head">
-        <h1>
-          {j.job_number}: {j.title}
-        </h1>
+        <div className="page-head">
+          <h1>
+            {j.job_number}: {j.title}
+          </h1>
+          {!readOnly && (
+            <button type="button" className="btn" onClick={() => setEditing(true)}>
+              Edit job
+            </button>
+          )}
+        </div>
+        {saved && (
+          <div role="status" className="notice">
+            Job details saved.
+          </div>
+        )}
         <p>
           <StatusBadge tone={jobStatusTone(j.status)}>{statusLabel(j.status)}</StatusBadge>
           {readOnly && !cancelled && <span className="hint"> (read-only: this job is closed)</span>}
@@ -105,6 +130,17 @@ export function JobDetailPage() {
         {j.description && <p className="notes">{j.description}</p>}
       </header>
 
+      {editing && (
+        <JobEditDialog
+          job={j}
+          onClose={() => setEditing(false)}
+          onSaved={() => {
+            setEditing(false)
+            setSaved(true)
+          }}
+        />
+      )}
+
       <section className="section card" aria-labelledby="status-heading">
         <h2 id="status-heading">Status</h2>
         <StatusPanel job={j} isAdmin={isAdmin} />
@@ -126,7 +162,9 @@ export function JobDetailPage() {
       </section>
 
       <section className="section card" aria-labelledby="pay-heading">
-        <h2 id="pay-heading">Payments</h2>
+        <h2 id="pay-heading" tabIndex={-1}>
+          Payments
+        </h2>
         <PaymentsPanel key={j.id} job={j} isAdmin={isAdmin} canRecord={canRecord} />
       </section>
 

@@ -158,7 +158,7 @@ export function ServicesPage() {
   return (
     <div>
       <div className="page-head">
-        <h1>Services</h1>
+        <h1>Service catalogue</h1>
         <button
           type="button"
           className="btn btn-primary"
@@ -180,7 +180,9 @@ export function ServicesPage() {
         {tab === 'services' && (
           <>
             {list(services)}
-            {services.data && visibleServices.length === 0 && <Empty>No services match.</Empty>}
+            {services.data && visibleServices.length === 0 && (
+              <Empty>{services.data.length === 0 ? 'No services yet. Use "Add service" to add the first one.' : 'No services match these filters.'}</Empty>
+            )}
             {visibleServices.length > 0 && (
               <div className="table-wrap">
                 <table>
@@ -230,7 +232,9 @@ export function ServicesPage() {
         {tab === 'categories' && (
           <>
             {list(categories)}
-            {categories.data && visibleCategories.length === 0 && <Empty>No categories match.</Empty>}
+            {categories.data && visibleCategories.length === 0 && (
+              <Empty>{categories.data.length === 0 ? 'No categories yet. Use "Add category" to add the first one.' : 'No categories match these filters.'}</Empty>
+            )}
             {visibleCategories.length > 0 && (
               <div className="table-wrap">
                 <table>
@@ -274,7 +278,9 @@ export function ServicesPage() {
         {tab === 'document-types' && (
           <>
             {list(docTypes)}
-            {docTypes.data && visibleTypes.length === 0 && <Empty>No document types match.</Empty>}
+            {docTypes.data && visibleTypes.length === 0 && (
+              <Empty>{docTypes.data.length === 0 ? 'No document types yet. Use "Add document type" to add the first one.' : 'No document types match these filters.'}</Empty>
+            )}
             {visibleTypes.length > 0 && (
               <div className="table-wrap">
                 <table>

@@ -28,6 +28,9 @@ export function RemindersPage() {
         <h1>Reminders</h1>
       </div>
       <p className="hint">
+        Reminders are vehicle dates you need to chase with the customer. Notifications tell you what has happened in the system.
+      </p>
+      <p className="hint">
         You are reminded when a validity date is within 30 days. Open the WhatsApp link to write to the customer (nothing is sent until you press Send in
         WhatsApp), then mark the reminder done. Dates that have already passed are on the Expiries list of Vehicles.
       </p>

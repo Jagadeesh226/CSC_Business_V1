@@ -165,7 +165,7 @@ export function VehicleFormDialog({
           </>
         )}
         {isAdmin && (
-          <Field label="Person responsible" hint="Gets the expiry reminders and may reveal the full chassis and engine numbers." error={errors.assigned_to}>
+          <Field label="Responsible" hint="Gets the expiry reminders and may reveal the full chassis and engine numbers." error={errors.assigned_to}>
             {(p) => (
               <select {...p} value={v.assignedTo} onChange={(e) => set('assignedTo', e.target.value)}>
                 <option value="">Nobody</option>
@@ -178,6 +178,7 @@ export function VehicleFormDialog({
             )}
           </Field>
         )}
+        {!isAdmin && mode.kind === 'create' && <p className="hint">You will be responsible for this vehicle.</p>}
         {isAdmin && mode.kind === 'edit' && (
           <div className="field">
             <label className="check">

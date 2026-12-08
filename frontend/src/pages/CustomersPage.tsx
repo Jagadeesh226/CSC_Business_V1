@@ -93,9 +93,10 @@ export function CustomersPage() {
                 <tr>
                   <th scope="col">Customer ID</th>
                   <th scope="col">Name</th>
-                  <th scope="col">Mobile</th>
+                  <th scope="col">Mobile number</th>
                   <th scope="col">Added</th>
                   <th scope="col">Balance</th>
+                  <th scope="col">Actions</th>
                 </tr>
               </thead>
               <tbody>
@@ -128,10 +129,15 @@ export function CustomersPage() {
                             </span>
                           )}
                         </td>
+                        <td>
+                          <Link className="btn btn-quiet" to={`/jobs/new?customer_id=${c.id}`}>
+                            New job<span className="visually-hidden">: {c.name}</span>
+                          </Link>
+                        </td>
                       </tr>
                       {expanded && (
                         <tr id={`due-row-${c.id}`}>
-                          <td colSpan={5}>
+                          <td colSpan={6}>
                             <CustomerDueJobs customerId={c.id} name={c.name} />
                           </td>
                         </tr>
