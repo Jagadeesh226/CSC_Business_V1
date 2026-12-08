@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { fireEvent, screen, waitFor } from '@testing-library/react'
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { adminUser, employeeUser, jsonResponse, renderApp, stubFetch } from '../test/utils'
 
@@ -22,6 +22,20 @@ const report = {
   voids_in_period: { count: 2, total: '300.00' },
 }
 
+const billing = {
+  note: 'Jobs created in this period, with what has been paid on them so far.',
+  date_from: '2026-12-01',
+  date_to: '2026-12-08',
+  billed: '7500.00',
+  received: '4000.00',
+  pending: '3500.00',
+  overpaid: '0.00',
+  job_count: 5,
+  jobs_with_balance: 2,
+  by_day: [{ date: '2026-12-08', billed: '7500.00', received: '4000.00', pending: '3500.00', overpaid: '0.00', job_count: 5 }],
+}
+const billingRoute = { 'GET /api/v1/reports/billing': billing }
+
 beforeEach(() => vi.useRealTimers())
 afterEach(() => vi.unstubAllGlobals())
 
@@ -31,11 +45,62 @@ describe('reports page', () => {
     renderApp('/reports')
     expect(await screen.findByText(/Reports are for admins/)).toBeTruthy()
     expect(fn.mock.calls.some(([u]) => String(u).includes('collections'))).toBe(false)
+    expect(fn.mock.calls.some(([u]) => String(u).includes('billing'))).toBe(false)
+  })
+
+  it('shows billed, received and pending with a per-day table and the note', async () => {
+    const queries: URLSearchParams[] = []
+    stubFetch({
+      'GET /api/v1/reports/billing': (url: URL) => {
+        queries.push(url.searchParams)
+        return jsonResponse(200, billing)
+      },
+      'GET /api/v1/auth/me': adminUser,
+      'GET /api/v1/reports/collections': report,
+    })
+    renderApp('/reports')
+    const card = await screen.findByRole('region', { name: 'Billed vs received' })
+    await within(card).findByText(/Billed/, { selector: 'p.billing-summary' })
+    expect(card.querySelector('p.billing-summary')?.textContent).toBe('Billed ₹7,500.00 · Received ₹4,000.00 · Pending ₹3,500.00')
+    const row = within(card).getByRole('row', { name: /08-12-2026/ })
+    expect(within(row).getAllByRole('cell').map((c) => c.textContent)).toEqual(['08-12-2026', '5', '₹7,500.00', '₹4,000.00', '₹3,500.00'])
+    expect(within(card).getByText(billing.note)).toBeTruthy()
+    // the same dates as Collections, and the Collections section is still there and explained
+    expect(queries[0].get('date_from')).toMatch(/^\d{4}-\d{2}-01$/)
+    expect(screen.getByRole('heading', { name: 'Collections' })).toBeTruthy()
+    expect(screen.getByText(/includes old dues paid/)).toBeTruthy()
+    // nothing overpaid: no Overpaid text and no column
+    expect(within(card).queryByText(/Overpaid/)).toBeNull()
+    expect(within(card).queryByRole('columnheader', { name: 'Overpaid' })).toBeNull()
+  })
+
+  it('shows Overpaid after Pending, and a column, when something is overpaid', async () => {
+    const over = {
+      ...billing,
+      received: '4300.00',
+      overpaid: '300.00',
+      by_day: [{ ...billing.by_day[0], received: '4300.00', overpaid: '300.00' }],
+    }
+    stubFetch({
+      'GET /api/v1/reports/billing': over,
+      'GET /api/v1/auth/me': adminUser,
+      'GET /api/v1/reports/collections': report,
+    })
+    renderApp('/reports')
+    const card = await screen.findByRole('region', { name: 'Billed vs received' })
+    await within(card).findByText(/Billed/, { selector: 'p.billing-summary' })
+    expect(card.querySelector('p.billing-summary')?.textContent).toBe(
+      'Billed ₹7,500.00 · Received ₹4,300.00 · Pending ₹3,500.00 · Overpaid ₹300.00',
+    )
+    expect(within(card).getByRole('columnheader', { name: 'Overpaid' })).toBeTruthy()
+    const row = within(card).getByRole('row', { name: /08-12-2026/ })
+    expect(within(row).getAllByRole('cell').map((c) => c.textContent)).toEqual(['08-12-2026', '5', '₹7,500.00', '₹4,300.00', '₹3,500.00', '₹300.00'])
   })
 
   it('shows collections for admins, labelled Collections, never profit', async () => {
     const queries: URLSearchParams[] = []
     stubFetch({
+      ...billingRoute,
       'GET /api/v1/auth/me': adminUser,
       'GET /api/v1/reports/collections': (url: URL) => {
         queries.push(url.searchParams)
@@ -59,7 +124,7 @@ describe('reports page', () => {
   })
 
   it('refuses a period longer than 366 days or outside 2000-2099 without asking the server', async () => {
-    const fn = stubFetch({ 'GET /api/v1/auth/me': adminUser, 'GET /api/v1/reports/collections': jsonResponse(200, report) })
+    const fn = stubFetch({ ...billingRoute, 'GET /api/v1/auth/me': adminUser, 'GET /api/v1/reports/collections': jsonResponse(200, report) })
     renderApp('/reports')
     await screen.findByRole('heading', { name: 'Collections' })
     const calls = () => fn.mock.calls.filter(([u]) => String(u).includes('collections')).length
@@ -90,7 +155,7 @@ describe('reports page', () => {
   })
 
   it('shows the server message when it refuses', async () => {
-    stubFetch({ 'GET /api/v1/auth/me': adminUser, 'GET /api/v1/reports/collections': jsonResponse(422, { detail: 'Choose a period of at most 366 days.' }) })
+    stubFetch({ ...billingRoute, 'GET /api/v1/auth/me': adminUser, 'GET /api/v1/reports/collections': jsonResponse(422, { detail: 'Choose a period of at most 366 days.' }) })
     renderApp('/reports')
     expect(await screen.findByText('Choose a period of at most 366 days.')).toBeTruthy()
   })
