@@ -109,7 +109,11 @@ def get_engine():
         if _engine is not None:
             return _engine
         try:
+            import onnxruntime
             from rapidocr import RapidOCR
+
+            # ONNX Runtime's usage telemetry: off (nothing leaves this machine).
+            onnxruntime.disable_telemetry_events()
 
             paths = verify_models()
             engine = RapidOCR(
