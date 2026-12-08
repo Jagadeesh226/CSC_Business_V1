@@ -382,3 +382,61 @@ def test_type_code_variants_reach_the_aadhaar_reader(provider):
     image = s.with_qr(s.aadhaar_front(), s.secure_qr_number())
     found, _ = read(provider, s.png(image), "aadhar_card", AADHAAR)
     assert found["name"] == ("Asha Verma", 0.99)
+
+
+def test_faded_print_is_still_read(provider):
+    """Review R2-S1: ink faded to about 208 grey (thermal slips, light
+    photocopies) is erased by the pale-ink step, so the plain reading comes
+    first and always keeps its values."""
+    found, _ = read(provider, s.png(s.pan_card(ink=s.FADED_INK)), "PAN", PAN)
+    assert found["pan_number"][0] == s.FAKE_PAN
+    assert found["name"][0] == "ASHA VERMA"
+    assert found["father_name"][0] == "RAMESH VERMA"
+    assert found["date_of_birth"][0] == "1991-08-14"
+    found, _ = read(provider, s.png(s.rc_card(ink=s.FADED_INK)), "RC", RC)
+    assert found["registration_number"][0] == s.FAKE_REG
+    assert found["chassis_number"][0] == s.FAKE_CHASSIS
+
+
+def test_blurred_noisy_photo_keeps_the_plain_reading(provider):
+    found, _ = read(provider, s.png(s.photo_like(s.pan_card())), "PAN", PAN)
+    assert found["father_name"] == ("RAMESH VERMA", 0.79)
+    assert found["name"] == ("ASHA VERMA", 0.79)
+    assert found["pan_number"][0] == s.FAKE_PAN
+
+
+def test_merge_never_loses_or_replaces_a_plain_value():
+    plain = {
+        "father_name": ("RAMESH VERMA", 0.79),
+        "address": ("Sample Ward, Goa 403507", 0.79),
+        "pan_number": (None, None),
+        "name": ("ASHA VERMA", 0.79),
+    }
+    lifted = {
+        "father_name": ("RAMESH VERNA", 0.79),  # different: plain wins
+        "address": ("House 12, Sample Ward, Goa 403507", 0.7),  # extends it
+        "pan_number": (s.FAKE_PAN, 0.9),  # plain missed it
+        "name": (None, None),  # lifted lost it: plain kept
+    }
+    assert ocr_local.merge_readings(plain, lifted) == {
+        "father_name": ("RAMESH VERMA", 0.79),
+        "address": ("House 12, Sample Ward, Goa 403507", 0.7),
+        "pan_number": (s.FAKE_PAN, 0.9),
+        "name": ("ASHA VERMA", 0.79),
+    }
+
+
+def test_second_pass_only_when_needed(provider, monkeypatch):
+    calls = []
+    real = ocr_local.lift_pale_ink
+
+    def counting(image):
+        calls.append(1)
+        return real(image)
+
+    monkeypatch.setattr(ocr_local, "lift_pale_ink", counting)
+    read(provider, s.png(s.pan_card()), "PAN", PAN)  # clean, all found
+    assert calls == []
+    rows = [("Name", "Vinod Sawant")]
+    read(provider, s.png(s.labelled_card("Card", rows)), "PAN", specs("name"))
+    assert calls == [1]  # pale watermark present

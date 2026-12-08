@@ -109,13 +109,20 @@ def reading_order(lines: list[Line]) -> list[Line]:
 _SEPARATORS = " :;-.|/"
 
 
+# The start of a line, allowing a short prefix before a label: up to 12
+# non-letters ("- Name", "/ Name"), or the residue of a dropped script
+# ending in "/" ("xx / Address:" from "पता / Address:"). A label inside a
+# longer title ("Address proof (electricity bill)") still does not match.
+LINE_START = r"^(?:[^A-Za-z0-9]{0,12}|[^/]{0,12}/\s*)"
+
+
 def _label_regex(*labels: str, start: bool = False) -> re.Pattern:
     """``start``: the label must begin the line (so a title such as
     "Address proof" or "Father's Name" is not taken for "Name")."""
     alternatives = "|".join(
         r"\s*".join(re.escape(word) for word in label.split()) for label in labels
     )
-    anchor = r"^\s*" if start else r"(?<![A-Za-z])"
+    anchor = LINE_START if start else r"(?<![A-Za-z])"
     return re.compile(rf"(?i){anchor}(?:{alternatives})(?![A-Za-z])")
 
 
@@ -456,8 +463,8 @@ _FATHER = _label_regex(
     "Father's Name", "Fathers Name", "Father Name", "Father", start=True
 )
 # "Address:" or "Address" alone; not a title such as "Address proof".
-_ADDRESS = re.compile(r"(?i)^\s*(?:address|addr\.?)\s*(?:[:\-]|$)")
-_CARE_OF = re.compile(r"(?i)^\s*[CDSWH]\s*/\s*O\b[:.\s]*[^,]*,\s*")
+_ADDRESS = re.compile(rf"(?i){LINE_START}(?:address|addr\.?)\s*(?:[:\-]|$)")
+_CARE_OF = re.compile(r"(?i)^\s*[CDSWH]\s*/\s*O\b[:.\s]*")
 _VALID = _label_regex(
     "Valid Till",
     "Valid Upto",
@@ -504,7 +511,24 @@ def strip_care_of(address: str | None) -> str | None:
     (the same rule as the Secure QR, which keeps care-of apart)."""
     if address is None:
         return None
-    return _CARE_OF.sub("", address, count=1).strip(" ,") or None
+    m = _CARE_OF.match(address)
+    if not m:
+        return address
+    # Only the care-of person's name goes: the words after the marker, up
+    # to a comma or the first word with a digit, whichever comes first.
+    rest = address[m.end() :]
+    words = re.split(r"(\s+)", rest)
+    kept_from = len(words)
+    for i, word in enumerate(words):
+        stop = next((j for j, c in enumerate(word) if c.isdigit() or c == ","), None)
+        if stop is None:
+            continue
+        if word[stop] == ",":
+            # "Verma," / "Verma,12" -> the name ends here: keep what follows.
+            words[i] = word[stop + 1 :]
+        kept_from = i
+        break
+    return "".join(words[kept_from:]).strip(" ,") or None
 
 
 def read_aadhaar(lines, specs, qr) -> dict[str, Found]:

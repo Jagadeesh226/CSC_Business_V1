@@ -46,12 +46,14 @@ def font(size: int = 34):
     return ImageFont.load_default(size=size)
 
 
-def card(lines: list[str], size=(1000, 630), top=40, gap=70, fsize=34) -> Image.Image:
+def card(
+    lines: list[str], size=(1000, 630), top=40, gap=70, fsize=34, ink=(20, 20, 20)
+) -> Image.Image:
     image = Image.new("RGB", size, (250, 250, 245))
     draw = ImageDraw.Draw(image)
     draw.rectangle([0, 0, size[0], 18], fill=(230, 120, 40))
     for i, text in enumerate(lines):
-        draw.text((40, top + gap * i), text, fill=(20, 20, 20), font=font(fsize))
+        draw.text((40, top + gap * i), text, fill=ink, font=font(fsize))
     return image
 
 
@@ -126,9 +128,10 @@ def with_qr(
     return out
 
 
-def pan_card() -> Image.Image:
+def pan_card(ink=(20, 20, 20)) -> Image.Image:
     return card(
-        [
+        ink=ink,
+        lines=[
             "INCOME TAX DEPARTMENT     GOVT. OF INDIA",
             "Permanent Account Number Card",
             FAKE_PAN,
@@ -158,9 +161,10 @@ def dl_card() -> Image.Image:
     )
 
 
-def rc_card() -> Image.Image:
+def rc_card(ink=(20, 20, 20)) -> Image.Image:
     return card(
-        [
+        ink=ink,
+        lines=[
             "Certificate of Registration",
             f"Regn. No: {FAKE_REG}",
             "Owner Name: Asha Verma",
@@ -168,7 +172,7 @@ def rc_card() -> Image.Image:
             f"Engine No: {FAKE_ENGINE}",
             "Vehicle Class: MOTOR CAR (LMV)",
             "Regn. Date: 10-01-2020",
-        ]
+        ],
     )
 
 
@@ -212,3 +216,22 @@ def transparent_card() -> Image.Image:
         (40, 160), f"Chassis No: {FAKE_CHASSIS}", fill=(10, 10, 10, 255), font=font(36)
     )
     return image
+
+
+FADED_INK = (208, 208, 208)  # a faded thermal slip or light photocopy
+
+
+def photo_like(image: Image.Image, seed: int = 3) -> Image.Image:
+    """Blurred, noisy, slightly dim: like a quick phone photo."""
+    from PIL import ImageFilter
+
+    rng = random.Random(seed)
+    blurred = image.filter(ImageFilter.GaussianBlur(1.4)).convert("L")
+    noisy = blurred.point(lambda v: v)
+    pixels = noisy.load()
+    for y in range(noisy.height):
+        for x in range(noisy.width):
+            pixels[x, y] = max(
+                0, min(255, int(pixels[x, y] * 0.9) + rng.randint(-28, 28))
+            )
+    return noisy.convert("RGB")

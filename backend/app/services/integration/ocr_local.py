@@ -237,15 +237,20 @@ def _pdf_pages(data: bytes):
 
 
 # Levels: every channel value at or above PALE becomes white. Pale ink (a
-# light watermark or background tint) then stops hiding the text over it;
-# dark text keeps its contrast.
+# light watermark or background tint) then stops hiding the text over it.
+# It also erases faded print (thermal PUC slips, light photocopies), so it
+# is only a second pass (see ``LocalOcrProvider._extract``): the plain
+# reading always comes first and its values always win.
 PALE = 200
 _LEVELS = [min(255, round(v * 255 / PALE)) for v in range(256)]
 
 
+def lift_pale_ink(image):
+    return image.point(_LEVELS * len(image.getbands()))
+
+
 def prepare(image):
-    """Scale so the long side is between LONG_SIDE_MIN and LONG_SIDE_MAX,
-    and lift pale ink to white."""
+    """Scale so the long side is between LONG_SIDE_MIN and LONG_SIDE_MAX."""
     from PIL import Image
 
     long_side = max(image.size)
@@ -260,7 +265,7 @@ def prepare(image):
             max(1, round(image.height * factor)),
         )
         image = image.resize(size, Image.Resampling.LANCZOS)
-    return image.point(_LEVELS * len(image.getbands()))
+    return image
 
 
 # --- text -----------------------------------------------------------------
@@ -325,23 +330,68 @@ def read_page(image) -> PageReading:
     return PageReading(reading_order(lines), vertical)
 
 
-def read_oriented(image, deadline: float) -> PageReading:
-    """Read upright first; try the other three turns only when that reads
-    poorly or the text runs vertically. Deterministic: ties keep the
-    earlier angle."""
-    best = read_page(image)
+def read_oriented(image, deadline: float) -> tuple[PageReading, int]:
+    """(reading, angle). Read upright first; try the other three turns only
+    when that reads poorly or the text runs vertically. Deterministic: ties
+    keep the earlier angle."""
+    best, best_angle = read_page(image), 0
     if (
         best.lines
         and best.confidence >= GOOD_CONFIDENCE
         and best.vertical <= len(best.lines)
     ):
-        return best
+        return best, 0
     for angle in (90, 180, 270):
         _check(deadline)
         reading = read_page(image.rotate(angle, expand=True))
         if reading.score > best.score:
-            best = reading
-    return best
+            best, best_angle = reading, angle
+    return best, best_angle
+
+
+PALE_SHARE = 0.02  # pages with more pale ink than this get a second pass
+
+
+def pale_share(image) -> float:
+    """The share of pixels in the pale range the levels step whitens (a
+    watermark, a tint, faded print; clean cards are well below 1%)."""
+    histogram = image.convert("L").histogram()
+    return sum(histogram[PALE:246]) / max(1, sum(histogram))
+
+
+def needs_second_pass(found: dict, readings: list[PageReading], images) -> bool:
+    """A field is missing, a page reads poorly, or a page has pale ink that
+    may hide text."""
+    return (
+        any(value is None for value, _ in found.values())
+        or any(not r.lines or r.confidence < GOOD_CONFIDENCE for r in readings)
+        or any(pale_share(image) > PALE_SHARE for image in images)
+    )
+
+
+def _norm(value: str) -> str:
+    return " ".join(value.split()).casefold()
+
+
+def merge_readings(plain: dict, lifted: dict) -> dict:
+    """Per field, the plain reading wins: its value is never lost or
+    replaced by a different one. The pale-ink pass only fills a field the
+    plain reading missed, or extends a plain value it fully contains (text
+    the plain reading lost under a watermark), at the lower confidence."""
+    merged = {}
+    for key, (value, confidence) in plain.items():
+        other, other_conf = lifted.get(key, (None, None))
+        if value is None:
+            merged[key] = (other, other_conf)
+        elif (
+            other is not None
+            and _norm(value) != _norm(other)
+            and _norm(value) in _norm(other)
+        ):
+            merged[key] = (other, min(confidence, other_conf))
+        else:
+            merged[key] = (value, confidence)
+    return merged
 
 
 def _qr_candidates(image):
@@ -420,16 +470,32 @@ class LocalOcrProvider:
         code = canonical_type(document_type_code)
         qr = find_secure_qr(pages, deadline) if code == "AADHAAR" else None
 
-        lines: list[Line] = []
-        texts: list[str] = []
+        specs = [(f.key, f.label) for f in fields]
+        prepared = []
+        readings: list[PageReading] = []
         for page in pages:
             _check(deadline)
-            reading = read_oriented(prepare(page), deadline)
-            lines.extend(reading.lines)
-            texts.append("\n".join(ln.text for ln in reading.lines))
+            image = prepare(page)
+            reading, angle = read_oriented(image, deadline)
+            prepared.append(image.rotate(angle, expand=True) if angle else image)
+            readings.append(reading)
         del pages
+        lines = [ln for r in readings for ln in r.lines]
+        texts = ["\n".join(ln.text for ln in r.lines) for r in readings]
+        found = read_fields(code, lines, specs, qr)
 
-        found = read_fields(code, lines, [(f.key, f.label) for f in fields], qr)
+        if needs_second_pass(found, readings, prepared):
+            # Second pass with pale ink lifted (e.g. text under a light
+            # watermark), on the orientation already found.
+            lifted_lines: list[Line] = []
+            for image in prepared:
+                _check(deadline)
+                lifted_lines.extend(read_page(lift_pale_ink(image)).lines)
+            lifted = read_fields(code, lifted_lines, specs, qr)
+            found = merge_readings(found, lifted)
+            if not any(texts):
+                texts = ["\n".join(ln.text for ln in lifted_lines)]
+        del prepared
         return OcrOutput(
             provider=self.name,
             provider_version=self.version,

@@ -733,3 +733,61 @@ def test_secure_qr_over_python_digit_limit_decodes():
 def test_chunked_number_conversion_round_trips():
     for value in (0, 7, 10**999, 10**1000, 10**4321 + 12345, 2**30000 - 1):
         assert aadhaar_qr.digits_to_int(aadhaar_qr.int_to_digits(value)) == value
+
+
+# ---------- round 2: label prefixes, care-of ----------
+
+
+def test_bilingual_label_residue_before_the_label():
+    """'Name' and 'Address:' in bilingual labels lose their Hindi part
+    (review R2-S2); a short prefix before the label is allowed."""
+    specs = [("name", "Name"), ("address", "Address")]
+    found = read_fields(
+        "ADDRESS_PROOF",
+        lines("/ Name", "ASHA VERMA", "TT / Address:", "12 MG Road, Mapusa 403507"),
+        specs,
+    )
+    assert found == {
+        "name": ("ASHA VERMA", 0.79),
+        "address": ("12 MG Road, Mapusa 403507", 0.79),
+    }
+    found = read_fields(
+        "ADDRESS_PROOF", lines("- Name: Asha Verma", "- Address: 12 MG Road"), specs
+    )
+    assert found == {
+        "name": ("Asha Verma", 0.79),
+        "address": ("12 MG Road", 0.79),
+    }
+
+
+def test_labels_inside_longer_titles_still_do_not_match():
+    specs = [("name", "Name"), ("address", "Address")]
+    found = read_fields(
+        "ADDRESS_PROOF",
+        lines("Address proof (electricity bill)", "12 MG Road", "Father's Name", "X Y"),
+        specs,
+    )
+    assert found == {"name": (None, None), "address": (None, None)}
+    found = read_fields(
+        "ADDRESS_PROOF",
+        lines("Electricity bill / Address proof", "12 MG Road"),
+        specs,
+    )
+    assert found["address"] == (None, None)
+
+
+@pytest.mark.parametrize(
+    "address, expected",
+    [
+        ("S/O Ramesh Verma 12 MG Road, Mapusa", "12 MG Road, Mapusa"),
+        ("D/O Ramesh Verma, 12, 2nd Cross", "12, 2nd Cross"),
+        ("S/O Ramesh Verma,12 MG Road", "12 MG Road"),
+        ("C/O: Asha, House 5, Goa", "House 5, Goa"),
+        ("W/O Ravi H.No.12, Goa", "H.No.12, Goa"),
+        ("12 MG Road, Mapusa", "12 MG Road, Mapusa"),
+        ("W/O Ravi Kumar", None),
+        (None, None),
+    ],
+)
+def test_strip_care_of_removes_only_the_name(address, expected):
+    assert ocr_fields.strip_care_of(address) == expected
