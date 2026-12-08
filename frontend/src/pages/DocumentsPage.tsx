@@ -5,6 +5,7 @@ import { documentStatusLabel, reviewKindLabel, reviewPath } from '../lib/documen
 import { formatDate, formatRelative } from '../lib/format'
 import { Pagination } from '../components/Pagination'
 import { Empty, ErrorNotice, Loading } from '../components/Status'
+import { StatusBadge } from '../components/StatusBadge'
 
 const PAGE_SIZE = 20
 
@@ -94,7 +95,7 @@ export function DocumentsPage() {
                           ))}
                     </td>
                     <td>
-                      <span className="status-text">{reviewKindLabel(d.review_kind)}</span>
+                      <StatusBadge tone={d.review_kind === 'ocr_failed' ? 'danger' : 'warning'}>{reviewKindLabel(d.review_kind)}</StatusBadge>
                       {d.flagged_fields != null && d.flagged_fields > 0 && (
                         <div className="hint">
                           {d.flagged_fields} {d.flagged_fields === 1 ? 'field needs' : 'fields need'} a look

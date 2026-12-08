@@ -102,7 +102,7 @@ describe('sign in', () => {
     })
     renderApp('/reports')
     await signIn('ravi@example.com')
-    expect(await screen.findByRole('heading', { name: 'Reports & Exports' })).toBeTruthy()
+    expect(await screen.findByRole('heading', { name: 'Exports' })).toBeTruthy()
   })
 
   it('clears cached data so a second user never sees the first user’s data', async () => {
@@ -153,7 +153,7 @@ describe('session ended', () => {
       'POST /api/v1/auth/login': jsonResponse(200, { user: login, csrf_token: 'x' }),
     })
     renderApp('/reports')
-    await screen.findByRole('heading', { name: 'Reports & Exports' })
+    await screen.findByRole('heading', { name: 'Exports' })
     await userEvent.keyboard('{Control>}k{/Control}')
     await userEvent.type(await screen.findByRole('combobox', { name: 'Search customers, jobs and vehicles' }), 'ravi')
     await screen.findByRole('heading', { name: 'Sign in' })
@@ -164,7 +164,7 @@ describe('session ended', () => {
 
   it('returns the same user to the page they were on', async () => {
     await endSessionOnReceipts(employeeUser)
-    expect(await screen.findByRole('heading', { name: 'Reports & Exports' })).toBeTruthy()
+    expect(await screen.findByRole('heading', { name: 'Exports' })).toBeTruthy()
   })
 
   it('does not send a different user to the previous user\u2019s page', async () => {

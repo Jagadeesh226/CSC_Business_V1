@@ -16,7 +16,11 @@
   --color-warning-bg: #fff4e0;
   --color-success: #17692f;
   --color-success-bg: #e6f4ea;
+  --color-info: #1f4fb4;
   --color-info-bg: #e8effc;
+  --color-neutral: #4a5568;
+  --color-neutral-bg: #eef2f7;
+  --color-accent: #f59e0b;
   --color-overlay: rgba(23, 32, 51, 0.5);
 
   /* Spacing */
@@ -30,6 +34,9 @@
   /* Shape */
   --radius-sm: 4px;
   --radius-md: 8px;
+  --radius-lg: 12px;
+  --shadow-card: 0 1px 2px rgba(23, 32, 51, 0.06), 0 1px 3px rgba(23, 32, 51, 0.04);
+  --shadow-hover: 0 2px 6px rgba(23, 32, 51, 0.14);
   --shadow-md: 0 8px 24px rgba(23, 32, 51, 0.18);
 
   /* Type */

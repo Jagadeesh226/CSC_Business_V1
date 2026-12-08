@@ -5,12 +5,14 @@ import { ApiError, api } from '../lib/api'
 import { positiveId } from '../lib/admin'
 import { formatMoney } from '../lib/format'
 import type { Requirement } from '../lib/types'
-import { RequirementDialog } from '../components/CatalogueDialogs'
+import { RequirementDialog, ServiceDialog } from '../components/CatalogueDialogs'
 import { ConfirmDialog } from '../components/ConfirmDialog'
 import { Empty, ErrorNotice, Loading } from '../components/Status'
+import { StatusBadge } from '../components/StatusBadge'
+import { activeTone } from '../lib/statusTone'
 import { NotFoundPage } from './NotFoundPage'
 
-type Acting = { kind: 'add' } | { kind: 'edit' | 'deactivate'; requirement: Requirement }
+type Acting = { kind: 'add' | 'edit-service' | 'deactivate-service' } | { kind: 'edit' | 'deactivate'; requirement: Requirement }
 
 export function ServiceDetailPage() {
   const { id } = useParams()
@@ -40,19 +42,29 @@ export function ServiceDetailPage() {
     enabled: serviceId !== undefined,
   })
   const docTypes = useQuery({ queryKey: ['document-types', 'admin'], queryFn: () => api.get('/api/v1/document-types') })
+  const categories = useQuery({ queryKey: ['service-categories', 'admin'], queryFn: () => api.get('/api/v1/service-categories') })
 
   const finished = (text: string) => {
     setActing(null)
     setNotice(text)
     void qc.invalidateQueries({ queryKey: ['service', serviceId] })
+    void qc.invalidateQueries({ queryKey: ['services'] })
   }
+  const setServiceActive = useMutation({
+    mutationFn: (to: boolean) => api.patch('/api/v1/services/{service_id}', { params: { service_id: serviceId ?? 0 }, body: { is_active: to } }),
+    onSuccess: (svc, to) => finished(to ? `${svc.name} is active again.` : `${svc.name} is deactivated. Existing jobs are not changed.`),
+    // Activating has no dialog, so its refusal is shown on the page as an alert.
+    onError: (err, to) => {
+      if (to) setNotice(err instanceof Error ? err.message : 'Something went wrong. Please try again.', true)
+    },
+  })
   const setActive = useMutation({
     mutationFn: ({ r, to }: { r: Requirement; to: boolean }) =>
       api.patch('/api/v1/services/{service_id}/document-requirements/{requirement_id}', {
         params: { service_id: serviceId ?? 0, requirement_id: r.id },
         body: { is_active: to },
       }),
-    onSuccess: (_d, { r, to }) => finished(to ? `${r.document_type.name} is required again for this service.` : `${r.document_type.name} is no longer required for this service.`),
+    onSuccess: (_d, { r, to }) => finished(to ? `${r.document_type.name} is needed again for this service.` : `${r.document_type.name} is no longer needed for this service.`),
     // Activating has no dialog, so its refusal is shown on the page as an alert. A refused
     // deactivation is shown inside its dialog.
     onError: (err, { to }) => {
@@ -62,6 +74,7 @@ export function ServiceDetailPage() {
   const closeDialog = () => {
     setActing(null)
     setActive.reset()
+    setServiceActive.reset()
   }
 
   if (serviceId === undefined) return <NotFoundPage />
@@ -80,15 +93,35 @@ export function ServiceDetailPage() {
       </p>
       <div className="page-head">
         <h1>{s.name}</h1>
+        <div className="actions" style={{ margin: 0 }}>
+          <button type="button" className="btn" disabled={!categories.data} onClick={() => setActing({ kind: 'edit-service' })}>
+            Edit service
+          </button>
+          {s.is_active ? (
+            <button type="button" className="btn btn-danger" onClick={() => setActing({ kind: 'deactivate-service' })}>
+              Deactivate service
+            </button>
+          ) : (
+            <button type="button" className="btn" disabled={setServiceActive.isPending} onClick={() => setServiceActive.mutate(true)}>
+              Activate service
+            </button>
+          )}
+        </div>
+      </div>
+      <p>
+        <StatusBadge tone={activeTone(s.is_active)}>{s.is_active ? 'Active' : 'Inactive'}</StatusBadge>
+      </p>
+      <p className="hint">
+        {s.category.name} · code {s.code} · service fee: {s.fee_type === 'fixed' ? `${formatMoney(s.default_service_fee)} fixed amount (added to every job)` : 'varies per job'} ·{' '}
+        {s.requires_vehicle ? 'needs a vehicle' : 'no vehicle needed'}
+      </p>
+      {s.description && <p className="notes">{s.description}</p>}
+      <div className="page-head">
+        <h2 style={{ margin: 0 }}>Documents needed</h2>
         <button type="button" className="btn btn-primary" disabled={!requirements.data || !docTypes.data} onClick={() => setActing({ kind: 'add' })}>
-          Add required document
+          Add document
         </button>
       </div>
-      <p className="hint">
-        {s.category.name} · code {s.code} · {s.fee_type === 'fixed' ? `fixed fee ${formatMoney(s.default_service_fee)} (added to every job)` : 'variable fee'} ·{' '}
-        {s.is_active ? 'active' : 'inactive'}
-      </p>
-      <h2>Documents for this service</h2>
       <p className="hint">New jobs for this service get one checklist item for each active document listed here. Existing jobs keep their checklist.</p>
       {notice && (
         <div ref={noticeRef} tabIndex={-1} role={noticeIsError ? 'alert' : 'status'} className={noticeIsError ? 'notice notice-error' : 'notice'}>
@@ -97,11 +130,11 @@ export function ServiceDetailPage() {
       )}
       {requirements.isPending && <Loading label="Loading documents..." />}
       {requirements.isError && <ErrorNotice error={requirements.error} onRetry={() => void requirements.refetch()} />}
-      {requirements.data && items.length === 0 && <Empty>No documents are listed for this service yet.</Empty>}
+      {requirements.data && items.length === 0 && <Empty>No documents are needed for this service yet.</Empty>}
       {items.length > 0 && (
         <div className="table-wrap">
           <table>
-            <caption className="visually-hidden">Documents for {s.name}</caption>
+            <caption className="visually-hidden">Documents needed for {s.name}</caption>
             <thead>
               <tr>
                 <th scope="col">Document</th>
@@ -123,18 +156,18 @@ export function ServiceDetailPage() {
                   <td>{r.allow_multiple ? 'Yes' : 'No'}</td>
                   <td>{r.sort_order}</td>
                   <td>
-                    <span className="status-text">{r.is_active ? 'Active' : 'Inactive'}</span>
+                    <StatusBadge tone={activeTone(r.is_active)}>{r.is_active ? 'Active' : 'Inactive'}</StatusBadge>
                   </td>
                   <td>
-                    <button type="button" className="btn" onClick={() => setActing({ kind: 'edit', requirement: r })}>
+                    <button type="button" className="btn btn-quiet" onClick={() => setActing({ kind: 'edit', requirement: r })}>
                       Edit<span className="visually-hidden">: {r.document_type.name}</span>
                     </button>{' '}
                     {r.is_active ? (
-                      <button type="button" className="btn btn-danger" onClick={() => setActing({ kind: 'deactivate', requirement: r })}>
+                      <button type="button" className="btn btn-quiet btn-danger" onClick={() => setActing({ kind: 'deactivate', requirement: r })}>
                         Deactivate<span className="visually-hidden">: {r.document_type.name}</span>
                       </button>
                     ) : (
-                      <button type="button" className="btn" disabled={setActive.isPending} onClick={() => setActive.mutate({ r, to: true })}>
+                      <button type="button" className="btn btn-quiet" disabled={setActive.isPending} onClick={() => setActive.mutate({ r, to: true })}>
                         Activate<span className="visually-hidden">: {r.document_type.name}</span>
                       </button>
                     )}
@@ -146,6 +179,23 @@ export function ServiceDetailPage() {
         </div>
       )}
 
+      {acting?.kind === 'edit-service' && categories.data && (
+        <ServiceDialog service={s} categories={categories.data} onClose={closeDialog} onSaved={(svc) => finished(`${svc.name} was updated.`)} />
+      )}
+      {acting?.kind === 'deactivate-service' && (
+        <ConfirmDialog
+          title={`Deactivate ${s.name}?`}
+          confirmLabel="Deactivate"
+          pendingLabel="Deactivating..."
+          danger
+          pending={setServiceActive.isPending}
+          error={setServiceActive.error}
+          onConfirm={() => setServiceActive.mutate(false)}
+          onClose={closeDialog}
+        >
+          <p style={{ margin: 0 }}>This service will no longer be offered when creating new jobs. Existing jobs are not changed. You can activate it again later.</p>
+        </ConfirmDialog>
+      )}
       {acting?.kind === 'add' && (
         <RequirementDialog
           serviceId={s.id}
@@ -165,7 +215,7 @@ export function ServiceDetailPage() {
       )}
       {acting?.kind === 'deactivate' && (
         <ConfirmDialog
-          title={`Stop requiring ${acting.requirement.document_type.name}?`}
+          title={`Stop needing ${acting.requirement.document_type.name}?`}
           confirmLabel="Deactivate"
           pendingLabel="Deactivating..."
           danger

@@ -1,6 +1,8 @@
 import { Link } from 'react-router-dom'
 import { formatDate, formatMoney, paymentStateLabel, statusLabel } from '../lib/format'
 import { documentProgressText } from '../lib/jobs'
+import { jobStatusTone } from '../lib/statusTone'
+import { StatusBadge } from './StatusBadge'
 import type { Job } from '../lib/types'
 
 export function JobsTable({ jobs, showCustomer = true }: { jobs: Job[]; showCustomer?: boolean }) {
@@ -33,7 +35,7 @@ export function JobsTable({ jobs, showCustomer = true }: { jobs: Job[]; showCust
                 </td>
               )}
               <td>
-                <span className="status-text">{statusLabel(j.status)}</span>
+                <StatusBadge tone={jobStatusTone(j.status)}>{statusLabel(j.status)}</StatusBadge>
               </td>
               <td>{formatDate(j.due_date)}</td>
               <td>{documentProgressText(j)}</td>

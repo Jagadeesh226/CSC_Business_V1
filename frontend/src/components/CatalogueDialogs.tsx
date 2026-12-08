@@ -1,10 +1,11 @@
-import { useId, useState, type FormEvent, type ReactNode } from 'react'
-import { useMutation } from '@tanstack/react-query'
+import { useId, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ApiError, api } from '../lib/api'
 import { CODE_PATTERN, OCR_KEY_PATTERN, parseFee } from '../lib/admin'
 import type { Category, DocumentType, OcrFieldDefinition, Requirement, Service, ServiceFeeType } from '../lib/types'
 import { Dialog } from './Dialog'
 import { Field } from './Field'
+import { ErrorNotice, Loading } from './Status'
 
 const MAX_SORT = 10_000
 
@@ -28,6 +29,8 @@ function FormDialog({
   title,
   wide,
   submitLabel,
+  cancelLabel = 'Cancel',
+  submitDisabled = false,
   pending,
   error,
   hideError,
@@ -38,6 +41,8 @@ function FormDialog({
   title: string
   wide?: boolean
   submitLabel: string
+  cancelLabel?: string
+  submitDisabled?: boolean
   pending: boolean
   error: unknown
   hideError?: boolean
@@ -55,11 +60,11 @@ function FormDialog({
         {children}
         <Failure error={error} hide={hideError} />
         <div className="actions">
-          <button type="submit" className="btn btn-primary" disabled={pending}>
+          <button type="submit" className="btn btn-primary" disabled={pending || submitDisabled}>
             {pending ? 'Saving...' : submitLabel}
           </button>
           <button type="button" className="btn" onClick={onClose} disabled={pending}>
-            Cancel
+            {cancelLabel}
           </button>
         </div>
       </form>
@@ -143,6 +148,31 @@ export function CategoryDialog({ category, onClose, onSaved }: { category?: Cate
 
 // ---------- services ----------
 
+/** Six random upper-case letters or digits, for names that give no usable code. */
+function randomCodePart(): string {
+  const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789'
+  const bytes = new Uint8Array(6)
+  crypto.getRandomValues(bytes)
+  return Array.from(bytes, (b) => chars[b % chars.length]).join('')
+}
+
+/** A code made from the name: upper case, other characters become "_", at most 50 characters. Empty when the name gives fewer than 2 usable characters. */
+function serviceCodeFromName(name: string): string {
+  const code = name
+    .toUpperCase()
+    .replace(/[^A-Z0-9]+/g, '_')
+    .replace(/^_+|_+$/g, '')
+    .slice(0, 50)
+    .replace(/^_+|_+$/g, '')
+  return code.length < 2 ? '' : code
+}
+
+interface DocPick {
+  required: boolean
+  multiple: boolean
+  note: string
+}
+
 export function ServiceDialog({
   service,
   categories,
@@ -156,36 +186,42 @@ export function ServiceDialog({
   onClose: () => void
   onSaved: (s: Service) => void
 }) {
+  const qc = useQueryClient()
   const [name, setName] = useState(service?.name ?? '')
   const [code, setCode] = useState(service?.code ?? '')
+  const [codeEdited, setCodeEdited] = useState(false)
   const [categoryId, setCategoryId] = useState(String(service?.category.id ?? defaultCategoryId ?? ''))
   const [feeType, setFeeType] = useState<ServiceFeeType>(service?.fee_type ?? 'fixed')
   const [fee, setFee] = useState(service?.default_service_fee ?? '')
   const [requiresVehicle, setRequiresVehicle] = useState(service?.requires_vehicle ?? false)
   const [description, setDescription] = useState(service?.description ?? '')
   const [sort, setSort] = useState(String(service?.sort_order ?? 0))
+  const [picks, setPicks] = useState<Record<number, DocPick>>({})
+  // Once the service exists it is never created again, even if a document fails.
+  const [created, setCreated] = useState<Service | null>(null)
+  const [added, setAdded] = useState<number[]>([])
+  const [partial, setPartial] = useState<string | null>(null)
+  const [pending, setPending] = useState(false)
+  const [createError, setCreateError] = useState<unknown>(null)
+  const busy = useRef(false)
   const { errors, setErrors, fromServer } = useFieldErrors()
   const fixed = feeType === 'fixed'
+  const locked = created !== null
+  const shownCode = service ? service.code : codeEdited ? code : serviceCodeFromName(name)
 
+  const docTypes = useQuery({
+    queryKey: ['document-types', 'admin'],
+    queryFn: () => api.get('/api/v1/document-types'),
+    enabled: !service,
+  })
+  const activeTypes = (docTypes.data ?? []).filter((t) => t.is_active)
+
+  const conflictField = (m: string) => (/code/i.test(m) || !/name/i.test(m) ? 'code' : 'name')
   const save = useMutation({
     mutationFn: () => {
       const defaultFee = fixed ? parseFee(fee) : null
-      if (!service) {
-        return api.post('/api/v1/services', {
-          body: {
-            category_id: Number(categoryId),
-            name: name.trim(),
-            code: code.trim(),
-            description: description.trim() || null,
-            fee_type: feeType,
-            default_service_fee: defaultFee,
-            requires_vehicle: requiresVehicle,
-            sort_order: Number(sort),
-          },
-        })
-      }
       return api.patch('/api/v1/services/{service_id}', {
-        params: { service_id: service.id },
+        params: { service_id: service?.id ?? 0 },
         body: {
           category_id: Number(categoryId),
           name: name.trim(),
@@ -198,77 +234,266 @@ export function ServiceDialog({
       })
     },
     onSuccess: onSaved,
-    onError: (err) => fromServer(err, 'code'),
+    onError: (err) => fromServer(err, conflictField),
   })
+
+  /** The active service with this name and category, if one exists. */
+  const findSameService = async (): Promise<Service | 'switched-off' | null> => {
+    try {
+      const all = await api.get('/api/v1/services')
+      const matches = all.filter((s) => s.category.id === Number(categoryId) && s.name.trim().toLowerCase() === name.trim().toLowerCase())
+      const active = matches.find((s) => s.is_active)
+      if (active) return active
+      return matches.length > 0 ? 'switched-off' : null
+    } catch {
+      return null
+    }
+  }
+
+  const createAndAddDocuments = async (finalCode: string) => {
+    if (busy.current) return
+    busy.current = true
+    setPending(true)
+    setPartial(null)
+    setCreateError(null)
+    try {
+      let svc = created
+      if (!svc) {
+        try {
+          svc = await api.post('/api/v1/services', {
+            body: {
+              category_id: Number(categoryId),
+              name: name.trim(),
+              code: finalCode,
+              description: description.trim() || null,
+              fee_type: feeType,
+              default_service_fee: fixed ? parseFee(fee) : null,
+              requires_vehicle: requiresVehicle,
+              sort_order: Number(sort),
+            },
+          })
+        } catch (err) {
+          // A 409 may mean an earlier try saved this very service and its answer was lost.
+          // Reuse an active service with the same name and category rather than strand the documents.
+          const same = err instanceof ApiError && err.status === 409 ? await findSameService() : null
+          if (same === 'switched-off') {
+            setErrors({ name: 'A service with this name exists but is switched off. Switch it on in the Service catalogue, or use another name.' })
+            setCreateError(null)
+            return
+          }
+          if (!same) {
+            fromServer(err, conflictField)
+            setCreateError(err)
+            return
+          }
+          svc = same
+        }
+        setCreated(svc)
+        // A saved service must show in the lists even if a document fails below.
+        void qc.invalidateQueries({ queryKey: ['services'] })
+      }
+      const failures: string[] = []
+      const done = new Set(added)
+      const wanted = activeTypes.map((t, i) => ({ t, sortOrder: (i + 1) * 10 })).filter(({ t }) => picks[t.id] && !done.has(t.id))
+      for (const { t, sortOrder } of wanted) {
+        const pick = picks[t.id]
+        try {
+          await api.post('/api/v1/services/{service_id}/document-requirements', {
+            params: { service_id: svc.id },
+            body: {
+              document_type_id: t.id,
+              is_required: pick.required,
+              allow_multiple: pick.multiple,
+              description: pick.note.trim() || null,
+              sort_order: sortOrder,
+            },
+          })
+          done.add(t.id)
+        } catch (err) {
+          // "Already lists this document type" means an earlier try saved it and its answer was lost.
+          if (err instanceof ApiError && err.status === 409 && /already lists/i.test(err.message)) done.add(t.id)
+          else failures.push(`${t.name} (${err instanceof ApiError ? err.message : 'Something went wrong'})`)
+        }
+      }
+      setAdded([...done])
+      void qc.invalidateQueries({ queryKey: ['service'] })
+      if (failures.length > 0) {
+        setPartial(
+          `${svc.name} was saved, but these documents were not added: ${failures.join(', ')}. Press Try again to add them, or Close and add them on the service page.`,
+        )
+        return
+      }
+      onSaved(svc)
+    } finally {
+      busy.current = false
+      setPending(false)
+    }
+  }
+
   const submit = () => {
     const next: Record<string, string> = {}
     if (!name.trim()) next.name = 'Enter a name.'
-    if (!service && !CODE_PATTERN.test(code.trim())) next.code = 'Use 2 to 50 letters, digits, dashes or underscores.'
+    let finalCode = shownCode.trim()
+    if (!service && !finalCode && !created) {
+      // A name with no Latin letters or digits gives no code: make one the admin can see.
+      finalCode = `SERVICE_${randomCodePart()}`
+      setCode(finalCode)
+      setCodeEdited(true)
+    }
+    if (!service && !CODE_PATTERN.test(finalCode)) next.code = 'Use 2 to 50 letters, digits, dashes or underscores.'
     if (!categoryId) next.category_id = 'Choose a category.'
-    if (fixed && parseFee(fee) === null) next.default_service_fee = 'A fixed-fee service needs a default fee, such as 250 or 250.50.'
+    if (fixed && parseFee(fee) === null) next.default_service_fee = 'A fixed service fee needs an amount, such as 250 or 250.50.'
     const s = sortProblem(sort)
     if (s) next.sort_order = s
     setErrors(next)
-    if (Object.keys(next).length === 0) save.mutate()
+    if (Object.keys(next).length > 0) return
+    if (service) save.mutate()
+    else void createAndAddDocuments(finalCode)
   }
+
+  const setPick = (id: number, change: Partial<DocPick>) => setPicks((cur) => ({ ...cur, [id]: { ...cur[id], ...change } }))
+  const togglePick = (id: number, on: boolean) =>
+    setPicks((cur) => {
+      const rest = { ...cur }
+      delete rest[id]
+      return on ? { ...rest, [id]: { required: true, multiple: false, note: '' } } : rest
+    })
+  const isPending = save.isPending || pending
+  const error = save.error ?? createError
+
   return (
     <FormDialog
       title={service ? `Edit service ${service.name}` : 'Add a service'}
-      submitLabel={service ? 'Save changes' : 'Add service'}
-      pending={save.isPending}
-      error={save.error}
+      wide={!service}
+      submitLabel={service ? 'Save changes' : partial ? 'Try again' : 'Add service'}
+      cancelLabel={partial ? 'Close' : 'Cancel'}
+      pending={isPending}
+      submitDisabled={!service && !locked && (docTypes.isPending || docTypes.isError)}
+      error={error}
       hideError={Object.keys(errors).length > 0}
       onSubmit={submit}
       onClose={onClose}
     >
-      <Field label="Name" error={errors.name}>
-        {(p) => <input {...p} type="text" maxLength={200} autoComplete="off" value={name} data-autofocus onChange={(e) => setName(e.target.value)} />}
-      </Field>
-      {service ? (
-        <p className="hint">Code: {service.code} (cannot be changed)</p>
-      ) : (
-        <Field label="Code" hint="Short and upper case, for example RC-RENEWAL. It cannot be changed later." error={errors.code}>
-          {(p) => <input {...p} type="text" maxLength={50} autoComplete="off" value={code} onChange={(e) => setCode(e.target.value)} />}
+      <fieldset className="plain-fieldset" disabled={locked}>
+        <Field label="Name" error={errors.name}>
+          {(p) => <input {...p} type="text" maxLength={200} autoComplete="off" value={name} data-autofocus onChange={(e) => setName(e.target.value)} />}
         </Field>
-      )}
-      <Field label="Category" error={errors.category_id}>
-        {(p) => (
-          <select {...p} value={categoryId} onChange={(e) => setCategoryId(e.target.value)}>
-            <option value="">Choose a category</option>
-            {categories.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.name}
-                {c.is_active ? '' : ' (inactive)'}
-              </option>
-            ))}
-          </select>
+        {service ? (
+          <p className="hint">Code: {service.code} (cannot be changed)</p>
+        ) : (
+          <Field label="Code (made from the name, you can change it)" hint="Short and upper case, for example RC-RENEWAL. It cannot be changed after saving." error={errors.code}>
+            {(p) => (
+              <input
+                {...p}
+                type="text"
+                maxLength={50}
+                autoComplete="off"
+                value={shownCode}
+                onChange={(e) => {
+                  setCode(e.target.value)
+                  setCodeEdited(true)
+                }}
+              />
+            )}
+          </Field>
         )}
-      </Field>
-      <Field label="Fee type">
-        {(p) => (
-          <select {...p} value={feeType} onChange={(e) => setFeeType(e.target.value as ServiceFeeType)}>
-            <option value="fixed">Fixed fee (added to every job automatically)</option>
-            <option value="variable">Variable (the fee is entered on each job)</option>
-          </select>
+        {!service && categories.length === 0 ? (
+          <p className="hint">No categories yet. Add one on the Categories tab first.</p>
+        ) : (
+          <Field label="Category" error={errors.category_id}>
+            {(p) => (
+              <select {...p} value={categoryId} onChange={(e) => setCategoryId(e.target.value)}>
+                <option value="">Choose a category</option>
+                {categories.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                    {c.is_active ? '' : ' (inactive)'}
+                  </option>
+                ))}
+              </select>
+            )}
+          </Field>
         )}
-      </Field>
-      {fixed && (
-        <Field label="Default fee (₹)" hint="Added to a new job for this service." error={errors.default_service_fee}>
-          {(p) => <input {...p} type="text" inputMode="decimal" autoComplete="off" value={fee} onChange={(e) => setFee(e.target.value)} />}
+        <fieldset className="field apply-box">
+          <legend>Service fee</legend>
+          <label className="check">
+            <input type="radio" name="service-fee-type" checked={fixed} onChange={() => setFeeType('fixed')} />
+            Fixed amount
+          </label>
+          <label className="check">
+            <input type="radio" name="service-fee-type" checked={!fixed} onChange={() => setFeeType('variable')} />
+            Varies per job
+          </label>
+        </fieldset>
+        {fixed && (
+          <Field label="Amount (₹)" hint="Added to a new job for this service." error={errors.default_service_fee}>
+            {(p) => <input {...p} type="text" inputMode="decimal" autoComplete="off" value={fee} onChange={(e) => setFee(e.target.value)} />}
+          </Field>
+        )}
+        <div className="field">
+          <label className="check">
+            <input type="checkbox" checked={requiresVehicle} onChange={(e) => setRequiresVehicle(e.target.checked)} />
+            Needs a vehicle on the job
+          </label>
+        </div>
+        <Field label="Description (optional)" error={errors.description}>
+          {(p) => <textarea {...p} rows={2} maxLength={5000} value={description} onChange={(e) => setDescription(e.target.value)} />}
         </Field>
+        <Field label="Sort order" hint="Lower numbers are listed first." error={errors.sort_order}>
+          {(p) => <input {...p} type="text" inputMode="numeric" autoComplete="off" value={sort} onChange={(e) => setSort(e.target.value)} />}
+        </Field>
+      </fieldset>
+
+      {!service && (
+        <fieldset className="field apply-box">
+          <legend>Documents needed</legend>
+          {docTypes.isPending && <Loading label="Loading document types..." />}
+          {docTypes.isError && <ErrorNotice error={docTypes.error} onRetry={() => void docTypes.refetch()} />}
+          {docTypes.data && activeTypes.length === 0 && <p className="hint">No document types yet. Add one on the Document types tab.</p>}
+          {activeTypes.map((t) => {
+            const pick = picks[t.id]
+            const isAdded = added.includes(t.id)
+            return (
+              <div key={t.id} className="apply-row">
+                <label className="check">
+                  <input type="checkbox" checked={Boolean(pick)} disabled={isAdded} onChange={(e) => togglePick(t.id, e.target.checked)} />
+                  {t.name}
+                  {isAdded && <span className="hint"> (added)</span>}
+                </label>
+                {pick && (
+                  <div className="apply-detail">
+                    <label className="check">
+                      <input type="checkbox" checked={pick.required} disabled={isAdded} onChange={(e) => setPick(t.id, { required: e.target.checked })} />
+                      Required<span className="visually-hidden">: {t.name}</span>
+                    </label>
+                    <label className="check">
+                      <input type="checkbox" checked={pick.multiple} disabled={isAdded} onChange={(e) => setPick(t.id, { multiple: e.target.checked })} />
+                      More than one file<span className="visually-hidden">: {t.name}</span>
+                    </label>
+                    <label>
+                      <span className="visually-hidden">Note for {t.name} (optional)</span>
+                      <input
+                        type="text"
+                        maxLength={5000}
+                        placeholder="Note (optional)"
+                        autoComplete="off"
+                        value={pick.note}
+                        disabled={isAdded}
+                        onChange={(e) => setPick(t.id, { note: e.target.value })}
+                      />
+                    </label>
+                  </div>
+                )}
+              </div>
+            )
+          })}
+        </fieldset>
       )}
-      <div className="field">
-        <label className="check">
-          <input type="checkbox" checked={requiresVehicle} onChange={(e) => setRequiresVehicle(e.target.checked)} />
-          Needs a vehicle on the job
-        </label>
-      </div>
-      <Field label="Description (optional)" error={errors.description}>
-        {(p) => <textarea {...p} rows={2} maxLength={5000} value={description} onChange={(e) => setDescription(e.target.value)} />}
-      </Field>
-      <Field label="Sort order" hint="Lower numbers are listed first." error={errors.sort_order}>
-        {(p) => <input {...p} type="text" inputMode="numeric" autoComplete="off" value={sort} onChange={(e) => setSort(e.target.value)} />}
-      </Field>
+      {partial && (
+        <div role="alert" className="notice notice-error">
+          {partial}
+        </div>
+      )}
     </FormDialog>
   )
 }
@@ -474,8 +699,8 @@ export function RequirementDialog({
   }
   return (
     <FormDialog
-      title={requirement ? `Edit requirement: ${requirement.document_type.name}` : 'Add a required document'}
-      submitLabel={requirement ? 'Save changes' : 'Add requirement'}
+      title={requirement ? `Edit document: ${requirement.document_type.name}` : 'Add document'}
+      submitLabel={requirement ? 'Save changes' : 'Add document'}
       pending={save.isPending}
       error={save.error}
       hideError={Object.keys(errors).length > 0}

@@ -71,7 +71,7 @@ test('employee takes a job from customer to paid receipt, admin audits it, emplo
 
   let jobPath = ''
   await test.step('upload the Aadhaar and wait for OCR', async () => {
-    jobPath = (await page.getByRole('link', { name: 'Update status' }).getAttribute('href')) ?? ''
+    jobPath = (await page.getByRole('link', { name: 'Open job' }).getAttribute('href')) ?? ''
     expect(jobPath).toMatch(/^\/jobs\/\d+$/)
     await page.getByLabel('Upload Aadhaar card').setInputFiles({
       name: 'aadhaar.png',

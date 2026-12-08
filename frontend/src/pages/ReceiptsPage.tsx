@@ -124,7 +124,7 @@ export function ReceiptsPage() {
       {!rangeError && list.isPending && <Loading label="Loading receipts..." />}
       {!rangeError && list.isError && <ErrorNotice error={list.error} onRetry={() => void list.refetch()} />}
       {!rangeError && list.data && list.data.items.length === 0 && (
-        <Empty>{filtered ? 'No receipts match these filters.' : 'No receipts yet. They appear when a payment is recorded.'}</Empty>
+        <Empty>{filtered ? 'No receipts match these filters.' : 'Receipts are created when a payment is recorded on a job.'}</Empty>
       )}
       {!rangeError && list.data && list.data.items.length > 0 && (
         <>

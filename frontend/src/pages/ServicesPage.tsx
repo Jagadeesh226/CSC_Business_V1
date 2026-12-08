@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from '../lib/api'
 import { formatMoney } from '../lib/format'
@@ -9,7 +9,9 @@ import { CategoryDialog, DocumentTypeDialog, ServiceDialog } from '../components
 import { ConfirmDialog } from '../components/ConfirmDialog'
 import { Field } from '../components/Field'
 import { Empty, ErrorNotice, Loading } from '../components/Status'
+import { StatusBadge } from '../components/StatusBadge'
 import { Tabs } from '../components/Tabs'
+import { activeTone } from '../lib/statusTone'
 
 type TabKey = 'services' | 'categories' | 'document-types'
 const TABS: { key: TabKey; label: string }[] = [
@@ -32,6 +34,7 @@ const STATE: [string, string][] = [
 
 export function ServicesPage() {
   const qc = useQueryClient()
+  const navigate = useNavigate()
   const { params, update } = useUrlFilters()
   const tab: TabKey = TABS.some((t) => t.key === params.get('tab')) ? (params.get('tab') as TabKey) : 'services'
   const active = STATE.some(([v]) => v === params.get('active')) ? (params.get('active') as string) : ''
@@ -133,15 +136,15 @@ export function ServicesPage() {
 
   const actionButtons = (isActive: boolean, label: string, onEdit: () => void, onDeactivate: () => void, onActivate: () => void) => (
     <>
-      <button type="button" className="btn" onClick={onEdit}>
+      <button type="button" className="btn btn-quiet" onClick={onEdit}>
         Edit<span className="visually-hidden">: {label}</span>
       </button>{' '}
       {isActive ? (
-        <button type="button" className="btn btn-danger" onClick={onDeactivate}>
+        <button type="button" className="btn btn-quiet btn-danger" onClick={onDeactivate}>
           Deactivate<span className="visually-hidden">: {label}</span>
         </button>
       ) : (
-        <button type="button" className="btn" disabled={activate.isPending} onClick={onActivate}>
+        <button type="button" className="btn btn-quiet" disabled={activate.isPending} onClick={onActivate}>
           Activate<span className="visually-hidden">: {label}</span>
         </button>
       )}
@@ -155,7 +158,7 @@ export function ServicesPage() {
   return (
     <div>
       <div className="page-head">
-        <h1>Services</h1>
+        <h1>Service catalogue</h1>
         <button
           type="button"
           className="btn btn-primary"
@@ -177,7 +180,9 @@ export function ServicesPage() {
         {tab === 'services' && (
           <>
             {list(services)}
-            {services.data && visibleServices.length === 0 && <Empty>No services match.</Empty>}
+            {services.data && visibleServices.length === 0 && (
+              <Empty>{services.data.length === 0 ? 'No services yet. Use "Add service" to add the first one.' : 'No services match these filters.'}</Empty>
+            )}
             {visibleServices.length > 0 && (
               <div className="table-wrap">
                 <table>
@@ -187,7 +192,7 @@ export function ServicesPage() {
                       <th scope="col">Service</th>
                       <th scope="col">Code</th>
                       <th scope="col">Category</th>
-                      <th scope="col">Fee</th>
+                      <th scope="col">Service fee</th>
                       <th scope="col">Vehicle</th>
                       <th scope="col">Status</th>
                       <th scope="col">Actions</th>
@@ -201,10 +206,10 @@ export function ServicesPage() {
                         </td>
                         <td>{s.code}</td>
                         <td>{s.category.name}</td>
-                        <td>{s.fee_type === 'fixed' ? `Fixed ${formatMoney(s.default_service_fee)}` : 'Variable'}</td>
+                        <td>{s.fee_type === 'fixed' ? `Fixed ${formatMoney(s.default_service_fee)}` : 'Varies per job'}</td>
                         <td>{s.requires_vehicle ? 'Needs a vehicle' : '-'}</td>
                         <td>
-                          <span className="status-text">{s.is_active ? 'Active' : 'Inactive'}</span>
+                          <StatusBadge tone={activeTone(s.is_active)}>{s.is_active ? 'Active' : 'Inactive'}</StatusBadge>
                         </td>
                         <td>
                           {actionButtons(
@@ -227,7 +232,9 @@ export function ServicesPage() {
         {tab === 'categories' && (
           <>
             {list(categories)}
-            {categories.data && visibleCategories.length === 0 && <Empty>No categories match.</Empty>}
+            {categories.data && visibleCategories.length === 0 && (
+              <Empty>{categories.data.length === 0 ? 'No categories yet. Use "Add category" to add the first one.' : 'No categories match these filters.'}</Empty>
+            )}
             {visibleCategories.length > 0 && (
               <div className="table-wrap">
                 <table>
@@ -248,7 +255,7 @@ export function ServicesPage() {
                         <td>{c.code}</td>
                         <td>{(services.data ?? []).filter((s) => s.category.id === c.id).length}</td>
                         <td>
-                          <span className="status-text">{c.is_active ? 'Active' : 'Inactive'}</span>
+                          <StatusBadge tone={activeTone(c.is_active)}>{c.is_active ? 'Active' : 'Inactive'}</StatusBadge>
                         </td>
                         <td>
                           {actionButtons(
@@ -271,7 +278,9 @@ export function ServicesPage() {
         {tab === 'document-types' && (
           <>
             {list(docTypes)}
-            {docTypes.data && visibleTypes.length === 0 && <Empty>No document types match.</Empty>}
+            {docTypes.data && visibleTypes.length === 0 && (
+              <Empty>{docTypes.data.length === 0 ? 'No document types yet. Use "Add document type" to add the first one.' : 'No document types match these filters.'}</Empty>
+            )}
             {visibleTypes.length > 0 && (
               <div className="table-wrap">
                 <table>
@@ -298,7 +307,7 @@ export function ServicesPage() {
                         <td>{t.vehicle_role === 'registration_certificate' ? 'Registration certificate' : '-'}</td>
                         <td>{t.ocr_fields.length}</td>
                         <td>
-                          <span className="status-text">{t.is_active ? 'Active' : 'Inactive'}</span>
+                          <StatusBadge tone={activeTone(t.is_active)}>{t.is_active ? 'Active' : 'Inactive'}</StatusBadge>
                         </td>
                         <td>
                           {actionButtons(
@@ -328,7 +337,13 @@ export function ServicesPage() {
           categories={acting.service ? (categories.data ?? []) : (categories.data ?? []).filter((c) => c.is_active)}
           defaultCategoryId={categoryParam ? Number(categoryParam) : undefined}
           onClose={closeDialog}
-          onSaved={(s) => finished(acting.service ? `${s.name} was updated.` : `${s.name} was added.`)}
+          onSaved={(s) => {
+            if (acting.service) return finished(`${s.name} was updated.`)
+            // A new service opens on its own page so the admin sees its documents.
+            setActing(null)
+            refresh()
+            navigate(`/services/${s.id}`)
+          }}
         />
       )}
       {acting?.kind === 'doctype' && (
@@ -350,7 +365,7 @@ export function ServicesPage() {
               ? 'New services cannot be added to this category, and its services cannot be reactivated until you activate it again.'
               : acting.kind === 'deactivate-service'
                 ? 'This service will no longer be offered when creating new jobs.'
-                : 'This document type cannot be added to a service as a required document.'}{' '}
+                : 'This document type cannot be added to a service as a document needed.'}{' '}
             Existing jobs are not changed. You can activate it again later.
           </p>
           {acting.kind === 'deactivate-category' && (
