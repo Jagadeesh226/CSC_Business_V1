@@ -9,14 +9,18 @@ dependencies = [
     "cryptography>=44.0.0",
     "fastapi[standard]>=0.150.0",
     "fpdf2>=2.8",
+    "onnxruntime>=1.32.0",
     "openpyxl>=3.1",
     "psycopg[binary]>=3.3.6",
     "pydantic-settings>=2.16.0",
     "pypdf>=5.1.0",
+    "pypdfium2>=4.30",
     "python-dotenv>=1.2.4",
     "python-multipart>=0.0.32",
+    "rapidocr>=3.10.1",
     "redis>=5.2.0",
     "sqlalchemy>=2.1.5",
+    "zxing-cpp>=3.2.1",
 ]
 
 [dependency-groups]
@@ -25,6 +29,7 @@ dev = [
     "httpx>=0.28.1",
     "pytest>=9.1.1",
     "ruff>=0.17.1",
+    "segno>=1.6",
 ]
 [tool.pytest.ini_options]
 # "tests" lets the whole-flow tests share tests/flow_helpers.py.
