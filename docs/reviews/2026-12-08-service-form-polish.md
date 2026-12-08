@@ -218,3 +218,17 @@ Fix: set `refetchOnWindowFocus: true` on the services query in `ServicePicker`, 
 | N14-N15 | note | `base.css` | Badge nowrap outside tables, wider upper-case headers. |
 
 There are no blocking findings. The contract use, the tile-to-filter counts, the Edit job permissions and the role gating are all correct. No tests were weakened, and frontend tests, typecheck and lint pass at `90eb6ee`.
+
+## Resolution
+
+| Finding | Outcome |
+|---|---|
+| S1 lost reply on create | Fixed in 5855832. On a 409 the dialog re-reads the services and reuses the active service with the same name and category, then posts the ticked documents. If only a switched-off service has that name, it says so and attaches nothing. Tests ported and added. |
+| S2 new service not seen in New Job | Fixed: the services query refetches on window focus (staleTime 0). The test keeps the form's values. |
+| S3 requirement 409 on retry | Fixed: "already lists" counts as added. Tested. |
+| S4 tile link names | Fixed: names include the count ("Overdue: 2"). |
+| Notes | All fixed in 5855832: save blocked while document types fail to load, Edit job notes kept as typed, hash decode guarded, saved notice clears, focus rings kept on hover, Inactive badge grey, badges wrap on narrow screens, dead test setup removed, "(opens in a new tab)" added. |
+| Trial finding (owner's look) | The "+" on the nav "New Job" button was grey on blue. Fixed in 5855832 to use the button's white text colour. |
+| e2e spec | counter-flow used the old link name "Update status". Updated to "Open job" in a6eb109. e2e passes. |
+
+Checks at 5855832: frontend 575 tests passed, e2e passed.
