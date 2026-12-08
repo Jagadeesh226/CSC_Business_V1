@@ -56,6 +56,13 @@ def field_specs(db: Session, document: Document) -> list[ocr_provider.FieldSpec]
     ]
 
 
+def type_code(db: Session, document: Document) -> str | None:
+    if document.document_type_id is None:
+        return None
+    doc_type = db.get(DocumentType, document.document_type_id)
+    return doc_type.code if doc_type else None
+
+
 def wants_ocr(db: Session, document: Document) -> bool:
     if not (ocr_provider.configured() and field_specs(db, document)):
         return False
@@ -117,6 +124,7 @@ def run_document_ocr(db: Session, info: TaskInfo) -> dict:
             specs,
             # Leave time to save the result within the task's limit.
             timeout_seconds=max(info.timeout_seconds - 10, 5),
+            document_type_code=type_code(db, document),
         )
     except ocr_provider.OcrTemporaryError:
         raise TaskError(TEMPORARY_FAILURE) from None
