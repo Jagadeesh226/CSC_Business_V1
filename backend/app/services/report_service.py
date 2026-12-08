@@ -1,4 +1,5 @@
-"""Reports for admins. Collections are money received, never "profit"."""
+"""Reports for admins. Collections are money received, never "profit";
+billing is what jobs opened in a period cost and how much of it is paid."""
 
 from collections import defaultdict
 from datetime import date
@@ -12,7 +13,10 @@ from app.repositories.readiness_repository import business_today
 from app.schemas.job import AssigneeRef
 from app.schemas.payment import PaymentMethod
 from app.schemas.report import (
+    BILLING_NOTE,
     COLLECTIONS_NOTE,
+    BillingDay,
+    BillingReport,
     CollectionsDay,
     CollectionsMethodTotal,
     CollectionsReceiverTotal,
@@ -38,9 +42,11 @@ def _methods(totals: dict[str, list]) -> list[CollectionsMethodTotal]:
     ]
 
 
-def collections(
+def _period(
     db: Session, date_from: date | None, date_to: date | None
-) -> CollectionsReport:
+) -> tuple[date, date]:
+    """The inclusive period in the centre's calendar; date_to defaults to
+    today and date_from to date_to."""
     date_to = date_to or business_today(db)
     date_from = date_from or date_to
     for day in (date_from, date_to):
@@ -52,6 +58,13 @@ def collections(
         raise BusinessRuleError("date_from must be on or before date_to.")
     if (date_to - date_from).days + 1 > MAX_DAYS:
         raise BusinessRuleError(f"Choose a period of at most {MAX_DAYS} days.")
+    return date_from, date_to
+
+
+def collections(
+    db: Session, date_from: date | None, date_to: date | None
+) -> CollectionsReport:
+    date_from, date_to = _period(db, date_from, date_to)
 
     count, total = 0, ZERO
     methods: dict[str, list] = defaultdict(lambda: [0, ZERO])
@@ -112,4 +125,35 @@ def collections(
         by_receiver=by_receiver,
         voided=CollectionsVoided(count=voided[0], total=voided[1]),
         voids_in_period=CollectionsVoided(count=void_count, total=void_total),
+    )
+
+
+def billing(db: Session, date_from: date | None, date_to: date | None) -> BillingReport:
+    """Jobs opened in the period (cancelled left out): their fees, what has
+    been paid on them so far, and what is still owed (never below zero per
+    job), and what was paid above the fees. Not audited, like the other report views."""
+    date_from, date_to = _period(db, date_from, date_to)
+    rows = report_repository.billing_by_day(db, date_from, date_to)
+    days = [
+        BillingDay(
+            date=r.day,
+            billed=r.billed.quantize(ZERO),
+            received=r.received.quantize(ZERO),
+            pending=r.pending.quantize(ZERO),
+            overpaid=r.overpaid.quantize(ZERO),
+            job_count=r.job_count,
+        )
+        for r in rows
+    ]
+    return BillingReport(
+        note=BILLING_NOTE,
+        date_from=date_from,
+        date_to=date_to,
+        billed=sum((d.billed for d in days), ZERO),
+        received=sum((d.received for d in days), ZERO),
+        pending=sum((d.pending for d in days), ZERO),
+        overpaid=sum((d.overpaid for d in days), ZERO),
+        job_count=sum(d.job_count for d in days),
+        jobs_with_balance=sum(r.jobs_with_balance for r in rows),
+        by_day=days,
     )

@@ -5,10 +5,10 @@ from fastapi import APIRouter, Query, Response
 
 from app.core.dependencies import AUTH_RESPONSES, AdminUser, CurrentUser, DbSession
 from app.schemas.job import MAX_DB_INT
-from app.schemas.report import CollectionsReport
+from app.schemas.report import BillingReport, CollectionsReport
 from app.services import export_service, report_service
 
-# Reports. Collections are admin-only; exports follow each user's access.
+# Reports. Collections and billing are admin-only; exports follow each user's access.
 router = APIRouter(prefix="/reports", tags=["reports"], responses=AUTH_RESPONSES)
 
 
@@ -27,6 +27,24 @@ def collections(
 ) -> CollectionsReport:
     """Money received per day, method and person: collections, not profit."""
     return report_service.collections(db, date_from, date_to)
+
+
+@router.get("/billing", response_model=BillingReport)
+def billing(
+    user: AdminUser,
+    db: DbSession,
+    date_from: Annotated[
+        date | None,
+        Query(description="First day, inclusive (default: date_to)"),
+    ] = None,
+    date_to: Annotated[
+        date | None,
+        Query(description="Last day, inclusive (default: today, centre's calendar)"),
+    ] = None,
+) -> BillingReport:
+    """Jobs opened per day: fees billed, paid so far and still pending.
+    Billing, not profit."""
+    return report_service.billing(db, date_from, date_to)
 
 
 @router.get(

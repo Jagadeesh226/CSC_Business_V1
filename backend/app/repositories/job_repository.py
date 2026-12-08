@@ -229,6 +229,12 @@ def _paid_total() -> ColumnElement:
     )
 
 
+def money_columns() -> tuple[ColumnElement, ColumnElement]:
+    """(active fees total, received payments total) of the ``Job`` in the
+    enclosing query: the sums behind the job's payment summary."""
+    return _fees_total(), _paid_total()
+
+
 def payment_condition(payment: str) -> ColumnElement[bool]:
     """Jobs (not cancelled) by how much of their fees is paid; see
     ``app.schemas.job.PaymentFilter``."""
@@ -339,6 +345,11 @@ def _actively_assigned(user_id: int) -> ColumnElement[bool]:
         JobAssignment.user_id == user_id,
         JobAssignment.unassigned_at.is_(None),
     )
+
+
+def visible_to(user_id: int) -> ColumnElement[bool]:
+    """Employee access: jobs the user is actively assigned to."""
+    return _actively_assigned(user_id)
 
 
 def is_actively_assigned(db: Session, job_id: int, user_id: int) -> bool:

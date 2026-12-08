@@ -65,7 +65,7 @@ def create_customer(
 def get_customer(
     customer_id: CustomerId, user: CurrentUser, db: DbSession
 ) -> CustomerRead:
-    return customer_service.get_customer(db, customer_id)
+    return customer_service.get_customer(db, customer_id, viewer=user)
 
 
 @router.patch("/{customer_id}", response_model=CustomerRead, responses=NOT_FOUND)
