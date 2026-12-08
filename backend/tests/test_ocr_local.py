@@ -411,19 +411,67 @@ def test_merge_never_loses_or_replaces_a_plain_value():
         "address": ("Sample Ward, Goa 403507", 0.79),
         "pan_number": (None, None),
         "name": ("ASHA VERMA", 0.79),
+        "amount": ("50.00", 0.95),
     }
     lifted = {
         "father_name": ("RAMESH VERNA", 0.79),  # different: plain wins
         "address": ("House 12, Sample Ward, Goa 403507", 0.7),  # extends it
         "pan_number": (s.FAKE_PAN, 0.9),  # plain missed it
         "name": (None, None),  # lifted lost it: plain kept
+        "amount": ("150.00", 0.93),  # contains it but may be another value
     }
     assert ocr_local.merge_readings(plain, lifted) == {
         "father_name": ("RAMESH VERMA", 0.79),
         "address": ("House 12, Sample Ward, Goa 403507", 0.7),
         "pan_number": (s.FAKE_PAN, 0.9),
         "name": ("ASHA VERMA", 0.79),
+        "amount": ("150.00", 0.79),  # extended: flagged for review
     }
+
+
+def _qr_and_other_number():
+    from app.services.integration import aadhaar_qr
+    from app.services.integration.ocr_validators import verhoeff_digit
+
+    qr = aadhaar_qr.decode(s.secure_qr_number())
+    base = "34567890123"
+    other = base + verhoeff_digit(base)
+    assert other[-4:] != qr.aadhaar_last4
+    return qr, f"{other[:4]} {other[4:8]} {other[8:]}"
+
+
+def test_qr_flagged_when_only_the_second_pass_finds_another_number():
+    qr, other = _qr_and_other_number()
+    # Plain pass: no printed number, so the QR values are kept at 0.99.
+    plain = {
+        "name": (qr.name, 0.99),
+        "date_of_birth": (qr.date_of_birth, 0.99),
+        "address": (qr.address, 0.99),
+        "aadhaar_number": (None, None),
+    }
+    # Pale-ink pass: a valid printed number that is not the QR's.
+    lifted = {
+        "name": (qr.name, 0.40),
+        "date_of_birth": (qr.date_of_birth, 0.40),
+        "address": (qr.address, 0.40),
+        "aadhaar_number": (other, 0.9),
+    }
+    merged = ocr_local.cap_qr_on_mismatch(ocr_local.merge_readings(plain, lifted), qr)
+    assert merged == {
+        "name": (qr.name, 0.40),
+        "date_of_birth": (qr.date_of_birth, 0.40),
+        "address": (qr.address, 0.40),
+        "aadhaar_number": (other, 0.9),
+    }
+
+
+def test_qr_kept_when_the_merged_number_matches_or_is_missing():
+    qr, _ = _qr_and_other_number()
+    found = {"name": (qr.name, 0.99), "aadhaar_number": (s.FAKE_AADHAAR, 0.9)}
+    assert ocr_local.cap_qr_on_mismatch(found, qr) == found
+    missing = {"name": (qr.name, 0.99), "aadhaar_number": (None, None)}
+    assert ocr_local.cap_qr_on_mismatch(missing, qr) == missing
+    assert ocr_local.cap_qr_on_mismatch(found, None) == found
 
 
 def test_second_pass_only_when_needed(provider, monkeypatch):

@@ -47,6 +47,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from app.services.integration import aadhaar_qr
+from app.services.integration import ocr_validators as v
 from app.services.integration.ocr import (
     ExtractedField,
     FieldSpec,
@@ -55,6 +56,7 @@ from app.services.integration.ocr import (
     OcrUnsupportedError,
 )
 from app.services.integration.ocr_fields import (
+    MISMATCH,
     UNCERTAIN,
     Line,
     canonical_type,
@@ -377,7 +379,9 @@ def merge_readings(plain: dict, lifted: dict) -> dict:
     """Per field, the plain reading wins: its value is never lost or
     replaced by a different one. The pale-ink pass only fills a field the
     plain reading missed, or extends a plain value it fully contains (text
-    the plain reading lost under a watermark), at the lower confidence."""
+    the plain reading lost under a watermark). An extended value may be a
+    different value (an amount 50.00 read as 150.00), so it is flagged:
+    the lower confidence, capped at UNCERTAIN."""
     merged = {}
     for key, (value, confidence) in plain.items():
         other, other_conf = lifted.get(key, (None, None))
@@ -388,10 +392,33 @@ def merge_readings(plain: dict, lifted: dict) -> dict:
             and _norm(value) != _norm(other)
             and _norm(value) in _norm(other)
         ):
-            merged[key] = (other, min(confidence, other_conf))
+            merged[key] = (other, round(min(confidence, other_conf, UNCERTAIN), 3))
         else:
             merged[key] = (value, confidence)
     return merged
+
+
+QR_KEYS = ("name", "date_of_birth", "address", "gender")
+
+
+def cap_qr_on_mismatch(found: dict, qr) -> dict:
+    """After merging the two passes: if the merged printed number is a valid
+    Aadhaar number that is not the QR's, the QR may belong to someone else
+    (two cards on one page), so every value taken from the QR is flagged.
+    Each pass checks this on its own lines; this checks the merged result."""
+    if qr is None or not qr.aadhaar_last4:
+        return found
+    number = found.get("aadhaar_number", (None, None))[0]
+    digits = "".join(ch for ch in number if ch.isdigit()) if number else ""
+    clean = v.clean_aadhaar(digits) if digits else None
+    if not clean or clean[-4:] == qr.aadhaar_last4:
+        return found
+    out = dict(found)
+    for key in QR_KEYS:
+        value, confidence = out.get(key, (None, None))
+        if value is not None and value == getattr(qr, key, None):
+            out[key] = (value, round(min(confidence, MISMATCH), 3))
+    return out
 
 
 def _qr_candidates(image):
@@ -492,7 +519,7 @@ class LocalOcrProvider:
                 _check(deadline)
                 lifted_lines.extend(read_page(lift_pale_ink(image)).lines)
             lifted = read_fields(code, lifted_lines, specs, qr)
-            found = merge_readings(found, lifted)
+            found = cap_qr_on_mismatch(merge_readings(found, lifted), qr)
             if not any(texts):
                 texts = ["\n".join(ln.text for ln in lifted_lines)]
         del prepared
