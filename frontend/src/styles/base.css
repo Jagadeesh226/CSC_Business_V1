@@ -222,3 +222,12 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
 .palette-option[aria-selected='true'] { background: var(--color-primary); color: var(--color-primary-text); }
 .palette-option small { opacity: 0.85; }
 .palette-status { padding: var(--space-3); color: var(--color-text-muted); }
+
+/* Status badges: text is always shown; colours come from tokens (AA contrast). */
+.badge { display: inline-flex; align-items: center; gap: 0.375rem; padding: 0.125rem 0.625rem; border-radius: 999px; border: 1px solid currentColor; font-size: var(--font-size-sm); font-weight: 600; line-height: 1.4; white-space: nowrap; }
+.badge::before { content: ""; width: 0.5rem; height: 0.5rem; border-radius: 50%; background: currentColor; flex: none; }
+.badge-success { color: var(--color-success); background: var(--color-success-bg); }
+.badge-warning { color: var(--color-warning); background: var(--color-warning-bg); }
+.badge-danger { color: var(--color-danger); background: var(--color-danger-bg); }
+.badge-info { color: var(--color-info); background: var(--color-info-bg); }
+.badge-neutral { color: var(--color-neutral); background: var(--color-neutral-bg); }

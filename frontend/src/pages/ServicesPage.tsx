@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from '../lib/api'
 import { formatMoney } from '../lib/format'
@@ -32,6 +32,7 @@ const STATE: [string, string][] = [
 
 export function ServicesPage() {
   const qc = useQueryClient()
+  const navigate = useNavigate()
   const { params, update } = useUrlFilters()
   const tab: TabKey = TABS.some((t) => t.key === params.get('tab')) ? (params.get('tab') as TabKey) : 'services'
   const active = STATE.some(([v]) => v === params.get('active')) ? (params.get('active') as string) : ''
@@ -187,7 +188,7 @@ export function ServicesPage() {
                       <th scope="col">Service</th>
                       <th scope="col">Code</th>
                       <th scope="col">Category</th>
-                      <th scope="col">Fee</th>
+                      <th scope="col">Service fee</th>
                       <th scope="col">Vehicle</th>
                       <th scope="col">Status</th>
                       <th scope="col">Actions</th>
@@ -201,7 +202,7 @@ export function ServicesPage() {
                         </td>
                         <td>{s.code}</td>
                         <td>{s.category.name}</td>
-                        <td>{s.fee_type === 'fixed' ? `Fixed ${formatMoney(s.default_service_fee)}` : 'Variable'}</td>
+                        <td>{s.fee_type === 'fixed' ? `Fixed ${formatMoney(s.default_service_fee)}` : 'Varies per job'}</td>
                         <td>{s.requires_vehicle ? 'Needs a vehicle' : '-'}</td>
                         <td>
                           <span className="status-text">{s.is_active ? 'Active' : 'Inactive'}</span>
@@ -328,7 +329,13 @@ export function ServicesPage() {
           categories={acting.service ? (categories.data ?? []) : (categories.data ?? []).filter((c) => c.is_active)}
           defaultCategoryId={categoryParam ? Number(categoryParam) : undefined}
           onClose={closeDialog}
-          onSaved={(s) => finished(acting.service ? `${s.name} was updated.` : `${s.name} was added.`)}
+          onSaved={(s) => {
+            if (acting.service) return finished(`${s.name} was updated.`)
+            // A new service opens on its own page so the admin sees its documents.
+            setActing(null)
+            refresh()
+            navigate(`/services/${s.id}`)
+          }}
         />
       )}
       {acting?.kind === 'doctype' && (
@@ -350,7 +357,7 @@ export function ServicesPage() {
               ? 'New services cannot be added to this category, and its services cannot be reactivated until you activate it again.'
               : acting.kind === 'deactivate-service'
                 ? 'This service will no longer be offered when creating new jobs.'
-                : 'This document type cannot be added to a service as a required document.'}{' '}
+                : 'This document type cannot be added to a service as a document needed.'}{' '}
             Existing jobs are not changed. You can activate it again later.
           </p>
           {acting.kind === 'deactivate-category' && (

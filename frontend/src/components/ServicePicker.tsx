@@ -1,32 +1,22 @@
-import { useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useMe } from '../auth/useAuth'
 import { api } from '../lib/api'
 import { formatMoney } from '../lib/format'
 import type { Service } from '../lib/types'
-import { AddServiceForm } from './AddServiceForm'
 import { Field } from './Field'
 import { ErrorNotice, Loading } from './Status'
 
-/** Choose from the list grouped by category. Admins can also add a service here. */
+/** Choose from the list grouped by category. Admins get a link to the Service catalogue. */
 export function ServicePicker({
   value,
   onChange,
   disabled,
-  onAddingDirty,
 }: {
   value: Service | null
   onChange: (service: Service | null) => void
   disabled?: boolean
-  /** True while the add-a-service form holds something not yet saved. */
-  onAddingDirty?: (dirty: boolean) => void
 }) {
   const isAdmin = useMe().data?.role === 'admin'
-  const [adding, setAdding] = useState(false)
-  const [added, setAdded] = useState('')
-  const addButton = useRef<HTMLButtonElement>(null)
-  const selectRef = useRef<HTMLSelectElement>(null)
-  const focusSelect = () => setTimeout(() => (selectRef.current ?? addButton.current)?.focus(), 0)
   const services = useQuery({
     queryKey: ['services', 'active'],
     queryFn: () => api.get('/api/v1/services', { query: { active: true } }),
@@ -65,11 +55,9 @@ export function ServicePicker({
         {(p) => (
           <select
             {...p}
-            ref={selectRef}
             value={value?.id ?? ''}
             disabled={disabled}
             onChange={(e) => {
-              setAdded('')
               onChange(services.data.find((s) => s.id === Number(e.target.value)) ?? null)
             }}
           >
@@ -88,49 +76,14 @@ export function ServicePicker({
           </select>
         )}
       </Field>
-      {isAdmin && !adding && (
-        <p>
-          <button
-            type="button"
-            className="btn"
-            ref={addButton}
-            disabled={disabled}
-            onClick={() => {
-              setAdded('')
-              setAdding(true)
-            }}
-          >
-            Add a new service
-          </button>
+      {isAdmin && (
+        <p className="hint">
+          Service not listed?{' '}
+          <a href="/services" target="_blank" rel="noopener">
+            Add it in the Service catalogue.
+          </a>
         </p>
       )}
-      {isAdmin && adding && (
-        <AddServiceForm
-          onDirtyChange={onAddingDirty}
-          onCancel={(created, missing) => {
-            setAdding(false)
-            if (created) {
-              // Saved already (a document failed): keep it, select it, and say what is missing.
-              setAdded(
-                `Service ${created.name} was saved, but these documents were not added: ${missing.join(', ') || 'none'}. Add them on Admin, Services.`,
-              )
-              onChange(created)
-              focusSelect()
-            } else {
-              setTimeout(() => addButton.current?.focus(), 0)
-            }
-          }}
-          onSaved={(service, documents) => {
-            setAdding(false)
-            setAdded(`Service ${service.name} added with ${documents} ${documents === 1 ? 'document' : 'documents'}.`)
-            onChange(service)
-            focusSelect()
-          }}
-        />
-      )}
-      <p role="status" className="hint">
-        {added}
-      </p>
       {value && (
         <div className="notice" aria-live="polite">
           <p style={{ margin: 0 }}>

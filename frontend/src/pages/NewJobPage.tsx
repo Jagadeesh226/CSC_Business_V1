@@ -39,7 +39,6 @@ function Wizard({ onAnother }: { onAnother: () => void }) {
   const [createdId, setCreatedId] = useState<number | null>(null)
   const [uploading, setUploading] = useState(false)
   const [feeDraft, setFeeDraft] = useState(false)
-  const [addingService, setAddingService] = useState(false)
   const [touched, setTouched] = useState(false)
   const [confirmAnother, setConfirmAnother] = useState(false)
   const once = useOnce()
@@ -118,7 +117,6 @@ function Wizard({ onAnother }: { onAnother: () => void }) {
   const created = createdId !== null
   const beforeDirty =
     service !== null ||
-    addingService ||
     mobile.trim() !== '' ||
     titleText !== null ||
     dueDate !== '' ||
@@ -143,7 +141,7 @@ function Wizard({ onAnother }: { onAnother: () => void }) {
         <>
           <section className="card section" aria-labelledby="step-service">
             <h2 id="step-service">1. Service</h2>
-            <ServicePicker value={service} onChange={chooseService} onAddingDirty={setAddingService} />
+            <ServicePicker value={service} onChange={chooseService} />
             {touched && errors.service && (
               <p role="alert" className="field-error">
                 {errors.service}

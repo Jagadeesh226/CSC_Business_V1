@@ -5,6 +5,7 @@ import { adminUser, jsonResponse, renderApp, stubFetch } from '../test/utils'
 import { category, requirements, service } from '../test/fixtures'
 
 const user = userEvent.setup({ applyAccept: false })
+const CODE = 'Code (made from the name, you can change it)'
 
 beforeEach(() => {
   document.cookie = 'csc_csrf=tok'
@@ -52,7 +53,7 @@ describe('services and categories', () => {
     const table = await screen.findByRole('table', { name: 'Services' })
     expect(within(table).getByRole('link', { name: 'RC renewal' }).getAttribute('href')).toBe('/services/3')
     expect(within(table).getByText('Fixed ₹250.00')).toBeTruthy()
-    expect(within(table).getByText('Variable')).toBeTruthy()
+    expect(within(table).getByText('Varies per job')).toBeTruthy()
     expect(within(table).queryByText('Elsewhere')).toBeNull() // other category
     expect(within(table).queryByText('Retired')).toBeNull() // inactive
   })
@@ -65,22 +66,27 @@ describe('services and categories', () => {
   })
 
   it('requires a default fee for a fixed-fee service and sends the right body', async () => {
-    const fn = setup({ 'POST /api/v1/services': jsonResponse(201, { ...service, id: 9, name: 'New one', code: 'NEW-ONE' }) })
+    const fn = setup({
+      'POST /api/v1/services': jsonResponse(201, { ...service, id: 9, name: 'New one', code: 'NEW-ONE' }),
+      'GET /api/v1/services/9': { ...service, id: 9, name: 'New one', code: 'NEW-ONE' },
+      'GET /api/v1/services/9/document-requirements': [],
+    })
     renderApp('/services')
     await user.click(await screen.findByRole('button', { name: 'Add service' }))
     const dialog = screen.getByRole('dialog', { name: 'Add a service' })
     await user.type(within(dialog).getByLabelText('Name'), 'New one')
-    await user.type(within(dialog).getByLabelText('Code'), 'new-one')
+    await user.clear(within(dialog).getByLabelText(CODE))
+    await user.type(within(dialog).getByLabelText(CODE), 'new-one')
     await user.selectOptions(within(dialog).getByLabelText('Category'), '1')
     // Fixed is the default: no fee, nothing sent.
     await user.click(within(dialog).getByRole('button', { name: 'Add service' }))
-    expect(await within(dialog).findByText(/A fixed-fee service needs a default fee/)).toBeTruthy()
+    expect(await within(dialog).findByText(/A fixed service fee needs an amount/)).toBeTruthy()
     expect(calls(fn, 'POST', '/api/v1/services')).toHaveLength(0)
-    await user.type(within(dialog).getByLabelText('Default fee (₹)'), '12.345')
+    await user.type(within(dialog).getByLabelText('Amount (₹)'), '12.345')
     await user.click(within(dialog).getByRole('button', { name: 'Add service' }))
-    expect(await within(dialog).findByText(/A fixed-fee service needs a default fee/)).toBeTruthy()
-    await user.clear(within(dialog).getByLabelText('Default fee (₹)'))
-    await user.type(within(dialog).getByLabelText('Default fee (₹)'), '300.50')
+    expect(await within(dialog).findByText(/A fixed service fee needs an amount/)).toBeTruthy()
+    await user.clear(within(dialog).getByLabelText('Amount (₹)'))
+    await user.type(within(dialog).getByLabelText('Amount (₹)'), '300.50')
     await user.click(within(dialog).getByRole('button', { name: 'Add service' }))
     await waitFor(() => expect(calls(fn, 'POST', '/api/v1/services')).toHaveLength(1))
     expect(body(calls(fn, 'POST', '/api/v1/services')[0])).toEqual({
@@ -93,9 +99,8 @@ describe('services and categories', () => {
       requires_vehicle: false,
       sort_order: 0,
     })
-    const notice = await screen.findByRole('status')
-    expect(notice.textContent).toMatch(/New one was added/)
-    expect(document.activeElement).toBe(notice)
+    // The new service opens on its own page, so the admin sees its documents.
+    expect(await screen.findByRole('heading', { name: 'New one' })).toBeTruthy()
   })
 
   it('does not ask for a fee on a variable service and sends none', async () => {
@@ -104,10 +109,9 @@ describe('services and categories', () => {
     await user.click(await screen.findByRole('button', { name: 'Add service' }))
     const dialog = screen.getByRole('dialog')
     await user.type(within(dialog).getByLabelText('Name'), 'Typing')
-    await user.type(within(dialog).getByLabelText('Code'), 'TYPING')
     await user.selectOptions(within(dialog).getByLabelText('Category'), '1')
-    await user.selectOptions(within(dialog).getByLabelText('Fee type'), 'variable')
-    expect(within(dialog).queryByLabelText('Default fee (₹)')).toBeNull()
+    await user.click(within(dialog).getByLabelText('Varies per job'))
+    expect(within(dialog).queryByLabelText('Amount (₹)')).toBeNull()
     await user.click(within(dialog).getByRole('button', { name: 'Add service' }))
     await waitFor(() => expect(calls(fn, 'POST', '/api/v1/services')).toHaveLength(1))
     const sent = body(calls(fn, 'POST', '/api/v1/services')[0])
@@ -122,12 +126,13 @@ describe('services and categories', () => {
     const dialog = screen.getByRole('dialog')
     expect(within(dialog).queryByRole('option', { name: /Old things/ })).toBeNull()
     await user.type(within(dialog).getByLabelText('Name'), 'X')
-    await user.type(within(dialog).getByLabelText('Code'), 'RC')
+    await user.clear(within(dialog).getByLabelText(CODE))
+    await user.type(within(dialog).getByLabelText(CODE), 'RC')
     await user.selectOptions(within(dialog).getByLabelText('Category'), '1')
-    await user.type(within(dialog).getByLabelText('Default fee (₹)'), '10')
+    await user.type(within(dialog).getByLabelText('Amount (₹)'), '10')
     await user.click(within(dialog).getByRole('button', { name: 'Add service' }))
     expect(await within(dialog).findByText('A service with this code already exists.')).toBeTruthy()
-    expect(within(dialog).getByLabelText('Code').getAttribute('aria-invalid')).toBe('true')
+    expect(within(dialog).getByLabelText(CODE).getAttribute('aria-invalid')).toBe('true')
   })
 
   it('edits a service and activates an inactive one', async () => {
@@ -139,7 +144,7 @@ describe('services and categories', () => {
     renderApp('/services')
     await user.click(await screen.findByRole('button', { name: /Edit: RC renewal/ }))
     const dialog = screen.getByRole('dialog')
-    const fee = within(dialog).getByLabelText('Default fee (₹)') as HTMLInputElement
+    const fee = within(dialog).getByLabelText('Amount (₹)') as HTMLInputElement
     expect(fee.value).toBe('250.00')
     await user.clear(fee)
     await user.type(fee, '275')
@@ -354,7 +359,7 @@ describe('service documents', () => {
       ],
     })
     renderApp('/services/3')
-    const table = await screen.findByRole('table', { name: /Documents for RC renewal/ })
+    const table = await screen.findByRole('table', { name: /Documents needed for RC renewal/ })
     const rows = within(table).getAllByRole('row').slice(1)
     expect(within(rows[0]).getByText('Required')).toBeTruthy()
     expect(within(rows[1]).getByText('Optional')).toBeTruthy()
@@ -366,17 +371,17 @@ describe('service documents', () => {
       'POST /api/v1/services/3/document-requirements': jsonResponse(201, { ...requirements[0], id: 5, document_type: { id: 12, code: 'PAN', name: 'PAN card', sensitivity: 'sensitive' }, is_required: false, sort_order: 4 }),
     })
     renderApp('/services/3')
-    await user.click(await screen.findByRole('button', { name: 'Add required document' }))
+    await user.click(await screen.findByRole('button', { name: 'Add document' }))
     const dialog = screen.getByRole('dialog')
     const options = within(dialog).getAllByRole('option').map((o) => o.textContent)
     expect(options).toEqual(['Choose a document type', 'PAN card']) // Aadhaar is listed, the RC type is inactive
-    await user.click(within(dialog).getByRole('button', { name: 'Add requirement' }))
+    await user.click(within(dialog).getByRole('button', { name: 'Add document' }))
     expect(await within(dialog).findByText('Choose a document type.')).toBeTruthy()
     await user.selectOptions(within(dialog).getByLabelText('Document type'), '12')
     await user.click(within(dialog).getByRole('checkbox', { name: /Required/ }))
     await user.clear(within(dialog).getByLabelText('Sort order'))
     await user.type(within(dialog).getByLabelText('Sort order'), '4')
-    await user.click(within(dialog).getByRole('button', { name: 'Add requirement' }))
+    await user.click(within(dialog).getByRole('button', { name: 'Add document' }))
     await waitFor(() => expect(calls(fn, 'POST', '/api/v1/services/3/document-requirements')).toHaveLength(1))
     expect(body(calls(fn, 'POST', '/api/v1/services/3/document-requirements')[0])).toEqual({
       document_type_id: 12,
