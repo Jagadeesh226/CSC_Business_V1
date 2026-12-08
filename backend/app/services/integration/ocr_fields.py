@@ -6,13 +6,23 @@ known to list; any other key gets the generic "Label: value" / next-line
 reader, so every key gets a best effort or "not found".
 
 Confidence rules (the review screen flags anything below
-``LOW_CONFIDENCE``):
-- based on the engine's confidence for the line(s) the value came from;
-- raised when the value passes a strict format check (Aadhaar Verhoeff,
-  PAN, registration, licence, a real date, an amount);
-- capped below ``LOW_CONFIDENCE`` when the value is uncertain: it failed
-  its check, was found by position rather than by its label, needed a
-  character fix-up, or several different candidates were found.
+``LOW_CONFIDENCE``; owner rule, 8 Dec 2026: only values backed by a real
+check may look confident):
+- ``checked``: a check that catches a single wrong character (Aadhaar
+  Verhoeff, the Secure QR's last 4 digits). Raised by ``VALIDATED_BONUS``,
+  but never lifted across ``LOW_CONFIDENCE``: an unsure reading stays
+  flagged however well it checks.
+- ``formatted``: a format check that a misread character can still pass
+  (PAN, registration, VIN, licence, a real date, an amount): the engine's
+  own confidence, never raised.
+- ``uncertain``: no check at all (names, addresses, engine, policy and
+  consumer numbers, anything from the generic reader), or found by
+  position, fixed up, or one of several candidates: always capped below
+  ``LOW_CONFIDENCE``, so a person confirms it. Names read from a labelled
+  line are capped too: no check can catch a wrong letter in a name.
+- Aadhaar numbers failing Verhoeff (or starting with 0/1) are still
+  returned at ``FAILED_CHECK`` or less, so staff fix one digit instead of
+  typing twelve.
 "Not found" is ``(None, None)``: a reader never guesses.
 
 Nothing here logs; values and text never leave these functions except as
@@ -30,6 +40,7 @@ UNCERTAIN = 0.79  # the cap for uncertain values: always flagged
 QR_CONFIDENCE = 0.99
 VALIDATED_BONUS = 0.10
 MISMATCH = 0.40  # e.g. Aadhaar printed number vs the QR's last 4 digits
+FAILED_CHECK = 0.40  # e.g. 12 digits read that fail the Verhoeff check
 
 
 @dataclass(frozen=True)
@@ -46,8 +57,16 @@ Found = tuple[str | None, float | None]
 NOT_FOUND: Found = (None, None)
 
 
-def validated(value: str, confidence: float) -> Found:
+def checked(value: str, confidence: float) -> Found:
+    """Passed a check that catches single-character errors."""
+    if confidence < LOW_CONFIDENCE:
+        return uncertain(value, confidence)
     return value, round(min(0.99, confidence + VALIDATED_BONUS), 3)
+
+
+def formatted(value: str | None, confidence: float) -> Found:
+    """Passed a format check only: the engine's confidence, not raised."""
+    return plain(value, confidence)
 
 
 def uncertain(value: str | None, confidence: float) -> Found:
@@ -90,11 +109,14 @@ def reading_order(lines: list[Line]) -> list[Line]:
 _SEPARATORS = " :;-.|/"
 
 
-def _label_regex(*labels: str) -> re.Pattern:
+def _label_regex(*labels: str, start: bool = False) -> re.Pattern:
+    """``start``: the label must begin the line (so a title such as
+    "Address proof" or "Father's Name" is not taken for "Name")."""
     alternatives = "|".join(
         r"\s*".join(re.escape(word) for word in label.split()) for label in labels
     )
-    return re.compile(rf"(?i)(?<![A-Za-z])(?:{alternatives})(?![A-Za-z])")
+    anchor = r"^\s*" if start else r"(?<![A-Za-z])"
+    return re.compile(rf"(?i){anchor}(?:{alternatives})(?![A-Za-z])")
 
 
 def after_label(
@@ -176,7 +198,7 @@ def date_after(lines: list[Line], pattern: re.Pattern, latest: bool = False) -> 
         candidates = [c for c in candidates if c[0]]
         if candidates:
             iso, conf = max(candidates) if latest else candidates[0]
-            return validated(iso, conf)
+            return formatted(iso, conf)
     return NOT_FOUND
 
 
@@ -193,7 +215,7 @@ def multi_line_after(
     lines: list[Line], pattern: re.Pattern, max_lines: int = 6
 ) -> Found:
     """An address: the label's rest and the following lines, up to a line
-    ending in a 6-digit PIN code."""
+    with a 6-digit PIN code, the next label or the end."""
     pin = re.compile(r"(?<!\d)\d{6}(?!\d)")
     stop = re.compile(r"(?i)\b(VID|AADHAAR|HELP|WWW|UIDAI|1947)\b|@")
     for i, ln in enumerate(lines):
@@ -208,7 +230,12 @@ def multi_line_after(
             confs.append(ln.confidence)
         ended = bool(pin.search(rest))
         for nxt in lines[i + 1 : i + 1 + max_lines]:
-            if ended or stop.search(nxt.text) or _is_mostly_digits(nxt.text):
+            if (
+                ended
+                or stop.search(nxt.text)
+                or _is_mostly_digits(nxt.text)
+                or nxt.text.rstrip().endswith(":")  # the next label
+            ):
                 break
             parts.append(nxt.text.strip())
             confs.append(nxt.confidence)
@@ -216,8 +243,7 @@ def multi_line_after(
         if not parts:
             continue
         address = " ".join(" ".join(parts).split()).strip(" ,")
-        if ended:
-            return plain(address, min(confs))
+        # No check can tell a misread address: always confirmed by a person.
         return uncertain(address, min(confs))
     return NOT_FOUND
 
@@ -233,17 +259,37 @@ _AADHAAR = re.compile(r"(?<![\dA-Za-z])(\d{4})\s?(\d{4})\s?(\d{4})(?![\d])")
 _VID_LINE = re.compile(r"(?i)\bVID\b|(?<!\d)\d{4}\s?\d{4}\s?\d{4}\s?\d{4}(?!\d)")
 
 
-def aadhaar_number(lines: list[Line], qr_last4: str | None) -> Found:
-    candidates: dict[str, float] = {}
+def _aadhaar_candidates(lines: list[Line]) -> tuple[dict, dict]:
+    """(valid numbers, 12-digit groups failing the checks) -> confidence."""
+    valid: dict[str, float] = {}
+    failing: dict[str, float] = {}
     for ln in lines:
         if _VID_LINE.search(ln.text):
             continue  # the 16-digit Virtual ID is not the Aadhaar number
         for m in _AADHAAR.finditer(ln.text):
-            number = v.clean_aadhaar("".join(m.groups()))
-            if number:
-                candidates[number] = max(candidates.get(number, 0), ln.confidence)
+            digits = "".join(m.groups())
+            number = v.clean_aadhaar(digits)
+            target = valid if number else failing
+            key = number or f"{digits[:4]} {digits[4:8]} {digits[8:]}"
+            target[key] = max(target.get(key, 0), ln.confidence)
+    return valid, failing
+
+
+def qr_mismatch(lines: list[Line], qr_last4: str | None) -> bool:
+    """A printed, valid Aadhaar number that is not the QR's."""
+    valid, _ = _aadhaar_candidates(lines)
+    return bool(qr_last4 and valid) and all(n[-4:] != qr_last4 for n in valid)
+
+
+def aadhaar_number(lines: list[Line], qr_last4: str | None) -> Found:
+    candidates, failing = _aadhaar_candidates(lines)
     if not candidates:
-        return NOT_FOUND
+        if not failing:
+            return NOT_FOUND
+        # Read but failing Verhoeff (or starting with 0/1): returned so
+        # staff can fix a digit, clearly flagged.
+        number, conf = max(failing.items(), key=lambda kv: kv[1])
+        return number, round(min(FAILED_CHECK, conf), 3)
     if qr_last4:
         matching = {n: c for n, c in candidates.items() if n[-4:] == qr_last4}
         if not matching:
@@ -254,9 +300,9 @@ def aadhaar_number(lines: list[Line], qr_last4: str | None) -> Found:
         number, conf = max(candidates.items(), key=lambda kv: kv[1])
         return uncertain(number, conf)
     number, conf = next(iter(candidates.items()))
-    if qr_last4:
-        return number, QR_CONFIDENCE
-    return validated(number, conf)
+    if qr_last4 and conf >= LOW_CONFIDENCE:
+        return number, QR_CONFIDENCE  # Verhoeff and the QR cross-check
+    return checked(number, conf)
 
 
 _TO_LETTER = str.maketrans("0125846", "OIZSBAG")
@@ -284,7 +330,7 @@ def pan_number(lines: list[Line]) -> Found:
             if v.clean_pan(repaired):
                 fixed[repaired] = max(fixed.get(repaired, 0), ln.confidence)
     if len(exact) == 1:
-        return validated(*next(iter(exact.items())))
+        return formatted(*next(iter(exact.items())))
     if exact:
         return uncertain(*max(exact.items(), key=lambda kv: kv[1]))
     if fixed:
@@ -306,14 +352,14 @@ def _token_search(
             ]:
                 value = _clean_in(text, clean)
                 if value:
-                    return validated(value, conf)
+                    return formatted(value, conf)
     found: dict[str, float] = {}
     for ln in lines:
         value = _clean_in(ln.text, clean)
         if value:
             found[value] = max(found.get(value, 0), ln.confidence)
     if len(found) == 1:
-        return validated(*next(iter(found.items())))
+        return formatted(*next(iter(found.items())))
     if found:
         return uncertain(*max(found.items(), key=lambda kv: kv[1]))
     return NOT_FOUND
@@ -364,8 +410,9 @@ def identifier_after(lines: list[Line], label: re.Pattern, vin: bool) -> Found:
     if not 5 <= len(value) <= 25 or not any(c.isdigit() for c in value):
         return uncertain(value or None, conf)
     if vin:
-        return validated(value, conf) if _VIN.match(value) else uncertain(value, conf)
-    return plain(value, conf)
+        return formatted(value, conf) if _VIN.match(value) else uncertain(value, conf)
+    # An engine number has no fixed format: always checked by a person.
+    return uncertain(value, conf)
 
 
 # --- generic --------------------------------------------------------------
@@ -387,13 +434,13 @@ def by_key_shape(key: str) -> Callable[[str], str | None] | None:
 
 
 def generic(lines: list[Line], key: str, label: str) -> Found:
-    pattern = _label_regex(*_label_words(label, key))
+    pattern = _label_regex(*_label_words(label, key), start=True)
     shaped = by_key_shape(key)
     if shaped is not None:
         found = after_label(lines, pattern, accept=lambda s: shaped(s) is not None)
         if found is None:
             return NOT_FOUND
-        return validated(shaped(found[0]), found[1])
+        return formatted(shaped(found[0]), found[1])
     found = after_label(lines, pattern)
     if found is None:
         return NOT_FOUND
@@ -404,9 +451,13 @@ def generic(lines: list[Line], key: str, label: str) -> Found:
 # --- per type -------------------------------------------------------------
 
 _DOB = _label_regex("DOB", "D.O.B", "Date of Birth", "Birth Date", "Year of Birth")
-_NAME = _label_regex("Name")
-_FATHER = _label_regex("Father's Name", "Fathers Name", "Father Name", "Father")
-_ADDRESS = _label_regex("Address", "Addr")
+_NAME = _label_regex("Name", start=True)
+_FATHER = _label_regex(
+    "Father's Name", "Fathers Name", "Father Name", "Father", start=True
+)
+# "Address:" or "Address" alone; not a title such as "Address proof".
+_ADDRESS = re.compile(r"(?i)^\s*(?:address|addr\.?)\s*(?:[:\-]|$)")
+_CARE_OF = re.compile(r"(?i)^\s*[CDSWH]\s*/\s*O\b[:.\s]*[^,]*,\s*")
 _VALID = _label_regex(
     "Valid Till",
     "Valid Upto",
@@ -430,7 +481,7 @@ def _name_labelled(lines: list[Line]) -> Found:
         accept=lambda s: clean_name(s) is not None,
         skip=re.compile(r"(?i)father|mother|husband|guardian|owner|s/o|d/o|w/o"),
     )
-    return plain(clean_name(found[0]), found[1]) if found else NOT_FOUND
+    return uncertain(clean_name(found[0]), found[1]) if found else NOT_FOUND
 
 
 def _name_before(lines: list[Line], anchor: re.Pattern, count: int = 1) -> list[Found]:
@@ -448,14 +499,27 @@ def _name_before(lines: list[Line], anchor: re.Pattern, count: int = 1) -> list[
     return []
 
 
+def strip_care_of(address: str | None) -> str | None:
+    """'D/O Ramesh Verma, 12, 2nd Cross, ...' -> '12, 2nd Cross, ...'
+    (the same rule as the Secure QR, which keeps care-of apart)."""
+    if address is None:
+        return None
+    return _CARE_OF.sub("", address, count=1).strip(" ,") or None
+
+
 def read_aadhaar(lines, specs, qr) -> dict[str, Found]:
     out: dict[str, Found] = {}
+    # A QR whose last 4 digits are not the printed number's may belong to
+    # someone else (two cards on one page): its values are flagged too.
+    qr_conf = QR_CONFIDENCE
+    if qr and qr_mismatch(lines, qr.aadhaar_last4):
+        qr_conf = MISMATCH
     for key, label in specs:
         if key == "aadhaar_number":
             out[key] = aadhaar_number(lines, qr.aadhaar_last4 if qr else None)
         elif key == "name":
             if qr and qr.name:
-                out[key] = (qr.name, QR_CONFIDENCE)
+                out[key] = (qr.name, qr_conf)
                 continue
             found = _name_labelled(lines)
             if found == NOT_FOUND:
@@ -466,14 +530,16 @@ def read_aadhaar(lines, specs, qr) -> dict[str, Found]:
             out[key] = found
         elif key == "date_of_birth":
             if qr and qr.date_of_birth:
-                out[key] = (qr.date_of_birth, QR_CONFIDENCE)
+                out[key] = (qr.date_of_birth, qr_conf)
             else:
                 out[key] = date_after(lines, _DOB)
         elif key == "address":
             if qr and qr.address:
-                out[key] = (qr.address, QR_CONFIDENCE)
+                out[key] = (qr.address, qr_conf)
             else:
-                out[key] = multi_line_after(lines, _ADDRESS)
+                address, conf = multi_line_after(lines, _ADDRESS)
+                address = strip_care_of(address)
+                out[key] = (address, conf) if address else NOT_FOUND
         else:
             out[key] = generic(lines, key, label)
     return out
@@ -485,7 +551,7 @@ def read_pan(lines, specs, qr) -> dict[str, Found]:
     father: Found = NOT_FOUND
     found = after_label(lines, _FATHER, accept=lambda s: clean_name(s) is not None)
     if found:
-        father = plain(clean_name(found[0]), found[1])
+        father = uncertain(clean_name(found[0]), found[1])
     if name == NOT_FOUND or father == NOT_FOUND:
         # Older PAN cards: name, father's name, date of birth; no labels.
         before = _name_before(lines, v.DATE_PATTERN, count=2)
@@ -548,7 +614,7 @@ _REGN = _label_regex(
     "Vehicle No",
 )
 _OWNER = _label_regex(
-    "Owner Name", "Owner's Name", "Owners Name", "Name of Owner", "Owner"
+    "Owner Name", "Owner's Name", "Owners Name", "Name of Owner", "Owner", start=True
 )
 _CHASSIS = _label_regex("Chassis No", "Chassis Number", "Chassis", "Ch No", "VIN")
 _ENGINE = _label_regex("Engine No", "Engine Number", "Engine", "Motor No", "Eng No")
@@ -564,7 +630,7 @@ def read_rc(lines, specs, qr) -> dict[str, Found]:
             found = after_label(
                 lines, _OWNER, accept=lambda s: clean_name(s) is not None
             )
-            out[key] = plain(clean_name(found[0]), found[1]) if found else NOT_FOUND
+            out[key] = uncertain(clean_name(found[0]), found[1]) if found else NOT_FOUND
         elif key == "chassis_number":
             out[key] = identifier_after(lines, _CHASSIS, vin=True)
         elif key == "engine_number":
@@ -603,7 +669,7 @@ def read_insurance(lines, specs, qr) -> dict[str, Found]:
                     for w in found[0].split()
                     if len(_alnum(w)) >= 6 and any(c.isdigit() for c in w)
                 )
-                out[key] = plain(word.strip(_SEPARATORS + ","), found[1])
+                out[key] = uncertain(word.strip(_SEPARATORS + ","), found[1])
             else:
                 out[key] = NOT_FOUND
         elif key == "valid_until":
@@ -634,6 +700,7 @@ _HOLDER = _label_regex(
     "Card Holder",
     "Head of Family",
     "Name",
+    start=True,
 )
 
 
@@ -644,7 +711,7 @@ def read_address_proof(lines, specs, qr) -> dict[str, Found]:
             found = after_label(
                 lines, _HOLDER, accept=lambda s: clean_name(s) is not None
             )
-            out[key] = plain(clean_name(found[0]), found[1]) if found else NOT_FOUND
+            out[key] = uncertain(clean_name(found[0]), found[1]) if found else NOT_FOUND
         elif key == "address":
             out[key] = multi_line_after(lines, _ADDRESS)
         else:
@@ -694,7 +761,7 @@ def read_bill(lines, specs, qr) -> dict[str, Found]:
                 word = next(
                     w for w in found[0].split() if sum(c.isdigit() for c in w) >= 4
                 )
-                out[key] = plain(word.strip(_SEPARATORS + ","), found[1])
+                out[key] = uncertain(word.strip(_SEPARATORS + ","), found[1])
             else:
                 out[key] = NOT_FOUND
         elif key == "amount":
@@ -702,7 +769,7 @@ def read_bill(lines, specs, qr) -> dict[str, Found]:
                 lines, _AMOUNT, accept=lambda s: v.clean_amount(s) is not None
             )
             out[key] = (
-                validated(v.clean_amount(found[0]), found[1]) if found else NOT_FOUND
+                formatted(v.clean_amount(found[0]), found[1]) if found else NOT_FOUND
             )
         else:
             out[key] = generic(lines, key, label)
@@ -738,6 +805,61 @@ READERS = {
 }
 
 
+# Document type codes are set by the owner in the catalogue; these common
+# spellings are read as the trial codes above.
+ALIASES = {
+    "AADHAAR": (
+        "AADHAR",
+        "AADHAAR_CARD",
+        "AADHAR_CARD",
+        "E_AADHAAR",
+        "EAADHAAR",
+        "UIDAI",
+        "UID",
+    ),
+    "PAN": ("PAN_CARD", "PANCARD", "E_PAN", "EPAN"),
+    "RC": (
+        "RC_BOOK",
+        "RC_CARD",
+        "RC_SMART_CARD",
+        "VEHICLE_RC",
+        "REGISTRATION_CERTIFICATE",
+        "VEHICLE_REGISTRATION",
+    ),
+    "DRIVING_LICENCE": (
+        "DL",
+        "DRIVING_LICENSE",
+        "DRIVING_LICENCE_CARD",
+        "DRIVING_LICENSE_CARD",
+        "DRIVINGLICENCE",
+        "DRIVINGLICENSE",
+        "LICENCE",
+        "LICENSE",
+    ),
+    "INSURANCE_POLICY": (
+        "INSURANCE",
+        "VEHICLE_INSURANCE",
+        "MOTOR_INSURANCE",
+        "INSURANCE_CERTIFICATE",
+        "POLICY",
+    ),
+    "PUC": ("PUCC", "PUC_CERTIFICATE", "POLLUTION_CERTIFICATE", "POLLUTION"),
+    "ADDRESS_PROOF": ("ADDRESS", "PROOF_OF_ADDRESS", "POA", "RESIDENCE_PROOF"),
+    "BILL": ("ELECTRICITY_BILL", "UTILITY_BILL", "WATER_BILL", "GAS_BILL"),
+}
+_CANONICAL = {code: code for code in READERS} | {
+    alias: code for code, aliases in ALIASES.items() for alias in aliases
+}
+
+
+def canonical_type(type_code: str | None) -> str | None:
+    """'aadhar-card' -> 'AADHAAR'; unknown codes come back normalised."""
+    if not type_code:
+        return None
+    key = re.sub(r"[\s\-.]+", "_", type_code.strip().upper())
+    return _CANONICAL.get(key, key)
+
+
 def read_fields(
     type_code: str | None,
     lines: list[Line],
@@ -745,6 +867,6 @@ def read_fields(
     qr=None,
 ) -> dict[str, Found]:
     """``specs``: (key, label) pairs. ``lines`` must be in reading order."""
-    reader = READERS.get((type_code or "").upper(), read_generic)
+    reader = READERS.get(canonical_type(type_code) or "", read_generic)
     found = reader(lines, specs, qr)
     return {key: found.get(key, NOT_FOUND) for key, _ in specs}

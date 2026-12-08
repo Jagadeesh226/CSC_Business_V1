@@ -92,7 +92,8 @@ class FieldStats:
 @dataclass
 class Report:
     documents: int = 0
-    unreadable: int = 0
+    unreadable: int = 0  # could not be read: counted as a failure per field
+    skipped: int = 0  # missing, or not .jpg/.png/.pdf: not counted
     seconds: float = 0.0
     fields: dict[str, FieldStats] = field(default_factory=dict)
 
@@ -130,11 +131,7 @@ def check(folder: Path, rows: list[dict]) -> tuple[int, int, int]:
 def measure(
     folder: Path, type_code: str, keys: list[str], rows: list[dict], provider
 ) -> Report:
-    from app.services.integration.ocr import (
-        FieldSpec,
-        OcrTemporaryError,
-        OcrUnsupportedError,
-    )
+    from app.services.integration.ocr import FieldSpec
 
     specs = [FieldSpec(k, k.replace("_", " ").capitalize()) for k in keys]
     report = Report(fields={k: FieldStats() for k in keys})
@@ -142,7 +139,7 @@ def measure(
         path = folder / row["file"]
         content_type = CONTENT_TYPES.get(path.suffix.lower())
         if not path.is_file() or content_type is None:
-            report.unreadable += 1
+            report.skipped += 1
             continue
         start = time.monotonic()
         try:
@@ -153,8 +150,13 @@ def measure(
                 timeout_seconds=170,
                 document_type_code=type_code,
             )
-        except (OcrUnsupportedError, OcrTemporaryError):
+        except Exception:  # noqa: BLE001 - any failure counts; message not shown
+            # An unreadable file is a failure for every field it shows.
             report.unreadable += 1
+            for key in keys:
+                if row.get(key):
+                    report.fields[key].expected += 1
+                    report.fields[key].missed += 1
             continue
         report.seconds += time.monotonic() - start
         report.documents += 1
@@ -194,7 +196,8 @@ def format_report(type_code: str, report: Report) -> str:
     lines = [
         (
             f"OCR accuracy for {type_code}: {report.documents} document(s) read, "
-            f"{report.unreadable} unreadable or skipped."
+            f"{report.unreadable} unreadable (counted as missed), "
+            f"{report.skipped} skipped (missing or not .jpg/.png/.pdf)."
         ),
     ]
     if report.documents:

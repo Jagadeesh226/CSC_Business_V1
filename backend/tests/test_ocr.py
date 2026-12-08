@@ -850,3 +850,28 @@ def test_local_engine_reads_an_uploaded_aadhaar_end_to_end(
         assert secret not in json.dumps(outcome)
     for entry in db_session.scalars(select(AuditLog)):
         assert "Asha" not in (entry.details or "")
+
+
+def test_rc_reader_is_chosen_by_vehicle_role(db_session):
+    """Whatever the owner named the RC type's code, its vehicle role picks
+    the RC reader (review S-5)."""
+    from types import SimpleNamespace
+
+    rc = DocumentType(
+        code="VEHICLE_PAPERS",
+        name="Vehicle papers",
+        vehicle_role="registration_certificate",
+        ocr_fields=[{"key": "registration_number", "label": "Registration"}],
+    )
+    pan = DocumentType(code="PAN_CARD", name="PAN card", ocr_fields=[])
+    db_session.add_all([rc, pan])
+    db_session.flush()
+
+    def code(type_id):
+        return ocr_handler.type_code(
+            db_session, SimpleNamespace(document_type_id=type_id)
+        )
+
+    assert code(rc.id) == "RC"
+    assert code(pan.id) == "PAN_CARD"  # the provider reads it as PAN
+    assert code(None) is None

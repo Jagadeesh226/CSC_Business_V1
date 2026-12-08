@@ -5,17 +5,30 @@
   wheel (locked with its hash in uv.lock); this module points RapidOCR at
   them explicitly and checks their SHA-256 before loading, so nothing is
   ever downloaded. Loaded once per worker process, on first use.
-- English only: the recogniser can read several scripts, so every line is
-  reduced to printable ASCII and lines that are mostly another script
-  (e.g. the Hindi lines on an Aadhaar card) are dropped.
+- English only: the recogniser can read several scripts. Every line is
+  NFKC-normalised (full-width letters become ASCII), Greek and Cyrillic
+  look-alike letters are mapped to Latin, and the rest is reduced to
+  printable ASCII. Lines that are mostly another script (e.g. the Hindi
+  lines on an Aadhaar card) are dropped; a line that still loses a letter
+  or digit keeps its text but its confidence is capped below the review
+  threshold.
 - Aadhaar: the UIDAI Secure QR is read first (zxing-cpp finds it; we
   decode it ourselves in ``aadhaar_qr``); the printed text fills the rest.
 - PDFs: pages are rendered with pdfium; only the first ``PDF_PAGES`` pages
   are read (cards are 1-2 pages), and a PDF over the upload limit of
   ``MAX_PDF_PAGES`` is refused.
-- Images: EXIF rotation applied, scaled so the long side is 1200-2000 px;
-  when the text reads poorly the page is tried at 90/180/270 degrees and
-  the best reading kept.
+  PDFium bounds the rendered page size but not the decoding of an image
+  embedded in the PDF: a hostile PDF (within the 10 MB upload limit) can
+  still use a lot of memory while rendering. The worker container's memory
+  limit is the backstop for that.
+- Images: PNG or JPEG only, at most ``MAX_PIXELS``; transparent images are
+  put on white; EXIF rotation applied; scaled so the long side is
+  1200-2000 px; when the text reads poorly the page is tried at 90/180/270
+  degrees and the best reading kept.
+
+One OCR run at a time per process (``_extract_lock``): the worker abandons
+a timed-out task thread, and PDFium is not thread-safe, so the next run
+waits (within its own deadline) until the abandoned one has finished.
 
 Timeouts: the deadline is checked before every page, orientation and QR
 step (one engine pass takes well under a second at this size), and
@@ -29,6 +42,7 @@ import hashlib
 import io
 import threading
 import time
+import unicodedata
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -40,11 +54,20 @@ from app.services.integration.ocr import (
     OcrTemporaryError,
     OcrUnsupportedError,
 )
-from app.services.integration.ocr_fields import Line, read_fields, reading_order
+from app.services.integration.ocr_fields import (
+    UNCERTAIN,
+    Line,
+    canonical_type,
+    read_fields,
+    reading_order,
+)
 
 PDF_PAGES = 3  # pages read from a PDF; documented for the owner
 MAX_PDF_PAGES = 20  # same as the upload limit (file_validation)
-MAX_PIXELS = 50_000_000  # refuse bigger images before decoding them
+# Refuse bigger images before decoding them. 25 MP still takes a 24 MP
+# phone photo; a 200 dpi A4 page is about 3.7 MP.
+MAX_PIXELS = 25_000_000
+QR_SCAN_SIDE = 3000  # the QR is looked for on a copy at most this big first
 LONG_SIDE_MIN = 1200
 LONG_SIDE_MAX = 2000
 PDF_DPI = 200
@@ -70,6 +93,7 @@ TIMED_OUT = "OCR took too long."
 
 _engine = None
 _engine_lock = threading.Lock()
+_extract_lock = threading.Lock()
 
 
 def model_dir() -> Path:
@@ -122,11 +146,16 @@ def get_engine():
                     # Orientation is handled here (whole page), not per line.
                     "Global.use_cls": False,
                     "Global.max_side_len": LONG_SIDE_MAX,
+                    # 0.4 (default 0.5) also finds text crossed by a pale
+                    # watermark, as on the trial's sample cards.
+                    "Det.box_thresh": 0.4,
                     "Det.model_path": paths["det"],
                     "Rec.model_path": paths["rec"],
                 }
             )
             # Load both models now, so a broken install fails here, once.
+            # (Private RapidOCR methods: uv.lock pins 3.10.1, and the engine
+            # tests fail with ENGINE_FAILED if an upgrade removes them.)
             engine._load_det_model()
             engine._load_rec_model()
         except OcrTemporaryError:
@@ -152,15 +181,28 @@ def load_pages(data: bytes, content_type: str):
     if content_type == "application/pdf" or data[:5] == b"%PDF-":
         return _pdf_pages(data)
     try:
-        image = Image.open(io.BytesIO(data))
+        image = Image.open(io.BytesIO(data), formats=["PNG", "JPEG"])
         width, height = image.size
         if width * height > MAX_PIXELS or min(width, height) < 16:
             raise ValueError
         image.load()
         image = ImageOps.exif_transpose(image)
-        return [image.convert("RGB")]
+        return [on_white(image)]
     except Exception:  # noqa: BLE001 - Pillow raises many types; fixed message
         raise OcrUnsupportedError(UNREADABLE) from None
+
+
+def on_white(image):
+    """RGB; transparent parts become white (not black)."""
+    from PIL import Image
+
+    if image.mode in ("RGBA", "LA", "PA") or (
+        image.mode == "P" and "transparency" in image.info
+    ):
+        rgba = image.convert("RGBA")
+        background = Image.new("RGBA", rgba.size, (255, 255, 255, 255))
+        return Image.alpha_composite(background, rgba).convert("RGB")
+    return image.convert("RGB")
 
 
 def _pdf_pages(data: bytes):
@@ -194,32 +236,54 @@ def _pdf_pages(data: bytes):
         pdf.close()
 
 
+# Levels: every channel value at or above PALE becomes white. Pale ink (a
+# light watermark or background tint) then stops hiding the text over it;
+# dark text keeps its contrast.
+PALE = 200
+_LEVELS = [min(255, round(v * 255 / PALE)) for v in range(256)]
+
+
 def prepare(image):
-    """Scale so the long side is between LONG_SIDE_MIN and LONG_SIDE_MAX."""
+    """Scale so the long side is between LONG_SIDE_MIN and LONG_SIDE_MAX,
+    and lift pale ink to white."""
     from PIL import Image
 
     long_side = max(image.size)
+    factor = 1.0
     if long_side < LONG_SIDE_MIN:
         factor = LONG_SIDE_MIN / long_side
     elif long_side > LONG_SIDE_MAX:
         factor = LONG_SIDE_MAX / long_side
-    else:
-        return image
-    size = (max(1, round(image.width * factor)), max(1, round(image.height * factor)))
-    return image.resize(size, Image.Resampling.LANCZOS)
+    if factor != 1.0:
+        size = (
+            max(1, round(image.width * factor)),
+            max(1, round(image.height * factor)),
+        )
+        image = image.resize(size, Image.Resampling.LANCZOS)
+    return image.point(_LEVELS * len(image.getbands()))
 
 
 # --- text -----------------------------------------------------------------
 
 
-def english(text: str) -> str | None:
-    """Printable ASCII only; None when the line is mostly another script."""
+# Greek and Cyrillic letters that look exactly like Latin ones.
+_LOOK_ALIKES = str.maketrans(
+    "ΑΒΕΖΗΙΚΜΝΟΡΤΥΧοικνρυАВЕКМНОРСТУХаеорсухіјѕІЈЅ",
+    "ABEZHIKMNOPTYXoikvpuABEKMHOPCTYXaeopcyxijsIJS",
+)
+
+
+def english(text: str) -> tuple[str, bool] | None:
+    """(printable ASCII text, lost) or None when the line is mostly another
+    script. ``lost``: a letter or digit was dropped (the caller then caps
+    the line's confidence)."""
+    text = unicodedata.normalize("NFKC", text).translate(_LOOK_ALIKES)
     kept = "".join(ch for ch in text if 32 <= ord(ch) < 127)
     letters = sum(ch.isalnum() for ch in text)
     kept_letters = sum(ch.isalnum() for ch in kept)
     if not kept.strip() or (letters and kept_letters < letters / 2):
         return None
-    return " ".join(kept.split())
+    return " ".join(kept.split()), kept_letters < letters
 
 
 @dataclass(frozen=True)
@@ -255,7 +319,9 @@ def read_page(image) -> PageReading:
             continue
         clean = english(text)
         if clean:
-            lines.append(Line(clean, float(score), min(xs), min(ys), max(xs), max(ys)))
+            kept, lost = clean
+            confidence = min(float(score), UNCERTAIN) if lost else float(score)
+            lines.append(Line(kept, confidence, min(xs), min(ys), max(xs), max(ys)))
     return PageReading(reading_order(lines), vertical)
 
 
@@ -278,24 +344,47 @@ def read_oriented(image, deadline: float) -> PageReading:
     return best
 
 
-def find_secure_qr(images, deadline: float):
-    """The first Aadhaar Secure QR found on the pages, decoded, or None."""
+def _qr_candidates(image):
+    """The page at most QR_SCAN_SIDE px first, then full size if larger."""
+    from PIL import Image
+
+    long_side = max(image.size)
+    if long_side <= QR_SCAN_SIDE:
+        yield image
+        return
+    factor = QR_SCAN_SIDE / long_side
+    size = (max(1, round(image.width * factor)), max(1, round(image.height * factor)))
+    yield image.resize(size, Image.Resampling.LANCZOS)
+    yield image
+
+
+def _read_qr(image):
     import zxingcpp
 
-    for image in images:
-        _check(deadline)
-        try:
-            codes = zxingcpp.read_barcodes(image, formats=zxingcpp.BarcodeFormat.QRCode)
-        except Exception:  # noqa: BLE001, S112 - no QR found: use the text
+    try:
+        codes = zxingcpp.read_barcodes(image, formats=zxingcpp.BarcodeFormat.QRCode)
+    except Exception:  # noqa: BLE001 - no QR found: use the text
+        return None
+    for code in codes:
+        text = code.text or ""
+        if not text.isdigit():
             continue
-        for code in codes:
-            text = code.text or ""
-            if not text.isdigit():
-                continue
-            try:
-                return aadhaar_qr.decode(text)
-            except aadhaar_qr.NotSecureQr:
-                continue
+        try:
+            return aadhaar_qr.decode(text)
+        except Exception:  # noqa: BLE001, S112 - any QR problem: use the text
+            continue
+    return None
+
+
+def find_secure_qr(images, deadline: float):
+    """The first Aadhaar Secure QR found on the pages, decoded, or None.
+    A QR that cannot be decoded never costs the printed fields."""
+    for image in images:
+        for candidate in _qr_candidates(image):
+            _check(deadline)
+            found = _read_qr(candidate)
+            if found is not None:
+                return found
     return None
 
 
@@ -311,12 +400,24 @@ class LocalOcrProvider:
         timeout_seconds: float = 60,
         document_type_code: str | None = None,
     ) -> OcrOutput:
-        deadline = time.monotonic() + max(1.0, float(timeout_seconds))
+        timeout = max(1.0, float(timeout_seconds))
+        deadline = time.monotonic() + timeout
+        if not _extract_lock.acquire(timeout=timeout):
+            raise OcrTemporaryError(TIMED_OUT)
+        try:
+            return self._extract(
+                data, content_type, fields, deadline, document_type_code
+            )
+        finally:
+            _extract_lock.release()
+
+    def _extract(self, data, content_type, fields, deadline, document_type_code):
+        _check(deadline)
         pages = load_pages(data, content_type)
         get_engine()
         _check(deadline)
 
-        code = (document_type_code or "").upper()
+        code = canonical_type(document_type_code)
         qr = find_secure_qr(pages, deadline) if code == "AADHAAR" else None
 
         lines: list[Line] = []

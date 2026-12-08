@@ -6,6 +6,7 @@ Pillow's bundled font so the images are the same on every machine.
 """
 
 import io
+import random
 
 import segno
 from PIL import Image, ImageDraw, ImageFont
@@ -97,13 +98,22 @@ def aadhaar_back() -> Image.Image:
     )
 
 
-def secure_qr_number(fields: dict | None = None, version: str | None = "V2") -> str:
-    return aadhaar_qr.encode_for_tests(fields or QR_FIELDS, version=version)
+def secure_qr_number(
+    fields: dict | None = None, version: str | None = "V2", photo_bytes: int = 0
+) -> str:
+    """``photo_bytes``: a random (fixed seed) fake photo of that size, to make
+    a QR as large as real ones."""
+    extra = {}
+    if photo_bytes:
+        extra["photo"] = random.Random(7).randbytes(photo_bytes)
+    return aadhaar_qr.encode_for_tests(fields or QR_FIELDS, version=version, **extra)
 
 
-def with_qr(image: Image.Image, number: str, box: int = 560) -> Image.Image:
+def with_qr(
+    image: Image.Image, number: str, box: int = 560, error: str = "m"
+) -> Image.Image:
     """A copy of ``image`` widened with the QR on the right."""
-    qr = segno.make(number, mode="numeric", error="m", micro=False)
+    qr = segno.make(number, mode="numeric", error=error, micro=False)
     buf = io.BytesIO()
     qr.save(buf, kind="png", scale=1, border=4)
     code = Image.open(buf).convert("RGB")
@@ -168,3 +178,37 @@ def pdf(images: list[Image.Image]) -> bytes:
         out, format="PDF", save_all=True, append_images=images[1:], resolution=150
     )
     return out.getvalue()
+
+
+def labelled_card(title: str, rows: list[tuple[str, str]]) -> Image.Image:
+    """Like the trial's sample cards: "Label:" on the left, the value at
+    x=330 (a long value may wrap onto following lines), and a pale diagonal
+    "SAMPLE" watermark across the values."""
+    image = Image.new("RGB", (1000, 640), "white")
+    draw = ImageDraw.Draw(image)
+    draw.rectangle([8, 8, 991, 631], outline="#555555", width=4)
+    draw.rectangle([8, 8, 991, 90], fill="#b00020")
+    draw.text((30, 26), "SAMPLE - NOT A REAL DOCUMENT", fill="white", font=font(38))
+    draw.text((30, 110), title, fill="#111111", font=font(40))
+    y = 220
+    for label, value in rows:
+        if label:
+            draw.text((30, y), label + ":", fill="#555555", font=font(26))
+        draw.text((330, y), value, fill="#111111", font=font(30))
+        y += 60
+    mark = Image.new("RGBA", image.size, (0, 0, 0, 0))
+    ImageDraw.Draw(mark).text(
+        (120, 300), "SAMPLE", fill=(176, 0, 32, 60), font=font(200)
+    )
+    return Image.alpha_composite(image.convert("RGBA"), mark.rotate(20)).convert("RGB")
+
+
+def transparent_card() -> Image.Image:
+    """Dark text on a fully transparent background (a cropped scan)."""
+    image = Image.new("RGBA", (1000, 400), (0, 0, 0, 0))
+    draw = ImageDraw.Draw(image)
+    draw.text((40, 60), f"Regn. No: {FAKE_REG}", fill=(10, 10, 10, 255), font=font(36))
+    draw.text(
+        (40, 160), f"Chassis No: {FAKE_CHASSIS}", fill=(10, 10, 10, 255), font=font(36)
+    )
+    return image

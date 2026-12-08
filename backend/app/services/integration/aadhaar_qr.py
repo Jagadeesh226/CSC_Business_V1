@@ -46,8 +46,9 @@ _FIELDS = (
     "sub_district",
     "vtc",
 )
+# The care-of part ("D/O Ramesh Verma") is not part of the address: it is
+# left out, so mapping the address to a customer does not carry it along.
 _ADDRESS = (
-    "care_of",
     "house",
     "street",
     "landmark",
@@ -61,6 +62,10 @@ _ADDRESS = (
 )
 _VERSION = re.compile(rb"^V\d{1,2}$")
 MAX_DIGITS = 12_000  # a version-40 QR holds at most 7089 digits
+# Python refuses int(str) / str(int) beyond 4300 digits by default (a
+# process-wide setting we do not touch: the worker runs tasks in threads),
+# so long numbers are converted in chunks.
+_CHUNK = 1000
 
 
 class NotSecureQr(ValueError):
@@ -77,12 +82,32 @@ class SecureQrData:
     aadhaar_last4: str | None
 
 
+def digits_to_int(digits: str) -> int:
+    value = 0
+    for start in range(0, len(digits), _CHUNK):
+        chunk = digits[start : start + _CHUNK]
+        value = value * 10 ** len(chunk) + int(chunk)
+    return value
+
+
+def int_to_digits(value: int) -> str:
+    if value == 0:
+        return "0"
+    chunks = []
+    base = 10**_CHUNK
+    while value:
+        value, rest = divmod(value, base)
+        chunks.append(rest)
+    head = str(chunks.pop())
+    return head + "".join(str(c).zfill(_CHUNK) for c in reversed(chunks))
+
+
 def decode(number_text: str) -> SecureQrData:
     """Decode the QR's text (a base-10 number). Raises NotSecureQr."""
     digits = number_text.strip()
     if not digits.isdigit() or len(digits) > MAX_DIGITS or len(digits) < 100:
         raise NotSecureQr("Not an Aadhaar Secure QR.")
-    value = int(digits)
+    value = digits_to_int(digits)
     raw = value.to_bytes((value.bit_length() + 7) // 8, "big")
     try:
         data = gzip.decompress(raw)
@@ -135,4 +160,4 @@ def encode_for_tests(
     body = b"\xff".join(v.encode("iso-8859-1") for v in text) + b"\xff"
     payload = body + photo + signature
     compressed = gzip.compress(payload, mtime=0)
-    return str(int.from_bytes(compressed, "big"))
+    return int_to_digits(int.from_bytes(compressed, "big"))

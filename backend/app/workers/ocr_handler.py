@@ -60,7 +60,11 @@ def type_code(db: Session, document: Document) -> str | None:
     if document.document_type_id is None:
         return None
     doc_type = db.get(DocumentType, document.document_type_id)
-    return doc_type.code if doc_type else None
+    if doc_type is None:
+        return None
+    if doc_type.vehicle_role == "registration_certificate":
+        return "RC"  # whatever the owner named the type's code
+    return doc_type.code
 
 
 def wants_ocr(db: Session, document: Document) -> bool:

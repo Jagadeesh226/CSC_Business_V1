@@ -52,7 +52,7 @@ def test_accuracy_prints_counts_only(tmp_path, capsys):
     assert rows["pan_number"][:2] == ["2", "2"]
     assert rows["father_name"][:5] == ["1", "1", "100.0%", "0", "0"]
     assert rows["father_name"][5] == "1"  # read on a card the CSV left empty
-    assert "2 document(s) read, 1 unreadable" in text
+    assert "2 document(s) read, 0 unreadable (counted as missed), 1 skipped" in text
     for secret in (
         "Asha",
         "ASHA",
@@ -102,3 +102,24 @@ def test_accuracy_rejects_a_bad_csv(tmp_path, capsys):
         == 1
     )
     assert "file" in capsys.readouterr().err
+
+
+def test_unreadable_file_counts_as_missed_and_the_run_continues(tmp_path, capsys):
+    (tmp_path / "broken.png").write_bytes(b"\x89PNG\r\n\x1a\nbroken")
+    (tmp_path / "good.png").write_bytes(s.png(s.pan_card()))
+    expected = tmp_path / "expected.csv"
+    expected.write_text(
+        f"file,pan_number\nbroken.png,{s.FAKE_PAN}\ngood.png,{s.FAKE_PAN}\n"
+    )
+    code = cli.main(
+        ["ocr-accuracy", str(tmp_path), "--type", "PAN", "--expected", str(expected)]
+    )
+    text = capsys.readouterr().out
+    assert code == 0
+    assert "1 document(s) read, 1 unreadable (counted as missed), 0 skipped" in text
+    row = next(
+        line.split() for line in text.splitlines() if line.startswith("pan_number")
+    )
+    # shown, correct, rate, wrong, missed
+    assert row[1:6] == ["2", "1", "50.0%", "0", "1"]
+    assert "broken" not in text
