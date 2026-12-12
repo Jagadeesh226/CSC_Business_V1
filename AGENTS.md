@@ -56,7 +56,7 @@ Branch prefixes:
 ## Security Acceptance Criteria
 
 - Enforce authorization on every protected backend request, including record-level access.
-- Mask Aadhaar, PAN, chassis, and engine numbers in list views and exports.
+- Show Aadhaar, PAN, chassis, engine, and phone numbers in full on every screen and in exports. The owner decided on 12 Dec 2026 that nothing is masked, accepting the UIDAI caution on full Aadhaar numbers. Personal data stays masked in server logs only.
 - Keep documents in private storage. Document URLs must not act as access credentials.
 - Audit document access, customer/job changes, exports, and permission changes.
 - OCR must not silently overwrite verified customer data.

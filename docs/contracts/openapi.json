@@ -384,6 +384,140 @@
         "title": "BillingReport",
         "type": "object"
       },
+      "BirthdayCustomer": {
+        "properties": {
+          "age": {
+            "title": "Age",
+            "type": "integer"
+          },
+          "date_of_birth": {
+            "format": "date",
+            "title": "Date Of Birth",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "phone": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Phone"
+          },
+          "whatsapp_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Whatsapp Url"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "phone",
+          "date_of_birth",
+          "age",
+          "whatsapp_url"
+        ],
+        "title": "BirthdayCustomer",
+        "type": "object"
+      },
+      "BirthdayGreetingRead": {
+        "description": "The WhatsApp birthday message; {name} becomes the customer's name.",
+        "properties": {
+          "is_default": {
+            "title": "Is Default",
+            "type": "boolean"
+          },
+          "template": {
+            "title": "Template",
+            "type": "string"
+          },
+          "updated_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updated At"
+          },
+          "updated_by": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AssigneeRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "template",
+          "is_default",
+          "updated_at",
+          "updated_by"
+        ],
+        "title": "BirthdayGreetingRead",
+        "type": "object"
+      },
+      "BirthdayGreetingUpdate": {
+        "additionalProperties": false,
+        "properties": {
+          "template": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Template",
+            "type": "string"
+          }
+        },
+        "required": [
+          "template"
+        ],
+        "title": "BirthdayGreetingUpdate",
+        "type": "object"
+      },
+      "BirthdayListResponse": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/BirthdayCustomer"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "on": {
+            "format": "date",
+            "title": "On",
+            "type": "string"
+          }
+        },
+        "required": [
+          "on",
+          "items"
+        ],
+        "title": "BirthdayListResponse",
+        "type": "object"
+      },
       "Body_add_version_api_v1_documents__document_id__versions_post": {
         "properties": {
           "change_reason": {
@@ -458,6 +592,25 @@
           "file"
         ],
         "title": "Body_upload_document_api_v1_customers__customer_id__documents_post",
+        "type": "object"
+      },
+      "Body_upload_document_read_api_v1_document_reads_post": {
+        "properties": {
+          "document_type": {
+            "$ref": "#/components/schemas/DocumentReadType"
+          },
+          "file": {
+            "contentMediaType": "application/octet-stream",
+            "description": "PDF, PNG or JPEG, up to 10 MB",
+            "title": "File",
+            "type": "string"
+          }
+        },
+        "required": [
+          "file",
+          "document_type"
+        ],
+        "title": "Body_upload_document_read_api_v1_document_reads_post",
         "type": "object"
       },
       "CancelRequest": {
@@ -1010,6 +1163,31 @@
             "title": "Allow Duplicate",
             "type": "boolean"
           },
+          "date_of_birth": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Date Of Birth"
+          },
+          "document_read_id": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "maximum": 2147483647.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Document Read Id"
+          },
           "email": {
             "anyOf": [
               {
@@ -1021,6 +1199,16 @@
               }
             ],
             "title": "Email"
+          },
+          "gender": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Gender"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "name": {
             "maxLength": 200,
@@ -1219,6 +1407,18 @@
             "title": "Created At",
             "type": "string"
           },
+          "date_of_birth": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Date Of Birth"
+          },
           "email": {
             "anyOf": [
               {
@@ -1230,9 +1430,31 @@
             ],
             "title": "Email"
           },
+          "gender": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Gender"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "id": {
             "title": "Id",
             "type": "integer"
+          },
+          "last_visit_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Visit At"
           },
           "name": {
             "title": "Name",
@@ -1259,6 +1481,11 @@
               }
             ],
             "title": "Phone"
+          },
+          "visit_count": {
+            "default": 0,
+            "title": "Visit Count",
+            "type": "integer"
           }
         },
         "required": [
@@ -1304,7 +1531,7 @@
         "type": "object"
       },
       "CustomerSummary": {
-        "description": "List and search results: the phone number is masked.",
+        "description": "List and search results.\n\nOwner decision (12 Dec 2026): nothing is masked. ``phone_masked`` is\nkept for older clients and now holds the full number, same as\n``phone``.",
         "properties": {
           "balance_due": {
             "default": "0.00",
@@ -1320,9 +1547,32 @@
             "title": "Id",
             "type": "integer"
           },
+          "last_visit_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Visit At"
+          },
           "name": {
             "title": "Name",
             "type": "string"
+          },
+          "phone": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Phone"
           },
           "phone_masked": {
             "anyOf": [
@@ -1334,6 +1584,11 @@
               }
             ],
             "title": "Phone Masked"
+          },
+          "visit_count": {
+            "default": 0,
+            "title": "Visit Count",
+            "type": "integer"
           }
         },
         "required": [
@@ -1361,6 +1616,18 @@
             ],
             "title": "Address"
           },
+          "date_of_birth": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Date Of Birth"
+          },
           "email": {
             "anyOf": [
               {
@@ -1372,6 +1639,16 @@
               }
             ],
             "title": "Email"
+          },
+          "gender": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Gender"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "name": {
             "anyOf": [
@@ -1955,6 +2232,65 @@
         ],
         "title": "DocumentRead",
         "type": "object"
+      },
+      "DocumentReadCreated": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "status": {
+            "$ref": "#/components/schemas/DocumentReadStatus"
+          }
+        },
+        "required": [
+          "id",
+          "status"
+        ],
+        "title": "DocumentReadCreated",
+        "type": "object"
+      },
+      "DocumentReadResult": {
+        "properties": {
+          "document_type": {
+            "$ref": "#/components/schemas/DocumentReadType"
+          },
+          "fields": {
+            "$ref": "#/components/schemas/ReadFields"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "status": {
+            "$ref": "#/components/schemas/DocumentReadStatus"
+          }
+        },
+        "required": [
+          "id",
+          "document_type",
+          "status",
+          "fields"
+        ],
+        "title": "DocumentReadResult",
+        "type": "object"
+      },
+      "DocumentReadStatus": {
+        "enum": [
+          "pending",
+          "done",
+          "failed"
+        ],
+        "title": "DocumentReadStatus",
+        "type": "string"
+      },
+      "DocumentReadType": {
+        "enum": [
+          "aadhaar",
+          "pan"
+        ],
+        "title": "DocumentReadType",
+        "type": "string"
       },
       "DocumentStatus": {
         "enum": [
@@ -3138,6 +3474,15 @@
           "missing"
         ],
         "title": "FieldFlag",
+        "type": "string"
+      },
+      "Gender": {
+        "enum": [
+          "male",
+          "female",
+          "other"
+        ],
+        "title": "Gender",
         "type": "string"
       },
       "HTTPValidationError": {
@@ -4570,6 +4915,17 @@
             "title": "Amount",
             "type": "string"
           },
+          "balance_after": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Balance After"
+          },
           "id": {
             "title": "Id",
             "type": "integer"
@@ -4688,6 +5044,17 @@
           "amount": {
             "title": "Amount",
             "type": "string"
+          },
+          "balance_after": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Balance After"
           },
           "id": {
             "title": "Id",
@@ -4864,6 +5231,17 @@
             "title": "Amount",
             "type": "string"
           },
+          "balance_after": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Balance After"
+          },
           "id": {
             "title": "Id",
             "type": "integer"
@@ -4981,6 +5359,79 @@
         "title": "PaymentWithSummary",
         "type": "object"
       },
+      "ReadField": {
+        "description": "One value OCR read, with its confidence (0..1). Values under 0.80\nneed a person's check: values with no check behind them (names,\naddresses, gender read from the text) are never above 0.79.",
+        "properties": {
+          "confidence": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confidence"
+          },
+          "value": {
+            "title": "Value",
+            "type": "string"
+          }
+        },
+        "required": [
+          "value",
+          "confidence"
+        ],
+        "title": "ReadField",
+        "type": "object"
+      },
+      "ReadFields": {
+        "description": "null: not found (or not on this kind of document: PAN cards have no\naddress or gender). date_of_birth is YYYY-MM-DD when a full date was\nread; gender is male, female or other.",
+        "properties": {
+          "address": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReadField"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "date_of_birth": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReadField"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "gender": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReadField"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "name": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReadField"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "title": "ReadFields",
+        "type": "object"
+      },
       "Readiness": {
         "description": "Job list filter by document progress. Only jobs still gathering\ndocuments (pending, in progress, waiting for documents) match.",
         "enum": [
@@ -5092,6 +5543,17 @@
             "title": "Amount",
             "type": "string"
           },
+          "balance_after": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Balance After"
+          },
           "customer_id": {
             "title": "Customer Id",
             "type": "integer"
@@ -5123,6 +5585,17 @@
           "receipt_number": {
             "title": "Receipt Number",
             "type": "string"
+          },
+          "service_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Service Name"
           },
           "status": {
             "$ref": "#/components/schemas/ReceiptStatus"
@@ -6509,7 +6982,8 @@
           "document_ocr",
           "vehicle_expiry_lookup",
           "vehicle_mobile_lookup",
-          "report_export"
+          "report_export",
+          "document_read_ocr"
         ],
         "title": "TaskType",
         "type": "string"
@@ -8092,6 +8566,23 @@
               "description": "Name, 4+ digits of the phone number, or a vehicle registration number",
               "title": "Search"
             }
+          },
+          {
+            "description": "regular (default): most visits in the last year first, then latest visit, name; name: by name; recent: newest customer first",
+            "in": "query",
+            "name": "sort",
+            "required": false,
+            "schema": {
+              "default": "regular",
+              "description": "regular (default): most visits in the last year first, then latest visit, name; name: by name; recent: newest customer first",
+              "enum": [
+                "regular",
+                "name",
+                "recent"
+              ],
+              "title": "Sort",
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -8142,7 +8633,7 @@
         ]
       },
       "post": {
-        "description": "Create a customer, checking first for one with the same name or\nphone number.",
+        "description": "Create a customer, checking first for one with the same name or\nphone number. 409 is also returned (plain ``detail``) when\n``document_read_id`` was already used.",
         "operationId": "create_customer_api_v1_customers_post",
         "requestBody": {
           "content": {
@@ -8185,6 +8676,16 @@
             },
             "description": "Not allowed, or CSRF missing"
           },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "document_read_id not found (or not yours)"
+          },
           "409": {
             "content": {
               "application/json": {
@@ -8207,6 +8708,79 @@
           }
         },
         "summary": "Create Customer",
+        "tags": [
+          "customers"
+        ]
+      }
+    },
+    "/api/v1/customers/birthdays": {
+      "get": {
+        "description": "Customers whose birthday is on that date, with a WhatsApp greeting\nlink for each valid Indian mobile number.",
+        "operationId": "list_birthdays_api_v1_customers_birthdays_get",
+        "parameters": [
+          {
+            "description": "YYYY-MM-DD; default today (Asia/Kolkata). 29 February birthdays are listed on 28 February in other years.",
+            "in": "query",
+            "name": "on",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "YYYY-MM-DD; default today (Asia/Kolkata). 29 February birthdays are listed on 28 February in other years.",
+              "title": "On"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BirthdayListResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not signed in or session expired"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not allowed, or CSRF missing"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Birthdays",
         "tags": [
           "customers"
         ]
@@ -8620,6 +9194,179 @@
         "summary": "Dashboard",
         "tags": [
           "dashboard"
+        ]
+      }
+    },
+    "/api/v1/document-reads": {
+      "post": {
+        "description": "Read an Aadhaar or PAN before the customer exists, to fill the\nnew-customer form. Poll GET /document-reads/{id}; pass the id as\n``document_read_id`` when creating the customer. Unused reads are\ndeleted after 24 hours.",
+        "operationId": "upload_document_read_api_v1_document_reads_post",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_upload_document_read_api_v1_document_reads_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentReadCreated"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not signed in or session expired"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not allowed, or CSRF missing"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "File too large"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/HTTPValidationError"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ErrorResponse"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Validation error, or a business rule (e.g. the job is closed)"
+          }
+        },
+        "summary": "Upload Document Read",
+        "tags": [
+          "document reads"
+        ]
+      }
+    },
+    "/api/v1/document-reads/{read_id}": {
+      "get": {
+        "operationId": "get_document_read_api_v1_document_reads__read_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "read_id",
+            "required": true,
+            "schema": {
+              "exclusiveMinimum": 0,
+              "maximum": 2147483647,
+              "title": "Read Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentReadResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not signed in or session expired"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not allowed, or CSRF missing"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Document Read",
+        "tags": [
+          "document reads"
         ]
       }
     },
@@ -9133,13 +9880,13 @@
             }
           },
           {
-            "description": "Show sensitive values and raw text (audited)",
+            "description": "Kept for older clients: values and raw text are always shown in full (owner decision, 12 Dec 2026); recorded in the audit",
             "in": "query",
             "name": "reveal",
             "required": false,
             "schema": {
               "default": false,
-              "description": "Show sensitive values and raw text (audited)",
+              "description": "Kept for older clients: values and raw text are always shown in full (owner decision, 12 Dec 2026); recorded in the audit",
               "title": "Reveal",
               "type": "boolean"
             }
@@ -9174,7 +9921,7 @@
                 }
               }
             },
-            "description": "Reveal needs review rights"
+            "description": "Not allowed"
           },
           "404": {
             "content": {
@@ -9603,13 +10350,13 @@
             }
           },
           {
-            "description": "Show full chassis and engine numbers (admin or the responsible employee; audited)",
+            "description": "Kept for older clients; changes nothing: full chassis and engine numbers are always shown (owner decision, 12 Dec 2026)",
             "in": "query",
             "name": "reveal",
             "required": false,
             "schema": {
               "default": false,
-              "description": "Show full chassis and engine numbers (admin or the responsible employee; audited)",
+              "description": "Kept for older clients; changes nothing: full chassis and engine numbers are always shown (owner decision, 12 Dec 2026)",
               "title": "Reveal",
               "type": "boolean"
             }
@@ -13357,7 +14104,7 @@
     },
     "/api/v1/reports/vehicles.xlsx": {
       "get": {
-        "description": "Vehicles with their expiry dates and a WhatsApp link per row\n(chassis, engine and mobile masked). Employees get the vehicles they\nmay see. Audited.",
+        "description": "Vehicles with their expiry dates and a WhatsApp link per row\n(chassis, engine and mobile numbers in full). Employees get the vehicles they\nmay see. Audited.",
         "operationId": "vehicles_export_api_v1_reports_vehicles_xlsx_get",
         "parameters": [
           {
@@ -14474,6 +15221,107 @@
         "summary": "Update Requirement",
         "tags": [
           "catalogue"
+        ]
+      }
+    },
+    "/api/v1/settings/birthday-greeting": {
+      "get": {
+        "operationId": "get_birthday_greeting_api_v1_settings_birthday_greeting_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BirthdayGreetingRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not signed in or session expired"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not allowed, or CSRF missing"
+          }
+        },
+        "summary": "Get Birthday Greeting",
+        "tags": [
+          "settings"
+        ]
+      },
+      "put": {
+        "description": "Admins only. At most 500 characters, and must contain {name}.",
+        "operationId": "set_birthday_greeting_api_v1_settings_birthday_greeting_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BirthdayGreetingUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BirthdayGreetingRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not signed in or session expired"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not allowed, or CSRF missing"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Set Birthday Greeting",
+        "tags": [
+          "settings"
         ]
       }
     },
@@ -16055,13 +16903,13 @@
             }
           },
           {
-            "description": "Show full chassis and engine numbers (admin or the responsible employee; audited)",
+            "description": "Kept for older clients; changes nothing: full chassis and engine numbers are always shown (owner decision, 12 Dec 2026)",
             "in": "query",
             "name": "reveal",
             "required": false,
             "schema": {
               "default": false,
-              "description": "Show full chassis and engine numbers (admin or the responsible employee; audited)",
+              "description": "Kept for older clients; changes nothing: full chassis and engine numbers are always shown (owner decision, 12 Dec 2026)",
               "title": "Reveal",
               "type": "boolean"
             }
@@ -16096,7 +16944,7 @@
                 }
               }
             },
-            "description": "Not allowed to reveal"
+            "description": "Not allowed"
           },
           "404": {
             "content": {
