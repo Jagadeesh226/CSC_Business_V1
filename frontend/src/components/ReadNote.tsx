@@ -32,7 +32,7 @@ export function ReadNote({
   const low = isLowConfidence(read.confidence)
   if (same) {
     return low ? (
-      <p className="read-note read-note-check" role="status">
+      <p className="read-note read-note-check">
         <span aria-hidden="true">⚠ </span>Please check: {label} was read from the card but may be wrong.
       </p>
     ) : (
@@ -41,7 +41,7 @@ export function ReadNote({
   }
   if (read.applied) return null // typed over after it was filled in
   return (
-    <p className={`read-note${low ? ' read-note-check' : ''}`} role="status">
+    <p className={`read-note${low ? ' read-note-check' : ''}`}>
       {low && (
         <>
           <span aria-hidden="true">⚠ </span>Please check:{' '}

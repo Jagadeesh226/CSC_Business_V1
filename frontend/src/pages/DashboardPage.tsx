@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import { Link, useLocation } from 'react-router-dom'
 import { api } from '../lib/api'
 import type { components } from '../api/schema'
-import { formatDate, formatDateTime, statusLabel } from '../lib/format'
+import { formatDate, formatDateTime, statusLabel, todayInIndia } from '../lib/format'
 import { Icon, type IconName } from '../components/Icon'
 import { Empty, ErrorNotice, Loading } from '../components/Status'
 import { WhatsAppLink } from '../components/WhatsAppLink'
@@ -213,7 +213,7 @@ function JobsSection({ data }: { data: DashboardData }) {
 /** Customers whose birthday is today, each with a WhatsApp greeting ready to send. */
 function BirthdaysCard() {
   const birthdays = useQuery({
-    queryKey: ['birthdays'],
+    queryKey: ['birthdays', todayInIndia()],
     queryFn: () => api.get('/api/v1/customers/birthdays'),
   })
   const { hash } = useLocation()

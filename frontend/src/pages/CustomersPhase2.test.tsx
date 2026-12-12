@@ -279,16 +279,143 @@ describe('fill from document', () => {
     expect(last.name).toBe('Ravi Kumar Singh')
   })
 
-  it('treats 409 "already used" the same way, and can go back instead', async () => {
-    stubFetch(routes({ 'POST /api/v1/customers': jsonResponse(409, { detail: 'This card was already used.' }) }))
+  it('409 "already used" never says nothing was saved, offers to find the customer, and does not offer a blind save', async () => {
+    const fn = stubFetch(
+      routes({
+        'POST /api/v1/customers': jsonResponse(409, { detail: 'This card was already used.' }),
+        'GET /api/v1/customers': page([customerSummary]),
+      }),
+    )
+    renderApp('/customers')
+    await openNewCustomer()
+    await user.type(screen.getByLabelText('Mobile number'), '98765 43210')
+    await upload()
+    await waitFor(() => expect((screen.getByLabelText('Name') as HTMLInputElement).value).toBe('Ravi Kumar Singh'))
+    await user.click(screen.getByRole('button', { name: 'Save customer' }))
+    await screen.findByRole('heading', { name: /already saved with a customer/ })
+    expect(document.body.textContent).not.toMatch(/Nothing has been saved yet/)
+    expect(screen.queryByRole('button', { name: 'Save without the card' })).toBeNull()
+    await user.click(screen.getByRole('button', { name: 'Find the customer' }))
+    expect(await screen.findByText(/customer ID 7/)).toBeTruthy()
+    const search = fn.mock.calls.map(([u]) => new URL(String(u), 'http://localhost')).find((u) => u.pathname === '/api/v1/customers' && u.searchParams.has('search'))
+    expect(search?.searchParams.get('search')).toBe('98765 43210')
+    await user.click(screen.getByRole('button', { name: /Use this customer/ }))
+    expect(await screen.findByRole('heading', { name: 'Ravi Kumar' })).toBeTruthy()
+    expect(posts(fn, '/api/v1/customers')).toHaveLength(1)
+  })
+
+  it('409 "already used": going back clears the card notes', async () => {
+    stubFetch(routes({ 'POST /api/v1/customers': jsonResponse(409, { detail: 'used' }) }))
     renderApp('/customers')
     await openNewCustomer()
     await upload()
     await waitFor(() => expect((screen.getByLabelText('Name') as HTMLInputElement).value).toBe('Ravi Kumar Singh'))
     await user.click(screen.getByRole('button', { name: 'Save customer' }))
-    await screen.findByRole('heading', { name: /card can no longer be attached/ })
-    await user.click(screen.getByRole('button', { name: 'Go back and upload again' }))
-    expect(await screen.findByRole('button', { name: 'Save customer' })).toBeTruthy()
+    await screen.findByRole('heading', { name: /already saved with a customer/ })
+    await user.click(screen.getByRole('button', { name: 'Go back and edit' }))
+    await screen.findByRole('button', { name: 'Save customer' })
+    expect(screen.queryByText(/filled in from the card/)).toBeNull()
+  })
+
+  it('"Save without the card" always sends allow_duplicate false, even after "create anyway"', async () => {
+    const bodies: Record<string, unknown>[] = []
+    stubFetch(
+      routes({
+        'POST /api/v1/customers': (_u: URL, init: RequestInit) => {
+          const b = JSON.parse(String(init.body))
+          bodies.push(b)
+          if (bodies.length === 1) return jsonResponse(409, { detail: 'dup', possible_duplicates: [customerSummary] })
+          if (b.document_read_id !== null) return jsonResponse(404, { detail: 'gone' })
+          return jsonResponse(201, { customer, possible_duplicates: [] })
+        },
+      }),
+    )
+    renderApp('/customers')
+    await openNewCustomer()
+    await upload()
+    await waitFor(() => expect((screen.getByLabelText('Name') as HTMLInputElement).value).toBe('Ravi Kumar Singh'))
+    await user.click(screen.getByRole('button', { name: 'Save customer' }))
+    await user.click(await screen.findByRole('button', { name: /create anyway/ }))
+    await user.click(await screen.findByRole('button', { name: 'Save without the card' }))
+    await waitFor(() => expect(bodies).toHaveLength(3))
+    expect(bodies[1]).toMatchObject({ allow_duplicate: true, document_read_id: 5 })
+    expect(bodies[2]).toMatchObject({ allow_duplicate: false, document_read_id: null })
+  })
+
+  it('a failed second upload never attaches the first card', async () => {
+    let n = 0
+    const fn = stubFetch(
+      routes({
+        'POST /api/v1/document-reads': () => (++n === 1 ? jsonResponse(202, { id: 5, status: 'pending' }) : jsonResponse(413, { detail: 'The file is too large.' })),
+      }),
+    )
+    renderApp('/customers')
+    await openNewCustomer()
+    await upload()
+    await waitFor(() => expect((screen.getByLabelText('Name') as HTMLInputElement).value).toBe('Ravi Kumar Singh'))
+    await upload(new File(['y'], 'other.png', { type: 'image/png' }))
+    expect(await screen.findByText('The file is too large.')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Do not keep the card' })).toBeNull()
+    await user.click(screen.getByRole('button', { name: 'Save customer' }))
+    await waitFor(() => expect(posts(fn, '/api/v1/customers')).toHaveLength(1))
+    expect(JSON.parse(String(posts(fn, '/api/v1/customers')[0])).document_read_id).toBeNull()
+  })
+
+  it('keeps Save switched off with a clear message while the card is being read', async () => {
+    let done = false
+    const fn = stubFetch(routes({ 'GET /api/v1/document-reads/5': () => jsonResponse(200, done ? readOf() : readOf({ status: 'pending', fields: {} })) }))
+    renderApp('/customers')
+    await openNewCustomer()
+    await user.type(screen.getByLabelText('Name'), 'Typed')
+    await upload()
+    await screen.findByText(/Reading the card/)
+    const save = screen.getByRole('button', { name: 'Save customer' }) as HTMLButtonElement
+    expect(save.disabled).toBe(true)
+    expect(screen.getByText('Wait for the card to finish reading.')).toBeTruthy()
+    done = true
+    await waitFor(() => expect((screen.getByRole('button', { name: 'Save customer' }) as HTMLButtonElement).disabled).toBe(false))
+    expect(screen.queryByText('Wait for the card to finish reading.')).toBeNull()
+    expect(posts(fn, '/api/v1/customers')).toHaveLength(0)
+  })
+
+  it('warns that the card is not attached when an existing customer is chosen instead', async () => {
+    stubFetch(routes({ 'POST /api/v1/customers': jsonResponse(409, { detail: 'dup', possible_duplicates: [customerSummary] }) }))
+    renderApp('/customers')
+    await openNewCustomer()
+    await upload()
+    await waitFor(() => expect((screen.getByLabelText('Name') as HTMLInputElement).value).toBe('Ravi Kumar Singh'))
+    await user.click(screen.getByRole('button', { name: 'Save customer' }))
+    await user.click(await screen.findByRole('button', { name: /Use this customer/ }))
+    expect(await screen.findByText(/not attached to Ravi Kumar/)).toBeTruthy()
+    await user.click(screen.getByRole('button', { name: 'Use this customer anyway' }))
+    expect(await screen.findByRole('heading', { name: 'Ravi Kumar' })).toBeTruthy()
+  })
+
+  it('tries a failed poll again a couple of times before giving up', async () => {
+    let polls = 0
+    stubFetch(
+      routes({
+        'GET /api/v1/document-reads/5': () => {
+          polls += 1
+          return polls <= 2 ? jsonResponse(500, { detail: 'blip' }) : jsonResponse(200, readOf())
+        },
+      }),
+    )
+    renderApp('/customers')
+    await openNewCustomer()
+    await upload()
+    await waitFor(() => expect((screen.getByLabelText('Name') as HTMLInputElement).value).toBe('Ravi Kumar Singh'))
+    expect(polls).toBe(3)
+  })
+
+  it('says how many values need checking, and the notes are plain text', async () => {
+    stubFetch(routes({ 'GET /api/v1/document-reads/5': readOf({ fields: { name: field('Ravi', 0.5), address: null, date_of_birth: null, gender: null } }) }))
+    renderApp('/customers')
+    await openNewCustomer()
+    await upload()
+    expect(await screen.findByText(/1 value needs checking/)).toBeTruthy()
+    const note = screen.getByText(/Please check: name/)
+    expect(note.getAttribute('role')).toBeNull()
   })
 
   it('"Do not keep the card" sends no document_read_id', async () => {

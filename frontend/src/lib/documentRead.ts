@@ -68,6 +68,7 @@ export function useDocumentRead(onDone: (read: { id: number; type: CardType; fie
       if (ticket.current !== mine) return
       setState({ phase: 'reading' })
       let waited = 0
+      let failures = 0
       const poll = async () => {
         timer.current = undefined
         try {
@@ -84,6 +85,12 @@ export function useDocumentRead(onDone: (read: { id: number; type: CardType; fie
           }
         } catch (err) {
           if (ticket.current !== mine) return
+          // A short network drop should not end the reading: try again a couple of times.
+          if (++failures <= 2 && waited + readPollConfig.ms < readPollConfig.limitMs) {
+            waited += readPollConfig.ms
+            timer.current = setTimeout(() => void poll(), readPollConfig.ms)
+            return
+          }
           setState({ phase: 'error', message: err instanceof ApiError ? err.message : 'Something went wrong. Please try again.' })
           return
         }

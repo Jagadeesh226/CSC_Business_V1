@@ -1,5 +1,5 @@
-import { useRef, useState } from 'react'
-import { CARD_LABEL, useDocumentRead, type CardType, type ReadFields } from '../lib/documentRead'
+import { useEffect, useRef, useState } from 'react'
+import { CARD_LABEL, isLowConfidence, useDocumentRead, type CardType, type ReadFields } from '../lib/documentRead'
 
 const ACCEPT_PHOTO_OR_PDF = 'image/*,application/pdf'
 
@@ -11,20 +11,38 @@ const ACCEPT_PHOTO_OR_PDF = 'image/*,application/pdf'
 export function FillFromDocument({
   onRead,
   onDiscard,
+  onStart,
+  onBusyChange,
 }: {
   onRead: (read: { id: number; type: CardType; fields: ReadFields }) => void
   /** The person chose not to keep the card. */
   onDiscard: () => void
+  /** A new upload is starting: whatever card was read before is no longer the one on screen. */
+  onStart?: () => void
+  /** True while a card is being sent or read. */
+  onBusyChange?: (busy: boolean) => void
 }) {
   const [type, setType] = useState<CardType>('aadhaar')
-  const { state, start, reset } = useDocumentRead(onRead)
+  const [needCheck, setNeedCheck] = useState(0)
+  const { state, start, reset } = useDocumentRead((read) => {
+    const f = read.fields
+    setNeedCheck([f.name, f.address, f.date_of_birth, f.gender].filter((x) => x && x.value.trim() && isLowConfidence(x.confidence)).length)
+    onRead(read)
+  })
   const pick = useRef<HTMLInputElement>(null)
   const camera = useRef<HTMLInputElement>(null)
   const busy = state.phase === 'uploading' || state.phase === 'reading'
+  useEffect(() => {
+    onBusyChange?.(busy)
+    return () => onBusyChange?.(false)
+  }, [busy, onBusyChange])
 
   const chosen = (file: File | undefined, input: HTMLInputElement) => {
     input.value = ''
-    if (file) void start(file, type)
+    if (file) {
+      onStart?.()
+      void start(file, type)
+    }
   }
 
   return (
@@ -79,7 +97,7 @@ export function FillFromDocument({
         )}
         {state.phase === 'done' && (
           <p>
-            {CARD_LABEL[state.type]} card read. Please check the details below. The card will be saved with this customer.{' '}
+            {CARD_LABEL[state.type]} card read. Please check the details below.{needCheck > 0 ? ` ${needCheck} ${needCheck === 1 ? 'value needs' : 'values need'} checking.` : ''} The card will be saved with this customer.{' '}
             <button
               type="button"
               className="btn btn-quiet"

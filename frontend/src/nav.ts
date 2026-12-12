@@ -35,5 +35,5 @@ export const MORE_ITEMS: NavItem[] = [
   { to: '/users', label: 'Users', icon: 'users', adminOnly: true },
   { to: '/audit-log', label: 'Audit log', icon: 'audit', adminOnly: true },
   { to: '/background', label: 'Background work', icon: 'background', adminOnly: true },
-  { to: '/settings', label: 'Settings', icon: 'background', adminOnly: true },
+  { to: '/settings', label: 'Settings', icon: 'settings', adminOnly: true },
 ]

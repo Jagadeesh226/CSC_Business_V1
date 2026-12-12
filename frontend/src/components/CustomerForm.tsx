@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { useQuery } from '@tanstack/react-query'
 import { useForm, useWatch } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
@@ -55,7 +56,11 @@ export function CustomerForm({
   const [documentReadId, setDocumentReadId] = useState<number | null>(null)
   const [reads, setReads] = useState<Partial<Record<ReadFieldKey, ReadValue>>>({})
   // The uploaded card could not be attached (it expired or was already used).
-  const [cardProblem, setCardProblem] = useState<{ values: CustomerFormValues; allowDuplicate: boolean } | null>(null)
+  const [cardProblem, setCardProblem] = useState<{ values: CustomerFormValues; kind: 'expired' | 'used' } | null>(null)
+  // A card is being sent or read right now.
+  const [cardBusy, setCardBusy] = useState(false)
+  // "Use this customer" was chosen while a card was uploaded: ask first, the card cannot go with it.
+  const [useExistingWarn, setUseExistingWarn] = useState<CustomerSummary | null>(null)
   const watched = useWatch({ control })
 
   useEffect(() => {
@@ -87,17 +92,19 @@ export function CustomerForm({
       }),
     onSuccess: (data) => {
       void qc.invalidateQueries({ queryKey: ['customers'] })
+      void qc.invalidateQueries({ queryKey: ['birthdays'] })
       onDone(data.customer)
     },
-    onError: (err, { values, allowDuplicate, readId }) => {
+    onError: (err, { values, readId }) => {
       const found = asDuplicateConflict(err)
       if (found) {
         setConflict({ values, duplicates: found.possible_duplicates })
         return
       }
-      // Nothing was saved. The card upload is gone (expired) or was already used.
+      // 404: the card upload expired, nothing was saved. 409: it was already used, which most likely
+      // means an earlier click on this same form did save the customer.
       if (readId !== null && err instanceof ApiError && (err.status === 404 || err.status === 409)) {
-        setCardProblem({ values, allowDuplicate })
+        setCardProblem({ values, kind: err.status === 404 ? 'expired' : 'used' })
         return
       }
       if (err instanceof ApiError) {
@@ -146,35 +153,45 @@ export function CustomerForm({
     setDocumentReadId(null)
     setReads({})
     setCardProblem(null)
-    create.mutate({ values: next.values, allowDuplicate: next.allowDuplicate, readId: null })
+    // Always asks the duplicate question again.
+    create.mutate({ values: next.values, allowDuplicate: false, readId: null })
   }
 
   if (cardProblem) {
+    const goBack = () => {
+      setDocumentReadId(null)
+      setReads({})
+      setCardProblem(null)
+    }
+    if (cardProblem.kind === 'used') {
+      return (
+        <section role="alert" aria-labelledby="card-problem-heading" className="notice notice-warning">
+          <h3 id="card-problem-heading">This card was already saved with a customer</h3>
+          <p>
+            The customer was probably already saved by the click a moment ago, and only the answer was lost. Please look for{' '}
+            {cardProblem.values.name} before saving again, so there is no second copy.
+          </p>
+          <FindSaved values={cardProblem.values} onUse={onUseExisting} />
+          <div className="actions">
+            <button type="button" className="btn" onClick={goBack}>
+              Go back and edit
+            </button>
+          </div>
+        </section>
+      )
+    }
     return (
       <section role="alert" aria-labelledby="card-problem-heading" className="notice notice-warning">
         <h3 id="card-problem-heading">The uploaded card can no longer be attached</h3>
         <p>
-          The card upload has expired or was already used for another customer. Nothing has been saved yet. You can save{' '}
-          {cardProblem.values.name} without the card, or go back and upload it again.
+          The card upload has expired. Nothing has been saved yet. You can save {cardProblem.values.name} without the card, or go back
+          and upload it again.
         </p>
-        {create.isError && !(create.error instanceof ApiError && (create.error.status === 404 || create.error.status === 409)) && (
-          <p className="field-error">
-            {create.error instanceof ApiError ? create.error.message : 'Something went wrong. Please try again.'}
-          </p>
-        )}
         <div className="actions">
           <button type="button" className="btn btn-primary" disabled={create.isPending} onClick={saveWithoutCard}>
             {create.isPending ? 'Saving...' : 'Save without the card'}
           </button>
-          <button
-            type="button"
-            className="btn"
-            disabled={create.isPending}
-            onClick={() => {
-              setDocumentReadId(null)
-              setCardProblem(null)
-            }}
-          >
+          <button type="button" className="btn" disabled={create.isPending} onClick={goBack}>
             Go back and upload again
           </button>
         </div>
@@ -200,12 +217,27 @@ export function CustomerForm({
               <span>
                 {d.name} · {d.phone ?? d.phone_masked ?? 'no mobile number'} · customer ID {d.id} · added {formatDate(d.created_at)}
               </span>
-              <button type="button" className="btn" disabled={create.isPending} onClick={() => onUseExisting(d)}>
+              <button type="button" className="btn" disabled={create.isPending} onClick={() => (documentReadId !== null ? setUseExistingWarn(d) : onUseExisting(d))}>
                 Use this customer<span className="visually-hidden">: {d.name}</span>
               </button>
             </li>
           ))}
         </ul>
+        {useExistingWarn && (
+          <div role="alert" className="notice">
+            <p style={{ margin: 0 }}>
+              The card you uploaded is not attached to {useExistingWarn.name}. Upload it again on that customer&apos;s page.
+            </p>
+            <div className="actions" style={{ marginTop: 8 }}>
+              <button type="button" className="btn btn-primary" onClick={() => onUseExisting(useExistingWarn)}>
+                Use this customer anyway
+              </button>
+              <button type="button" className="btn" onClick={() => setUseExistingWarn(null)}>
+                Cancel
+              </button>
+            </div>
+          </div>
+        )}
         <div className="actions">
           <button
             type="button"
@@ -231,6 +263,12 @@ export function CustomerForm({
         </div>
       )}
       <FillFromDocument
+        onStart={() => {
+          // The previous card (if any) is no longer the one on screen.
+          setDocumentReadId(null)
+          setReads({})
+        }}
+        onBusyChange={setCardBusy}
         onRead={(read) => {
           setDocumentReadId(read.id)
           applyRead(read.fields)
@@ -269,9 +307,14 @@ export function CustomerForm({
         {(p) => <textarea {...p} rows={2} {...register('notes')} />}
       </Field>
       <div className="actions">
-        <button type="submit" className="btn btn-primary" disabled={create.isPending}>
+        <button type="submit" className="btn btn-primary" disabled={create.isPending || cardBusy} aria-describedby={cardBusy ? 'wait-card' : undefined}>
           {create.isPending ? 'Saving...' : 'Save customer'}
         </button>
+        {cardBusy && (
+          <span id="wait-card" className="hint">
+            Wait for the card to finish reading.
+          </span>
+        )}
         {onCancel && (
           <button type="button" className="btn" onClick={onCancel}>
             Cancel
@@ -279,5 +322,43 @@ export function CustomerForm({
         )}
       </div>
     </form>
+  )
+}
+
+/** After "already used": look for the customer that was probably saved a moment ago. */
+function FindSaved({ values, onUse }: { values: CustomerFormValues; onUse: (c: CustomerSummary) => void }) {
+  const [asked, setAsked] = useState(false)
+  const digits = values.phone.replace(/\D/g, '')
+  const term = digits.length >= 4 ? values.phone.trim() : values.name.trim()
+  const found = useQuery({
+    queryKey: ['customers', { search: term, page: 1, findSaved: true }],
+    queryFn: () => api.get('/api/v1/customers', { query: { search: term, page_size: 5 } }),
+    enabled: asked,
+  })
+  return (
+    <div>
+      {!asked && (
+        <button type="button" className="btn btn-primary" onClick={() => setAsked(true)}>
+          Find the customer
+        </button>
+      )}
+      {asked && found.isPending && <p role="status">Looking...</p>}
+      {found.isError && <p className="field-error">The search failed. Please try again.</p>}
+      {found.data && found.data.items.length === 0 && <p>No customer found for {term}.</p>}
+      {found.data && found.data.items.length > 0 && (
+        <ul className="plain-list" aria-label="Customers found">
+          {found.data.items.map((d) => (
+            <li key={d.id} className="row-between">
+              <span>
+                {d.name} · {d.phone ?? d.phone_masked ?? 'no mobile number'} · customer ID {d.id}
+              </span>
+              <button type="button" className="btn" onClick={() => onUse(d)}>
+                Use this customer<span className="visually-hidden">: {d.name}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
   )
 }

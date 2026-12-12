@@ -150,3 +150,6 @@ label.check input { width: 1.25rem; height: 1.25rem; }
 .birthday-list li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-3); padding: var(--space-3); border: 1px solid var(--color-border); border-radius: var(--radius-md); background: var(--color-surface); }
 .preview-box { padding: var(--space-3); border: 1px solid var(--color-border); border-radius: var(--radius-md); background: var(--color-surface-muted); white-space: pre-wrap; overflow-wrap: anywhere; }
 td .wa-cell a, td a.btn-whatsapp { white-space: nowrap; }
+
+.filters-customers { grid-template-columns: minmax(16rem, 2fr) minmax(16rem, 1fr); }
+.filters-customers select { min-width: 16rem; }

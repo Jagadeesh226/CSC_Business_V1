@@ -69,6 +69,7 @@ export function CustomerEdit({ customer, onClose }: { customer: Customer; onClos
     onSuccess: (data) => {
       qc.setQueryData(['customer', customer.id], data)
       void qc.invalidateQueries({ queryKey: ['customers'] })
+      void qc.invalidateQueries({ queryKey: ['birthdays'] })
       void qc.invalidateQueries({ queryKey: ['customer', customer.id, 'activity'] })
       onClose()
     },
