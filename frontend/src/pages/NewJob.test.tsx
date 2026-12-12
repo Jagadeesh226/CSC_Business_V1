@@ -73,7 +73,7 @@ describe('new job wizard', () => {
     // 2. customer by mobile number
     await user.type(screen.getByLabelText('Customer name or phone number'), '98765 43210')
     await user.click(await screen.findByRole('button', { name: /Use existing customer/ }))
-    expect(screen.getByText(/XXXXXX3210/)).toBeTruthy()
+    expect(screen.getByText(/9876543210/)).toBeTruthy()
 
     // 3. title prefilled from the service
     expect((screen.getByLabelText('Job title') as HTMLInputElement).value).toBe('RC renewal')

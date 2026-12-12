@@ -63,7 +63,7 @@ function makeOcr(over: Record<string, unknown> = {}) {
     fields: [
       field('name', 'Name', 'Ravi K', { confidence: 0.55, flag: 'low_confidence' }),
       field('address', 'Address', null, { confidence: null, flag: 'missing' }),
-      field('aadhaar_number', 'Aadhaar number', 'XXXXXXXX9012', { sensitive: true, masked: true }),
+      field('aadhaar_number', 'Aadhaar number', '123412349012', { sensitive: true }),
     ],
     raw_text: null,
     reviewed_by: null,
@@ -71,22 +71,13 @@ function makeOcr(over: Record<string, unknown> = {}) {
     ...over,
   }
 }
-const revealedOcr = makeOcr({
-  raw_text: 'RAW AADHAAR TEXT',
-  fields: [
-    field('name', 'Name', 'Ravi K', { confidence: 0.55, flag: 'low_confidence' }),
-    field('address', 'Address', null, { confidence: null, flag: 'missing' }),
-    field('aadhaar_number', 'Aadhaar number', '123412349012', { sensitive: true, masked: false }),
-  ],
-})
-
 const queueItem = {
   document_id: 90,
   filename: 'aadhaar.png',
   status: 'needs_review',
   current_version: 1,
   document_type: docType,
-  customer: { id: 7, name: 'Ravi Kumar', phone: 'XXXXXX3210' },
+  customer: { id: 7, name: 'Ravi Kumar', phone: '9876543210' },
   jobs: [{ id: 21, job_number: 'J-0021', title: 'RC renewal', status: 'in_progress' }],
   review_kind: 'ocr_check',
   flagged_fields: 2,
@@ -161,10 +152,8 @@ function setup({ me = employeeUser, doc = makeDoc(), ocr = makeOcr(), extra = {}
     'GET /api/v1/auth/me': me,
     'GET /api/v1/documents/90': doc,
     'GET /api/v1/documents/90/ocr': (url: URL) => {
-      if (url.searchParams.get('reveal') === 'true') {
-        revealCalls.push('reveal')
-        return jsonResponse(200, revealedOcr)
-      }
+      // Nothing is hidden any more, so the page must never ask for a "reveal".
+      if (url.searchParams.has('reveal')) revealCalls.push('reveal')
       return jsonResponse(200, ocr)
     },
     'GET /api/v1/customers/7': customer,
@@ -194,38 +183,17 @@ describe('review page', () => {
     expect(screen.getByRole('link', { name: /Download this file/ }).getAttribute('href')).toBe('/api/v1/documents/90/download?version=1')
   })
 
-  it('keeps sensitive values masked until Reveal, then masks them again on Hide', async () => {
-    const { revealCalls } = setup()
+  it('shows Aadhaar and the text read in full, with no Reveal or Hide buttons, and never asks for a reveal', async () => {
+    const { revealCalls } = setup({ ocr: makeOcr({ raw_text: 'RAW AADHAAR TEXT' }) })
     renderApp('/documents/90')
     const aadhaar = (await screen.findByLabelText('Aadhaar number')) as HTMLInputElement
-    expect(aadhaar.value).toBe('XXXXXXXX9012')
-    expect(aadhaar.readOnly).toBe(true)
-    expect(revealCalls).toHaveLength(0)
-
-    await user.click(screen.getByRole('button', { name: 'Reveal hidden values' }))
-    await waitFor(() => expect((screen.getByLabelText('Aadhaar number') as HTMLInputElement).value).toBe('123412349012'))
-    expect(revealCalls).toHaveLength(1)
+    expect(aadhaar.value).toBe('123412349012')
+    expect(aadhaar.readOnly).toBe(false)
     expect(screen.getByText('RAW AADHAAR TEXT')).toBeTruthy()
-
-    await user.click(screen.getByRole('button', { name: 'Hide values' }))
-    expect((screen.getByLabelText('Aadhaar number') as HTMLInputElement).value).toBe('XXXXXXXX9012')
-    expect(screen.queryByText('RAW AADHAAR TEXT')).toBeNull()
-  })
-
-  it('masks revealed OCR values when the tab is hidden, and Reveal asks the server again', async () => {
-    const { revealCalls } = setup()
-    renderApp('/documents/90')
-    await screen.findByLabelText('Aadhaar number')
-    await user.click(screen.getByRole('button', { name: 'Reveal hidden values' }))
-    await screen.findByText('RAW AADHAAR TEXT')
-    setTabVisibility('hidden')
-    expect((screen.getByLabelText('Aadhaar number') as HTMLInputElement).value).toBe('XXXXXXXX9012')
-    expect(screen.queryByText('RAW AADHAAR TEXT')).toBeNull()
-    setTabVisibility('visible')
-    expect((screen.getByLabelText('Aadhaar number') as HTMLInputElement).value).toBe('XXXXXXXX9012')
-    await user.click(screen.getByRole('button', { name: 'Reveal hidden values' }))
-    await waitFor(() => expect((screen.getByLabelText('Aadhaar number') as HTMLInputElement).value).toBe('123412349012'))
-    expect(revealCalls).toHaveLength(2)
+    expect(screen.queryByRole('button', { name: /Reveal/ })).toBeNull()
+    expect(screen.queryByRole('button', { name: /Hide values/ })).toBeNull()
+    expect(document.body.textContent).not.toMatch(/hidden|masked/i)
+    expect(revealCalls).toHaveLength(0)
   })
 
   it('keeps a value the person typed by hand when the tab is hidden', async () => {
@@ -239,74 +207,11 @@ describe('review page', () => {
     expect((screen.getByLabelText('Aadhaar number') as HTMLInputElement).value).toBe('123412349012')
   })
 
-  it('keeps a hand-typed value in one field while a revealed value in another is cleared', async () => {
-    const pan = field('pan_number', 'PAN number', null, { sensitive: true, confidence: null, flag: 'missing' })
-    const aadhaar = (value: string, masked: boolean) => field('aadhaar_number', 'Aadhaar number', value, { sensitive: true, masked })
-    setup({
-      extra: {
-        'GET /api/v1/documents/90/ocr': (url: URL) =>
-          jsonResponse(200, url.searchParams.get('reveal') === 'true' ? makeOcr({ fields: [aadhaar('123412349012', false), pan] }) : makeOcr({ fields: [aadhaar('XXXXXXXX9012', true), pan] })),
-      },
-    })
-    renderApp('/documents/90')
-    await user.type(await screen.findByLabelText('PAN number'), 'ABCDE1234F')
-    await user.click(screen.getByRole('button', { name: 'Reveal hidden values' }))
-    await waitFor(() => expect((screen.getByLabelText('Aadhaar number') as HTMLInputElement).value).toBe('123412349012'))
-    await user.type(screen.getByLabelText('Aadhaar number'), '999')
-    setTabVisibility('hidden')
-    setTabVisibility('visible')
-    expect((screen.getByLabelText('PAN number') as HTMLInputElement).value).toBe('ABCDE1234F')
-    await user.click(screen.getByRole('button', { name: 'Reveal hidden values' }))
-    await waitFor(() => expect((screen.getByLabelText('Aadhaar number') as HTMLInputElement).value).toBe('123412349012'))
-  })
-
-  it('clears a revealed value and an edit made to it when the tab is hidden', async () => {
-    setup()
-    renderApp('/documents/90')
-    await screen.findByLabelText('Aadhaar number')
-    await user.click(screen.getByRole('button', { name: 'Reveal hidden values' }))
-    await waitFor(() => expect((screen.getByLabelText('Aadhaar number') as HTMLInputElement).value).toBe('123412349012'))
-    await user.type(screen.getByLabelText('Aadhaar number'), '999')
-    expect((screen.getByLabelText('Aadhaar number') as HTMLInputElement).value).toBe('123412349012999')
-    setTabVisibility('hidden')
-    setTabVisibility('visible')
-    expect((screen.getByLabelText('Aadhaar number') as HTMLInputElement).value).toBe('XXXXXXXX9012')
-    await user.click(screen.getByRole('button', { name: 'Reveal hidden values' }))
-    await waitFor(() => expect((screen.getByLabelText('Aadhaar number') as HTMLInputElement).value).toBe('123412349012')) // the edit did not come back
-  })
-
-  it('re-masks when leaving the page', async () => {
-    setup({ extra: { 'GET /api/v1/review-queue': page([queueItem]) } })
-    const { client, router } = renderApp('/documents/90')
-    await screen.findByLabelText('Name')
-    await user.click(screen.getByRole('button', { name: 'Reveal hidden values' }))
-    await screen.findByText('RAW AADHAAR TEXT')
-    await router.navigate('/documents')
-    await screen.findByRole('heading', { level: 1, name: 'Documents to review' })
-    expect(router.state.location.pathname).toBe('/documents')
-    expect(screen.queryByLabelText('Aadhaar number')).toBeNull()
-    // The numbers were never put in the shared cache, and coming back shows the masked values.
-    expect(JSON.stringify(client.getQueryCache().getAll().map((q) => q.state.data))).not.toContain('123412349012')
-    await router.navigate('/documents/90')
-    expect(((await screen.findByLabelText('Aadhaar number')) as HTMLInputElement).value).toBe('XXXXXXXX9012')
-  })
-
-  it('will not verify while sensitive fields are still hidden', async () => {
-    const { reviewBodies } = setup()
-    renderApp('/documents/90')
-    await screen.findByLabelText('Name')
-    await user.click(screen.getByRole('button', { name: 'Verify document' }))
-    expect((await screen.findByRole('alert')).textContent).toMatch(/Reveal the hidden values first/)
-    expect(reviewBodies).toHaveLength(0)
-  })
-
   it('verifies with every field (null for blank) and only the customer updates that were ticked', async () => {
     const { reviewBodies } = setup()
     const { client } = renderApp('/documents/90')
     const spy = vi.spyOn(client, 'invalidateQueries')
     await screen.findByLabelText('Name')
-    await user.click(screen.getByRole('button', { name: 'Reveal hidden values' }))
-    await waitFor(() => expect((screen.getByLabelText('Aadhaar number') as HTMLInputElement).value).toBe('123412349012'))
 
     // Nothing is ticked by default; the current value and the new one are both shown.
     const box = screen.getByRole('group', { name: /Also update the customer/ })
@@ -466,9 +371,9 @@ describe('vehicle intake on the review page', () => {
     document_version: 1,
     status: 'needs_check',
     vehicle: null,
-    check_fields: [{ key: 'chassis_number', reason: 'low_confidence', read_value: 'XXXXXXXXXXXXX1234' }],
+    check_fields: [{ key: 'chassis_number', reason: 'low_confidence', read_value: 'MA1TEST0000001234' }],
     pending_changes: [{ key: 'owner_name', current: 'Old Owner', proposed: 'New Owner' }],
-    values_masked: true,
+    values_masked: false,
     created_at: '2026-11-28T05:00:00Z',
     resolved_by: null,
     resolved_at: null,
@@ -481,8 +386,8 @@ describe('vehicle intake on the review page', () => {
       doc: makeDoc({ document_type: { id: 13, code: 'rc', name: 'Registration certificate', sensitivity: 'sensitive' } }),
       ocr: makeOcr({ fields: [field('owner_name', 'Owner name', 'New Owner')] }),
       extra: {
-        'GET /api/v1/documents/90/vehicle-intake': (url: URL) =>
-          jsonResponse(200, done ? { ...intake, status: 'resolved', check_fields: [], pending_changes: [] } : url.searchParams.get('reveal') === 'true' ? { ...intake, values_masked: false, check_fields: [{ ...intake.check_fields[0], read_value: 'MA1TEST0000001234' }] } : intake),
+        'GET /api/v1/documents/90/vehicle-intake': () =>
+          jsonResponse(200, done ? { ...intake, status: 'resolved', check_fields: [], pending_changes: [] } : intake),
         'POST /api/v1/documents/90/vehicle-intake/resolve': (_u: URL, init: RequestInit) => {
           resolved.push(JSON.parse(String(init.body)))
           done = true
@@ -495,11 +400,12 @@ describe('vehicle intake on the review page', () => {
     expect(await screen.findByText(/could not be read with confidence/)).toBeTruthy()
     expect(screen.getByText('OCR was unsure about this value.')).toBeTruthy()
     const chassis = screen.getByLabelText('Chassis number') as HTMLInputElement
-    expect(chassis.value).toBe('') // masked reading is not copied into the field
+    expect(chassis.value).toBe('MA1TEST0000001234') // the full number read from the document is in the field
     expect(screen.getByText(/Old Owner/)).toBeTruthy()
     // Nothing is accepted until it is ticked.
     expect((screen.getByLabelText(/Accept new values/) as HTMLInputElement).checked).toBe(false)
 
+    await user.clear(chassis)
     await user.type(chassis, 'MA1TEST0000001234')
     await user.click(screen.getByLabelText(/Accept new values/))
     await user.click(screen.getByRole('button', { name: 'Save vehicle details' }))
@@ -535,44 +441,22 @@ describe('vehicle intake on the review page', () => {
     expect(screen.queryByRole('button', { name: 'Save vehicle details' })).toBeNull()
   })
 
-  it('reveals the full numbers only on request', async () => {
-    let revealed = 0
+  it('shows the full chassis number straight away, with no Reveal or Hide buttons and no reveal request', async () => {
+    let revealAsked = 0
     setup({
       extra: {
         'GET /api/v1/documents/90/vehicle-intake': (url: URL) => {
-          if (url.searchParams.get('reveal') === 'true') revealed++
-          return jsonResponse(200, { ...intake, values_masked: url.searchParams.get('reveal') !== 'true', check_fields: [{ ...intake.check_fields[0], read_value: url.searchParams.get('reveal') === 'true' ? 'MA1TEST0000001234' : 'XXXX1234' }] })
+          if (url.searchParams.has('reveal')) revealAsked++
+          return jsonResponse(200, intake)
         },
       },
     })
     renderApp('/documents/90')
     await screen.findByText(/could not be read with confidence/)
-    expect(revealed).toBe(0)
-    await user.click(screen.getByRole('button', { name: /Reveal chassis and engine numbers/ }))
-    await waitFor(() => expect((screen.getByLabelText('Chassis number') as HTMLInputElement).value).toBe('MA1TEST0000001234'))
-    expect(revealed).toBe(1)
-  })
-
-  it('hides the revealed chassis and engine numbers when the tab is hidden', async () => {
-    let revealed = 0
-    setup({
-      extra: {
-        'GET /api/v1/documents/90/vehicle-intake': (url: URL) => {
-          if (url.searchParams.get('reveal') === 'true') revealed++
-          return jsonResponse(200, { ...intake, values_masked: url.searchParams.get('reveal') !== 'true', check_fields: [{ ...intake.check_fields[0], read_value: url.searchParams.get('reveal') === 'true' ? 'MA1TEST0000001234' : 'XXXX1234' }] })
-        },
-      },
-    })
-    renderApp('/documents/90')
-    await screen.findByText(/could not be read with confidence/)
-    await user.click(screen.getByRole('button', { name: /Reveal chassis and engine numbers/ }))
-    await waitFor(() => expect((screen.getByLabelText('Chassis number') as HTMLInputElement).value).toBe('MA1TEST0000001234'))
-    setTabVisibility('hidden')
-    expect((screen.getByLabelText('Chassis number') as HTMLInputElement).value).toBe('') // masked: not editable from the mask
-    setTabVisibility('visible')
-    await user.click(screen.getByRole('button', { name: /Reveal chassis and engine numbers/ }))
-    await waitFor(() => expect((screen.getByLabelText('Chassis number') as HTMLInputElement).value).toBe('MA1TEST0000001234'))
-    expect(revealed).toBe(2)
+    expect((screen.getByLabelText('Chassis number') as HTMLInputElement).value).toBe('MA1TEST0000001234')
+    expect(screen.queryByRole('button', { name: /Reveal/ })).toBeNull()
+    expect(screen.queryByRole('button', { name: /Hide numbers/ })).toBeNull()
+    expect(revealAsked).toBe(0)
   })
 })
 
@@ -744,19 +628,17 @@ describe('review hardening', () => {
     expect(screen.queryByRole('button', { name: 'Verify document' })).toBeNull()
   })
 
-  it('drops the form, typed values and revealed numbers when a new version arrives, and will not verify it', async () => {
+  it('drops the form and typed values when a new version arrives, and will not verify it', async () => {
     let version = 1
     const { reviewBodies } = setup({
       extra: {
         'GET /api/v1/documents/90': () =>
           jsonResponse(200, makeDoc({ current_version: version, versions: [{ ...makeDoc().versions[0], version: 1 }, ...(version > 1 ? [{ ...makeDoc().versions[0], version }] : [])] })),
-        'GET /api/v1/documents/90/ocr': (url: URL) =>
-          jsonResponse(200, url.searchParams.get('reveal') === 'true' ? revealedOcr : makeOcr({ document_version: version })),
+        'GET /api/v1/documents/90/ocr': () => jsonResponse(200, makeOcr({ document_version: version })),
       },
     })
     const { client } = renderApp('/documents/90')
     await screen.findByLabelText('Name')
-    await user.click(screen.getByRole('button', { name: 'Reveal hidden values' }))
     await waitFor(() => expect((screen.getByLabelText('Aadhaar number') as HTMLInputElement).value).toBe('123412349012'))
 
     // Someone uploads version 2; Verify must not send version 1's values.
@@ -768,7 +650,7 @@ describe('review hardening', () => {
     expect(document.body.textContent).not.toContain('123412349012')
 
     await user.click(screen.getByRole('button', { name: 'Review the new version' }))
-    expect(((await screen.findByLabelText('Aadhaar number')) as HTMLInputElement).value).toBe('XXXXXXXX9012')
+    expect(((await screen.findByLabelText('Aadhaar number')) as HTMLInputElement).value).toBe('123412349012')
     expect(client.getQueryData<{ current_version: number }>(['document', 90])?.current_version).toBe(2)
   })
 
@@ -839,34 +721,6 @@ describe('review hardening', () => {
     await user.click(screen.getByRole('button', { name: 'Verify document' }))
     await screen.findByText(/Document verified/)
     expect(reviewBodies[0].apply_to_customer).toEqual([{ customer_field: 'address', ocr_field: 'registration_number' }])
-  })
-
-  it('does not claim values are showing when OCR failed and nothing was hidden', async () => {
-    setup({
-      ocr: makeOcr({
-        ocr_status: 'failed',
-        failure_reason: 'x',
-        fields: [field('aadhaar_number', 'Aadhaar number', null, { sensitive: true, flag: 'missing', confidence: null })],
-      }),
-    })
-    renderApp('/documents/90')
-    await screen.findByLabelText('Aadhaar number')
-    expect(screen.queryByText(/Hidden values are showing/)).toBeNull()
-    expect(screen.queryByRole('button', { name: 'Hide values' })).toBeNull()
-  })
-
-  it('drops typed sensitive values on Hide and never shows raw text without Reveal', async () => {
-    setup({ ocr: makeOcr({ raw_text: 'LEAKED RAW TEXT' }) })
-    renderApp('/documents/90')
-    await screen.findByLabelText('Name')
-    expect(screen.queryByText('LEAKED RAW TEXT')).toBeNull()
-    await user.click(screen.getByRole('button', { name: 'Reveal hidden values' }))
-    const aadhaar = (await screen.findByDisplayValue('123412349012')) as HTMLInputElement
-    await user.type(aadhaar, '0000')
-    expect(aadhaar.value).toBe('1234123490120000')
-    await user.click(screen.getByRole('button', { name: 'Hide values' }))
-    await user.click(screen.getByRole('button', { name: 'Reveal hidden values' }))
-    expect(((await screen.findByLabelText('Aadhaar number')) as HTMLInputElement).value).toBe('123412349012')
   })
 
   it('makes the page behind a dialog inert and describes the dialog', async () => {
@@ -1158,14 +1012,14 @@ describe('PDF preview', () => {
 })
 
 describe('vehicle block of an unusable document', () => {
-  it('shows a neutral line and no reveal for a rejected RC', async () => {
+  it('shows a neutral line and no vehicle form for a rejected RC', async () => {
     setup({
       doc: makeDoc({ status: 'rejected', rejection_reason: 'Blurred' }),
       extra: {
         'GET /api/v1/documents/90/vehicle-intake': {
           document_id: 90, document_version: 1, status: 'needs_check', vehicle: null,
           check_fields: [{ key: 'chassis_number', reason: 'low_confidence', read_value: null }],
-          pending_changes: [], values_masked: true, created_at: '2026-11-28T05:00:00Z', resolved_by: null, resolved_at: null,
+          pending_changes: [], values_masked: false, created_at: '2026-11-28T05:00:00Z', resolved_by: null, resolved_at: null,
         },
       },
     })

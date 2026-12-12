@@ -10,25 +10,35 @@ import { ClickableRow } from '../components/ClickableRow'
 import { Field } from '../components/Field'
 import { CustomerDueJobs, EyeIcon } from '../components/DueJobs'
 import { Pagination } from '../components/Pagination'
+import { WhatsAppLink } from '../components/WhatsAppLink'
+import { whatsAppUrlFor } from '../lib/whatsapp'
 import { PendingPayments } from '../components/PendingPayments'
 import { Empty, ErrorNotice, Loading } from '../components/Status'
 
 const PAGE_SIZE = 20
+const SORTS = [
+  ['regular', 'Regular customers first'],
+  ['name', 'Name A\u2013Z'],
+  ['recent', 'Newest'],
+] as const
+type Sort = (typeof SORTS)[number][0]
+const asSort = (v: string | null): Sort => SORTS.find(([k]) => k === v)?.[0] ?? 'regular'
 
 export function CustomersPage() {
   const [params, setParams] = useSearchParams()
   const navigate = useNavigate()
   // What is typed is kept out of the address bar and browser history.
   const page = Math.max(1, Number(params.get('page')) || 1)
+  const sort = asSort(params.get('sort'))
   const [text, setText] = useTypedText()
   const urlSearch = useDebounced(text.trim(), debounceConfig.ms)
   const [creating, setCreating] = useState(false)
   const [openDue, setOpenDue] = useState<number | null>(null)
 
   const list = useQuery({
-    queryKey: ['customers', { search: urlSearch, page }],
+    queryKey: ['customers', { search: urlSearch, page, sort }],
     queryFn: () =>
-      api.get('/api/v1/customers', { query: { search: urlSearch || undefined, page, page_size: PAGE_SIZE } }),
+      api.get('/api/v1/customers', { query: { search: urlSearch || undefined, page, page_size: PAGE_SIZE, sort } }),
     placeholderData: keepPreviousData,
   })
 
@@ -37,6 +47,17 @@ export function CustomersPage() {
       (prev) => {
         const next = new URLSearchParams(prev)
         next.set('page', String(p))
+        return next
+      },
+      { state: KEEP_INPUT },
+    )
+  const setSort = (value: string) =>
+    setParams(
+      (prev) => {
+        const next = new URLSearchParams(prev)
+        next.delete('page')
+        if (value === 'regular') next.delete('sort')
+        else next.set('sort', value)
         return next
       },
       { state: KEEP_INPUT },
@@ -72,10 +93,21 @@ export function CustomersPage() {
         </section>
       )}
 
-      <div role="search" className="section">
+      <div role="search" className="section filters filters-customers">
         <Field label="Search by name or phone number" hint="Name, phone number (at least 4 digits), customer ID or vehicle number.">
           {(p) => (
             <input {...p} type="search" value={text} onChange={(e) => onSearch(e.target.value)} autoComplete="off" />
+          )}
+        </Field>
+        <Field label="Sort">
+          {(p) => (
+            <select {...p} value={sort} onChange={(e) => setSort(e.target.value)}>
+              {SORTS.map(([k, label]) => (
+                <option key={k} value={k}>
+                  {label}
+                </option>
+              ))}
+            </select>
           )}
         </Field>
       </div>
@@ -95,7 +127,8 @@ export function CustomersPage() {
                   <th scope="col">Customer ID</th>
                   <th scope="col">Name</th>
                   <th scope="col">Mobile number</th>
-                  <th scope="col">Added</th>
+                  <th scope="col" className="num">Visits</th>
+                  <th scope="col">Last visit</th>
                   <th scope="col">Balance</th>
                   <th scope="col">Actions</th>
                 </tr>
@@ -111,8 +144,9 @@ export function CustomersPage() {
                         <td>
                           <Link to={`/customers/${c.id}`}>{c.name}</Link>
                         </td>
-                        <td>{c.phone_masked ?? '-'}</td>
-                        <td>{formatDate(c.created_at)}</td>
+                        <td>{c.phone ?? c.phone_masked ?? '-'}</td>
+                        <td className="num">{c.visit_count}</td>
+                        <td>{formatDate(c.last_visit_at)}</td>
                         <td>
                           {due && (
                             <span className="due-cell">
@@ -131,6 +165,13 @@ export function CustomersPage() {
                           )}
                         </td>
                         <td>
+                          <WhatsAppLink
+                            link={whatsAppUrlFor(c.phone ?? c.phone_masked)}
+                            subject={c.name}
+                            text="WhatsApp"
+                            className="btn btn-whatsapp"
+                            noLinkText="No WhatsApp"
+                          />{' '}
                           <Link className="btn btn-quiet" to={`/jobs/new?customer_id=${c.id}`}>
                             New job<span className="visually-hidden">: {c.name}</span>
                           </Link>
@@ -138,7 +179,7 @@ export function CustomersPage() {
                       </ClickableRow>
                       {expanded && (
                         <tr id={`due-row-${c.id}`}>
-                          <td colSpan={6}>
+                          <td colSpan={8}>
                             <CustomerDueJobs customerId={c.id} name={c.name} />
                           </td>
                         </tr>

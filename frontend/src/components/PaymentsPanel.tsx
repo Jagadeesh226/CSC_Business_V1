@@ -187,6 +187,9 @@ export function PaymentsPanel({ job, isAdmin, canRecord }: { job: Job; isAdmin: 
                 <th scope="col" className="num">
                   Amount
                 </th>
+                <th scope="col" className="num">
+                  Balance
+                </th>
                 <th scope="col">Type</th>
                 <th scope="col">Status</th>
                 {isAdmin && <th scope="col">Actions</th>}
@@ -201,6 +204,7 @@ export function PaymentsPanel({ job, isAdmin, canRecord }: { job: Job; isAdmin: 
                   </td>
                   <td>{job.service?.name ?? '-'}</td>
                   <td className="num">{formatMoney(p.amount)}</td>
+                  <td className="num">{formatMoney(p.balance_after)}</td>
                   <td>{paymentMethodLabel(p.method)}</td>
                   <td>
                     {p.status === 'voided' ? (

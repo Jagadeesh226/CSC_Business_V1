@@ -50,65 +50,6 @@ export function useTypedText(): [string, (v: string) => void] {
   return [text, setText]
 }
 
-/**
- * Sensitive values fetched on request. They live only in this component's state,
- * never in the query cache, so leaving the page (or Hide) drops them. They also
- * hide by themselves when the browser tab is hidden (owner decision): the person
- * clicks Reveal again, which asks the server again (and is audited again).
- * `onAutoHide` runs then, so a caller can drop anything typed next to the value.
- */
-export function useReveal<T>(fetcher: () => Promise<T>, onAutoHide?: () => void) {
-  const [state, setState] = useState<{ data: T | null; pending: boolean; error: unknown }>({
-    data: null,
-    pending: false,
-    error: null,
-  })
-  const ticket = useRef(0)
-  // True from the moment a reveal is asked for until it is hidden: only then is there anything to drop.
-  const live = useRef(false)
-  useEffect(
-    () => () => {
-      ticket.current += 1 // an answer arriving after unmount is dropped
-    },
-    [],
-  )
-  const reveal = useCallback(async () => {
-    const mine = ++ticket.current
-    live.current = true
-    setState({ data: null, pending: true, error: null })
-    try {
-      const data = await fetcher()
-      if (ticket.current === mine) setState({ data, pending: false, error: null })
-    } catch (error) {
-      if (ticket.current === mine) setState({ data: null, pending: false, error })
-    }
-  }, [fetcher])
-  const hide = useCallback(() => {
-    ticket.current += 1
-    live.current = false
-    setState({ data: null, pending: false, error: null })
-  }, [])
-  const autoHide = useRef(onAutoHide)
-  useEffect(() => {
-    autoHide.current = onAutoHide
-  })
-  useEffect(() => {
-    const onChange = () => {
-      if (document.visibilityState !== 'hidden') return
-      ticket.current += 1 // a request still in flight must not show its answer afterwards
-      setState((prev) => (prev.data === null && !prev.pending ? prev : { data: null, pending: false, error: null }))
-      // Only what a reveal showed is dropped; values the person typed themselves stay.
-      if (live.current) {
-        live.current = false
-        autoHide.current?.()
-      }
-    }
-    document.addEventListener('visibilitychange', onChange)
-    return () => document.removeEventListener('visibilitychange', onChange)
-  }, [])
-  return { ...state, reveal, hide }
-}
-
 /** Filters that live in the address bar. A change resets paging unless it sets `page`. */
 export function useUrlFilters() {
   const [params, setParams] = useSearchParams()

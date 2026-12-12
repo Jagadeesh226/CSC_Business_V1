@@ -109,7 +109,7 @@ export function AuditLogPage() {
         <h1>Audit log</h1>
       </div>
       <p className="hint">
-        Who did what, newest first. Sensitive values are masked here, as they are everywhere else. Dates are the centre&apos;s calendar (India time).
+        Who did what, newest first. Dates are the centre&apos;s calendar (India time).
       </p>
       <form className="filters card section" aria-label="Filter the audit log" onSubmit={(e) => e.preventDefault()}>
         <Field label="Who">

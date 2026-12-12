@@ -66,7 +66,7 @@ export function CustomerPicker({
           }}
           onUseExisting={(d) => {
             setCreating(false)
-            onChange({ id: d.id, name: d.name, phone: d.phone_masked })
+            onChange({ id: d.id, name: d.name, phone: d.phone ?? d.phone_masked ?? null })
           }}
           onCancel={() => setCreating(false)}
         />
@@ -92,9 +92,9 @@ export function CustomerPicker({
           {matches.data.items.map((c) => (
             <li key={c.id} className="row-between">
               <span>
-                {c.name} · {c.phone_masked ?? 'no mobile number'} · customer ID {c.id}
+                {c.name} · {c.phone ?? c.phone_masked ?? 'no mobile number'} · customer ID {c.id}
               </span>
-              <button type="button" className="btn" onClick={() => onChange({ id: c.id, name: c.name, phone: c.phone_masked })}>
+              <button type="button" className="btn" onClick={() => onChange({ id: c.id, name: c.name, phone: c.phone ?? c.phone_masked ?? null })}>
                 Use existing customer<span className="visually-hidden">: {c.name}</span>
               </button>
             </li>

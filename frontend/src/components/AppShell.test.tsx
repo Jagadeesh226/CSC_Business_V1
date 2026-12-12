@@ -60,7 +60,7 @@ describe('top navigation', () => {
     await userEvent.click(within(nav).getByRole('button', { name: 'More' }))
     const more = nav.querySelector('#more-menu') as HTMLElement
     expect(within(more).getAllByRole('link').map((l) => l.textContent)).toEqual([
-      'Reminders', 'Notifications', 'Reports & Exports', 'Service catalogue', 'Users', 'Audit log', 'Background work',
+      'Reminders', 'Notifications', 'Reports & Exports', 'Service catalogue', 'Users', 'Audit log', 'Background work', 'Settings',
     ])
   })
 

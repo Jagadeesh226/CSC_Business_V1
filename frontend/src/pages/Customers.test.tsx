@@ -12,14 +12,14 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals())
 
 describe('customers page', () => {
-  it('searches and shows masked phone numbers', async () => {
+  it('searches and shows the full phone number', async () => {
     const fetchMock = stubFetch({
       'GET /api/v1/auth/me': employeeUser,
       'GET /api/v1/customers': page([customerSummary]),
     })
     renderApp('/customers')
-    await screen.findByText('XXXXXX3210')
-    expect(screen.queryByText('9876543210')).toBeNull()
+    expect(await screen.findByText('9876543210')).toBeTruthy()
+    expect(document.body.textContent).not.toMatch(/XXXX|\*\*\*\*/)
 
     await userEvent.type(screen.getByLabelText('Search by name or phone number'), '98765')
     await waitFor(() => expect(fetchMock.mock.calls.some(([u]) => String(u).includes('search=98765'))).toBe(true))
@@ -29,7 +29,7 @@ describe('customers page', () => {
     stubFetch({ 'GET /api/v1/auth/me': employeeUser, 'GET /api/v1/customers': page([customerSummary]) })
     const { router } = renderApp('/customers')
     const row = await screen.findByRole('row', { name: /Ravi Kumar/ })
-    await userEvent.click(within(row).getByText('XXXXXX3210'))
+    await userEvent.click(within(row).getByText('9876543210'))
     expect(router.state.location.pathname).toBe('/customers/7')
     await router.navigate('/customers')
     const again = await screen.findByRole('row', { name: /Ravi Kumar/ })
@@ -81,7 +81,7 @@ describe('customers page', () => {
     await waitFor(() => expect(document.activeElement).toBe(heading))
     expect(screen.getByRole('alert')).toBeTruthy()
     expect(screen.getByText(/Nothing has been saved yet/)).toBeTruthy()
-    expect(screen.getByText(/XXXXXX3210/)).toBeTruthy()
+    expect(screen.getByText(/9876543210/)).toBeTruthy()
     expect(screen.getByText(/customer ID 7/)).toBeTruthy()
     expect(screen.getByText(new RegExp(`added ${formatDate(customerSummary.created_at)}`))).toBeTruthy()
     expect(posts).toHaveLength(1)

@@ -35,7 +35,7 @@ const entry = (over: Record<string, unknown> = {}) => ({
   entity_type: 'customer',
   entity_id: 7,
   user: { id: 1, name: 'Asha Admin' },
-  details: { fields: ['phone'], phone: { old: 'XXXXXX3210', new: 'XXXXXX9999' } },
+  details: { fields: ['phone'], phone: { old: '9876543210', new: '9876549999' } },
   created_at: '2026-11-28T05:00:00Z',
   ...over,
 })
@@ -101,8 +101,8 @@ describe('audit log', () => {
     renderApp('/audit-log')
     await screen.findByText('customer_updated')
     const row = screen.getByText('customer_updated').closest('tr') as HTMLElement
-    expect(within(row).getByText('XXXXXX3210')).toBeTruthy()
-    expect(within(row).getByText('XXXXXX9999')).toBeTruthy()
+    expect(within(row).getByText('9876543210')).toBeTruthy()
+    expect(within(row).getByText('9876549999')).toBeTruthy()
     expect(within(row).getAllByText('phone')).toHaveLength(2) // the changed field and its old and new values
     expect(within(row).getByRole('link', { name: /Open customer 7/ }).getAttribute('href')).toBe('/customers/7')
     expect(screen.queryByRole('button', { name: /reveal/i })).toBeNull()

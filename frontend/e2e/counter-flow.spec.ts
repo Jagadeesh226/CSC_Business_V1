@@ -10,7 +10,6 @@ const env = (name: string): string => {
 }
 
 const AADHAAR_NUMBER = '1234 5678 9012'
-const MASKED_PATTERN = /^[X*•●\s-]*9012$/i // only the last four digits may show
 const suffix = String(Date.now() % 10000).padStart(4, '0')
 const CUSTOMER_NAME = `E2E Customer ${suffix}`
 const CUSTOMER_PHONE = `987654${suffix}` // 98765 4xxxx
@@ -84,15 +83,12 @@ test('employee takes a job from customer to paid receipt, admin audits it, emplo
     await expect(page.getByRole('link', { name: /^Review/ })).toBeVisible({ timeout: 60_000 })
   })
 
-  await test.step('review: sensitive number is masked, then verify', async () => {
+  await test.step('review: the number is shown in full, then verify', async () => {
     await page.getByRole('link', { name: /^Review/ }).click()
     await expect(page.getByRole('heading', { name: 'Check what was read' })).toBeVisible()
     const number = page.getByLabel('Aadhaar number')
-    await expect(number).toHaveValue(MASKED_PATTERN)
-    await expect(page.getByText(AADHAAR_NUMBER)).toHaveCount(0)
-
-    await page.getByRole('button', { name: 'Reveal hidden values' }).click()
     await expect(number).toHaveValue(AADHAAR_NUMBER)
+    await expect(page.getByRole('button', { name: /Reveal/ })).toHaveCount(0)
     await page.getByRole('button', { name: 'Verify document' }).click()
     await expect(page.getByRole('status').filter({ hasText: /^Document verified\. No customer details were changed\.$/ })).toBeVisible()
   })

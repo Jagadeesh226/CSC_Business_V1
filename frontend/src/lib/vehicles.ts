@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { ApiError } from './api'
-import type { ExpiryBucket, Vehicle, ExpiryType, ReminderStatus, VehicleCategory } from './types'
+import type { ExpiryBucket, ExpiryType, ReminderStatus, VehicleCategory } from './types'
 
 export const EXPIRY_TYPES: ExpiryType[] = ['insurance', 'pucc', 'fitness', 'tax', 'permit']
 const EXPIRY_LABELS: Record<string, string> = {
@@ -91,9 +91,3 @@ export const LOOKUP_STATUS_LABELS: Record<string, string> = {
 }
 export const lookupStatusLabel = (s: string) => LOOKUP_STATUS_LABELS[s] ?? s
 export const lookupInProgress = (s: string) => s === 'queued' || s === 'waiting_for_captcha'
-
-/** Chassis and engine numbers are masked in every list, whatever the server sent. */
-export function maskedForList(v: Vehicle, value: string | null): string {
-  if (!value) return '-'
-  return v.identifiers_masked ? value : `****${value.slice(-4)}`
-}

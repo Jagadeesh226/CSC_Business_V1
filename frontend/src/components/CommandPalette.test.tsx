@@ -16,7 +16,7 @@ function setup() {
     'GET /api/v1/dashboard': emptyDashboard,
     'GET /api/v1/work-queue': emptyQueue,
     'GET /api/v1/customers/7': { id: 7, name: 'Ravi Kumar', phone: '9876543210', email: null, address: null, notes: null, created_at: '2026-11-01T00:00:00Z' },
-    'GET /api/v1/customers': page([{ id: 7, name: 'Ravi Kumar', phone_masked: 'XXXXXX1234', created_at: '2026-11-01T00:00:00Z' }]),
+    'GET /api/v1/customers': page([{ id: 7, name: 'Ravi Kumar', phone_masked: '9876541234', created_at: '2026-11-01T00:00:00Z' }]),
     'GET /api/v1/jobs': page([
       { id: 9, job_number: 'J-0009', title: 'RC renewal', status: 'pending', customer: { id: 7, name: 'Ravi Kumar', phone: null } },
     ]),
@@ -46,7 +46,7 @@ describe('command palette', () => {
     expect(await screen.findByRole('group', { name: 'Customers' })).toBeTruthy()
     expect(screen.getByRole('group', { name: 'Jobs' })).toBeTruthy()
     expect(screen.getByRole('group', { name: 'Vehicles' })).toBeTruthy()
-    expect(screen.getByText('XXXXXX1234')).toBeTruthy()
+    expect(screen.getByText('9876541234')).toBeTruthy()
     expect(screen.getAllByRole('option')).toHaveLength(3)
   })
 
