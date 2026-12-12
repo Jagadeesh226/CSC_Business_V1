@@ -102,6 +102,7 @@ export function AppShell() {
 
   const user = me.data
   if (!user) return null
+  const onMorePage = MORE_ITEMS.some((i) => location.pathname === i.to || location.pathname.startsWith(`${i.to}/`))
   const isAdmin = user.role === 'admin'
   const roleLabel = isAdmin ? 'Admin' : 'Employee'
   const initials =
@@ -180,10 +181,18 @@ export function AppShell() {
           {PRIMARY_TABS.map((i) => (
             <li key={i.to}>{renderLink(i)}</li>
           ))}
-          <li className="nav-more" ref={moreRef}>
+          <li
+            className="nav-more"
+            ref={moreRef}
+            onBlur={(e) => {
+              // Keyboard focus moved out of the menu: close it, leaving focus where it went.
+              if (moreOpen && !e.currentTarget.contains(e.relatedTarget as Node | null)) setMoreOpenAt(null)
+            }}
+          >
             <button
               type="button"
               className="nav-more-toggle"
+              data-current={onMorePage || undefined}
               aria-expanded={moreOpen}
               aria-controls="more-menu"
               ref={moreToggleRef}

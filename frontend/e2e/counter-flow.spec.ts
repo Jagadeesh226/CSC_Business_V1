@@ -46,6 +46,8 @@ test('employee takes a job from customer to paid receipt, admin audits it, emplo
   await test.step('employee signs in', async () => {
     await signIn(page, env('E2E_EMPLOYEE_EMAIL'), env('E2E_EMPLOYEE_PASSWORD'))
     await expect(page.getByRole('navigation').getByRole('link', { name: 'New Job' })).toBeVisible()
+    await page.getByRole('navigation').getByRole('button', { name: 'More' }).click()
+    await expect(page.getByRole('navigation').getByRole('link', { name: 'Reminders' })).toBeVisible()
     await expect(page.getByRole('link', { name: 'Users' })).toHaveCount(0)
   })
 

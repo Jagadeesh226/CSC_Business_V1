@@ -78,9 +78,9 @@ describe('receipts list', () => {
     expect(within(row).getByText('Cancelled')).toBeTruthy()
     expect(screen.getByRole('link', { name: 'RCP-2026-000001' }).getAttribute('href')).toBe('/receipts/61')
     expect(screen.getAllByText('Ravi Kumar').length).toBe(2)
-    expect(screen.getAllByRole('columnheader').map((h) => h.textContent)).toEqual(['Receipt', 'Customer', 'Type', 'Amount', 'Status'])
+    expect(screen.getAllByRole('columnheader').map((h) => h.textContent)).toEqual(['Receipt', 'Job', 'Customer', 'Type', 'Amount', 'Status'])
 
-    await user.selectOptions(screen.getByLabelText('Method'), 'upi')
+    await user.selectOptions(screen.getByLabelText('Type'), 'upi')
     await user.selectOptions(screen.getByLabelText('Status'), 'cancelled')
     await user.type(screen.getByLabelText('Issued from'), '2026-11-01')
     await user.type(screen.getByLabelText('Issued to'), '2026-11-30')

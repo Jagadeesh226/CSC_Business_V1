@@ -3,7 +3,7 @@ import { Icon } from './Icon'
 
 export const TOAST_MS = 2500
 
-/** A short confirmation with a green tick. The live region is always present so screen readers announce the text. */
+/** A visual confirmation with a green tick. Hidden from screen readers: the page announces the same news in its own status message. */
 export function Toast({ message, onHide }: { message: string; onHide: () => void }) {
   useEffect(() => {
     if (!message) return
@@ -11,7 +11,7 @@ export function Toast({ message, onHide }: { message: string; onHide: () => void
     return () => clearTimeout(t)
   }, [message, onHide])
   return (
-    <div role="status" className="toast-region">
+    <div className="toast-region" aria-hidden="true">
       {message && (
         <div className="toast">
           <span className="tick-green">

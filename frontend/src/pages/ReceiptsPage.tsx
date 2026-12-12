@@ -79,7 +79,7 @@ export function ReceiptsPage() {
   return (
     <div>
       <div className="page-head">
-        <h1>Receipts</h1>
+        <h1>Payments</h1>
       </div>
 
       <form className="filters card section" aria-label="Filter receipts" onSubmit={(e) => e.preventDefault()}>
@@ -98,7 +98,7 @@ export function ReceiptsPage() {
             />
           )}
         </Field>
-        {select('method', method, 'Method', PAYMENT_METHODS.map((m) => [m, paymentMethodLabel(m)]))}
+        {select('method', method, 'Type', PAYMENT_METHODS.map((m) => [m, paymentMethodLabel(m)]))}
         {select('status', status, 'Status', STATUSES)}
         <Field label="Issued from">
           {(p) => <input {...p} type="date" value={dateFrom} onChange={(e) => update({ date_from: e.target.value })} />}
@@ -131,10 +131,11 @@ export function ReceiptsPage() {
         <>
           <div className="table-wrap">
             <table>
-              <caption className="visually-hidden">Receipts</caption>
+              <caption className="visually-hidden">Payments</caption>
               <thead>
                 <tr>
                   <th scope="col">Receipt</th>
+                  <th scope="col">Job</th>
                   <th scope="col">Customer</th>
                   <th scope="col">Type</th>
                   <th scope="col" className="num">
@@ -148,8 +149,12 @@ export function ReceiptsPage() {
                   <ClickableRow key={r.id} to={`/receipts/${r.id}`}>
                     <td>
                       <Link to={`/receipts/${r.id}`}>{r.receipt_number}</Link>
-                      <span className="hint"> {formatDate(r.issued_at)}</span>
+                      <span className="hint">
+                        {' '}
+                        {formatDate(r.issued_at)}
+                      </span>
                     </td>
+                    <td>{r.job_number}</td>
                     <td>{r.customer_name}</td>
                     <td>{paymentMethodLabel(r.method)}</td>
                     <td className="num">{formatMoney(r.amount)}</td>

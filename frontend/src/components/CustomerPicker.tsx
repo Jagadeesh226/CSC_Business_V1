@@ -58,7 +58,8 @@ export function CustomerPicker({
       <div className="card">
         <h3>New customer</h3>
         <CustomerForm
-          initialPhone={mobile}
+          initialPhone={/\d/.test(mobile) ? mobile : ''}
+          initialName={/\d/.test(mobile) ? '' : mobile.trim()}
           onDone={(c) => {
             setCreating(false)
             onChange({ id: c.id, name: c.name, phone: c.phone })
@@ -77,7 +78,7 @@ export function CustomerPicker({
     <div>
       <Field label="Customer name or phone number" hint="Type a name or phone number. Existing customers appear below.">
         {(p) => (
-          <input {...p} type="tel" inputMode="tel" autoComplete="off" value={mobile} onChange={(e) => onMobileChange(e.target.value)} />
+          <input {...p} type="search" autoComplete="off" value={mobile} onChange={(e) => onMobileChange(e.target.value)} />
         )}
       </Field>
       {searchable && matches.isPending && (

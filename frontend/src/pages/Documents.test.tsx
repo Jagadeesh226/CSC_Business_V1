@@ -428,7 +428,9 @@ describe('review page', () => {
     await screen.findByText(/Check it by eye/)
     await user.click(screen.getByRole('button', { name: 'Verify document' }))
     const toast = (await screen.findByText('Verified!')).closest('.toast') as HTMLElement
-    expect(toast.closest('[role="status"]')).toBeTruthy()
+    // Visual only: the outcome message beside it is what screen readers announce.
+    expect(toast.closest('[aria-hidden="true"]')).toBeTruthy()
+    expect(screen.getByText('Document verified.').closest('[role="status"]')).toBeTruthy()
     expect(toast.querySelector('svg[data-icon="check"]')).toBeTruthy()
     await waitFor(() => expect(screen.queryByText('Verified!')).toBeNull(), { timeout: 4000 })
   })

@@ -18,11 +18,13 @@ const orNull = (v: string): string | null => (v.trim() === '' ? null : v.trim())
  */
 export function CustomerForm({
   initialPhone = '',
+  initialName = '',
   onDone,
   onUseExisting,
   onCancel,
 }: {
   initialPhone?: string
+  initialName?: string
   /** The new customer is the one to use. */
   onDone: (customer: Customer) => void
   /** An existing customer is the one to use instead. */
@@ -39,7 +41,7 @@ export function CustomerForm({
     formState: { errors },
   } = useForm<CustomerFormValues>({
     resolver: zodResolver(customerSchema),
-    defaultValues: { name: '', phone: initialPhone, email: '', address: '', notes: '' },
+    defaultValues: { name: initialName, phone: initialPhone, email: '', address: '', notes: '' },
   })
 
   useEffect(() => {

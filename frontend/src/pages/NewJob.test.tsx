@@ -157,6 +157,19 @@ describe('new job wizard', () => {
     expect(posted).toMatchObject({ name: 'New Person', phone: '9000000001' })
   })
 
+  it('a typed name prefills the Name field, not the mobile number', async () => {
+    const { routes } = wizardRoutes()
+    stubFetch({ ...routes, 'GET /api/v1/customers': page([]) })
+    renderApp('/jobs/new')
+    const input = await screen.findByLabelText('Customer name or phone number')
+    expect(input.getAttribute('inputmode')).toBeNull()
+    await user.type(input, 'Ravi Kumar')
+    await screen.findByText('No existing customer matches.')
+    await user.click(screen.getByRole('button', { name: 'Create new customer' }))
+    expect((screen.getByLabelText('Name') as HTMLInputElement).value).toBe('Ravi Kumar')
+    expect((screen.getByLabelText('Mobile number') as HTMLInputElement).value).toBe('')
+  })
+
   it('409 in the wizard shows matches; Use this customer selects them without creating', async () => {
     const { routes } = wizardRoutes()
     const posts: unknown[] = []

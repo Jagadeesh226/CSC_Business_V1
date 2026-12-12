@@ -73,7 +73,7 @@ export function CustomersPage() {
       )}
 
       <div role="search" className="section">
-        <Field label="Search by name or phone number" hint="You can also type a customer ID or vehicle number.">
+        <Field label="Search by name or phone number" hint="Name, phone number (at least 4 digits), customer ID or vehicle number.">
           {(p) => (
             <input {...p} type="search" value={text} onChange={(e) => onSearch(e.target.value)} autoComplete="off" />
           )}

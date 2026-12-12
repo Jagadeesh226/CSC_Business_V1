@@ -82,3 +82,28 @@ describe('top navigation', () => {
     expect(toggle.textContent).toContain('(Employee)')
   })
 })
+
+describe('More menu focus and highlight', () => {
+  const routes = { 'GET /api/v1/dashboard': emptyDashboard, 'GET /api/v1/work-queue': emptyQueue }
+
+  it('closes when keyboard focus leaves it', async () => {
+    stubFetch({ 'GET /api/v1/auth/me': employeeUser, ...routes })
+    renderApp('/')
+    const nav = await screen.findByRole('navigation', { name: 'Main' })
+    await userEvent.click(within(nav).getByRole('button', { name: 'More' }))
+    expect(nav.querySelector('#more-menu')).toBeTruthy()
+    await userEvent.tab() // Reminders
+    await userEvent.tab() // Notifications
+    await userEvent.tab() // Exports
+    expect(nav.querySelector('#more-menu')).toBeTruthy()
+    await userEvent.tab() // New Job: outside the menu
+    expect(nav.querySelector('#more-menu')).toBeNull()
+  })
+
+  it('highlights More when the current page is one of its items', async () => {
+    stubFetch({ 'GET /api/v1/auth/me': employeeUser, 'GET /api/v1/reminders': { items: [], total: 0, page: 1, page_size: 20, total_pages: 1 } })
+    renderApp('/reminders')
+    const nav = await screen.findByRole('navigation', { name: 'Main' })
+    expect(within(nav).getByRole('button', { name: 'More' }).hasAttribute('data-current')).toBe(true)
+  })
+})
