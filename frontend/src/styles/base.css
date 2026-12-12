@@ -315,3 +315,19 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
 /* Rows that open their record when clicked anywhere */
 tr.row-link { cursor: pointer; }
 tr.row-link:hover td, tr.row-link:hover th { background: var(--color-info-bg); }
+
+/* Green tick confirmation */
+.tick-green { display: inline-flex; vertical-align: middle; margin-inline: var(--space-1); color: var(--color-success); }
+.tick-green .icon { width: 1.25rem; height: 1.25rem; }
+.toast-region { position: fixed; top: var(--space-4); left: 50%; transform: translateX(-50%); z-index: 50; pointer-events: none; }
+.toast {
+  display: flex; align-items: center; gap: var(--space-2);
+  padding: var(--space-3) var(--space-5);
+  font-size: var(--font-size-lg); font-weight: 700;
+  color: var(--color-text); background: var(--color-surface);
+  border: 2px solid var(--color-success); border-radius: var(--radius-md); box-shadow: var(--shadow-md);
+  animation: toast-in 0.2s ease-out;
+}
+.toast .tick-green .icon { width: 2rem; height: 2rem; }
+@keyframes toast-in { from { opacity: 0; transform: translateY(-0.5rem); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .toast { animation: none; } }

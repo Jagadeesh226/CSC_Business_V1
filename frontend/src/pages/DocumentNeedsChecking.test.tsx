@@ -86,6 +86,8 @@ describe('checklist: received items and document links', () => {
       expect(link.getAttribute('href')).toBe(`/documents/${id}`)
     }
     expect(screen.getAllByRole('link', { name: /^Review/ })).toHaveLength(1)
+    // Only the verified document gets a green tick.
+    expect(screen.getAllByTestId('verified-tick')).toHaveLength(1)
   })
 
   it('a no-check document whose status is needs_review still says View', async () => {

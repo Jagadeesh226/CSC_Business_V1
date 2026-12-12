@@ -1,6 +1,7 @@
 import { Link, Navigate, useSearchParams } from 'react-router-dom'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { api } from '../lib/api'
+import { VerifiedTick } from '../components/Toast'
 import { documentStatusLabel, reviewKindLabel, reviewPath } from '../lib/documents'
 import { formatDate, formatRelative } from '../lib/format'
 import { Pagination } from '../components/Pagination'
@@ -106,7 +107,10 @@ export function DocumentsPage() {
                       {formatRelative(d.waiting_since)}
                       <div className="hint">{formatDate(d.waiting_since)}</div>
                     </td>
-                    <td>{documentStatusLabel(d.status)}</td>
+                    <td>
+                      {d.status === 'verified' && <VerifiedTick />}
+                      {documentStatusLabel(d.status)}
+                    </td>
                   </tr>
                 ))}
               </tbody>

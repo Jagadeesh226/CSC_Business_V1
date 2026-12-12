@@ -15,6 +15,7 @@ import {
 import { ACCEPT, validateUpload } from '../lib/files'
 import type { ChecklistItem, ChecklistResponse, DocumentRead } from '../lib/types'
 import { ErrorNotice, Loading } from './Status'
+import { VerifiedTick } from './Toast'
 import { StatusBadge } from './StatusBadge'
 import { checklistStateTone, documentStatusTone } from '../lib/statusTone'
 
@@ -261,6 +262,7 @@ function ChecklistRow({
                     {item.needs_verification && isReading(d.status) ? `${documentStatusLabel(d.status)}...` : documentStatusText(d.status, item.needs_verification)}
                   </StatusBadge>
                 </span>
+                {item.needs_verification && d.status === 'verified' && <VerifiedTick />}
                 {' '}
                 <Link to={reviewPath(d.id)}>
                   {item.needs_verification && d.status === 'needs_review' ? 'Review' : 'View'}

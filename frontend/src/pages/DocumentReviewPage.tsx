@@ -1,8 +1,9 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useMe } from '../auth/useAuth'
 import { ApiError, api } from '../lib/api'
+import { Toast, VerifiedTick } from '../components/Toast'
 import { documentStatusLabel, documentStatusText, invalidateDocument, isProcessing, pollConfig, reviewErrorMessage } from '../lib/documents'
 import { formatDate, formatDateTime } from '../lib/format'
 import { useJobsCancelled } from '../lib/useJobsCancelled'
@@ -30,6 +31,8 @@ export function DocumentReviewPage() {
   const qc = useQueryClient()
   const [started, setStarted] = useState(() => Date.now())
   const [outcome, setOutcome] = useState<string>('')
+  const [toast, setToast] = useState('')
+  const hideToast = useCallback(() => setToast(''), [])
   const [rejecting, setRejecting] = useState(false)
   // The version this page started from. When a newer one arrives the form is dropped (with
   // anything typed or revealed) until the person chooses to look at the new version.
@@ -99,6 +102,7 @@ export function DocumentReviewPage() {
     onSuccess: async (d) => {
       qc.setQueryData(['document', documentId], d)
       setOutcome('Document verified.')
+      setToast('Verified!')
       await invalidateDocument(qc, d)
     },
   })
@@ -155,6 +159,7 @@ export function DocumentReviewPage() {
       <header className="job-head">
         <h1>
           {typeName} <span className="hint">version {d.current_version}</span>
+          {d.status === 'verified' && <VerifiedTick />}
         </h1>
         <dl className="facts">
           <div>
@@ -199,6 +204,7 @@ export function DocumentReviewPage() {
         </dl>
       </header>
 
+      <Toast message={toast} onHide={hideToast} />
       <p role="status" ref={outcomeRef} tabIndex={-1} className={outcome ? 'notice' : undefined}>
         {outcome}
       </p>
@@ -259,6 +265,7 @@ export function DocumentReviewPage() {
             doc={d}
             ocr={ocr}
             onVerified={(o: ReviewOutcome) => {
+              setToast('Verified!')
               const updated = o.customerFieldsUpdated.map((f) => CUSTOMER_FIELD_TEXT[f])
               setOutcome(
                 updated.length > 0

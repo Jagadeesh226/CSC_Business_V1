@@ -418,6 +418,21 @@ describe('review page', () => {
     expect(calls).toEqual(['verify'])
   })
 
+  it('shows a green tick confirmation that announces itself and hides after a moment', async () => {
+    setup({
+      doc: makeDoc({ document_type: { id: 12, code: 'photo', name: 'Photo', sensitivity: 'normal' } }),
+      ocr: makeOcr({ ocr_status: 'not_applicable', fields: [] }),
+      extra: { 'POST /api/v1/documents/90/verify': () => jsonResponse(200, makeDoc({ status: 'verified' })) },
+    })
+    renderApp('/documents/90')
+    await screen.findByText(/Check it by eye/)
+    await user.click(screen.getByRole('button', { name: 'Verify document' }))
+    const toast = (await screen.findByText('Verified!')).closest('.toast') as HTMLElement
+    expect(toast.closest('[role="status"]')).toBeTruthy()
+    expect(toast.querySelector('svg[data-icon="check"]')).toBeTruthy()
+    await waitFor(() => expect(screen.queryByText('Verified!')).toBeNull(), { timeout: 4000 })
+  })
+
   it('shows what the server said when a shared verified document is flagged instead of rejected', async () => {
     const shared = { status: 'verified', verified_at: '2026-11-28T06:00:00Z', verified_by: { id: 1, name: 'Asha Admin' }, job_ids: [21, 22] }
     let flagged = false
