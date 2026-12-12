@@ -373,7 +373,7 @@ describe('payment list and void', () => {
     const row = await screen.findByRole('row', { name: /RCP-2026-000001/ })
     const table = row.closest('table') as HTMLElement
     expect(within(table).getAllByRole('columnheader').map((h) => h.textContent)).toEqual(['Receipt', 'Service', 'Amount', 'Type', 'Status'])
-    expect(within(row).getByText('Cash')).toBeTruthy()
+    expect(within(row).getByText('UPI')).toBeTruthy()
     await user.click(within(row).getByText('Received'))
     expect(router.state.location.pathname).toBe('/receipts/61')
   })
