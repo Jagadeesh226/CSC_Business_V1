@@ -26,6 +26,19 @@ describe('jobs page', () => {
     return { routes, queries }
   }
 
+  it('opens the job when the row is clicked, but not when an inner link is', async () => {
+    const { routes } = listRoutes(adminUser)
+    stubFetch({ ...routes, 'GET /api/v1/customers/7': { id: 7, name: 'Ravi Kumar' } })
+    const { router } = renderApp('/jobs')
+    const row = await screen.findByRole('row', { name: /J-0021/ })
+    await user.click(within(row).getByText('In progress'))
+    expect(router.state.location.pathname).toBe('/jobs/21')
+    await router.navigate('/jobs')
+    const again = await screen.findByRole('row', { name: /J-0021/ })
+    await user.click(within(again).getByRole('link', { name: 'Ravi Kumar' }))
+    expect(router.state.location.pathname).toBe('/customers/7')
+  })
+
   it('shows the job table with status as text, due date, documents, payment and assignees', async () => {
     const { routes } = listRoutes(adminUser)
     stubFetch(routes)

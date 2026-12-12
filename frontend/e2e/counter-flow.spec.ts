@@ -46,6 +46,8 @@ test('employee takes a job from customer to paid receipt, admin audits it, emplo
   await test.step('employee signs in', async () => {
     await signIn(page, env('E2E_EMPLOYEE_EMAIL'), env('E2E_EMPLOYEE_PASSWORD'))
     await expect(page.getByRole('navigation').getByRole('link', { name: 'New Job' })).toBeVisible()
+    await page.getByRole('navigation').getByRole('button', { name: 'More' }).click()
+    await expect(page.getByRole('navigation').getByRole('link', { name: 'Reminders' })).toBeVisible()
     await expect(page.getByRole('link', { name: 'Users' })).toHaveCount(0)
   })
 
@@ -63,7 +65,7 @@ test('employee takes a job from customer to paid receipt, admin audits it, emplo
   await test.step('open a job for that customer', async () => {
     await page.getByRole('navigation').getByRole('link', { name: 'New Job' }).click()
     await page.getByLabel('Service', { exact: true }).selectOption({ label: 'E2E PAN Card' })
-    await page.getByLabel('Customer mobile number').fill(CUSTOMER_PHONE)
+    await page.getByLabel('Customer name or phone number').fill(CUSTOMER_PHONE)
     await page.getByRole('button', { name: /Use existing customer/ }).click()
     await page.getByRole('button', { name: 'Create job' }).click()
     await expect(page.getByRole('heading', { name: /^Job .+ created$/ })).toBeVisible()

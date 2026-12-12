@@ -56,6 +56,14 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals())
 
 describe('receipts list', () => {
+  it('opens the receipt when the row is clicked anywhere', async () => {
+    stubFetch({ 'GET /api/v1/auth/me': employeeUser, 'GET /api/v1/receipts': page([item]) })
+    const { router } = renderApp('/receipts')
+    const row = await screen.findByRole('row', { name: /RCP-2026-000001/ })
+    await user.click(within(row).getByText('Ravi Kumar'))
+    expect(router.state.location.pathname).toBe('/receipts/61')
+  })
+
   it('sends filters and paging, keeps them in the URL, and shows cancelled receipts', async () => {
     const queries: URLSearchParams[] = []
     stubFetch({
@@ -69,9 +77,10 @@ describe('receipts list', () => {
     const row = await screen.findByRole('row', { name: /RCP-2026-000002/ })
     expect(within(row).getByText('Cancelled')).toBeTruthy()
     expect(screen.getByRole('link', { name: 'RCP-2026-000001' }).getAttribute('href')).toBe('/receipts/61')
-    expect(screen.getAllByRole('link', { name: 'Ravi Kumar' }).length).toBe(2)
+    expect(screen.getAllByText('Ravi Kumar').length).toBe(2)
+    expect(screen.getAllByRole('columnheader').map((h) => h.textContent)).toEqual(['Receipt', 'Job', 'Customer', 'Type', 'Amount', 'Status'])
 
-    await user.selectOptions(screen.getByLabelText('Method'), 'upi')
+    await user.selectOptions(screen.getByLabelText('Type'), 'upi')
     await user.selectOptions(screen.getByLabelText('Status'), 'cancelled')
     await user.type(screen.getByLabelText('Issued from'), '2026-11-01')
     await user.type(screen.getByLabelText('Issued to'), '2026-11-30')

@@ -6,6 +6,7 @@ import { formatDate, formatMoney } from '../lib/format'
 import { KEEP_INPUT, debounceConfig, useDebounced, useTypedText } from '../lib/hooks'
 import { CustomerForm } from '../components/CustomerForm'
 import { hasBalance } from '../lib/dues'
+import { ClickableRow } from '../components/ClickableRow'
 import { Field } from '../components/Field'
 import { CustomerDueJobs, EyeIcon } from '../components/DueJobs'
 import { Pagination } from '../components/Pagination'
@@ -72,7 +73,7 @@ export function CustomersPage() {
       )}
 
       <div role="search" className="section">
-        <Field label="Search customers" hint="Name, mobile number (at least 4 digits), customer ID or vehicle number.">
+        <Field label="Search by name or phone number" hint="Name, phone number (at least 4 digits), customer ID or vehicle number.">
           {(p) => (
             <input {...p} type="search" value={text} onChange={(e) => onSearch(e.target.value)} autoComplete="off" />
           )}
@@ -105,7 +106,7 @@ export function CustomersPage() {
                   const expanded = due && openDue === c.id
                   return (
                     <Fragment key={c.id}>
-                      <tr>
+                      <ClickableRow to={`/customers/${c.id}`}>
                         <td>{c.id}</td>
                         <td>
                           <Link to={`/customers/${c.id}`}>{c.name}</Link>
@@ -134,7 +135,7 @@ export function CustomersPage() {
                             New job<span className="visually-hidden">: {c.name}</span>
                           </Link>
                         </td>
-                      </tr>
+                      </ClickableRow>
                       {expanded && (
                         <tr id={`due-row-${c.id}`}>
                           <td colSpan={6}>

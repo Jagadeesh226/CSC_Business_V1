@@ -8,6 +8,7 @@ import { REFERENCE_RULES, normaliseReference, referenceError } from '../lib/paym
 import { clearPending, loadPending, savePending, type PendingPayment } from '../lib/pendingPayment'
 import { PAYMENT_METHODS, formatDateTime, formatMoney, paymentMethodLabel, paymentStateLabel } from '../lib/format'
 import type { Job, Payment, PaymentMethod, PaymentRecorded } from '../lib/types'
+import { ClickableRow } from './ClickableRow'
 import { Field } from './Field'
 import { ReasonDialog } from './ReasonDialog'
 import { ReceiptPrint } from './ReceiptPrint'
@@ -181,33 +182,26 @@ export function PaymentsPanel({ job, isAdmin, canRecord }: { job: Job; isAdmin: 
             <caption className="visually-hidden">Payments</caption>
             <thead>
               <tr>
-                <th scope="col">Received</th>
+                <th scope="col">Receipt</th>
+                <th scope="col">Service</th>
                 <th scope="col" className="num">
                   Amount
                 </th>
-                <th scope="col">Method</th>
-                <th scope="col">Reference</th>
-                <th scope="col">Recorded by</th>
-                <th scope="col">Receipt</th>
+                <th scope="col">Type</th>
                 <th scope="col">Status</th>
                 {isAdmin && <th scope="col">Actions</th>}
               </tr>
             </thead>
             <tbody>
               {payments.data.items.map((p) => (
-                <tr key={p.id}>
-                  <td>{formatDateTime(p.received_at)}</td>
+                <ClickableRow key={p.id} to={p.receipt ? `/receipts/${p.receipt.id}` : undefined}>
+                  <td>
+                    {p.receipt ? <Link to={`/receipts/${p.receipt.id}`}>{p.receipt.receipt_number}</Link> : '-'}
+                    <span className="hint"> {formatDateTime(p.received_at)}</span>
+                  </td>
+                  <td>{job.service?.name ?? '-'}</td>
                   <td className="num">{formatMoney(p.amount)}</td>
                   <td>{paymentMethodLabel(p.method)}</td>
-                  <td>{p.reference_number ?? '-'}</td>
-                  <td>{p.recorded_by?.name ?? '-'}</td>
-                  <td>
-                    {p.receipt ? (
-                      <Link to={`/receipts/${p.receipt.id}`}>{p.receipt.receipt_number}</Link>
-                    ) : (
-                      '-'
-                    )}
-                  </td>
                   <td>
                     {p.status === 'voided' ? (
                       <>
@@ -233,7 +227,7 @@ export function PaymentsPanel({ job, isAdmin, canRecord }: { job: Job; isAdmin: 
                       )}
                     </td>
                   )}
-                </tr>
+                </ClickableRow>
               ))}
             </tbody>
           </table>
