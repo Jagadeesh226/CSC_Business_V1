@@ -86,3 +86,17 @@ In a detached scratch worktree of `076817d` (removed afterwards):
 | Vitest | PASS: 38 files, 607 tests |
 | Throwaway probe for S-1 (not committed) | Confirmed: after a failed second upload, Save sends `document_read_id: 5` |
 | e2e | Not run (the owner runs the combined e2e) |
+
+## Resolution (13 Dec 2026)
+
+Fixed in 1d021c2 on `feat/frontend-customers-phase2`:
+
+| Finding | Outcome |
+|---|---|
+| S-1 | A new upload clears the stored card id first. Test with a failed second upload added. |
+| S-2 | 404 and 409 handled separately; 409 offers to find the already-saved customer; saving without the card always sends `allow_duplicate: false`. Tests added. |
+| S-3 | Save is disabled while a card is being read. Test added. |
+| N-2 to N-10 | Fixed (29 Feb age, dated birthdays query refreshed on change, code-point length, dead error line removed, notes cleared, warning when the card is not attached, poll retries, plain-text notes, own Settings icon). |
+| N-1 | Left: `phone_masked` now carries the full number. |
+
+Frontend check after the fixes: 615 tests passed. Combined e2e and a trial-site browser check were run by the owner session.

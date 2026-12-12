@@ -124,3 +124,19 @@ In a detached scratch worktree of `5a45649`, with the owner's contract copied in
 | OpenAPI contract in sync | PASS |
 
 The script printed "All required checks passed." and exited with code 0. No manual server was run against `csc_crm_test`. The scratch worktree was removed afterwards.
+
+## Resolution (13 Dec 2026)
+
+Fixed in e4541c1 on `feat/backend-customers-phase2`:
+
+| Finding | Outcome |
+|---|---|
+| S-1 | Attached OCR results no longer name the read's task; the downgrade clears any such reference first. Downgrade/upgrade test added and run on the test DB. |
+| S-2 | Owner decision: a visit counts whoever served the customer. Kept, with a code comment. |
+| N-3 | Docstring corrected; the downgrade does not delete unused read files (stated plainly). |
+| N-4 | An attached read ends exactly like a normal upload of that type. Test added. |
+| N-7 | A day with no birthdays is not claimed. Test added. |
+| N-2 | Owner decision: no masking, so viewing full vehicle numbers is not audited. |
+| N-1, N-5, N-6 | Left as notes (N-6 got the suggested comment). |
+
+Backend check after the fixes: 1913 passed, contract in sync.
