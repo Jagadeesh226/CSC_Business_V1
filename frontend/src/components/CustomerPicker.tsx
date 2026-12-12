@@ -75,7 +75,7 @@ export function CustomerPicker({
 
   return (
     <div>
-      <Field label="Customer mobile number" hint="Type the mobile number. Existing customers appear below.">
+      <Field label="Customer name or phone number" hint="Type a name or phone number. Existing customers appear below.">
         {(p) => (
           <input {...p} type="tel" inputMode="tel" autoComplete="off" value={mobile} onChange={(e) => onMobileChange(e.target.value)} />
         )}

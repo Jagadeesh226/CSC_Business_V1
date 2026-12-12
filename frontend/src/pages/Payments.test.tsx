@@ -367,6 +367,25 @@ describe('payment list and void', () => {
     expect(screen.queryByRole('button', { name: /Void/ })).toBeNull()
   })
 
+  it('shows Receipt, Service, Amount, Type and Status, and opens the receipt from a row click', async () => {
+    stubFetch(routes(employeeUser, undefined, { 'GET /api/v1/jobs/21/payments': listed }))
+    const { router } = renderApp('/jobs/21')
+    const row = await screen.findByRole('row', { name: /RCP-2026-000001/ })
+    const table = row.closest('table') as HTMLElement
+    expect(within(table).getAllByRole('columnheader').map((h) => h.textContent)).toEqual(['Receipt', 'Service', 'Amount', 'Type', 'Status'])
+    expect(within(row).getByText('Cash')).toBeTruthy()
+    await user.click(within(row).getByText('Received'))
+    expect(router.state.location.pathname).toBe('/receipts/61')
+  })
+
+  it('keeps the admin Void button working without opening the receipt', async () => {
+    stubFetch(routes(adminUser, undefined, { 'GET /api/v1/jobs/21/payments': { items: [makePayment()], summary: afterPay } }))
+    const { router } = renderApp('/jobs/21')
+    await user.click(await screen.findByRole('button', { name: /Void/ }))
+    expect(await screen.findByRole('alertdialog')).toBeTruthy()
+    expect(router.state.location.pathname).toBe('/jobs/21')
+  })
+
   it('returns focus to the Void button when the dialog is cancelled', async () => {
     stubFetch(routes(adminUser, undefined, { 'GET /api/v1/jobs/21/payments': { items: [makePayment()], summary: afterPay } }))
     renderApp('/jobs/21')

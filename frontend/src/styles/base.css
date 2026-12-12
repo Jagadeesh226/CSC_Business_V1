@@ -311,3 +311,7 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
 .nav a.nav-new-job-link .icon, .nav a.nav-new-job-link[aria-current='page'] .icon { color: inherit; }
 .badge { max-width: 100%; }
 @media (max-width: 480px) { .badge { white-space: normal; } }
+
+/* Rows that open their record when clicked anywhere */
+tr.row-link { cursor: pointer; }
+tr.row-link:hover td, tr.row-link:hover th { background: var(--color-info-bg); }
