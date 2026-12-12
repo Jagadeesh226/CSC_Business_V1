@@ -171,8 +171,8 @@ Test databases on the local Postgres (port 5433, user `csc_test`):
 **Documents**
 - Files stored encrypted (AES-GCM, `DOCUMENT_ENCRYPTION_KEY`); JPEG/PNG/PDF, 10 MB, 20 PDF pages;
   archive only, never deleted. OCR never silently overwrites verified customer data.
-- Aadhaar/PAN/chassis/engine masked in lists and exports; full values only through an audited
-  Reveal, which hides again when the browser tab is hidden (typed values are kept).
+- Aadhaar/PAN/chassis/engine shown in full everywhere, including lists and exports (owner decision,
+  12 Dec 2026; replaces the earlier masking and audited Reveal). Server logs stay masked.
 - A verified document used by 2+ jobs is flagged, not un-verified, when rejected; only an admin
   may replace its file.
 
