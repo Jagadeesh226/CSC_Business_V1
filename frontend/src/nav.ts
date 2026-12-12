@@ -6,50 +6,33 @@ export interface NavItem {
   icon: IconName
   /** A different name for employees (the page is the same). */
   employeeLabel?: string
-}
-
-export interface NavGroup {
-  heading: string
+  /** Only admins see this item. */
   adminOnly?: boolean
-  items: NavItem[]
 }
 
-/** Shown as a filled button above the groups. */
+/** Shown as a filled button at the end of the top bar. */
 export const NEW_JOB_ITEM: NavItem = { to: '/jobs/new', label: 'New Job', icon: 'plus' }
 
-export const NAV_GROUPS: NavGroup[] = [
-  {
-    heading: 'Work',
-    items: [
-      { to: '/', label: 'Dashboard', icon: 'dashboard' },
-      { to: '/jobs', label: 'Jobs', icon: 'jobs' },
-      { to: '/documents', label: 'Documents to review', icon: 'documents' },
-    ],
-  },
-  {
-    heading: 'Records',
-    items: [
-      { to: '/customers', label: 'Customers', icon: 'customers' },
-      { to: '/vehicles', label: 'Vehicles & Expiries', icon: 'vehicle' },
-      { to: '/reminders', label: 'Reminders', icon: 'reminders' },
-      { to: '/notifications', label: 'Notifications', icon: 'bell' },
-    ],
-  },
-  {
-    heading: 'Money',
-    items: [
-      { to: '/receipts', label: 'Receipts', icon: 'receipts' },
-      { to: '/reports', label: 'Reports & Exports', employeeLabel: 'Exports', icon: 'reports' },
-    ],
-  },
-  {
-    heading: 'Admin',
-    adminOnly: true,
-    items: [
-      { to: '/services', label: 'Service catalogue', icon: 'services' },
-      { to: '/users', label: 'Users', icon: 'users' },
-      { to: '/audit-log', label: 'Audit log', icon: 'audit' },
-      { to: '/background', label: 'Background work', icon: 'background' },
-    ],
-  },
+/** The short row of tabs across the top. */
+export const PRIMARY_TABS: NavItem[] = [
+  { to: '/', label: 'Home', icon: 'dashboard' },
+  { to: '/customers', label: 'Customers', icon: 'customers' },
+  { to: '/jobs', label: 'Jobs', icon: 'jobs' },
+  { to: '/documents', label: 'Documents', icon: 'documents' },
+  { to: '/vehicles', label: 'Vehicles', icon: 'vehicle' },
+  { to: '/receipts', label: 'Payments', icon: 'receipts' },
+]
+
+/**
+ * Everything else lives under "More". A later phase adds "Departments" here
+ * (for admins) once that page exists; keep it next to the other admin items.
+ */
+export const MORE_ITEMS: NavItem[] = [
+  { to: '/reminders', label: 'Reminders', icon: 'reminders' },
+  { to: '/notifications', label: 'Notifications', icon: 'bell' },
+  { to: '/reports', label: 'Reports & Exports', employeeLabel: 'Exports', icon: 'reports' },
+  { to: '/services', label: 'Service catalogue', icon: 'services', adminOnly: true },
+  { to: '/users', label: 'Users', icon: 'users', adminOnly: true },
+  { to: '/audit-log', label: 'Audit log', icon: 'audit', adminOnly: true },
+  { to: '/background', label: 'Background work', icon: 'background', adminOnly: true },
 ]

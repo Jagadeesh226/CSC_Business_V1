@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import userEvent from '@testing-library/user-event'
 import { screen, within } from '@testing-library/react'
 import { adminUser, emptyDashboard, emptyQueue, employeeUser, jsonResponse, renderApp, renderWithProviders, stubFetch } from '../test/utils'
 import { category, customerSummary, page, service } from '../test/fixtures'
@@ -138,6 +139,7 @@ describe('names and hints', () => {
     renderApp('/reports')
     expect(await screen.findByRole('heading', { name: 'Exports', level: 1 })).toBeTruthy()
     const nav = screen.getByRole('navigation', { name: 'Main' })
+    await userEvent.click(within(nav).getByRole('button', { name: 'More' }))
     expect(within(nav).getByRole('link', { name: 'Exports' })).toBeTruthy()
     expect(screen.queryByText(/Reports are for admins/)).toBeNull()
   })

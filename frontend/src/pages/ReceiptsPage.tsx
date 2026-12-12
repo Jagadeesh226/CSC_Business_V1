@@ -3,6 +3,7 @@ import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { api, type GetQuery } from '../lib/api'
 import { PAYMENT_METHODS, formatDate, formatMoney, paymentMethodLabel } from '../lib/format'
 import { KEEP_INPUT, debounceConfig, useDebounced, useTypedText } from '../lib/hooks'
+import { ClickableRow } from '../components/ClickableRow'
 import { Field } from '../components/Field'
 import { Pagination } from '../components/Pagination'
 import { Empty, ErrorNotice, Loading } from '../components/Status'
@@ -78,7 +79,7 @@ export function ReceiptsPage() {
   return (
     <div>
       <div className="page-head">
-        <h1>Receipts</h1>
+        <h1>Payments</h1>
       </div>
 
       <form className="filters card section" aria-label="Filter receipts" onSubmit={(e) => e.preventDefault()}>
@@ -97,7 +98,7 @@ export function ReceiptsPage() {
             />
           )}
         </Field>
-        {select('method', method, 'Method', PAYMENT_METHODS.map((m) => [m, paymentMethodLabel(m)]))}
+        {select('method', method, 'Type', PAYMENT_METHODS.map((m) => [m, paymentMethodLabel(m)]))}
         {select('status', status, 'Status', STATUSES)}
         <Field label="Issued from">
           {(p) => <input {...p} type="date" value={dateFrom} onChange={(e) => update({ date_from: e.target.value })} />}
@@ -130,14 +131,13 @@ export function ReceiptsPage() {
         <>
           <div className="table-wrap">
             <table>
-              <caption className="visually-hidden">Receipts</caption>
+              <caption className="visually-hidden">Payments</caption>
               <thead>
                 <tr>
                   <th scope="col">Receipt</th>
-                  <th scope="col">Issued</th>
-                  <th scope="col">Customer</th>
                   <th scope="col">Job</th>
-                  <th scope="col">Method</th>
+                  <th scope="col">Customer</th>
+                  <th scope="col">Type</th>
                   <th scope="col" className="num">
                     Amount
                   </th>
@@ -146,21 +146,20 @@ export function ReceiptsPage() {
               </thead>
               <tbody>
                 {list.data.items.map((r) => (
-                  <tr key={r.id}>
+                  <ClickableRow key={r.id} to={`/receipts/${r.id}`}>
                     <td>
                       <Link to={`/receipts/${r.id}`}>{r.receipt_number}</Link>
+                      <span className="hint">
+                        {' '}
+                        {formatDate(r.issued_at)}
+                      </span>
                     </td>
-                    <td>{formatDate(r.issued_at)}</td>
-                    <td>
-                      <Link to={`/customers/${r.customer_id}`}>{r.customer_name}</Link>
-                    </td>
-                    <td>
-                      <Link to={`/jobs/${r.job_id}`}>{r.job_number}</Link>
-                    </td>
+                    <td>{r.job_number}</td>
+                    <td>{r.customer_name}</td>
                     <td>{paymentMethodLabel(r.method)}</td>
                     <td className="num">{formatMoney(r.amount)}</td>
                     <td>{r.status === 'cancelled' ? <span className="status-cancelled">Cancelled</span> : 'Issued'}</td>
-                  </tr>
+                  </ClickableRow>
                 ))}
               </tbody>
             </table>

@@ -21,8 +21,20 @@ describe('customers page', () => {
     await screen.findByText('XXXXXX3210')
     expect(screen.queryByText('9876543210')).toBeNull()
 
-    await userEvent.type(screen.getByLabelText('Search customers'), '98765')
+    await userEvent.type(screen.getByLabelText('Search by name or phone number'), '98765')
     await waitFor(() => expect(fetchMock.mock.calls.some(([u]) => String(u).includes('search=98765'))).toBe(true))
+  })
+
+  it('opens the customer from anywhere on the row, but not from the New job link', async () => {
+    stubFetch({ 'GET /api/v1/auth/me': employeeUser, 'GET /api/v1/customers': page([customerSummary]) })
+    const { router } = renderApp('/customers')
+    const row = await screen.findByRole('row', { name: /Ravi Kumar/ })
+    await userEvent.click(within(row).getByText('XXXXXX3210'))
+    expect(router.state.location.pathname).toBe('/customers/7')
+    await router.navigate('/customers')
+    const again = await screen.findByRole('row', { name: /Ravi Kumar/ })
+    await userEvent.click(within(again).getByRole('link', { name: /New job/ }))
+    expect(router.state.location.pathname).toBe('/jobs/new')
   })
 
   it('shows an empty state and an error with retry', async () => {
@@ -273,14 +285,14 @@ describe('customer search privacy', () => {
   it('keeps typed text out of the address bar and clears it from the menu link', async () => {
     stubFetch({ 'GET /api/v1/auth/me': employeeUser, 'GET /api/v1/customers': page([customerSummary]) })
     const { router } = renderApp('/customers')
-    const input = (await screen.findByLabelText('Search customers')) as HTMLInputElement
+    const input = (await screen.findByLabelText('Search by name or phone number')) as HTMLInputElement
     await userEvent.type(input, '9876543210')
     await waitFor(() => expect(input.value).toBe('9876543210'))
     await new Promise((r) => setTimeout(r, 50))
     expect(router.state.location.search).toBe('')
 
     await userEvent.click(screen.getByRole('link', { name: 'Customers' }))
-    await waitFor(() => expect((screen.getByLabelText('Search customers') as HTMLInputElement).value).toBe(''))
+    await waitFor(() => expect((screen.getByLabelText('Search by name or phone number') as HTMLInputElement).value).toBe(''))
   })
 })
 

@@ -2,6 +2,7 @@ import { Link } from 'react-router-dom'
 import { formatDate, formatMoney, paymentStateLabel, statusLabel } from '../lib/format'
 import { documentProgressText } from '../lib/jobs'
 import { jobStatusTone } from '../lib/statusTone'
+import { ClickableRow } from './ClickableRow'
 import { StatusBadge } from './StatusBadge'
 import type { Job } from '../lib/types'
 
@@ -24,7 +25,7 @@ export function JobsTable({ jobs, showCustomer = true }: { jobs: Job[]; showCust
         </thead>
         <tbody>
           {jobs.map((j) => (
-            <tr key={j.id}>
+            <ClickableRow key={j.id} to={`/jobs/${j.id}`}>
               <td>
                 <Link to={`/jobs/${j.id}`}>{j.job_number}</Link>
               </td>
@@ -52,7 +53,7 @@ export function JobsTable({ jobs, showCustomer = true }: { jobs: Job[]; showCust
                 )}
               </td>
               <td>{j.assignees.length ? j.assignees.map((a) => a.name).join(', ') : 'Unassigned'}</td>
-            </tr>
+            </ClickableRow>
           ))}
         </tbody>
       </table>
