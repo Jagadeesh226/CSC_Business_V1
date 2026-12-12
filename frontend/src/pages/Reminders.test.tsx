@@ -98,6 +98,7 @@ describe('reminders page', () => {
     })
     renderApp('/')
     const nav = await screen.findByRole('navigation', { name: 'Main' })
+    await userEvent.click(within(nav).getByRole('button', { name: 'More' }))
     expect(within(nav).getByRole('link', { name: 'Reminders' }).getAttribute('href')).toBe('/reminders')
     const tile = (await screen.findByText('Reminders to send')).closest('li') as HTMLElement
     expect(within(tile).getByRole('link', { name: 'Reminders to send: 3' }).getAttribute('href')).toBe('/reminders')

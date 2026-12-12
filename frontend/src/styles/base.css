@@ -136,7 +136,7 @@ tbody tr:hover th[scope='row'] { background: transparent; }
 td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
 
 /* App shell */
-.shell { min-height: 100vh; display: grid; grid-template-rows: auto 1fr; }
+.shell { min-height: 100vh; display: flex; flex-direction: column; }
 .header {
   display: flex;
   flex-wrap: wrap;
@@ -170,34 +170,43 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
 .header :focus-visible { box-shadow: 0 0 0 3px var(--color-primary), 0 0 0 5px #ffffff; }
 .nav-toggle { display: inline-flex; }
 
-.shell-body { display: grid; grid-template-columns: 1fr; }
+.shell-body { display: block; flex: 1; }
+.header a.centre-name { color: inherit; text-decoration: none; }
+.header a.centre-name:hover { text-decoration: underline; }
 .nav {
   display: none;
-  padding: var(--space-3);
+  padding: var(--space-2) var(--space-3);
   background: var(--color-surface);
   border-bottom: 1px solid var(--color-border);
 }
 .nav[data-open='true'] { display: block; }
-.nav ul { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-1); }
-.nav-heading { margin: var(--space-4) var(--space-3) var(--space-1); font-size: 0.75rem; font-weight: 700; letter-spacing: 0.06em; color: var(--color-text-muted); text-transform: uppercase; }
-.nav-new-job { margin: 0 0 var(--space-2); }
-.nav a.nav-new-job-link { justify-content: center; color: var(--color-primary-text); background: var(--color-primary); font-weight: 700; box-shadow: var(--shadow-card); }
-.nav a.nav-new-job-link:hover { background: var(--color-primary-hover); }
-.nav a.nav-new-job-link[aria-current='page'] { color: var(--color-primary-text); background: var(--color-primary-hover); box-shadow: var(--shadow-card); }
-.nav a {
+.nav ul { list-style: none; margin: 0; padding: 0; }
+.nav-tabs { display: flex; flex-direction: column; gap: var(--space-1); }
+.nav a, .nav-more-toggle {
   display: flex;
   align-items: center;
-  gap: var(--space-3);
+  gap: var(--space-2);
   min-height: var(--target-size);
   padding: 0 var(--space-3);
   color: var(--color-text);
+  background: transparent;
+  border: 0;
+  font: inherit;
   text-decoration: none;
   border-radius: var(--radius-md);
+  cursor: pointer;
 }
-.nav a:hover { background: var(--color-surface-muted); }
+.nav-more-toggle { width: 100%; }
+.nav-more-toggle::after { content: '\25BE'; }
+.nav a:hover, .nav-more-toggle:hover { background: var(--color-surface-muted); }
 .nav a .icon { color: var(--color-text-muted); }
 .nav a[aria-current='page'] .icon { color: var(--color-primary); }
-.nav a[aria-current='page'] { background: var(--color-info-bg); color: var(--color-primary); font-weight: 700; box-shadow: inset 4px 0 0 var(--color-primary); }
+.nav a[aria-current='page'] { background: var(--color-info-bg); color: var(--color-primary); font-weight: 700; box-shadow: inset 0 -3px 0 var(--color-primary); }
+.nav-more { position: relative; }
+.nav-more-list { display: grid; gap: var(--space-1); padding-left: var(--space-3); }
+.nav a.nav-new-job-link { justify-content: center; color: var(--color-primary-text); background: var(--color-primary); font-weight: 700; box-shadow: var(--shadow-card); }
+.nav a.nav-new-job-link:hover { background: var(--color-primary-hover); }
+.nav a.nav-new-job-link[aria-current='page'] { color: var(--color-primary-text); background: var(--color-primary-hover); box-shadow: var(--shadow-card); }
 .content { padding: var(--space-4); min-width: 0; }
 
 .user-menu { position: relative; }
@@ -226,8 +235,15 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
   .menu-list { left: auto; right: 0; }
   .user-label { max-width: 16rem; }
   .nav-toggle { display: none; }
-  .shell-body { grid-template-columns: var(--nav-width) 1fr; }
-  .nav { display: block; border-bottom: 0; border-right: 1px solid var(--color-border); }
+  .nav { display: block; }
+  .nav-tabs { flex-direction: row; flex-wrap: wrap; align-items: center; gap: var(--space-1); }
+  .nav-more-toggle { width: auto; }
+  .nav-more-list {
+    position: absolute; left: 0; top: calc(100% + var(--space-1)); z-index: 20; min-width: 14rem;
+    padding: var(--space-2); background: var(--color-surface); border: 1px solid var(--color-border);
+    border-radius: var(--radius-md); box-shadow: var(--shadow-md);
+  }
+  .nav-new-job { margin-left: auto; }
   .content { padding: var(--space-5); }
 }
 

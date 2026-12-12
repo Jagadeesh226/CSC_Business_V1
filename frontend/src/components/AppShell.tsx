@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom'
 import { useLogout, useMe } from '../auth/useAuth'
 import { CENTRE_NAME } from '../config'
-import { NAV_GROUPS, NEW_JOB_ITEM, type NavItem } from '../nav'
+import { MORE_ITEMS, NEW_JOB_ITEM, PRIMARY_TABS, type NavItem } from '../nav'
 import { Icon } from './Icon'
 import { CommandPalette } from './CommandPalette'
 import { NotificationBell } from './NotificationBell'
@@ -15,6 +15,10 @@ export function AppShell() {
   const location = useLocation()
   // Menus are tied to the page they were opened on, so they close on navigation.
   const [navOpenAt, setNavOpenAt] = useState<string | null>(null)
+  const [moreOpenAt, setMoreOpenAt] = useState<string | null>(null)
+  const moreOpen = moreOpenAt === location.pathname
+  const moreRef = useRef<HTMLLIElement>(null)
+  const moreToggleRef = useRef<HTMLButtonElement>(null)
   const [menuOpenAt, setMenuOpenAt] = useState<string | null>(null)
   const navOpen = navOpenAt === location.pathname
   const menuOpen = menuOpenAt === location.pathname
@@ -77,6 +81,25 @@ export function AppShell() {
     }
   }, [menuOpen])
 
+  useEffect(() => {
+    if (!moreOpen) return
+    const onDown = (e: MouseEvent) => {
+      if (!moreRef.current?.contains(e.target as Node)) setMoreOpenAt(null)
+    }
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setMoreOpenAt(null)
+        moreToggleRef.current?.focus()
+      }
+    }
+    document.addEventListener('mousedown', onDown)
+    document.addEventListener('keydown', onKey)
+    return () => {
+      document.removeEventListener('mousedown', onDown)
+      document.removeEventListener('keydown', onKey)
+    }
+  }, [moreOpen])
+
   const user = me.data
   if (!user) return null
   const isAdmin = user.role === 'admin'
@@ -112,7 +135,9 @@ export function AppShell() {
         >
           Menu
         </button>
-        <span className="centre-name">{CENTRE_NAME}</span>
+        <Link to="/" className="centre-name">
+          {CENTRE_NAME}
+        </Link>
         <button type="button" className="btn" ref={searchRef}
           onClick={openPalette}>
           <Icon name="search" />
@@ -150,22 +175,34 @@ export function AppShell() {
           )}
         </div>
       </header>
-      <div className="shell-body">
-        <nav id="main-nav" className="nav" aria-label="Main" data-open={navOpen}>
-          <p className="nav-new-job">{renderLink(NEW_JOB_ITEM, 'nav-new-job-link')}</p>
-          {NAV_GROUPS.filter((g) => !g.adminOnly || isAdmin).map((g) => (
-            <div key={g.heading} role="group" aria-labelledby={`nav-${g.heading}`} className="nav-group">
-              <p className="nav-heading" id={`nav-${g.heading}`}>
-                {g.heading}
-              </p>
-              <ul>
-                {g.items.map((i) => (
+      <nav id="main-nav" className="nav" aria-label="Main" data-open={navOpen}>
+        <ul className="nav-tabs">
+          {PRIMARY_TABS.map((i) => (
+            <li key={i.to}>{renderLink(i)}</li>
+          ))}
+          <li className="nav-more" ref={moreRef}>
+            <button
+              type="button"
+              className="nav-more-toggle"
+              aria-expanded={moreOpen}
+              aria-controls="more-menu"
+              ref={moreToggleRef}
+              onClick={() => setMoreOpenAt(moreOpen ? null : location.pathname)}
+            >
+              More
+            </button>
+            {moreOpen && (
+              <ul className="nav-more-list" id="more-menu">
+                {MORE_ITEMS.filter((i) => !i.adminOnly || isAdmin).map((i) => (
                   <li key={i.to}>{renderLink(i)}</li>
                 ))}
               </ul>
-            </div>
-          ))}
-        </nav>
+            )}
+          </li>
+          <li className="nav-new-job">{renderLink(NEW_JOB_ITEM, 'nav-new-job-link')}</li>
+        </ul>
+      </nav>
+      <div className="shell-body">
         <main id="main" className="content" tabIndex={-1}>
           <Outlet />
         </main>

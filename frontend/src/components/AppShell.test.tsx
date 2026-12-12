@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { CENTRE_NAME } from '../config'
 import { adminUser, emptyDashboard, emptyQueue, employeeUser, renderApp, stubFetch } from '../test/utils'
 
 afterEach(() => vi.unstubAllGlobals())
@@ -23,41 +24,53 @@ describe('user menu', () => {
   })
 })
 
-describe('side navigation', () => {
+describe('top navigation', () => {
   const routes = { 'GET /api/v1/dashboard': emptyDashboard, 'GET /api/v1/work-queue': emptyQueue }
 
-  it('groups the links under Work, Records and Money, each link with an icon', async () => {
+  it('shows a short row of tabs, each with an icon, and the rest under More for employees', async () => {
     stubFetch({ 'GET /api/v1/auth/me': employeeUser, ...routes })
     renderApp('/')
     const nav = await screen.findByRole('navigation', { name: 'Main' })
-    const groups: Record<string, string[]> = {
-      Work: ['Dashboard', 'Jobs', 'Documents to review'],
-      Records: ['Customers', 'Vehicles & Expiries', 'Reminders', 'Notifications'],
-      Money: ['Receipts', 'Exports'],
-    }
-    for (const [heading, links] of Object.entries(groups)) {
-      const group = within(nav).getByRole('group', { name: heading })
-      expect(within(group).getAllByRole('link').map((l) => l.textContent)).toEqual(links)
-    }
-    expect(within(nav).queryByRole('group', { name: 'Admin' })).toBeNull()
+    expect(within(nav).getAllByRole('link').map((l) => l.textContent)).toEqual([
+      'Home', 'Customers', 'Jobs', 'Documents', 'Vehicles', 'Payments', 'New Job',
+    ])
     for (const link of within(nav).getAllByRole('link')) {
       const icon = link.querySelector('svg')
       expect(icon, link.textContent ?? '').toBeTruthy()
       expect(icon?.getAttribute('aria-hidden')).toBe('true')
     }
+    expect(within(nav).getByRole('link', { name: 'Home' }).getAttribute('aria-current')).toBe('page')
+    await userEvent.click(within(nav).getByRole('button', { name: 'More' }))
+    const more = nav.querySelector('#more-menu') as HTMLElement
+    expect(within(more).getAllByRole('link').map((l) => l.textContent)).toEqual(['Reminders', 'Notifications', 'Exports'])
+    await userEvent.keyboard('{Escape}')
+    expect(nav.querySelector('#more-menu')).toBeNull()
+    expect(document.activeElement).toBe(within(nav).getByRole('button', { name: 'More' }))
   })
 
-  it('puts New Job first as a filled button, and gives admins an Admin group', async () => {
+  it('puts New Job last as a filled button, and gives admins the admin items under More', async () => {
     stubFetch({ 'GET /api/v1/auth/me': adminUser, ...routes })
     renderApp('/')
     const nav = await screen.findByRole('navigation', { name: 'Main' })
-    const first = within(nav).getAllByRole('link')[0]
-    expect(first.textContent).toBe('New Job')
-    expect(first.getAttribute('href')).toBe('/jobs/new')
-    expect(first.className).toContain('nav-new-job-link')
-    const admin = within(nav).getByRole('group', { name: 'Admin' })
-    expect(within(admin).getAllByRole('link').map((l) => l.textContent)).toEqual(['Service catalogue', 'Users', 'Audit log', 'Background work'])
-    expect(within(nav).getByRole('link', { name: 'Reports & Exports' })).toBeTruthy()
+    const links = within(nav).getAllByRole('link')
+    const last = links[links.length - 1]
+    expect(last.textContent).toBe('New Job')
+    expect(last.getAttribute('href')).toBe('/jobs/new')
+    expect(last.className).toContain('nav-new-job-link')
+    await userEvent.click(within(nav).getByRole('button', { name: 'More' }))
+    const more = nav.querySelector('#more-menu') as HTMLElement
+    expect(within(more).getAllByRole('link').map((l) => l.textContent)).toEqual([
+      'Reminders', 'Notifications', 'Reports & Exports', 'Service catalogue', 'Users', 'Audit log', 'Background work',
+    ])
+  })
+
+  it('makes the centre name a link to the home page', async () => {
+    stubFetch({ 'GET /api/v1/auth/me': employeeUser, ...routes, 'GET /api/v1/customers': { items: [], total: 0, page: 1, page_size: 20 } })
+    const { router } = renderApp('/customers')
+    const title = await screen.findByRole('link', { name: CENTRE_NAME })
+    expect(title.getAttribute('href')).toBe('/')
+    await userEvent.click(title)
+    expect(router.state.location.pathname).toBe('/')
   })
 
   it('shows an initials avatar in the header and keeps the role in the button name', async () => {
