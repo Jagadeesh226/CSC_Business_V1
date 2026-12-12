@@ -167,6 +167,11 @@ def run_daily(db: Session) -> int:
     today = business_today(db)
     if not db.scalar(select(func.pg_try_advisory_xact_lock(func.hashtext(DAILY_JOB)))):
         return 0  # another worker is doing it right now
+    count = len(birthday_customers(db, today))
+    if count == 0:
+        # Not claimed (review N-7): a customer added later today with
+        # today's birthday is still announced on a later loop.
+        return 0
     claimed = db.scalar(
         insert(DailyRun)
         .values(name=DAILY_JOB, business_date=today)
@@ -174,9 +179,6 @@ def run_daily(db: Session) -> int:
         .returning(DailyRun.name)
     )
     if claimed is None:
-        return 0
-    count = len(birthday_customers(db, today))
-    if count == 0:
         return 0
     created = 0
     for user_id in db.scalars(

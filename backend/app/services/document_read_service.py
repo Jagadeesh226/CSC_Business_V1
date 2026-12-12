@@ -259,7 +259,10 @@ def get_read(db: Session, read_id: int, viewer: User) -> DocumentReadResult:
 
 
 def lock_for_attach(db: Session, read_id: int, actor: User) -> DocumentRead:
-    """Lock the read for creating a customer with it: 404 if missing,
+    """Must be the caller's first write-related step: a refused attempt is
+    audited after rolling the session back (review N-6).
+
+    Lock the read for creating a customer with it: 404 if missing,
     expired or not the actor's (admins may use any), 409 if already used."""
     read = db.scalar(
         select(DocumentRead)
@@ -275,8 +278,10 @@ def lock_for_attach(db: Session, read_id: int, actor: User) -> DocumentRead:
 
 def attach(db: Session, read: DocumentRead, customer: Customer, actor: User) -> int:
     """Turn the read's file into the customer's document (version 1, same
-    stored file), with the OCR result attached when OCR finished; otherwise
-    the document is read by the normal document OCR. The caller commits.
+    stored file), ending exactly as a normal upload of its type would: with
+    the OCR result attached (needs_review) when OCR finished and the type is
+    read by OCR; otherwise queued for the normal document OCR, or left
+    'uploaded' when no OCR is wanted. The caller commits.
     Returns the new document's id."""
     from app.services import document_service
     from app.workers import ocr_handler
@@ -310,13 +315,17 @@ def attach(db: Session, read: DocumentRead, customer: Customer, actor: User) -> 
             uploaded_by=read.uploaded_by,
         )
     )
-    if read.status == DocumentReadStatus.DONE.value:
+    if read.status == DocumentReadStatus.DONE.value and ocr_handler.wants_ocr(
+        db, document
+    ):
         extraction = extracted_values(read)
         db.add(
             OcrResult(
                 document_id=document.id,
                 document_version=1,
-                task_id=read.task_id,
+                # No task: the read's task is not this document's (like a
+                # result written by a person). Keeps tasks free to clean up.
+                task_id=None,
                 status="completed",
                 provider=read.provider or "unknown",
                 provider_version=read.provider_version or "unknown",
@@ -328,12 +337,13 @@ def attach(db: Session, read: DocumentRead, customer: Customer, actor: User) -> 
                 ),
             )
         )
-        if document_service.document_needs_check(db, document):
-            # Read already: it waits for a person's check, like any upload
-            # whose OCR finished.
-            document.status = DocumentStatus.NEEDS_REVIEW.value
+        # Read already, as a normal upload's OCR would have: it waits for a
+        # person's check.
+        document.status = DocumentStatus.NEEDS_REVIEW.value
     else:
-        # Not read (yet, or it failed): the normal document OCR takes over.
+        # Exactly as a normal upload: queued for the document OCR if a
+        # normal upload would be (status 'processing'), otherwise it stays
+        # 'uploaded' (no OCR wanted, e.g. a type that needs no check).
         document_service.queue_ocr(db, document, actor)
     read.consumed_at = db.scalar(select(func.clock_timestamp()))
     read.customer_id = customer.id

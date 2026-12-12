@@ -2,12 +2,16 @@
 first, filling a new customer from an Aadhaar/PAN read, birthdays with a
 WhatsApp greeting, and the payments list fields. Fake data only."""
 
+import importlib.util
 import json
 from datetime import date, timedelta
+from pathlib import Path
 from urllib.parse import quote
 
 import pytest
-from sqlalchemy import func, select, update
+from alembic.operations import Operations
+from alembic.runtime.migration import MigrationContext
+from sqlalchemy import func, select, text, update
 
 from app.models import (
     AuditLog,
@@ -928,3 +932,111 @@ def test_payment_and_receipt_lists_carry_service_and_balance(
         "Income Certificate",
         "60.00",
     )
+
+
+# ---------- review follow-ups ----------
+
+
+def test_attached_reads_end_like_a_normal_upload(client, db_session, id_types):
+    """Review N-4: a type that needs no check is not read on a normal
+    upload, so an attached read of it stays 'uploaded' with no result."""
+    id_types["aadhaar"].needs_verification = False
+    db_session.flush()
+    read_id = read_done(client, db_session)
+    customer = client.post(
+        CUSTOMERS, json={"name": "No Check", "document_read_id": read_id}
+    ).json()["customer"]
+    document = db_session.scalar(
+        select(Document).where(Document.customer_id == customer["id"])
+    )
+    assert document.status == "uploaded"
+    assert (
+        db_session.scalar(select(OcrResult).where(OcrResult.document_id == document.id))
+        is None
+    )
+    assert (
+        db_session.scalar(
+            select(func.count())
+            .select_from(BackgroundTask)
+            .where(BackgroundTask.task_type == "document_ocr")
+        )
+        == 0
+    )
+
+
+def test_attached_result_names_no_task(client, db_session, id_types):
+    """Review S-1: the read's task is not copied onto the document's result."""
+    read_id = read_done(client, db_session)
+    customer = client.post(
+        CUSTOMERS, json={"name": "Task Free", "document_read_id": read_id}
+    ).json()["customer"]
+    result = db_session.scalar(
+        select(OcrResult)
+        .join(Document, Document.id == OcrResult.document_id)
+        .where(Document.customer_id == customer["id"])
+    )
+    assert result.task_id is None
+
+
+def test_a_day_without_birthdays_is_not_claimed(db_session, make_customer, admin_user):
+    """Review N-7: nothing to announce does not use up the day."""
+    assert birthday_service.run_daily(db_session) == 0
+    today = business_today(db_session)
+    try:
+        dob = today.replace(year=1985)
+    except ValueError:
+        dob = date(1984, 2, 29)
+    born(make_customer, db_session, "Added Later", dob)
+    assert birthday_service.run_daily(db_session) >= 1
+    assert birthday_service.run_daily(db_session) == 0
+
+
+MIGRATION = (
+    Path(__file__).resolve().parents[1]
+    / "migrations"
+    / "versions"
+    / "c7d8e9f0a1b2_customers_phase2.py"
+)
+
+
+def test_migration_downgrades_with_attached_reads_and_upgrades_again(
+    client, db_session, id_types
+):
+    """Review S-1: downgrade works even when a result names a read's task
+    (as results attached before the fix did)."""
+    spec = importlib.util.spec_from_file_location("customers_phase2", MIGRATION)
+    migration = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(migration)
+
+    read_id = read_done(client, db_session)
+    customer = client.post(
+        CUSTOMERS, json={"name": "Before Downgrade", "document_read_id": read_id}
+    ).json()["customer"]
+    task_id = db_session.get(DocumentRead, read_id).task_id
+    db_session.execute(
+        update(OcrResult)
+        .where(
+            OcrResult.document_id.in_(
+                select(Document.id).where(Document.customer_id == customer["id"])
+            )
+        )
+        .values(task_id=task_id)
+    )
+    db_session.flush()
+    connection = db_session.connection()
+    # Inside this test's transaction (rolled back afterwards).
+    with Operations.context(MigrationContext.configure(connection)):
+        migration.downgrade()
+    assert (
+        connection.execute(text("SELECT to_regclass('document_reads')")).scalar()
+        is None
+    )
+    assert (
+        connection.execute(
+            text("SELECT count(*) FROM background_tasks WHERE id = :t"), {"t": task_id}
+        ).scalar()
+        == 0
+    )
+    with Operations.context(MigrationContext.configure(connection)):
+        migration.upgrade()
+    assert connection.execute(text("SELECT to_regclass('document_reads')")).scalar()

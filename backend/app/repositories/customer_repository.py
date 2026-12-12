@@ -14,7 +14,11 @@ def visits_subquery(customer_ids: list[int] | None = None) -> Subquery:
 
     visit_count: jobs created in the last 365 days; last_visit_at: the
     latest job's creation time. Cancelled jobs count for neither. Uses the
-    jobs(customer_id, created_at) index."""
+    jobs(customer_id, created_at) index.
+
+    Intentionally NOT limited to the viewer's jobs (owner decision, 13 Dec
+    2026; review S-2): a visit is the customer's visit to the office,
+    whoever served them. Unlike balance_due, which follows job access."""
     since = func.now() - func.make_interval(0, 0, 0, VISIT_WINDOW_DAYS)
     stmt = select(
         Job.customer_id.label("customer_id"),

@@ -163,8 +163,21 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-    """Unused reads' files are left in storage (the daily file check can find
-    them); notifications and tasks of the new kinds are removed."""
+    """Notifications and tasks of the new kinds are removed.
+
+    Limitation: the encrypted files of reads not yet used (at most a day's
+    worth, Aadhaar/PAN images) are NOT deleted from document storage: a
+    migration has no safe access to storage, and deleting files before the
+    transaction commits could lose them if the downgrade rolls back. Nothing
+    finds them afterwards; let unused reads expire (24 hours, with a worker
+    running) before downgrading, or remove them by hand.
+    """
+    # Results attached from a read may name the read's task (before review
+    # S-1 the task id was copied); clear them before the tasks go.
+    op.execute(
+        "UPDATE ocr_results SET task_id = NULL WHERE task_id IN "
+        "(SELECT id FROM background_tasks WHERE task_type = 'document_read_ocr')"
+    )
     op.drop_index("ix_document_reads_task_id", table_name="document_reads")
     op.drop_index("ix_document_reads_uploaded_by", table_name="document_reads")
     op.drop_index("ix_document_reads_created_at", table_name="document_reads")
