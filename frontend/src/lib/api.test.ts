@@ -98,7 +98,7 @@ describe('api client', () => {
   it('409 keeps the parsed body and narrows to the duplicate conflict', async () => {
     const body = {
       detail: 'This customer may already exist.',
-      possible_duplicates: [{ id: 7, name: 'Ravi Kumar', phone_masked: 'XXXXXX3210', created_at: '2026-11-01T00:00:00Z' }],
+      possible_duplicates: [{ id: 7, name: 'Ravi Kumar', phone_masked: '9876543210', created_at: '2026-11-01T00:00:00Z' }],
     }
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse(409, body)))
     const err = (await api

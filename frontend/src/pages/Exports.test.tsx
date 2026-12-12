@@ -23,11 +23,11 @@ afterEach(() => spies.splice(0).forEach((s) => s.mockRestore()))
 const base = { 'GET /api/v1/auth/me': employeeUser }
 
 describe('requesting an export', () => {
-  it('shows the masking and limits, and employees can use it', async () => {
+  it('shows the limits (nothing is masked), and employees can use it', async () => {
     stubFetch({ ...base, 'GET /api/v1/exports': page([]) })
     renderApp('/reports')
     expect(await screen.findByRole('heading', { name: 'Exports' })).toBeTruthy()
-    expect(screen.getByText(/Aadhaar, PAN, chassis and engine numbers are masked/)).toBeTruthy()
+    expect(screen.queryByText(/masked/i)).toBeNull()
     expect(screen.getByText(/3 exports waiting at a time, 20 a day, 50,000 rows each/)).toBeTruthy()
     expect(screen.getByText(/kept for 24 hours/)).toBeTruthy()
     expect(await screen.findByText('You have not asked for any exports yet.')).toBeTruthy()

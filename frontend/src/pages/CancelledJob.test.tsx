@@ -131,7 +131,7 @@ describe('cancelled job is read-only', () => {
         print_count: 0,
         amount_in_words: 'Rupees Four Hundred Only',
         snapshot: {
-          customer: { id: 7, name: 'Ravi Kumar', phone: 'XXXXXX3210' },
+          customer: { id: 7, name: 'Ravi Kumar', phone: '9876543210' },
           job: { id: 21, job_number: 'J-0021', title: 'RC renewal', service_name: 'RC renewal' },
           fees: [{ fee_type: 'service', description: 'Service charge', amount: '1000.00' }],
           fees_total: '1000.00',

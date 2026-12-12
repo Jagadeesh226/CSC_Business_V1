@@ -1,9 +1,8 @@
-import { useCallback, useId, useState, type FormEvent } from 'react'
+import { useId, useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ApiError, api } from '../lib/api'
 import { invalidateDocument } from '../lib/documents'
-import { useReveal } from '../lib/hooks'
 import type { DocumentDetail, IntakeRead } from '../lib/types'
 import { ErrorNotice, Loading } from './Status'
 
@@ -33,11 +32,6 @@ const STATUS_TEXT: Record<string, string> = {
   resolved: 'A person checked these vehicle details.',
 }
 
-function intakeMessage(err: unknown): string {
-  if (err instanceof ApiError) return err.detail && err.kind === 'forbidden' ? err.detail : err.message
-  return 'Something went wrong. Please try again.'
-}
-
 /** What OCR read for the vehicle on a registration certificate, and what still needs a person. */
 export function VehicleIntakePanel({ doc, enabled }: { doc: DocumentDetail; enabled: boolean }) {
 
@@ -56,20 +50,12 @@ export function VehicleIntakePanel({ doc, enabled }: { doc: DocumentDetail; enab
     retry: false,
   })
 
-  const fetchFull = useCallback(
-    () =>
-      api.get('/api/v1/documents/{document_id}/vehicle-intake', { params: { document_id: doc.id }, query: { reveal: true } }),
-    [doc.id],
-  )
-  const full = useReveal(fetchFull)
-  const revealed = full.data !== null
-
   if (!enabled) return null
   if (intake.isPending) return <Loading label="Loading vehicle details..." />
   if (intake.isError) return <ErrorNotice error={intake.error} onRetry={() => void intake.refetch()} />
   if (!intake.data) return null
 
-  const shown = full.data ?? intake.data
+  const shown = intake.data
   // A rejected or archived document must not change the vehicle.
   const unusable = !!doc.archived_at || doc.status === 'rejected'
   const canResolve = !doc.archived_at && (doc.status === 'needs_review' || doc.status === 'verified')
@@ -86,50 +72,23 @@ export function VehicleIntakePanel({ doc, enabled }: { doc: DocumentDetail; enab
           Vehicle: <Link to={`/vehicles/${shown.vehicle.id}`}>{shown.vehicle.registration_number}</Link>
         </p>
       )}
-      {unusable ? null : shown.values_masked ? (
-        <p>
-          <button type="button" className="btn" disabled={full.pending} onClick={() => void full.reveal()}>
-            {full.pending ? 'Revealing...' : 'Reveal chassis and engine numbers'}
-          </button>{' '}
-          <span className="hint">Recorded in the audit log.</span>
-        </p>
-      ) : (
-        revealed && (
-          <p>
-            <button type="button" className="btn" onClick={full.hide}>
-              Hide numbers
-            </button>
-          </p>
-        )
-      )}
-      {full.error != null && (
-        <p role="alert" className="field-error">
-          {intakeMessage(full.error)}
-        </p>
-      )}
       {(shown.status === 'needs_check' || shown.status === 'conflict') && canResolve && (
         <IntakeResolveForm
-          key={`${shown.document_version}-${shown.values_masked}`}
+          key={shown.document_version}
           doc={doc}
           intake={shown}
-          // The full numbers on screen are out of date now: back to the masked reading.
-          onResolved={full.hide}
         />
       )}
     </section>
   )
 }
 
-function IntakeResolveForm({ doc, intake, onResolved }: { doc: DocumentDetail; intake: IntakeRead; onResolved: () => void }) {
+function IntakeResolveForm({ doc, intake }: { doc: DocumentDetail; intake: IntakeRead }) {
   const qc = useQueryClient()
   const id = useId()
   const [values, setValues] = useState<Record<string, string>>(() =>
     Object.fromEntries(
-      intake.check_fields.map((c) => [
-        c.key,
-        // Masked numbers cannot be edited from their mask: start empty.
-        intake.values_masked && (c.key === 'chassis_number' || c.key === 'engine_number') ? '' : (c.read_value ?? ''),
-      ]),
+      intake.check_fields.map((c) => [c.key, c.read_value ?? '']),
     ),
   )
   const [accept, setAccept] = useState(false)
@@ -150,7 +109,6 @@ function IntakeResolveForm({ doc, intake, onResolved }: { doc: DocumentDetail; i
     },
     onSuccess: async (res) => {
       qc.setQueryData(['document', doc.id, 'intake'], res)
-      onResolved()
       await Promise.all([invalidateDocument(qc, doc), qc.invalidateQueries({ queryKey: ['vehicles'] })])
     },
   })

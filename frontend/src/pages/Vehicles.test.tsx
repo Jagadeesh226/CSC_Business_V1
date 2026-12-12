@@ -21,31 +21,18 @@ function urls(fn: ReturnType<typeof stubFetch>, method: string, path: string): U
 describe('vehicle list', () => {
   const list = (items = [makeVehicle()], extra: Record<string, unknown> = {}) => page(items, { page_size: 20, ...extra })
 
-  it('lists vehicles with masked numbers, links to the vehicle and the customer', async () => {
+  it('lists vehicles with the full chassis and engine numbers, links to the vehicle and the customer', async () => {
     stubFetch({ 'GET /api/v1/auth/me': employeeUser, 'GET /api/v1/vehicles': list() })
     renderApp('/vehicles')
     const row = (await screen.findByRole('link', { name: 'KA01AB1234' })).closest('tr') as HTMLElement
     expect(screen.getByRole('link', { name: 'KA01AB1234' }).getAttribute('href')).toBe('/vehicles/5')
     expect(within(row).getByRole('link', { name: 'Ravi Kumar' }).getAttribute('href')).toBe('/customers/7')
-    expect(within(row).getByText('****4321')).toBeTruthy()
-    expect(within(row).getByText('****8765')).toBeTruthy()
+    expect(within(row).getByText('MA3EXAMPLE654321')).toBeTruthy()
+    expect(within(row).getByText('ENG998877')).toBeTruthy()
     expect(within(row).getByText(/Insurance: 20-12-2026/)).toBeTruthy()
-    // a list never offers to reveal
+    // nothing to reveal and nothing described as masked
     expect(screen.queryByRole('button', { name: /Reveal/ })).toBeNull()
-  })
-
-  it('masks a number in the list even if the server sent it in full', async () => {
-    stubFetch({
-      'GET /api/v1/auth/me': adminUser,
-      'GET /api/v1/vehicles': list([makeVehicle({ chassis_number: 'MA3EXAMPLE654321', engine_number: 'ENG998877', identifiers_masked: false })]),
-      'GET /api/v1/users': page([adminUser, employeeUser]),
-    })
-    renderApp('/vehicles')
-    await screen.findByRole('link', { name: 'KA01AB1234' })
-    expect(screen.getByText('****4321')).toBeTruthy()
-    expect(screen.getByText('****8877')).toBeTruthy()
-    expect(screen.queryByText(/MA3EXAMPLE654321/)).toBeNull()
-    expect(screen.queryByText(/ENG998877/)).toBeNull()
+    expect(document.body.textContent).not.toMatch(/masked/i)
   })
 
   it('sends filters and paging, keeps them in the URL, and keeps the typed search out of it', async () => {

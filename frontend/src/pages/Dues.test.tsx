@@ -21,7 +21,7 @@ const dueJob = {
   paid: '200.00',
   balance: '250.00',
 }
-const dueCustomer = { id: 7, name: 'Ravi Kumar', phone_masked: '******3210', total_due: '250.00', job_count: 1, jobs: [dueJob] }
+const dueCustomer = { id: 7, name: 'Ravi Kumar', phone_masked: '9876543210', total_due: '250.00', job_count: 1, jobs: [dueJob] }
 const dues = (items: unknown[], extra: Record<string, unknown> = {}) => ({
   items,
   total: items.length,
@@ -33,7 +33,7 @@ const dues = (items: unknown[], extra: Record<string, unknown> = {}) => ({
   ...extra,
 })
 const cellsOf = (row: HTMLElement) => within(row).getAllByRole('cell').map((c) => c.textContent)
-const owing = { ...customerSummary, phone_masked: '******3210', balance_due: '250.00' }
+const owing = { ...customerSummary, phone_masked: '9876543210', balance_due: '250.00' }
 const clear = { ...customerSummary, id: 8, name: 'Meena Devi', balance_due: '0.00' }
 
 describe('pending payments on the customers page', () => {
@@ -59,7 +59,7 @@ describe('pending payments on the customers page', () => {
     const dialog = await screen.findByRole('dialog', { name: 'Pending payments' })
     const section = await within(dialog).findByRole('region', { name: 'Pending payment: Ravi Kumar' })
     expect(within(section).getByRole('link', { name: 'Ravi Kumar' }).getAttribute('href')).toBe('/customers/7')
-    expect(within(section).getByText('******3210', { exact: false })).toBeTruthy()
+    expect(within(section).getByText('9876543210', { exact: false })).toBeTruthy()
     expect(within(section).getByRole('link', { name: 'JOB-0021' }).getAttribute('href')).toBe('/jobs/21')
     const row = within(section).getByRole('row', { name: /JOB-0021/ })
     expect(cellsOf(row)).toEqual(['JOB-0021', 'RC renewal', '05-12-2026', '₹450.00', '₹200.00', '₹250.00'])

@@ -1,8 +1,7 @@
-import { useCallback, useId, useMemo, useState, type FormEvent } from 'react'
+import { useId, useMemo, useState, type FormEvent } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ApiError, api, type PostBody } from '../lib/api'
 import { invalidateDocument, reviewErrorMessage } from '../lib/documents'
-import { useReveal } from '../lib/hooks'
 import type { Customer, CustomerField, DocumentDetail, OcrField, OcrRead } from '../lib/types'
 import { Empty } from './Status'
 import { UnsavedWarning } from './UnsavedWarning'
@@ -60,27 +59,7 @@ export function OcrReviewForm({
   const [formError, setFormError] = useState('')
   const [checking, setChecking] = useState(false)
 
-  // Sensitive values are fetched on request (audited by the server) and dropped when leaving.
-  const fetchRevealed = useCallback(
-    () => api.get('/api/v1/documents/{document_id}/ocr', { params: { document_id: doc.id }, query: { reveal: true } }),
-    [doc.id],
-  )
-  const dropSensitiveEdits = useCallback(() => {
-    // Edits made next to a revealed value go with it. A value the person typed into a field
-    // that was never hidden (nothing read, nothing masked) is theirs and stays.
-    setEdits((prev) => {
-      const next = { ...prev }
-      for (const f of ocr.fields) if (f.sensitive && f.masked) delete next[f.key]
-      return next
-    })
-  }, [ocr.fields])
-  const reveal = useReveal(fetchRevealed, dropSensitiveEdits)
-
-  const showing = reveal.data ?? ocr
-  const fields = showing.fields
-  // The reveal box matters only when something is hidden (or was revealed).
-  const hasSensitive = ocr.fields.some((f) => f.sensitive && f.masked) || reveal.data !== null
-  const stillMasked = fields.some((f) => f.masked)
+  const fields = ocr.fields
 
   const customer = useQuery({
     queryKey: ['customer', doc.customer_id],
@@ -89,13 +68,8 @@ export function OcrReviewForm({
 
   const valueOf = (f: OcrField) => edits[f.key] ?? baseValue(f)
 
-  const hide = () => {
-    reveal.hide()
-    dropSensitiveEdits()
-  }
-
   // Customer fields an OCR value could be copied to: plain (not sensitive) fields with a value.
-  const candidates = useMemo(() => fields.filter((f) => !f.sensitive && !f.masked), [fields])
+  const candidates = useMemo(() => fields.filter((f) => !f.sensitive), [fields])
   // Only an exact key (or a well-known alias) is suggested; otherwise the person must choose.
   const defaultSource = (cf: CustomerField): string =>
     candidates.find((f) => f.key === cf || ALIASES[cf].includes(f.key))?.key ?? ''
@@ -124,10 +98,6 @@ export function OcrReviewForm({
     e.preventDefault()
     if (submit.isPending || checking) return
     setFormError('')
-    if (stillMasked) {
-      setFormError('Reveal the hidden values first. Every field has to be confirmed against the document.')
-      return
-    }
     const confirmed: Record<string, string | null> = {}
     for (const f of fields) confirmed[f.key] = valueOf(f).trim() || null
     const entries: { customer_field: CustomerField; ocr_field: string }[] = []
@@ -182,52 +152,16 @@ export function OcrReviewForm({
 
       {fields.length === 0 && <Empty>This document has no fields to check.</Empty>}
 
-      {hasSensitive && (
-        <div className="notice">
-          {stillMasked ? (
-            <>
-              <p style={{ margin: 0 }}>
-                Aadhaar, PAN and similar numbers are hidden. Revealing them is recorded in the audit log.
-              </p>
-              <button
-                type="button"
-                className="btn"
-                style={{ marginTop: 8 }}
-                disabled={reveal.pending}
-                onClick={() => void reveal.reveal()}
-              >
-                {reveal.pending ? 'Revealing...' : 'Reveal hidden values'}
-              </button>
-            </>
-          ) : (
-            <>
-              <p style={{ margin: 0 }}>Hidden values are showing. They are hidden again when you leave this page.</p>
-              <button type="button" className="btn" style={{ marginTop: 8 }} onClick={hide}>
-                Hide values
-              </button>
-            </>
-          )}
-          {reveal.error != null && (
-            <p role="alert" className="field-error" style={{ marginBottom: 0 }}>
-              {reviewErrorMessage(reveal.error)}
-            </p>
-          )}
-        </div>
-      )}
-
       {fields.map((f) => {
         const hintId = `${id}-${f.key}-hint`
-        const locked = f.masked
         const flagText =
           f.flag === 'low_confidence'
             ? `Low confidence${pct(f.confidence)}. Check this against the document.`
             : f.flag === 'missing'
               ? 'Not found on the document. Type it in, or leave it empty if it is not there.'
-              : locked
-                ? 'Hidden. Reveal to see and confirm this value.'
-                : f.confidence !== null
-                  ? `Read with confidence${pct(f.confidence)}.`
-                  : ''
+              : f.confidence !== null
+                ? `Read with confidence${pct(f.confidence)}.`
+                : ''
         const warn = f.flag !== 'ok'
         return (
           <div key={f.key} className={`field${warn ? ' field-flagged' : ''}`}>
@@ -237,8 +171,7 @@ export function OcrReviewForm({
               type="text"
               maxLength={500}
               autoComplete="off"
-              value={locked ? (f.value ?? '') : valueOf(f)}
-              readOnly={locked}
+              value={valueOf(f)}
               aria-describedby={flagText ? hintId : undefined}
               onChange={(e) => setEdits((prev) => ({ ...prev, [f.key]: e.target.value }))}
             />
@@ -252,10 +185,10 @@ export function OcrReviewForm({
         )
       })}
 
-      {reveal.data?.raw_text && (
+      {ocr.raw_text && (
         <details className="section">
           <summary>Text read from the document</summary>
-          <pre className="raw-text">{reveal.data.raw_text}</pre>
+          <pre className="raw-text">{ocr.raw_text}</pre>
         </details>
       )}
 

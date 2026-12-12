@@ -1,4 +1,6 @@
 import { z } from 'zod'
+import { isRealDate } from './people'
+import { todayInIndia } from './format'
 
 const phoneDigits = (v: string) => v.replace(/\D/g, '')
 
@@ -12,5 +14,10 @@ export const customerSchema = z.object({
   email: z.string().trim().refine((v) => v === '' || z.email().safeParse(v).success, 'Enter a valid email address.'),
   address: z.string().trim().max(5000, 'Use 5000 characters or fewer.'),
   notes: z.string().trim().max(5000, 'Use 5000 characters or fewer.'),
+  date_of_birth: z
+    .string()
+    .trim()
+    .refine((v) => v === '' || (isRealDate(v) && v <= todayInIndia()), 'Enter a real date of birth that is not in the future.'),
+  gender: z.enum(['', 'male', 'female', 'other']),
 })
 export type CustomerFormValues = z.infer<typeof customerSchema>

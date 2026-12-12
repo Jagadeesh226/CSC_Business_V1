@@ -18,6 +18,8 @@ const item = {
   customer_name: 'Ravi Kumar',
   amount: '400.00',
   method: 'upi',
+  service_name: 'RC renewal',
+  balance_after: '600.00',
 }
 const cancelledItem = { ...item, id: 62, receipt_number: 'RCP-2026-000002', status: 'cancelled' }
 
@@ -35,7 +37,7 @@ const detail = (over: Record<string, unknown> = {}) => ({
   print_count: 0,
   amount_in_words: 'Rupees Four Hundred Only',
   snapshot: {
-    customer: { id: 7, name: 'Ravi Kumar', phone: 'XXXXXX3210' },
+    customer: { id: 7, name: 'Ravi Kumar', phone: '9876543210' },
     job: { id: 21, job_number: 'J-0021', title: 'RC renewal', service_name: 'RC renewal' },
     fees: [{ fee_type: 'service', description: 'Service charge', amount: '1000.00' }],
     fees_total: '1000.00',
@@ -78,7 +80,15 @@ describe('receipts list', () => {
     expect(within(row).getByText('Cancelled')).toBeTruthy()
     expect(screen.getByRole('link', { name: 'RCP-2026-000001' }).getAttribute('href')).toBe('/receipts/61')
     expect(screen.getAllByText('Ravi Kumar').length).toBe(2)
-    expect(screen.getAllByRole('columnheader').map((h) => h.textContent)).toEqual(['Receipt', 'Job', 'Customer', 'Type', 'Amount', 'Status'])
+    expect(screen.getAllByRole('columnheader').map((h) => h.textContent)).toEqual(['Service', 'Customer', 'Amount', 'Balance', 'Type', 'Status'])
+    // Service, balance and type are what the list is about; receipt number, date and job number are small.
+    const first = screen.getByRole('row', { name: /RCP-2026-000001/ })
+    const cells = within(first).getAllByRole('cell').map((c) => c.textContent)
+    expect(cells[0]).toContain('RC renewal')
+    expect(cells[0]).toContain('RCP-2026-000001')
+    expect(cells[0]).toContain('Job J-0021')
+    expect(cells[3]).toBe('₹600.00')
+    expect(cells[4]).toBe('UPI')
 
     await user.selectOptions(screen.getByLabelText('Type'), 'upi')
     await user.selectOptions(screen.getByLabelText('Status'), 'cancelled')

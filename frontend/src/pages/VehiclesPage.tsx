@@ -5,7 +5,7 @@ import { useMe } from '../auth/useAuth'
 import { api, getFile, type GetQuery } from '../lib/api'
 import { formatDate } from '../lib/format'
 import { KEEP_INPUT, debounceConfig, useDebounced, useTypedText } from '../lib/hooks'
-import { BUCKETS, CATEGORIES, EXPIRY_TYPES, bucketLabel, categoryLabel, daysText, errorText, expiryLabel, maskedForList } from '../lib/vehicles'
+import { BUCKETS, CATEGORIES, EXPIRY_TYPES, bucketLabel, categoryLabel, daysText, errorText, expiryLabel } from '../lib/vehicles'
 import { CustomerPicker, type PickedCustomer } from '../components/CustomerPicker'
 import { Dialog } from '../components/Dialog'
 import { Field } from '../components/Field'
@@ -222,7 +222,7 @@ function VehiclesView() {
         <>
           <div className="table-wrap">
             <table>
-              <caption className="visually-hidden">Vehicles (chassis and engine numbers are masked)</caption>
+              <caption className="visually-hidden">Vehicles</caption>
               <thead>
                 <tr>
                   <th scope="col">Registration</th>
@@ -247,8 +247,8 @@ function VehiclesView() {
                       <Link to={`/customers/${v.customer.id}`}>{v.customer.name}</Link>
                     </td>
                     <td>{v.owner_name ?? '-'}</td>
-                    <td>{maskedForList(v, v.chassis_number)}</td>
-                    <td>{maskedForList(v, v.engine_number)}</td>
+                    <td>{v.chassis_number ?? '-'}</td>
+                    <td>{v.engine_number ?? '-'}</td>
                     <td>{v.assigned_to?.name ?? '-'}</td>
                     <td>
                       {v.expiries.filter((e) => e.valid_until).length === 0
@@ -427,7 +427,7 @@ function DownloadExcel() {
   return (
     <section className="section card" aria-labelledby="xlsx-heading">
       <h2 id="xlsx-heading">Vehicles Excel</h2>
-      <p className="hint">All vehicles you may see, with their validity dates. Chassis, engine and mobile numbers are masked.</p>
+      <p className="hint">All vehicles you may see, with their validity dates.</p>
       <div className="field">
         <label className="check">
           <input type="checkbox" checked={whatsapp} onChange={(e) => setWhatsapp(e.target.checked)} />

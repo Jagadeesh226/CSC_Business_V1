@@ -5,8 +5,11 @@ import { useMe } from '../auth/useAuth'
 import { ApiError, api } from '../lib/api'
 import { documentStatusText, reviewPath, uploadDocument } from '../lib/documents'
 import { ACCEPT, validateUpload } from '../lib/files'
-import { formatDate, formatDateTime, formatMoney } from '../lib/format'
+import { formatDate, formatDateTime, formatMoney, todayInIndia } from '../lib/format'
 import { expiryLabel } from '../lib/vehicles'
+import { genderLabel, ageOn } from '../lib/people'
+import { whatsAppUrlFor } from '../lib/whatsapp'
+import { WhatsAppLink } from '../components/WhatsAppLink'
 import { CustomerEdit } from '../components/CustomerEdit'
 import { CustomerDueJobs } from '../components/DueJobs'
 import { DocumentActions } from '../components/DocumentActions'
@@ -99,8 +102,22 @@ export function CustomerDetailPage() {
             <dt>Mobile number</dt>
             <dd>{c.phone ?? '-'}</dd>
           </div>
+          <div>
+            <dt>Visits</dt>
+            <dd>
+              {c.visit_count}
+              {c.last_visit_at && <span className="hint"> (last visit {formatDate(c.last_visit_at)})</span>}
+            </dd>
+          </div>
         </dl>
         <div className="actions">
+          <WhatsAppLink
+            link={whatsAppUrlFor(c.phone)}
+            subject={c.name}
+            text="WhatsApp"
+            className="btn btn-whatsapp"
+            noLinkText="No WhatsApp link: no valid Indian mobile number."
+          />
           <Link className="btn btn-primary" to={`/jobs/new?customer_id=${c.id}`}>
             New job for this customer
           </Link>
@@ -166,6 +183,19 @@ function Overview({ customerId }: { customerId: number }) {
         <div>
           <dt>Email</dt>
           <dd>{c.email ?? '-'}</dd>
+        </div>
+        <div>
+          <dt>Date of birth</dt>
+          <dd>
+            {c.date_of_birth ? formatDate(c.date_of_birth) : '-'}
+            {c.date_of_birth && ageOn(c.date_of_birth, todayInIndia()) !== null && (
+              <span className="hint"> (age {ageOn(c.date_of_birth, todayInIndia())})</span>
+            )}
+          </dd>
+        </div>
+        <div>
+          <dt>Gender</dt>
+          <dd>{genderLabel(c.gender)}</dd>
         </div>
         <div>
           <dt>Address</dt>
