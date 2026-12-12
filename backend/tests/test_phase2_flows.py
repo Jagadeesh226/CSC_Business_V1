@@ -81,10 +81,11 @@ def test_new_customer_from_counter_to_submission(
     ]
     assert queue[0]["flagged_fields"] == 1  # the address was hard to read
 
-    # 5. The review screen: the Aadhaar number is masked until revealed.
+    # 5. The review screen shows the Aadhaar number in full (owner
+    #    decision, 12 Dec 2026: nothing masked).
     ocr = employee.get(f"{API}/documents/{aadhaar['id']}/ocr").json()
     number = next(f for f in ocr["fields"] if f["key"] == "aadhaar_number")
-    assert number["value"] == "**** **** 9012"
+    assert number["value"] == "1234 5678 9012"
     revealed = employee.get(
         f"{API}/documents/{aadhaar['id']}/ocr", params={"reveal": "true"}
     ).json()

@@ -11,7 +11,6 @@ import math
 
 from sqlalchemy.orm import Session
 
-from app.core.masking import mask_phone
 from app.models import Customer, User
 from app.repositories import customer_repository, dues_repository
 from app.schemas.dues import CustomerDues, DueJob, DuesListResponse
@@ -76,7 +75,7 @@ def list_dues(
             CustomerDues(
                 id=customer.id,
                 name=customer.name,
-                phone_masked=mask_phone(customer.phone),
+                phone_masked=customer.phone,
                 total_due=customer_total.quantize(ZERO),
                 job_count=job_count,
                 jobs=jobs.get(customer.id, []),

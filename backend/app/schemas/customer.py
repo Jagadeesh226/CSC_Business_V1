@@ -1,13 +1,16 @@
 import re
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal
-from typing import Annotated
+from enum import StrEnum
+from typing import Annotated, Literal
+from zoneinfo import ZoneInfo
 
 from pydantic import (
     AfterValidator,
     BaseModel,
     ConfigDict,
     EmailStr,
+    Field,
     StringConstraints,
     model_validator,
 )
@@ -33,6 +36,31 @@ def _check_phone(value: str) -> str:
 Phone = Annotated[str, StringConstraints(max_length=30), AfterValidator(_check_phone)]
 
 
+class Gender(StrEnum):
+    MALE = "male"
+    FEMALE = "female"
+    OTHER = "other"
+
+
+EARLIEST_BIRTH_DATE = date(1900, 1, 1)
+
+
+def _check_birth_date(value: date) -> date:
+    # "Today" in the centre's calendar (Asia/Kolkata), as everywhere else.
+    today = datetime.now(ZoneInfo("Asia/Kolkata")).date()
+    if value > today:
+        raise ValueError("The date of birth cannot be in the future.")
+    if value < EARLIEST_BIRTH_DATE:
+        raise ValueError("The date of birth cannot be before 1900-01-01.")
+    return value
+
+
+BirthDate = Annotated[date, AfterValidator(_check_birth_date)]
+# An id of POST /document-reads (integer, like every resource id).
+DocumentReadId = Annotated[int, Field(gt=0, le=2**31 - 1)]
+CustomerSort = Literal["regular", "name", "recent"]
+
+
 class CustomerCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -41,6 +69,14 @@ class CustomerCreate(BaseModel):
     email: EmailStr | None = None
     address: Notes | None = None
     notes: Notes | None = None
+    date_of_birth: BirthDate | None = None
+    gender: Gender | None = None
+    # Optional: an Aadhaar or PAN read with POST /document-reads before the
+    # customer existed. It becomes this customer's document of that type, in
+    # the same transaction, with its OCR result attached; a read is used
+    # once (409 if already used, 404 if not yours). Only the values sent in
+    # this request are saved: nothing is copied from the reading.
+    document_read_id: DocumentReadId | None = None
     # Owner decision (2026-11-29): a customer that may already exist (same
     # name, or same last 10 digits of the phone) is not created; the
     # request is refused with 409 and the matches. Send true to create it
@@ -58,6 +94,8 @@ class CustomerUpdate(BaseModel):
     email: EmailStr | None = None
     address: Notes | None = None
     notes: Notes | None = None
+    date_of_birth: BirthDate | None = None
+    gender: Gender | None = None
 
     @model_validator(mode="after")
     def name_not_null(self) -> "CustomerUpdate":
@@ -77,7 +115,15 @@ class CustomerRead(BaseModel):
     email: str | None
     address: str | None
     notes: str | None
+    # Optional so older clients' schemas stay valid; always returned.
+    date_of_birth: date | None = None
+    gender: Gender | None = None
     created_at: datetime
+    # Jobs created for this customer in the last 365 days (cancelled jobs
+    # not counted), and when the latest job (any status except cancelled)
+    # was created. Always returned.
+    visit_count: int = 0
+    last_visit_at: datetime | None = None
     # Money still owed on this customer's jobs that the viewer may see
     # (all jobs for admins, actively assigned jobs for employees); cancelled
     # jobs and overpaid jobs are not counted. Always returned; optional only
@@ -86,12 +132,21 @@ class CustomerRead(BaseModel):
 
 
 class CustomerSummary(BaseModel):
-    """List and search results: the phone number is masked."""
+    """List and search results.
+
+    Owner decision (12 Dec 2026): nothing is masked. ``phone_masked`` is
+    kept for older clients and now holds the full number, same as
+    ``phone``."""
 
     id: int
     name: str
     phone_masked: str | None
+    # Always returned; optional only so older clients' schemas stay valid.
+    phone: str | None = None
     created_at: datetime
+    # See CustomerRead. Always returned.
+    visit_count: int = 0
+    last_visit_at: datetime | None = None
     # Money still owed on this customer's jobs that the viewer may see
     # (all jobs for admins, actively assigned jobs for employees); cancelled
     # jobs and overpaid jobs are not counted. Always returned; optional only

@@ -228,7 +228,7 @@ def link_document(
     response_model=OcrRead,
     responses={
         **NOT_FOUND,
-        403: {"model": ErrorResponse, "description": "Reveal needs review rights"},
+        403: {"model": ErrorResponse, "description": "Not allowed"},
     },
 )
 def get_ocr(
@@ -237,7 +237,10 @@ def get_ocr(
     db: DbSession,
     reveal: Annotated[
         bool,
-        Query(description="Show sensitive values and raw text (audited)"),
+        Query(
+            description="Kept for older clients: values and raw text are always "
+            "shown in full (owner decision, 12 Dec 2026); recorded in the audit"
+        ),
     ] = False,
 ) -> OcrRead:
     return ocr_service.get_ocr(db, document_id, user, reveal)

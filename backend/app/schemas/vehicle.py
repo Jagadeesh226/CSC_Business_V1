@@ -55,7 +55,7 @@ def clean_registration(value: str) -> str:
 
 def clean_identifier(value: str) -> str:
     key = normalize(value)
-    # At least 6, so the masked form ("****" + last 4) never shows it whole.
+    # At least 6 (kept from when lists showed only the last 4).
     if not 6 <= len(key) <= 25:
         raise ValueError("Use 6 to 25 letters and digits.")
     return key
@@ -144,10 +144,10 @@ class VehicleRead(BaseModel):
     registration_number: str
     category: VehicleCategory
     owner_name: str | None
-    # Masked ("****1234") unless revealed by someone allowed to.
+    # Full numbers (owner decision, 12 Dec 2026: nothing is masked).
     chassis_number: str | None
     engine_number: str | None
-    identifiers_masked: bool
+    identifiers_masked: bool  # always false now; kept for older clients
     assigned_to: AssigneeRef | None
     contact_phone: str | None
     contact_phone_source: ValueSource | None

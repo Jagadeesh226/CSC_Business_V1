@@ -60,6 +60,7 @@ from app.services.integration.ocr_fields import (
     UNCERTAIN,
     Line,
     canonical_type,
+    normalize_gender,
     read_fields,
     reading_order,
 )
@@ -416,7 +417,10 @@ def cap_qr_on_mismatch(found: dict, qr) -> dict:
     out = dict(found)
     for key in QR_KEYS:
         value, confidence = out.get(key, (None, None))
-        if value is not None and value == getattr(qr, key, None):
+        from_qr = getattr(qr, key, None)
+        if key == "gender":
+            from_qr = normalize_gender(from_qr)
+        if value is not None and value == from_qr:
             out[key] = (value, round(min(confidence, MISMATCH), 3))
     return out
 

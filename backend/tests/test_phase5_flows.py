@@ -216,7 +216,8 @@ def test_a_day_of_work_reaches_the_right_person_once(
     headers = [c.value for c in ws[1]]
     [row] = [dict(zip(headers, r, strict=True)) for r in ws.iter_rows(min_row=2)]
     assert row["Job no."].value == job["job_number"]
-    assert row["Mobile"].value == "******3210"
+    # In full (owner decision, 12 Dec 2026: nothing masked, exports too).
+    assert row["Mobile"].value == "9876543210"
     assert all(c.value != "Suresh Nair" for c in row.values())
     assert kinds(desk.c) == ["job_assigned"]  # downloaded: settled
     # Nobody else can fetch her file.

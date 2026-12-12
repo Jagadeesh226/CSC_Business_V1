@@ -63,7 +63,9 @@ def test_a_possible_duplicate_is_not_created(client, db_session):
     body = same_phone.json()
     assert body["detail"].startswith("This customer may already exist.")
     assert [d["id"] for d in body["possible_duplicates"]] == [first["id"]]
-    assert body["possible_duplicates"][0]["phone_masked"] == "********3210"
+    # Owner decision (12 Dec 2026): nothing masked.
+    assert body["possible_duplicates"][0]["phone_masked"] == "+91 98765 43210"
+    assert body["possible_duplicates"][0]["phone"] == "+91 98765 43210"
 
     same_name = client.post(CUSTOMERS, json={"name": "ravi kumar"})
     assert same_name.status_code == 409
@@ -147,12 +149,13 @@ def test_get_customer_not_found(client):
     assert client.get(f"{CUSTOMERS}/{2**31}").status_code == 422
 
 
-def test_list_masks_phone_numbers(client):
+def test_list_shows_full_phone_numbers(client):
+    """Owner decision (12 Dec 2026): nothing is masked. ``phone_masked`` keeps
+    its name for older clients and holds the full number, like ``phone``."""
     client.post(CUSTOMERS, json=RAVI)
     item = client.get(CUSTOMERS).json()["items"][0]
-    assert item["phone_masked"] == "********3210"
-    assert "phone" not in item
-    assert "43210" not in json.dumps(item)
+    assert item["phone_masked"] == "+91 98765 43210"
+    assert item["phone"] == "+91 98765 43210"
 
 
 def test_search_by_name_and_phone_digits(client):
