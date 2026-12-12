@@ -160,3 +160,22 @@ bash scripts/check.sh frontend
 
 Not run: Playwright e2e (`frontend/e2e/counter-flow.spec.ts`). It needs the full backend stack and e2e accounts. The e2e findings above
 (S-7) come from reading the spec.
+
+## Resolution (12 Dec 2026)
+
+All findings were fixed in 036c3e5 on `feat/frontend-simple-top-nav`:
+
+| Finding | Fix |
+|---|---|
+| B-1 | Text without digits prefills Name (new `initialName` on CustomerForm); digits still prefill Mobile. Test added. |
+| S-1 | Picker input is a plain search box (no numeric keypad). |
+| S-2 | ClickableRow ignores clicks outside the row in the DOM (portals). Tests added. |
+| S-3 | Receipts list shows the Job column again. |
+| S-4 | More menu closes when focus leaves it. |
+| S-5 | Arrow has empty alt text in CSS `content`. |
+| S-6 | Toast is aria-hidden; the outcome message is the one announcement. |
+| S-7 | e2e opens More before asserting employees have no Users link. |
+| N-2, N-5, N-7, N-8 | More highlighted on its pages; page called "Payments", filter "Type"; double-click no longer opens the row; 4-digit hint restored (backend still requires 4 digits), unused `--nav-width` removed. |
+| N-1, N-3, N-4, N-6 | Left as notes. |
+
+Checks after the fixes: `bash scripts/check.sh frontend` passed (588 tests); `bash scripts/check.sh e2e` passed; trial site rebuilt from the branch and checked in Chromium (top bar, More menu, row click to customer and receipt, title to Home, 390 px width), no page errors.
