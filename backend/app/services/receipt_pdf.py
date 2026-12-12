@@ -3,7 +3,8 @@
 Everything printed comes from the receipt's frozen snapshot, so a reprint
 shows exactly what the customer was first given. Every print after the
 first says DUPLICATE COPY; a cancelled receipt says CANCELLED with the
-reason. No identity numbers are ever printed and the phone is masked.
+reason. No identity numbers are printed; the phone is printed as frozen
+in the snapshot (in full since 12 Dec 2026, owner decision).
 
 Fonts: the built-in Helvetica covers English (Latin-1). For names in other
 scripts set RECEIPT_FONT_PATH to a Unicode TTF; without it, characters the

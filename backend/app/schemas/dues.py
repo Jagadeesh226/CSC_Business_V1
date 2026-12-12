@@ -25,7 +25,8 @@ class DueJob(BaseModel):
 class CustomerDues(BaseModel):
     id: int
     name: str
-    # Masked, as in the customer list.
+    # Kept for older clients: now the full number, as in the customer list
+    # (owner decision, 12 Dec 2026: nothing masked).
     phone_masked: str | None
     total_due: Decimal
     job_count: int

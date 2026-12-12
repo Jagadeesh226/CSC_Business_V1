@@ -106,7 +106,8 @@ def test_the_owners_example(client, make_customer, new_job):
         item["phone_masked"]
         == client.get(f"{API}/customers").json()["items"][0]["phone_masked"]
     )
-    assert "9811122233" not in str(item)
+    # Owner decision (12 Dec 2026): nothing masked; the field keeps its name.
+    assert item["phone_masked"] == "9811122233"
     assert (item["total_due"], item["job_count"]) == ("250.00", 1)
     [due] = item["jobs"]
     assert due["id"] == job["id"]

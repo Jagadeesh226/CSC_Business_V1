@@ -1,8 +1,43 @@
-from sqlalchemy import ColumnElement, exists, func, literal, or_, select
+from datetime import datetime
+
+from sqlalchemy import ColumnElement, Subquery, exists, func, literal, or_, select
 from sqlalchemy.orm import Session
 
-from app.models import Customer, Vehicle
+from app.models import Customer, Job, Vehicle
 from app.repositories import vehicle_repository
+
+VISIT_WINDOW_DAYS = 365
+
+
+def visits_subquery(customer_ids: list[int] | None = None) -> Subquery:
+    """Per customer with jobs: (customer_id, visit_count, last_visit_at).
+
+    visit_count: jobs created in the last 365 days; last_visit_at: the
+    latest job's creation time. Cancelled jobs count for neither. Uses the
+    jobs(customer_id, created_at) index."""
+    since = func.now() - func.make_interval(0, 0, 0, VISIT_WINDOW_DAYS)
+    stmt = select(
+        Job.customer_id.label("customer_id"),
+        func.count(Job.id).filter(Job.created_at >= since).label("visit_count"),
+        func.max(Job.created_at).label("last_visit_at"),
+    ).where(Job.status != "cancelled")
+    if customer_ids is not None:
+        stmt = stmt.where(Job.customer_id.in_(customer_ids))
+    return stmt.group_by(Job.customer_id).subquery("visits")
+
+
+def visit_stats(
+    db: Session, customer_ids: list[int]
+) -> dict[int, tuple[int, datetime | None]]:
+    """{customer id: (visit_count, last_visit_at)}; customers with no jobs
+    are left out."""
+    if not customer_ids:
+        return {}
+    visits = visits_subquery(customer_ids)
+    return {
+        row.customer_id: (int(row.visit_count), row.last_visit_at)
+        for row in db.execute(select(visits))
+    }
 
 
 def get_customer(db: Session, customer_id: int) -> Customer | None:
@@ -67,7 +102,14 @@ def list_customers(
     phone_digits: str | None,
     registration_key: str | None = None,
     vehicles_visible_to: int | None = None,
-) -> tuple[list[Customer], int]:
+    sort: str = "regular",
+) -> tuple[list[tuple[Customer, int, datetime | None]], int]:
+    """One page of customers with their visit numbers, in one query:
+    [(customer, visit_count, last_visit_at)] and the total.
+
+    Orders: ``regular`` (default) most visits in the last year first, then
+    the latest visit (customers never seen last), name, id; ``name``;
+    ``recent`` newest customer first."""
     conditions = search_conditions(
         name_query=name_query,
         phone_digits=phone_digits,
@@ -75,14 +117,28 @@ def list_customers(
         vehicles_visible_to=vehicles_visible_to,
     )
     total = db.scalar(select(func.count()).select_from(Customer).where(*conditions))
-    customers = db.scalars(
-        select(Customer)
+    visits = visits_subquery()
+    visit_count = func.coalesce(visits.c.visit_count, 0)
+    if sort == "name":
+        order = (Customer.name, Customer.id)
+    elif sort == "recent":
+        order = (Customer.created_at.desc(), Customer.id.desc())
+    else:
+        order = (
+            visit_count.desc(),
+            visits.c.last_visit_at.desc().nulls_last(),
+            Customer.name,
+            Customer.id,
+        )
+    rows = db.execute(
+        select(Customer, visit_count, visits.c.last_visit_at)
+        .outerjoin(visits, visits.c.customer_id == Customer.id)
         .where(*conditions)
-        .order_by(Customer.name, Customer.id)
+        .order_by(*order)
         .offset(offset)
         .limit(limit)
-    )
-    return list(customers), int(total or 0)
+    ).all()
+    return [(c, int(n), last) for c, n, last in rows], int(total or 0)
 
 
 def comparable_name(value) -> ColumnElement[str]:

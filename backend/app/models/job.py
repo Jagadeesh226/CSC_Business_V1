@@ -1,6 +1,15 @@
 from datetime import date, datetime
 
-from sqlalchemy import CheckConstraint, Date, DateTime, ForeignKey, String, Text, func
+from sqlalchemy import (
+    CheckConstraint,
+    Date,
+    DateTime,
+    ForeignKey,
+    Index,
+    String,
+    Text,
+    func,
+)
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base
@@ -14,6 +23,9 @@ class Job(Base):
             "'submitted', 'completed', 'cancelled')",
             name="ck_jobs_status",
         ),
+        # The customer list's "regular customers first" order counts each
+        # customer's recent jobs.
+        Index("ix_jobs_customer_id_created_at", "customer_id", "created_at"),
     )
 
     id: Mapped[int] = mapped_column(primary_key=True)

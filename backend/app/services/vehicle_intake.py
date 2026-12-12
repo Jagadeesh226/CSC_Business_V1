@@ -26,7 +26,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.storage import seal, unseal
-from app.core.vehicle_numbers import mask_identifier, normalize
+from app.core.vehicle_numbers import normalize
 from app.models import Document, User, Vehicle, VehicleIntake
 from app.repositories import vehicle_repository
 from app.schemas.job import AssigneeRef
@@ -387,27 +387,10 @@ def _sees_vehicle(db: Session, vehicle: Vehicle | None, viewer: User) -> bool:
     )
 
 
-def _may_reveal(
-    db: Session, document: Document, vehicle: Vehicle | None, viewer: User
-) -> bool:
-    if job_service.is_admin(viewer):
-        return True
-    if vehicle is not None:
-        return vehicles.can_reveal(vehicle, viewer)
-    try:
-        document_service.ensure_can_review(db, document, viewer)
-    except PermissionDeniedError:
-        return document.uploaded_by == viewer.id
-    return True
-
-
-def _shown(field: str, value: str | None, reveal: bool) -> str | None:
-    if value is None or reveal or field not in IDENTIFIERS:
-        return value
-    key = normalize(value)
-    # Short readings are hidden completely: four characters would be most
-    # of them.
-    return mask_identifier(key[-4:]) if len(key) >= 6 else "****"
+def _shown(field: str, value: str | None, reveal: bool = True) -> str | None:
+    """Values are shown in full (owner decision, 12 Dec 2026: nothing is
+    masked); ``reveal`` is kept for older callers and changes nothing."""
+    return value
 
 
 def _read(
@@ -451,7 +434,8 @@ def _read(
             )
             for field in intake.pending_changes
         ],
-        values_masked=not reveal,
+        # Kept for older clients; never masked any more.
+        values_masked=False,
         created_at=intake.created_at,
         resolved_by=AssigneeRef.model_validate(resolver) if resolver else None,
         resolved_at=intake.resolved_at,
@@ -464,18 +448,8 @@ def get_intake(
     document = document_service.get_accessible(db, document_id, viewer)
     intake = _latest(db, document)
     vehicle = db.get(Vehicle, intake.vehicle_id) if intake.vehicle_id else None
-    if reveal:
-        if not _may_reveal(db, document, vehicle, viewer):
-            _audit(
-                db, "vehicle_intake_reveal_denied", "document", document.id, viewer.id
-            )
-            db.commit()
-            raise PermissionDeniedError(
-                "Only an admin or the employee responsible for this vehicle can "
-                "see the full chassis and engine numbers."
-            )
-        _audit(db, "vehicle_intake_viewed_full", "document", document.id, viewer.id)
-        db.commit()
+    # ``reveal`` is kept for older clients: values are always shown in full
+    # (owner decision, 12 Dec 2026), so it needs no right and no audit entry.
     return _read(db, intake, vehicle, viewer, reveal)
 
 

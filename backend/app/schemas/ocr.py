@@ -28,13 +28,13 @@ class OcrFieldRead(BaseModel):
     key: str
     label: str
     sensitive: bool
-    # Sensitive values (e.g. Aadhaar, PAN numbers) are masked unless the
-    # reviewer asks to reveal them, which is audited.
+    # Full values, sensitive ones included (owner decision, 12 Dec 2026:
+    # nothing is masked). ``masked`` is always false; kept for older clients.
     value: str | None
     masked: bool
     confidence: float | None
     flag: FieldFlag
-    # What the reviewer confirmed, if reviewed (masked the same way).
+    # What the reviewer confirmed, if reviewed.
     reviewed_value: str | None
 
 
@@ -46,7 +46,7 @@ class OcrRead(BaseModel):
     provider: str | None
     failure_reason: str | None
     fields: list[OcrFieldRead]
-    # Raw text is only included when revealed.
+    # Everything OCR read, as text (null before OCR ran).
     raw_text: str | None
     reviewed_by: AssigneeRef | None
     reviewed_at: datetime | None

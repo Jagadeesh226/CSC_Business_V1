@@ -297,7 +297,8 @@ def test_failed_ocr_goes_to_manual_review_and_can_be_retried(client, job, db_ses
 # ---------- reading results ----------
 
 
-def test_review_screen_masks_sensitive_values(client, job, db_session):
+def test_review_screen_shows_sensitive_values_in_full(client, job, db_session):
+    """Owner decision (12 Dec 2026): nothing is masked, Aadhaar included."""
     doc = upload_aadhaar(client, job)
     run_ocr(db_session, doc["id"])
 
@@ -315,11 +316,13 @@ def test_review_screen_masks_sensitive_values(client, job, db_session):
         "flag": "ok",
         "reviewed_value": None,
     }
-    assert by_key["aadhaar_number"]["value"] == "**** **** 9012"
-    assert by_key["aadhaar_number"]["masked"] is True
+    assert by_key["aadhaar_number"]["value"] == AADHAAR_NUMBER
+    assert by_key["aadhaar_number"]["masked"] is False
+    assert by_key["aadhaar_number"]["sensitive"] is True
     assert by_key["date_of_birth"]["flag"] == "low_confidence"
     assert by_key["address"]["flag"] == "missing"
-    assert ocr["raw_text"] is None
+    assert ocr["raw_text"] == "GOVERNMENT OF INDIA ..."
+    assert db_session.scalar(select(AuditLog).where(AuditLog.action == "ocr_viewed"))
 
 
 def test_reveal_needs_review_rights_and_is_audited(
@@ -369,7 +372,8 @@ def test_review_verifies_and_applies_chosen_fields_to_customer(
     assert customer.phone == "9000000001"  # untouched: not chosen
     by_key = {f["key"]: f for f in body["ocr"]["fields"]}
     assert by_key["address"]["reviewed_value"] == "12 MG Road, Bengaluru"
-    assert by_key["aadhaar_number"]["reviewed_value"] == "**** **** 9012"
+    # In full (owner decision, 12 Dec 2026), but still stored encrypted.
+    assert by_key["aadhaar_number"]["reviewed_value"] == AADHAAR_NUMBER
 
     result = db_session.scalar(
         select(OcrResult).where(OcrResult.document_id == doc["id"])
@@ -483,12 +487,10 @@ def test_review_needs_review_rights(
     )
     viewer = make_client(viewer_user)
     assert viewer.get(f"{API}/documents/{doc['id']}/ocr").status_code == 200
-    assert (
-        viewer.get(
-            f"{API}/documents/{doc['id']}/ocr", params={"reveal": True}
-        ).status_code
-        == 403
-    )
+    # Owner decision (12 Dec 2026): nothing is masked, so ``reveal`` is no
+    # longer a right of its own; reviewing still is.
+    revealed = viewer.get(f"{API}/documents/{doc['id']}/ocr", params={"reveal": True})
+    assert revealed.status_code == 200
     assert review(viewer, doc["id"]).status_code == 403
 
 
@@ -673,10 +675,11 @@ def test_sealed_values_cannot_be_swapped(client, job, db_session):
         )
 
 
-def test_ocr_views_and_refused_reveals_are_audited(
+def test_ocr_views_and_reveals_are_audited(
     client, make_client, make_user, job, customer, db_session
 ):
-    """Review L-9."""
+    """Review L-9. Owner decision (12 Dec 2026): reveal needs no extra right
+    any more (nothing is masked), but every view is still audited."""
     doc = upload_aadhaar(client, job)
     run_ocr(db_session, doc["id"])
     client.get(f"{API}/documents/{doc['id']}/ocr")
@@ -699,10 +702,11 @@ def test_ocr_views_and_refused_reveals_are_audited(
         select(AuditLog.action).where(AuditLog.entity_id == doc["id"])
     ).all()
     assert "ocr_viewed" in actions
-    assert "ocr_reveal_denied" in actions
+    assert "ocr_sensitive_viewed" in actions
+    assert "ocr_reveal_denied" not in actions
 
 
-def test_masking_follows_the_result_not_later_type_edits(
+def test_field_list_follows_the_result_not_later_type_edits(
     client, job, catalogue, db_session
 ):
     """Review L-5: the field list is frozen with the result."""
@@ -714,7 +718,9 @@ def test_masking_follows_the_result_not_later_type_edits(
     db_session.flush()
     fields = client.get(f"{API}/documents/{doc['id']}/ocr").json()["fields"]
     by_key = {f["key"]: f for f in fields}
-    assert by_key["aadhaar_number"]["value"] == "**** **** 9012"  # still masked
+    # Still the frozen spec (sensitive), shown in full (owner, 12 Dec 2026).
+    assert by_key["aadhaar_number"]["sensitive"] is True
+    assert by_key["aadhaar_number"]["value"] == AADHAAR_NUMBER
     assert len(fields) == 4
 
 
@@ -841,9 +847,9 @@ def test_local_engine_reads_an_uploaded_aadhaar_end_to_end(
     assert values["aadhaar_number"] == ocr_samples.FAKE_AADHAAR
     assert values["name"] == "Asha Verma"
     assert values["date_of_birth"] == "1991-08-14"
-    masked = client.get(f"{API}/documents/{doc['id']}/ocr").json()
-    number = next(f for f in masked["fields"] if f["key"] == "aadhaar_number")
-    assert number["value"] == "**** **** " + ocr_samples.FAKE_AADHAAR[-4:]
+    plain = client.get(f"{API}/documents/{doc['id']}/ocr").json()
+    number = next(f for f in plain["fields"] if f["key"] == "aadhaar_number")
+    assert number["value"] == ocr_samples.FAKE_AADHAAR  # never masked now
     # Nothing read appears in the logs, the task result or the audit log.
     for secret in (ocr_samples.FAKE_AADHAAR, "Asha", "1991"):
         assert secret not in caplog.text

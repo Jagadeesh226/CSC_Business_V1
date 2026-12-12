@@ -3,10 +3,10 @@
 Rules (AGENTS.md, decisions.md section 13, owner decisions):
 - Built from PostgreSQL; the spreadsheet is never a source of data.
 - Respects access: employees export only vehicles they may see.
-- Chassis, engine and mobile numbers are masked. The WhatsApp link the
-  owner asked for necessarily carries the full number (that is how it
-  opens the chat); ``include_whatsapp=false`` leaves the links out, and the
-  choice is audited.
+- Chassis, engine and mobile numbers are written in full (owner decision,
+  12 Dec 2026: nothing is masked, exports included).
+  ``include_whatsapp=false`` leaves the WhatsApp links out, and the choice
+  is audited.
 - Formula injection: every text cell is written as text, never a formula;
   text a spreadsheet could read as one (starting with = + - @, a tab or a
   carriage return) also gets a leading apostrophe, which keeps it inert if
@@ -29,15 +29,13 @@ from sqlalchemy import exists, select
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
-from app.core.masking import mask_phone
-from app.core.vehicle_numbers import mask_identifier
 from app.core.whatsapp import link, renewal_message, whatsapp_number
 from app.models import Customer, User, Vehicle, VehicleExpiry
 from app.repositories import vehicle_repository
 from app.repositories.document_repository import users_by_id
 from app.repositories.readiness_repository import BUSINESS_TIMEZONE, business_today
 from app.schemas.reminder import EXPIRY_LABELS
-from app.services import audit_service, job_service
+from app.services import audit_service, job_service, vehicle_service
 from app.services.errors import BusinessRuleError
 
 MAX_ROWS = 20_000
@@ -99,8 +97,8 @@ def _message(vehicle, customer, expiries, today, window: int) -> str | None:
 
 
 def _contact(vehicle: Vehicle, customer: Customer) -> tuple[str | None, str | None]:
-    """(number shown masked, WhatsApp number): the same number the link
-    uses, so the masked column never points at a different one."""
+    """(number shown, WhatsApp number): the same number the link uses, so
+    the Mobile column never points at a different one."""
     for phone in (vehicle.contact_phone, customer.phone):
         number = whatsapp_number(phone)
         if number:
@@ -255,10 +253,10 @@ def build_vehicles(
             CATEGORY_LABELS.get(vehicle.category, vehicle.category),
             customer.id,
             customer.name,
-            mask_phone(shown_phone),
+            shown_phone,
             vehicle.owner_name,
-            mask_identifier(vehicle.chassis_last4),
-            mask_identifier(vehicle.engine_last4),
+            vehicle_service.identifier_value(vehicle, "chassis"),
+            vehicle_service.identifier_value(vehicle, "engine"),
             responsible.name if responsible else None,
         ]
         for kind in EXPIRY_LABELS:
@@ -373,7 +371,7 @@ def build_jobs(
                 job.service.name if job.service else None,
                 job.customer.id,
                 job.customer.name,
-                mask_phone(job.customer.phone),
+                job.customer.phone,
                 job.vehicle.registration_number if job.vehicle else None,
                 ", ".join(a.name for a in job.assignees) or None,
                 progress.verified,

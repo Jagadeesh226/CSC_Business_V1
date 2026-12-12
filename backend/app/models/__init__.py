@@ -1,7 +1,9 @@
+from app.models.app_setting import AppSetting
 from app.models.audit_log import AuditLog
 from app.models.background_task import TASK_TYPES, BackgroundTask
 from app.models.customer import Customer
 from app.models.document import Document
+from app.models.document_read import DocumentRead
 from app.models.document_type import DocumentType
 from app.models.document_version import DocumentVersion
 from app.models.job import Job
@@ -39,11 +41,13 @@ __all__ = [
     "PAYMENT_METHODS",
     "TASK_TYPES",
     "VEHICLE_CATEGORIES",
+    "AppSetting",
     "AuditLog",
     "BackgroundTask",
     "Customer",
     "DailyRun",
     "Document",
+    "DocumentRead",
     "DocumentType",
     "DocumentVersion",
     "Job",

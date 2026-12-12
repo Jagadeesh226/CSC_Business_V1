@@ -29,7 +29,6 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.core.masking import mask_phone
 from app.models import Customer, Job, Payment, Receipt, User
 from app.repositories import fee_repository, job_repository
 from app.repositories import payment_repository as repo
@@ -124,6 +123,9 @@ def _reads(db: Session, payments: list[Payment]) -> list[PaymentRead]:
                 )
                 if receipt
                 else None,
+                balance_after=receipt.snapshot.get("balance_after")
+                if receipt
+                else None,
             )
         )
     return out
@@ -167,8 +169,8 @@ def _replay(
 def _snapshot(
     db: Session, job: Job, payment: Payment, paid_before: Decimal, actor: User
 ) -> dict:
-    """What the receipt shows, frozen now. No identity numbers; the phone
-    is masked."""
+    """What the receipt shows, frozen now. No identity numbers. The phone
+    is shown in full (owner decision, 12 Dec 2026: nothing masked)."""
     customer = db.get(Customer, job.customer_id)
     fees = fee_repository.list_fees(db, job.id, include_removed=False)
     fees_total = sum((fee.amount for fee, _, _ in fees), Decimal("0.00"))
@@ -176,7 +178,7 @@ def _snapshot(
         "customer": {
             "id": customer.id,
             "name": customer.name,
-            "phone": mask_phone(customer.phone),
+            "phone": customer.phone,
         },
         "job": {
             "id": job.id,

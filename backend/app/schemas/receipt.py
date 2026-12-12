@@ -16,7 +16,9 @@ class ReceiptStatus(StrEnum):
 class SnapshotCustomer(BaseModel):
     id: int
     name: str
-    phone: str | None  # masked: only the last four digits
+    # Full number on receipts issued from 12 Dec 2026 (owner decision:
+    # nothing masked); older receipts keep the masked number they printed.
+    phone: str | None
 
 
 class SnapshotJob(BaseModel):
@@ -80,6 +82,10 @@ class ReceiptListItem(BaseModel):
     customer_name: str  # as printed on the receipt
     amount: Decimal
     method: PaymentMethod
+    # The job's service (as on the receipt), and the balance left after this
+    # payment, from the receipt. Always returned; optional for older clients.
+    service_name: str | None = None
+    balance_after: Decimal | None = None
 
 
 class ReceiptListResponse(BaseModel):

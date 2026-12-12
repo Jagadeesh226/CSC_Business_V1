@@ -126,6 +126,9 @@ class PaymentRead(BaseModel):
     voided_by: AssigneeRef | None
     void_reason: str | None
     receipt: ReceiptRead | None
+    # The job's balance left after this payment, from its receipt; null
+    # when it has no receipt. Always returned; optional for older clients.
+    balance_after: Decimal | None = None
 
 
 class PaymentWithSummary(PaymentRead):

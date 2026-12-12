@@ -85,7 +85,7 @@ def create_vehicle(
     response_model=VehicleRead,
     responses={
         **NOT_FOUND,
-        403: {"model": ErrorResponse, "description": "Not allowed to reveal"},
+        403: {"model": ErrorResponse, "description": "Not allowed"},
     },
 )
 def get_vehicle(
@@ -96,8 +96,8 @@ def get_vehicle(
         bool,
         Query(
             description=(
-                "Show full chassis and engine numbers (admin or the responsible "
-                "employee; audited)"
+                "Kept for older clients; changes nothing: full chassis and "
+                "engine numbers are always shown (owner decision, 12 Dec 2026)"
             )
         ),
     ] = False,
