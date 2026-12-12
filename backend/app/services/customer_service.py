@@ -1,11 +1,12 @@
 import math
 import re
+from datetime import datetime
 from decimal import Decimal
 
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.core.masking import digits, mask_phone
+from app.core.masking import digits
 from app.core.vehicle_numbers import looks_like_registration, normalize
 from app.models import Customer, User
 from app.repositories import customer_repository as repo
@@ -41,8 +42,9 @@ class PossibleDuplicateCustomer(ConflictError):
 
 
 # permissions.md: admins and employees view, create and update customers.
-# Phone numbers are sensitive: masked in lists, shown in full on a customer's
-# own record. Audit entries record which fields changed, never the values.
+# Owner decision (12 Dec 2026): nothing is masked on screens or in API
+# responses (personal data stays masked in server logs only). Audit entries
+# record which fields changed, never the values.
 
 
 ZERO = Decimal("0.00")
@@ -62,19 +64,44 @@ def _balances(
     )
 
 
-def _summary(customer: Customer, balances: dict[int, Decimal]) -> CustomerSummary:
+Visits = dict[int, tuple[int, datetime | None]]
+
+
+def _summary(
+    customer: Customer, balances: dict[int, Decimal], visits: Visits | None = None
+) -> CustomerSummary:
+    visit_count, last_visit_at = (visits or {}).get(customer.id, (0, None))
     return CustomerSummary(
         id=customer.id,
         name=customer.name,
-        phone_masked=mask_phone(customer.phone),
+        # Kept for older clients: now the full number (owner, 12 Dec 2026).
+        phone_masked=customer.phone,
+        phone=customer.phone,
         created_at=customer.created_at,
+        visit_count=visit_count,
+        last_visit_at=last_visit_at,
         balance_due=balances.get(customer.id, ZERO),
     )
 
 
+def summaries(db: Session, customers: list[Customer], viewer: User) -> list:
+    """List items for these customers (balances and visits in one query
+    each)."""
+    balances = _balances(db, customers, viewer)
+    visits = repo.visit_stats(db, [c.id for c in customers])
+    return [_summary(c, balances, visits) for c in customers]
+
+
 def _read(db: Session, customer: Customer, viewer: User) -> CustomerRead:
+    visit_count, last_visit_at = repo.visit_stats(db, [customer.id]).get(
+        customer.id, (0, None)
+    )
     return CustomerRead.model_validate(customer).model_copy(
-        update={"balance_due": _balances(db, [customer], viewer).get(customer.id, ZERO)}
+        update={
+            "balance_due": _balances(db, [customer], viewer).get(customer.id, ZERO),
+            "visit_count": visit_count,
+            "last_visit_at": last_visit_at,
+        }
     )
 
 
@@ -129,6 +156,7 @@ def list_customers(
     page: int,
     page_size: int,
     search: str | None = None,
+    sort: str = "regular",
     viewer: User,
 ) -> CustomerListResponse:
     filters = search_filters(search, viewer)
@@ -137,13 +165,15 @@ def list_customers(
         return CustomerListResponse(
             items=[], total=0, page=page, page_size=page_size, total_pages=0
         )
-    customers, total = repo.list_customers(
-        db, offset=(page - 1) * page_size, limit=page_size, **filters
+    rows, total = repo.list_customers(
+        db, offset=(page - 1) * page_size, limit=page_size, sort=sort, **filters
     )
+    customers = [c for c, _, _ in rows]
+    visits = {c.id: (n, last) for c, n, last in rows}
     # One query for the whole page.
     balances = _balances(db, customers, viewer)
     return CustomerListResponse(
-        items=[_summary(c, balances) for c in customers],
+        items=[_summary(c, balances, visits) for c in customers],
         total=total,
         page=page,
         page_size=page_size,
@@ -156,7 +186,17 @@ def create_customer(db: Session, data: CustomerCreate, actor: User) -> CustomerC
     created unless ``allow_duplicate`` says staff checked it.
 
     The check and the insert are serialised per name and per phone number,
-    so two counters entering the same person at once cannot both pass."""
+    so two counters entering the same person at once cannot both pass.
+
+    With ``document_read_id`` the read is checked (and locked) first, and
+    becomes the new customer's document in the same transaction."""
+    from app.services import document_read_service
+
+    read = (
+        document_read_service.lock_for_attach(db, data.document_read_id, actor)
+        if data.document_read_id is not None
+        else None
+    )
     phone_last10 = digits(data.phone or "")[-10:] or None
     # Same normalisation as the duplicate query (spaces collapsed, lower).
     keys = [f"customer-name:{' '.join(data.name.split()).lower()}"]
@@ -174,9 +214,10 @@ def create_customer(db: Session, data: CustomerCreate, actor: User) -> CustomerC
     duplicates, more = found[:MAX_DUPLICATES_SHOWN], len(found) > MAX_DUPLICATES_SHOWN
     if duplicates and not data.allow_duplicate:
         balances = _balances(db, duplicates, actor)
-        summaries = [_summary(c, balances) for c in duplicates]  # before the rollback
+        visits = repo.visit_stats(db, [c.id for c in duplicates])
+        found = [_summary(c, balances, visits) for c in duplicates]  # before rollback
         db.rollback()
-        raise PossibleDuplicateCustomer(summaries)
+        raise PossibleDuplicateCustomer(found)
     customer = repo.add_customer(
         db,
         Customer(
@@ -185,6 +226,8 @@ def create_customer(db: Session, data: CustomerCreate, actor: User) -> CustomerC
             email=str(data.email).lower() if data.email else None,
             address=data.address,
             notes=data.notes,
+            date_of_birth=data.date_of_birth,
+            gender=data.gender.value if data.gender else None,
         ),
     )
     audit_service.record(
@@ -201,12 +244,14 @@ def create_customer(db: Session, data: CustomerCreate, actor: User) -> CustomerC
         if duplicates
         else None,
     )
-    balances = _balances(db, duplicates, actor)
+    if read is not None:
+        document_read_service.attach(db, read, customer, actor)
+    possible = summaries(db, duplicates, actor)
     db.commit()
     return CustomerCreated(
-        # A new customer has no jobs, so owes nothing.
+        # A new customer has no jobs, so owes nothing and has no visits.
         customer=CustomerRead.model_validate(customer),
-        possible_duplicates=[_summary(c, balances) for c in duplicates],
+        possible_duplicates=possible,
     )
 
 
@@ -219,6 +264,8 @@ def update_customer(
     changes = data.model_dump(exclude_unset=True)
     if changes.get("email"):
         changes["email"] = str(changes["email"]).lower()
+    if changes.get("gender") is not None:
+        changes["gender"] = changes["gender"].value
     changed = {k: v for k, v in changes.items() if getattr(customer, k) != v}
     for field, value in changed.items():
         setattr(customer, field, value)

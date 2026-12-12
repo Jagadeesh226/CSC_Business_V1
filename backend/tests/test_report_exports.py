@@ -133,11 +133,11 @@ def test_jobs_export_from_request_to_download(desk, colleague, priya, db_session
     titles = sorted(r["Title"].value for r in rows)
     # Only her jobs; a formula is kept as inert text.
     assert titles == ['\'=HYPERLINK("http://x")', "PAN card application"]
-    assert {r["Mobile"].value for r in rows} == {"******3210"}
+    # In full (owner decision, 12 Dec 2026: nothing masked, exports too).
+    assert {r["Mobile"].value for r in rows} == {"9876543210"}
     assert {r["Assigned to"].value for r in rows} == {"Priya Counter"}
     # "Ready" counts verified items and received ones that need no check.
     assert "Documents ready" in rows[0] and "Documents verified" not in rows[0]
-    assert all("9876543210" not in str(c.value) for r in rows for c in r.values())
 
     again = ok(desk.c.get(f"{EXPORTS}/{asked['id']}"))
     assert again["download_count"] == 1 and again["last_downloaded_at"]
@@ -208,7 +208,7 @@ def test_vehicles_export_in_the_background(client, desk, db_session):
     asked = ok(ask(desk.c, kind="vehicles", include_whatsapp=False), 202)
     run_worker(db_session, expect=1)
     [row] = sheet(desk.c.get(f"{EXPORTS}/{asked['id']}/file"), "Vehicles")
-    assert row["Chassis no."].value == "****3456"
+    assert row["Chassis no."].value == "ZZ9FAKEVIN0123456"  # in full now
     assert row["Owner name (RC)"].value == "'@SUM(A1)"
     assert "WhatsApp" not in row
 

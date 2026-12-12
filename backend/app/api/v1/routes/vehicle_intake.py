@@ -32,8 +32,8 @@ def get_intake(
         bool,
         Query(
             description=(
-                "Show full chassis and engine numbers (admin or the responsible "
-                "employee; audited)"
+                "Kept for older clients; changes nothing: full chassis and "
+                "engine numbers are always shown (owner decision, 12 Dec 2026)"
             )
         ),
     ] = False,

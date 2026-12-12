@@ -190,7 +190,8 @@ def test_clean_rc_creates_the_vehicle_with_no_one_typing(
     assert body["registration_number"] == "GA 07 AB 1234"
     assert body["owner_name"] == "RAVI KUMAR"
     assert body["category"] == "private_four_wheeler"
-    assert (body["chassis_number"], body["engine_number"]) == ("****3456", "****4567")
+    # In full (owner decision, 12 Dec 2026), still stored encrypted.
+    assert (body["chassis_number"], body["engine_number"]) == (CHASSIS, ENGINE)
     assert body["assigned_to"]["id"] == priya.id  # the uploader follows up
     assert CHASSIS.encode() not in vehicle.chassis_sealed
 
@@ -224,9 +225,14 @@ def test_only_doubtful_fields_wait_for_a_person(
     reading = intake(desk, document["id"]).json()
     assert reading["status"] == "needs_check"
     assert reading["check_fields"] == [
-        {"key": "chassis_number", "reason": "unusual_length", "read_value": "****2345"},
-        {"key": "engine_number", "reason": "low_confidence", "read_value": "****4567"},
+        {
+            "key": "chassis_number",
+            "reason": "unusual_length",
+            "read_value": "MA3FJEB1S0012345",
+        },
+        {"key": "engine_number", "reason": "low_confidence", "read_value": ENGINE},
     ]
+    assert reading["values_masked"] is False
     assert desk.get(f"{API}/work-queue").json()["vehicle_readings_to_check"] == 1
     full = intake(desk, document["id"], reveal="true").json()
     assert full["check_fields"][1]["read_value"] == ENGINE
@@ -302,7 +308,11 @@ def test_existing_vehicle_is_filled_but_never_overwritten(
     reading = intake(desk, document["id"]).json()
     assert reading["status"] == "needs_check"
     assert reading["pending_changes"] == [
-        {"key": "chassis_number", "current": "****9999", "proposed": "****3456"}
+        {
+            "key": "chassis_number",
+            "current": "MA3FJEB1S00999999",
+            "proposed": CHASSIS,
+        }
     ]
 
     # A colleague who can see the vehicle but not its numbers can't accept.
@@ -620,13 +630,14 @@ def test_vehicle_trouble_never_loses_the_ocr_result(
     assert ocr["ocr_status"] == "completed"  # the reading itself was kept
 
 
-def test_short_readings_are_fully_masked(desk, customer, rc_type, db_session):
+def test_short_readings_are_shown_as_read(desk, customer, rc_type, db_session):
+    """Owner decision (12 Dec 2026): nothing is masked, short readings too."""
     document = upload_rc(
         desk, customer.id, rc_type, rc_scan(chassis_number=("AB12C", 0.99))
     )
     run_worker(db_session, expect=1)
     field = intake(desk, document["id"]).json()["check_fields"][0]
-    assert (field["key"], field["read_value"]) == ("chassis_number", "****")
+    assert (field["key"], field["read_value"]) == ("chassis_number", "AB12C")
 
 
 def test_taxis_are_commercial():

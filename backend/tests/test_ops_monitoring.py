@@ -293,6 +293,7 @@ def test_queue_counts_by_type(client, db_session, ran_today):
         "vehicle_expiry_lookup",
         "vehicle_mobile_lookup",
         "report_export",
+        "document_read_ocr",
     }
     lookup = queue["vehicle_expiry_lookup"]
     assert {k: v for k, v in lookup.items() if k != "oldest_due_seconds"} == {

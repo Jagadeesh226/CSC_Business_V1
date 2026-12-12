@@ -168,10 +168,8 @@ def test_rc_to_reminder_to_export(
     # The vehicle exists without anyone typing it in.
     vehicle = vehicle_of(desk, customer["id"])
     assert vehicle["registration_number"] == "GA 07 AB 1234"
-    assert (vehicle["chassis_number"], vehicle["engine_number"]) == (
-        "****3456",
-        "****4567",
-    )
+    # In full (owner decision, 12 Dec 2026: nothing masked).
+    assert (vehicle["chassis_number"], vehicle["engine_number"]) == (CHASSIS, ENGINE)
     assert vehicle["assigned_to"]["id"] == priya.id
     assert (
         ok(desk.c.get(f"{API}/documents/{rc['id']}/vehicle-intake"))["status"]
@@ -217,7 +215,8 @@ def test_rc_to_reminder_to_export(
     summary = desk.queue()
     assert (summary["reminders_to_send"], summary["unread_notifications"]) == (0, 0)
 
-    # Evening: the export has the vehicle, masked, with its link.
+    # Evening: the export has the vehicle, in full (owner decision, 12 Dec
+    # 2026: nothing masked, exports too), with its link.
     response = desk.c.get(
         f"{API}/reports/vehicles.xlsx", params={"due_within_days": 30}
     )
@@ -229,10 +228,10 @@ def test_rc_to_reminder_to_export(
     headers = [c.value for c in ws[1]]
     [row] = [dict(zip(headers, r, strict=True)) for r in ws.iter_rows(min_row=2)]
     assert row["Registration no."].value == "GA 07 AB 1234"
-    assert row["Chassis no."].value == "****3456"
-    assert row["Engine no."].value == "****4567"
-    # The full number is only inside the WhatsApp link, never in a cell.
-    assert all("9876543210" not in str(c.value) for c in row.values())
+    assert row["Chassis no."].value == CHASSIS
+    assert row["Engine no."].value == ENGINE
+    # Starts with "+": kept inert as text (formula escaping stays).
+    assert row["Mobile"].value == "'+91 98765 43210"
     assert row["Insurance days left"].value == 12
     assert "Insurance expires on" in text_of(row["WhatsApp"].hyperlink.target)
 
@@ -325,7 +324,7 @@ def test_doubtful_rc_and_handover(
     # The vehicle already exists with everything OCR was sure about.
     early = vehicle_of(desk, customer["id"])
     assert early["registration_number"] == "MH 12 XY 9999"
-    assert (early["chassis_number"], early["engine_number"]) == ("****3456", None)
+    assert (early["chassis_number"], early["engine_number"]) == (CHASSIS, None)
     ok(
         desk.c.post(
             f"{API}/documents/{rc['id']}/vehicle-intake/resolve",
@@ -355,13 +354,13 @@ def test_doubtful_rc_and_handover(
     assert desk.queue()["unread_notifications"] == 0
     [reminder] = ok(sameer.c.get(f"{API}/reminders"))["items"]
     assert reminder["vehicle"]["assigned_to"]["name"] == "Sameer Desk"
-    # Sameer, not Priya, may see the full numbers now (Priya still sees the
-    # vehicle, masked, through her open job for the customer).
+    # Priya still sees the vehicle through her open job for the customer,
+    # in full (owner decision, 12 Dec 2026: nothing masked).
     assert (
-        desk.c.get(
-            f"{API}/vehicles/{vehicle['id']}", params={"reveal": "true"}
-        ).status_code
-        == 403
+        ok(desk.c.get(f"{API}/vehicles/{vehicle['id']}", params={"reveal": "true"}))[
+            "engine_number"
+        ]
+        == ENGINE
     )
     assert (
         sameer.c.get(
@@ -395,17 +394,21 @@ def test_who_sees_what(desk, make_user, make_client, rto, db_session):
     assert reminder["status"] == "pending"
     assert reminder["whatsapp_link"] is None
 
-    # A colleague with an open job for the customer sees the vehicle masked,
-    # but may not reveal it; once that job is closed, they lose it.
+    # A colleague with an open job for the customer sees the vehicle, in
+    # full (owner decision, 12 Dec 2026: nothing masked; reveal changes
+    # nothing); once that job is closed, they lose it.
     colleague = Counter(make_client(make_user("employee")), rto)
     their_job = colleague.open_job(customer["id"])
     seen = ok(colleague.c.get(f"{API}/vehicles/{vehicle['id']}"))
-    assert seen["chassis_number"] == "****3456"
+    assert seen["chassis_number"] == CHASSIS
+    assert seen["identifiers_masked"] is False
     assert (
-        colleague.c.get(
-            f"{API}/vehicles/{vehicle['id']}", params={"reveal": "true"}
-        ).status_code
-        == 403
+        ok(
+            colleague.c.get(
+                f"{API}/vehicles/{vehicle['id']}", params={"reveal": "true"}
+            )
+        )["chassis_number"]
+        == CHASSIS
     )
     assert ok(colleague.c.get(f"{API}/reminders"))["total"] == 1
     db_session.get(Job, their_job["id"]).status = "completed"

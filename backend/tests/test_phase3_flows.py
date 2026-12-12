@@ -87,7 +87,7 @@ def test_from_walk_in_to_paid_receipt(client, desk, priya, db_session):
         first_receipt["receipt_number"],
         job["job_number"],
         "Ravi Kumar",
-        "******3210",
+        "+91 98765 43210",  # in full (owner decision, 12 Dec 2026)
         "Rs. 157.00",
         "Rs. 100.00",
         "Rs. 57.00",  # still to pay
@@ -165,10 +165,14 @@ def test_from_walk_in_to_paid_receipt(client, desk, priya, db_session):
     # "1234-5678-9012") can slip through.
     everything = json.dumps(db_session.scalars(select(AuditLog.details)).all())
     snapshots = json.dumps(db_session.scalars(select(Receipt.snapshot)).all())
+    # Owner decision (12 Dec 2026): the receipt shows the phone in full;
+    # the audit log still never holds it, and no Aadhaar is ever on a
+    # receipt.
+    assert "9876543210" not in digits(everything)
+    assert "9876543210" in digits(snapshots)
     for stored in (everything, snapshots):
-        for secret in ("9876543210", "123456789012"):
-            assert secret not in digits(stored)
-        assert "405544556677" not in everything
+        assert "123456789012" not in digits(stored)
+    assert "405544556677" not in everything
 
 
 # ---------- a shaky connection ----------

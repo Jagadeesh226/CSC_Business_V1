@@ -95,7 +95,7 @@ def vehicles_export(
     ] = True,
 ) -> Response:
     """Vehicles with their expiry dates and a WhatsApp link per row
-    (chassis, engine and mobile masked). Employees get the vehicles they
+    (chassis, engine and mobile numbers in full). Employees get the vehicles they
     may see. Audited."""
     filename, data, _ = export_service.vehicles_xlsx(
         db,

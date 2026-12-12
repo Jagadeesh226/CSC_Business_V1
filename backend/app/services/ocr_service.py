@@ -1,10 +1,10 @@
 """OCR review: show what OCR read, let a person confirm it, apply it.
 
 - Reading: anyone who can see the document sees the OCR fields with
-  confidence and flags (missing / low confidence); views are audited.
-  Sensitive values (e.g. Aadhaar, PAN numbers) and the raw text are masked
-  unless the reviewer asks to reveal them; revealing needs review rights and
-  is audited, and so is a refused attempt.
+  confidence and flags (missing / low confidence), and the raw text; views
+  are audited. Owner decision (12 Dec 2026): nothing is masked, sensitive
+  values (e.g. Aadhaar, PAN numbers) included; ``reveal`` is still accepted
+  (and recorded in the audit action) but needs no extra right.
 - Reviewing: the employee assigned to a job using the document (or an admin)
   confirms every field, then verifies or rejects the document. Confirmed
   values are stored encrypted. Values reach the customer record only for the
@@ -40,11 +40,17 @@ from app.services import (
     notification_service,
     task_queue,
 )
-from app.services.errors import BusinessRuleError, ConflictError, PermissionDeniedError
+from app.services.errors import BusinessRuleError, ConflictError
 from app.workers import ocr_handler, registry
 
 
 def mask_value(value: str | None) -> str | None:
+    """No longer used for responses (owner decision, 12 Dec 2026: nothing
+    is masked); kept for callers outside the API."""
+    return _mask(value)
+
+
+def _mask(value: str | None) -> str | None:
     """Keep the last four letters/digits: '1234 5678 9012' -> '**** **** 9012'."""
     if value is None:
         return None
@@ -135,19 +141,17 @@ def _read(
             flag = FieldFlag.LOW_CONFIDENCE
         else:
             flag = FieldFlag.OK
-        hide = sensitive and not reveal
         fields.append(
             OcrFieldRead(
                 key=key,
                 label=spec["label"],
                 sensitive=sensitive,
-                value=mask_value(value) if hide else value,
-                masked=hide and value is not None,
+                value=value,
+                # Kept for older clients; never masked any more.
+                masked=False,
                 confidence=confidence,
                 flag=flag,
-                reviewed_value=mask_value(reviewed.get(key))
-                if hide
-                else reviewed.get(key),
+                reviewed_value=reviewed.get(key),
             )
         )
     reviewer = (
@@ -164,7 +168,7 @@ def _read(
         provider=result.provider if settled else None,
         failure_reason=result.failure_reason if settled else None,
         fields=fields,
-        raw_text=extraction.get("raw_text") if reveal else None,
+        raw_text=extraction.get("raw_text"),
         reviewed_by=AssigneeRef.model_validate(reviewer) if reviewer else None,
         reviewed_at=result.reviewed_at if result else None,
     )
@@ -183,14 +187,6 @@ def _audit(db: Session, action: str, document: Document, actor: User, **details)
 
 def get_ocr(db: Session, document_id: int, viewer: User, reveal: bool) -> OcrRead:
     document = document_service.get_accessible(db, document_id, viewer)
-    if reveal:
-        try:
-            document_service.ensure_can_review(db, document, viewer)
-        except PermissionDeniedError:
-            db.rollback()
-            _audit(db, "ocr_reveal_denied", document, viewer)
-            db.commit()
-            raise
     _audit(db, "ocr_sensitive_viewed" if reveal else "ocr_viewed", document, viewer)
     db.commit()
     return _read(db, document, _result(db, document), reveal)

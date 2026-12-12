@@ -308,12 +308,15 @@ def test_other_employees_vehicle_is_404_everywhere(e2, world):
 
 
 # (rule holds; review 7.2)
-def test_coworker_on_the_customer_cannot_reveal_or_reassign(e2, bina, world):
+def test_coworker_on_the_customer_sees_numbers_but_cannot_change_them(e2, bina, world):
+    """Owner decision (12 Dec 2026): nothing is masked, so a co-worker who
+    may see the vehicle sees its full numbers (``reveal`` changes nothing);
+    changing them, reassigning or moving it is still refused."""
     e2.open_job(world["c1"]["id"], "E2 on C1")
     v1 = world["v1"]["id"]
     got = ok(e2.c.get(f"{API}/vehicles/{v1}"))
-    assert got["identifiers_masked"] is True
-    assert e2.c.get(f"{API}/vehicles/{v1}?reveal=true").status_code == 403
+    assert got["identifiers_masked"] is False
+    assert ok(e2.c.get(f"{API}/vehicles/{v1}?reveal=true")) == got
     for body in (
         {"chassis_number": "X" * 17},
         {"engine_number": None},

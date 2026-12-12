@@ -61,6 +61,8 @@ TASK_LIMITS: dict[str, tuple[int, int]] = {
     # Building a large spreadsheet: up to ten minutes. Not retried: a
     # timeout would only repeat, and the person can simply ask again.
     "report_export": (600, 1),
+    # Aadhaar/PAN read for a new customer: same limits as document OCR.
+    "document_read_ocr": (180, 3),
 }
 DEFAULT_LIMITS = (120, 3)
 

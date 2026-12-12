@@ -128,7 +128,8 @@ def test_receipt_detail(client, admin_user, make_job):
     assert snapshot["customer"] == {
         "id": job["customer"]["id"],
         "name": "Ravi Kumar",
-        "phone": "******3210",
+        # Owner decision (12 Dec 2026): nothing masked.
+        "phone": "9876543210",
     }
     assert (snapshot["fees_total"], snapshot["amount"], snapshot["balance_after"]) == (
         "157.00",
@@ -165,7 +166,7 @@ def test_first_print_is_the_original_then_duplicates(client, make_job, db_sessio
         job["job_number"],
         "RC Renewal",
         "Ravi Kumar",
-        "******3210",
+        "9876543210",  # in full (owner decision, 12 Dec 2026)
         "Service charge: RC Renewal",
         "Department fee: RTO fee",
         "Rs. 157.00",  # total fees
@@ -179,7 +180,6 @@ def test_first_print_is_the_original_then_duplicates(client, make_job, db_sessio
     ):
         assert expected in text, expected
     assert "DUPLICATE" not in text
-    assert "9876543210" not in text
 
     again = pdf_text(client.post(url))
     assert "DUPLICATE COPY" in again
@@ -353,6 +353,8 @@ def test_receipt_search(client, make_job, make_customer, make_service, db_sessio
         "customer_name": "Ravi Kumar",
         "amount": "57.00",
         "method": "upi",
+        "service_name": "RC Renewal",
+        "balance_after": "0.00",
     }
     page = client.get(f"{API}/receipts", params={"page_size": 2, "page": 2}).json()
     assert (page["total"], page["total_pages"], len(page["items"])) == (3, 2, 1)

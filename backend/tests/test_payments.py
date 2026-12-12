@@ -107,7 +107,7 @@ def test_record_payment_issues_a_receipt(client, admin_user, job, db_session):
         "customer": {
             "id": job["customer"]["id"],
             "name": "Ravi Kumar",
-            "phone": "******3210",
+            "phone": "9876543210",  # in full (owner decision, 12 Dec 2026)
         },
         "job": {
             "id": job["id"],

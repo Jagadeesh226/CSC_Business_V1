@@ -100,8 +100,10 @@ def test_export_rows(client, customer, today):
     assert row["Registration no."].value == "GA 07 AB 1234"
     assert row["Category"].value == "Private four-wheeler"
     assert row["Customer name"].value == "Ravi Kumar"
-    assert row["Mobile"].value == "********3210"  # masked (12 digits with +91)
-    assert row["Chassis no."].value == "****3456"  # masked
+    # In full (owner decision, 12 Dec 2026: nothing masked, exports too);
+    # a leading "+" is kept inert as text.
+    assert row["Mobile"].value == "'+91 98765 43210"
+    assert row["Chassis no."].value == CHASSIS
     assert row["Insurance valid until"].value.date() == today + timedelta(days=20)
     assert row["Insurance days left"].value == 20
     assert row["PUCC days left"].value == -3

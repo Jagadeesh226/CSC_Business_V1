@@ -531,6 +531,40 @@ def strip_care_of(address: str | None) -> str | None:
     return "".join(words[kept_from:]).strip(" ,") or None
 
 
+_GENDER_WORDS = (
+    # Order matters: "FEMALE" contains "MALE".
+    (re.compile(r"(?i)\bFEMALE\b|महिला"), "female"),
+    (re.compile(r"(?i)\bMALE\b|पुरुष"), "male"),
+    (re.compile(r"(?i)\bTRANSGENDER\b"), "other"),
+)
+_QR_GENDERS = {"M": "male", "F": "female", "T": "other"}
+
+
+def normalize_gender(value: str | None) -> str | None:
+    """'M', 'Male', 'FEMALE', 'T' -> 'male' / 'female' / 'other'; else None."""
+    text = (value or "").strip().upper()
+    if not text:
+        return None
+    if text in _QR_GENDERS:
+        return _QR_GENDERS[text]
+    for pattern, gender in _GENDER_WORDS:
+        if pattern.search(text):
+            return gender
+    if text == "OTHER":
+        return "other"
+    return None
+
+
+def gender_in(lines: list[Line]) -> Found:
+    """The printed gender word (no label on Aadhaar fronts). No check can
+    catch a misread, so it is always flagged."""
+    for ln in lines:
+        for pattern, gender in _GENDER_WORDS:
+            if pattern.search(ln.text):
+                return uncertain(gender, ln.confidence)
+    return NOT_FOUND
+
+
 def read_aadhaar(lines, specs, qr) -> dict[str, Found]:
     out: dict[str, Found] = {}
     # A QR whose last 4 digits are not the printed number's may belong to
@@ -557,6 +591,9 @@ def read_aadhaar(lines, specs, qr) -> dict[str, Found]:
                 out[key] = (qr.date_of_birth, qr_conf)
             else:
                 out[key] = date_after(lines, _DOB)
+        elif key == "gender":
+            qr_gender = normalize_gender(qr.gender) if qr else None
+            out[key] = (qr_gender, qr_conf) if qr_gender else gender_in(lines)
         elif key == "address":
             if qr and qr.address:
                 out[key] = (qr.address, qr_conf)
