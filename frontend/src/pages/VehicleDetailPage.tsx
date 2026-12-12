@@ -1,11 +1,10 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useMe } from '../auth/useAuth'
 import { ApiError, api } from '../lib/api'
 import { formatDate, formatDateTime } from '../lib/format'
-import { useReveal } from '../lib/hooks'
-import { categoryLabel, errorText, sourceLabel } from '../lib/vehicles'
+import { categoryLabel, sourceLabel } from '../lib/vehicles'
 import { RemindersPanel } from '../components/RemindersPanel'
 import { ErrorNotice, Loading } from '../components/Status'
 import { VehicleExpiriesPanel } from '../components/VehicleExpiriesPanel'
@@ -14,7 +13,7 @@ import { VehicleLookupsPanel } from '../components/VehicleLookupsPanel'
 
 const CHALLAN: Record<string, string> = { unknown: 'Not checked yet', none: 'None pending', pending: 'Pending challans' }
 
-/** One instance per vehicle: everything on screen (revealed numbers, notices, dialogs) starts fresh when the vehicle changes. */
+/** One instance per vehicle: everything on screen (notices, dialogs) starts fresh when the vehicle changes. */
 export function VehicleDetailPage() {
   const { id } = useParams()
   return <VehicleDetail key={id} />
@@ -42,13 +41,6 @@ function VehicleDetail() {
     queryFn: () => api.get('/api/v1/vehicles/{vehicle_id}', { params: { vehicle_id: vehicleId } }),
     enabled: valid,
   })
-  // Full chassis and engine numbers: fetched on request, kept only in this component, audited by the server.
-  const fetchFull = useCallback(
-    () => api.get('/api/v1/vehicles/{vehicle_id}', { params: { vehicle_id: vehicleId }, query: { reveal: true } }),
-    [vehicleId],
-  )
-  const full = useReveal(fetchFull)
-
   if (!valid || (vehicle.isError && vehicle.error instanceof ApiError && vehicle.error.status === 404)) {
     return (
       <div>
@@ -60,11 +52,7 @@ function VehicleDetail() {
   if (vehicle.isPending) return <Loading label="Loading vehicle..." />
   if (vehicle.isError) return <ErrorNotice error={vehicle.error} onRetry={() => void vehicle.refetch()} />
   const v = vehicle.data
-  const canReveal = isAdmin || (me.data != null && v.assigned_to?.id === me.data.id)
-  // Revealed numbers are shown only for the vehicle they were fetched for.
-  const fullHere = full.data?.id === v.id ? full.data : null
-  const shown = fullHere ?? v
-  const revealed = fullHere !== null
+  const canEditNumbers = isAdmin || (me.data != null && v.assigned_to?.id === me.data.id)
 
   return (
     <div>
@@ -102,11 +90,11 @@ function VehicleDetail() {
           </div>
           <div>
             <dt>Chassis number</dt>
-            <dd>{shown.chassis_number ?? '-'}</dd>
+            <dd>{v.chassis_number ?? '-'}</dd>
           </div>
           <div>
             <dt>Engine number</dt>
-            <dd>{shown.engine_number ?? '-'}</dd>
+            <dd>{v.engine_number ?? '-'}</dd>
           </div>
           <div>
             <dt>Challans</dt>
@@ -120,31 +108,6 @@ function VehicleDetail() {
             <dd>{formatDate(v.created_at)}</dd>
           </div>
         </dl>
-
-        {(v.chassis_number || v.engine_number) &&
-          (canReveal ? (
-            <p>
-              {revealed ? (
-                <button type="button" className="btn" onClick={full.hide}>
-                  Hide numbers
-                </button>
-              ) : (
-                <>
-                  <button type="button" className="btn" disabled={full.pending} onClick={() => void full.reveal()}>
-                    {full.pending ? 'Revealing...' : 'Reveal chassis and engine numbers'}
-                  </button>{' '}
-                  <span className="hint">Recorded in the audit log.</span>
-                </>
-              )}
-            </p>
-          ) : (
-            <p className="hint">Only an admin or the employee responsible for this vehicle can see the full chassis and engine numbers.</p>
-          ))}
-        {full.error != null && (
-          <p role="alert" className="field-error">
-            {errorText(full.error)}
-          </p>
-        )}
 
         {saved && (
           <div ref={savedRef} tabIndex={-1} role="status" className="notice">
@@ -185,13 +148,12 @@ function VehicleDetail() {
 
       {editing && (
         <VehicleFormDialog
-          mode={{ kind: 'edit', vehicle: v, canReveal }}
+          mode={{ kind: 'edit', vehicle: v, canEditNumbers }}
           isAdmin={isAdmin}
           meId={me.data?.id}
           onClose={() => setEditing(false)}
           onSaved={(updated) => {
             setEditing(false)
-            full.hide() // numbers on screen may be out of date
             qc.setQueryData(['vehicle', vehicleId], updated)
             void qc.invalidateQueries({ queryKey: ['vehicles'] })
             void qc.invalidateQueries({ queryKey: ['reminders'] })

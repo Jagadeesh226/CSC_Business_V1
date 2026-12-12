@@ -52,6 +52,7 @@ TASK_LABELS = {
     "vehicle_expiry_lookup": "vehicle lookup",
     "vehicle_mobile_lookup": "mobile number lookup",
     "report_export": "Excel export",
+    "document_read_ocr": "new-customer document reading (OCR)",
 }
 
 

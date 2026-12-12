@@ -94,7 +94,8 @@ class Notification(Base):
         UniqueConstraint("user_id", "event_key", name="uq_notifications_event"),
         CheckConstraint(
             "kind IN ('vehicle_expiry', 'job_assigned', 'ocr_failed', "
-            "'lookup_captcha', 'task_failed', 'export_ready', 'export_failed')",
+            "'lookup_captcha', 'task_failed', 'export_ready', 'export_failed', "
+            "'birthdays')",
             name="ck_notifications_kind",
         ),
         CheckConstraint("occurrences >= 1", name="ck_notifications_occurrences"),

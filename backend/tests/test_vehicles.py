@@ -92,9 +92,10 @@ def test_create_vehicle(client, admin_user, customer, db_session):
     assert body["registration_number"] == "GA 07 AB 1234"
     assert body["customer"] == {"id": customer.id, "name": "Ravi Kumar"}
     assert body["category"] == "private_four_wheeler"
-    # Identifiers are masked; stored encrypted with the last four in clear.
-    assert (body["chassis_number"], body["engine_number"]) == ("****3456", "****4567")
-    assert body["identifiers_masked"] is True
+    # Identifiers are shown in full (owner decision, 12 Dec 2026: nothing
+    # masked); stored encrypted with the last four in clear.
+    assert (body["chassis_number"], body["engine_number"]) == (CHASSIS, ENGINE)
+    assert body["identifiers_masked"] is False
     assert body["assigned_to"] is None  # an admin left it unassigned
     assert (body["challan_status"], body["is_active"], body["expiries"]) == (
         "unknown",
@@ -180,9 +181,11 @@ def test_employee_vehicles_are_theirs(
     assert client.get(f"{API}/vehicles").json()["total"] == 1
 
 
-def test_reveal_identifiers(
+def test_identifiers_are_shown_in_full_to_everyone_who_sees_the_vehicle(
     client, customer, make_user, make_client, make_service, db_session
 ):
+    """Owner decision (12 Dec 2026): nothing is masked. ``reveal`` is still
+    accepted, changes nothing and needs no right or audit entry."""
     priya, sameer = make_user("employee"), make_user("employee")
     desk, other = make_client(priya), make_client(sameer)
     v = vehicle(desk, customer.id, chassis_number=CHASSIS, engine_number=ENGINE)
@@ -195,7 +198,8 @@ def test_reveal_identifiers(
         client.get(url, params={"reveal": "true"}).json()["chassis_number"] == CHASSIS
     )
 
-    # A colleague who can see the vehicle (open job) may not reveal it.
+    # A colleague who can see the vehicle (open job) sees it in full too.
+    assert other.get(url).status_code == 404
     other.post(
         f"{API}/jobs",
         json={
@@ -204,17 +208,12 @@ def test_reveal_identifiers(
             "title": "T",
         },
     )
-    assert other.get(url).json()["chassis_number"] == "****3456"
-    assert other.get(url, params={"reveal": "true"}).status_code == 403
-    assert actions(db_session, v["id"]) == [
-        "vehicle_created",
-        "vehicle_identifiers_viewed",
-        "vehicle_identifiers_viewed",
-        "vehicle_identifiers_reveal_denied",
-    ]
-    # Lists never reveal.
+    assert other.get(url).json()["chassis_number"] == CHASSIS
+    assert other.get(url, params={"reveal": "true"}).json()["engine_number"] == ENGINE
+    assert actions(db_session, v["id"]) == ["vehicle_created"]
+    # Lists show them in full too.
     listed = client.get(f"{API}/vehicles").json()["items"][0]
-    assert listed["chassis_number"] == "****3456"
+    assert (listed["chassis_number"], listed["engine_number"]) == (CHASSIS, ENGINE)
 
 
 # ---------- updating ----------
@@ -241,7 +240,7 @@ def test_update_vehicle(client, customer, make_customer, make_user, db_session):
     assert updated.status_code == 200, updated.text
     body = updated.json()
     assert body["registration_number"] == "GA 07 AB 9999"
-    assert (body["chassis_number"], body["engine_number"]) == (None, "****4567")
+    assert (body["chassis_number"], body["engine_number"]) == (None, ENGINE)
     assert (body["contact_phone"], body["contact_phone_source"]) == (
         "9000012345",
         "manual",

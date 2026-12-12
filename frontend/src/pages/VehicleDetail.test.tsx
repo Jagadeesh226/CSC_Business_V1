@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { adminUser, employeeUser, jsonResponse, renderApp, stubFetch } from '../test/utils'
+import { employeeUser, jsonResponse, renderApp, stubFetch } from '../test/utils'
 import { makeExpiry, makeLookup, makeReminder, makeVehicle, page } from '../test/fixtures'
 import { pollConfig } from '../lib/vehicles'
 
@@ -33,13 +33,15 @@ function base(me: object, extra: Record<string, unknown> = {}) {
 }
 
 describe('vehicle page', () => {
-  it('shows the details with masked numbers and links to the customer', async () => {
+  it('shows the details with the full chassis and engine numbers and links to the customer', async () => {
     stubFetch(base(employeeUser))
     renderApp('/vehicles/5')
     expect(await screen.findByRole('heading', { name: 'KA01AB1234' })).toBeTruthy()
     expect(screen.getByRole('link', { name: 'Ravi Kumar' }).getAttribute('href')).toBe('/customers/7')
-    expect(screen.getByText('****4321')).toBeTruthy()
-    expect(screen.getByText('****8765')).toBeTruthy()
+    expect(screen.getByText('MA3EXAMPLE654321')).toBeTruthy()
+    expect(screen.getByText('ENG998877')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: /Reveal|Hide numbers/ })).toBeNull()
+    expect(document.body.textContent).not.toMatch(/masked|Recorded in the audit log/i)
     expect(screen.getByRole('link', { name: 'All vehicles' }).getAttribute('href')).toBe('/vehicles')
   })
 
@@ -55,105 +57,15 @@ describe('vehicle page', () => {
     expect(calls(fn, 'GET', '/api/v1/vehicles/abc')).toHaveLength(0)
   })
 
-  it('does not offer to reveal the numbers to an employee who is not responsible', async () => {
+  it('shows the full numbers to an employee who is not responsible too, and never asks the server to reveal', async () => {
     const fn = stubFetch(base(employeeUser, { 'GET /api/v1/vehicles/5': makeVehicle({ assigned_to: { id: 99, name: 'Someone Else' } }) }))
     renderApp('/vehicles/5')
     await screen.findByRole('heading', { name: 'KA01AB1234' })
-    expect(screen.queryByRole('button', { name: /Reveal/ })).toBeNull()
-    expect(screen.getByText(/Only an admin or the employee responsible/)).toBeTruthy()
-    expect(calls(fn, 'GET', '/api/v1/vehicles/5').every((c) => !c.url.searchParams.has('reveal'))).toBe(true)
-  })
-
-  it('reveals through the server for the responsible employee, and can hide again', async () => {
-    const fn = stubFetch(
-      base(employeeUser, {
-        'GET /api/v1/vehicles/5': (url: URL) =>
-          jsonResponse(200, url.searchParams.get('reveal') === 'true' ? makeVehicle({ chassis_number: 'MA3EXAMPLE654321', engine_number: 'ENG998877', identifiers_masked: false }) : makeVehicle()),
-      }),
-    )
-    renderApp('/vehicles/5')
-    await screen.findByRole('heading', { name: 'KA01AB1234' })
-    expect(calls(fn, 'GET', '/api/v1/vehicles/5').every((c) => !c.url.searchParams.has('reveal'))).toBe(true)
-    await user.click(screen.getByRole('button', { name: 'Reveal chassis and engine numbers' }))
-    expect(await screen.findByText('MA3EXAMPLE654321')).toBeTruthy()
+    expect(screen.getByText('MA3EXAMPLE654321')).toBeTruthy()
     expect(screen.getByText('ENG998877')).toBeTruthy()
-    expect(calls(fn, 'GET', '/api/v1/vehicles/5').some((c) => c.url.searchParams.get('reveal') === 'true')).toBe(true)
-    await user.click(screen.getByRole('button', { name: 'Hide numbers' }))
-    expect(screen.queryByText('MA3EXAMPLE654321')).toBeNull()
-    expect(screen.getByText('****4321')).toBeTruthy()
-  })
-
-  it('hides revealed numbers when the tab is hidden, and Reveal asks the server again', async () => {
-    const fn = stubFetch(
-      base(employeeUser, {
-        'GET /api/v1/vehicles/5': (url: URL) =>
-          jsonResponse(200, url.searchParams.get('reveal') === 'true' ? makeVehicle({ chassis_number: 'MA3EXAMPLE654321', engine_number: 'ENG998877', identifiers_masked: false }) : makeVehicle()),
-      }),
-    )
-    renderApp('/vehicles/5')
-    await screen.findByRole('heading', { name: 'KA01AB1234' })
-    await user.click(screen.getByRole('button', { name: 'Reveal chassis and engine numbers' }))
-    expect(await screen.findByText('MA3EXAMPLE654321')).toBeTruthy()
-    const revealCount = () => calls(fn, 'GET', '/api/v1/vehicles/5').filter((c) => c.url.searchParams.get('reveal') === 'true').length
-    expect(revealCount()).toBe(1)
-    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' })
-    act(() => {
-      document.dispatchEvent(new Event('visibilitychange'))
-    })
-    expect(screen.queryByText('MA3EXAMPLE654321')).toBeNull()
-    expect(screen.queryByText('ENG998877')).toBeNull()
-    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'visible' })
-    act(() => {
-      document.dispatchEvent(new Event('visibilitychange'))
-    })
-    expect(screen.queryByText('MA3EXAMPLE654321')).toBeNull() // coming back does not show it again
-    await user.click(screen.getByRole('button', { name: 'Reveal chassis and engine numbers' }))
-    expect(await screen.findByText('MA3EXAMPLE654321')).toBeTruthy()
-    expect(revealCount()).toBe(2)
-  })
-
-  it('does not show a reveal answer that arrives after the tab was hidden', async () => {
-    let release: (r: Response) => void = () => {}
-    const held = new Promise<Response>((resolve) => {
-      release = resolve
-    })
-    stubFetch(
-      base(employeeUser, {
-        'GET /api/v1/vehicles/5': (url: URL) =>
-          url.searchParams.get('reveal') === 'true' ? held : jsonResponse(200, makeVehicle()),
-      }),
-    )
-    renderApp('/vehicles/5')
-    await screen.findByRole('heading', { name: 'KA01AB1234' })
-    await user.click(screen.getByRole('button', { name: 'Reveal chassis and engine numbers' }))
-    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' })
-    act(() => {
-      document.dispatchEvent(new Event('visibilitychange'))
-    })
-    await act(async () => {
-      release(jsonResponse(200, makeVehicle({ chassis_number: 'MA3EXAMPLE654321', engine_number: 'ENG998877', identifiers_masked: false })))
-      await held
-    })
-    await act(async () => {
-      await new Promise((r) => setTimeout(r, 20))
-    })
-    expect(screen.queryByText('MA3EXAMPLE654321')).toBeNull()
-    expect(screen.queryByText('ENG998877')).toBeNull()
-    expect(screen.getByRole('button', { name: 'Reveal chassis and engine numbers' })).toBeTruthy()
-  })
-
-  it('offers reveal to an admin and shows the server reason when it is refused', async () => {
-    stubFetch(
-      base(adminUser, {
-        'GET /api/v1/vehicles/5': (url: URL) =>
-          url.searchParams.get('reveal') === 'true' ? jsonResponse(403, { detail: 'Only an admin or the employee responsible can see them.' }) : jsonResponse(200, makeVehicle({ assigned_to: null })),
-        'GET /api/v1/users': page([adminUser]),
-      }),
-    )
-    renderApp('/vehicles/5')
-    await user.click(await screen.findByRole('button', { name: 'Reveal chassis and engine numbers' }))
-    expect((await screen.findByRole('alert')).textContent).toBe('Only an admin or the employee responsible can see them.')
-    expect(screen.getByText('****4321')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: /Reveal/ })).toBeNull()
+    expect(screen.queryByText(/Only an admin or the employee responsible/)).toBeNull()
+    expect(calls(fn, 'GET', '/api/v1/vehicles/5').every((c) => !c.url.searchParams.has('reveal'))).toBe(true)
   })
 
   it('edits only what changed', async () => {
@@ -543,12 +455,11 @@ describe('vehicle lookup and CAPTCHA', () => {
 })
 
 describe('moving between vehicles', () => {
-  const FULL = { chassis_number: 'MA3EXAMPLE654321', engine_number: 'ENG998877', identifiers_masked: false }
   /** Vehicles 5 and 4 are the employee's own (id 2); vehicle 3 belongs to someone else. */
   function vehicleRoutes(id: number, over: Record<string, unknown> = {}) {
     return {
-      [`GET /api/v1/vehicles/${id}`]: (url: URL) =>
-        jsonResponse(200, makeVehicle({ id, registration_number: `KA0${id}XX000${id}`, ...over, ...(url.searchParams.get('reveal') === 'true' ? FULL : {}) })),
+      [`GET /api/v1/vehicles/${id}`]: () =>
+        jsonResponse(200, makeVehicle({ id, registration_number: `KA0${id}XX000${id}`, ...over })),
       [`GET /api/v1/vehicles/${id}/lookups`]: { items: [] },
     }
   }
@@ -560,30 +471,21 @@ describe('moving between vehicles', () => {
     ...vehicleRoutes(4),
   })
 
-  it('never shows the numbers revealed on one vehicle under another', async () => {
-    stubFetch(routes())
-    const { router } = renderApp('/vehicles/5')
-    await user.click(await screen.findByRole('button', { name: 'Reveal chassis and engine numbers' }))
-    expect(await screen.findByText('MA3EXAMPLE654321')).toBeTruthy()
-
-    await act(async () => {
-      await router.navigate('/vehicles/3')
+  it('shows each vehicle its own full numbers when moving between vehicles', async () => {
+    stubFetch({
+      ...routes(),
+      'GET /api/v1/vehicles/4': jsonResponse(200, makeVehicle({ id: 4, registration_number: 'KA04XX0004', chassis_number: 'MA3OTHER000000004', engine_number: 'ENG000004' })),
     })
-    await screen.findByRole('heading', { name: 'KA03XX0003' })
-    expect(screen.queryByText('MA3EXAMPLE654321')).toBeNull()
-    expect(screen.queryByText('ENG998877')).toBeNull()
-    expect(screen.getByText('****4321')).toBeTruthy()
-    expect(screen.queryByRole('button', { name: /Reveal|Hide numbers/ })).toBeNull() // not responsible: no way to reveal
-
-    // a vehicle the employee is responsible for starts hidden, with Reveal offered
+    const { router } = renderApp('/vehicles/5')
+    expect(await screen.findByText('MA3EXAMPLE654321')).toBeTruthy()
     await act(async () => {
       await router.navigate('/vehicles/4')
     })
     await screen.findByRole('heading', { name: 'KA04XX0004' })
     expect(screen.queryByText('MA3EXAMPLE654321')).toBeNull()
-    expect(screen.getByText('****4321')).toBeTruthy()
-    expect(screen.getByRole('button', { name: 'Reveal chassis and engine numbers' })).toBeTruthy()
-    expect(screen.queryByRole('button', { name: 'Hide numbers' })).toBeNull()
+    expect(screen.getByText('MA3OTHER000000004')).toBeTruthy()
+    expect(screen.getByText('ENG000004')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: /Reveal|Hide numbers/ })).toBeNull()
   })
 
   it('does not carry a saved notice to the next vehicle', async () => {
@@ -622,24 +524,19 @@ describe('what the vehicle form offers', () => {
     expect(within(dialog).getByLabelText(/Engine number/)).toBeTruthy()
   })
 
-  it('hides revealed numbers after the details are saved', async () => {
-    stubFetch(
-      base(employeeUser, {
-        'GET /api/v1/vehicles/5': (url: URL) => jsonResponse(200, makeVehicle(url.searchParams.get('reveal') === 'true' ? { chassis_number: 'MA3EXAMPLE654321', engine_number: 'ENG998877', identifiers_masked: false } : {})),
-        'PATCH /api/v1/vehicles/5': jsonResponse(200, makeVehicle({ owner_name: 'New Owner' })),
-      }),
-    )
+  it('fills the chassis and engine fields with the current full numbers and sends only a changed number', async () => {
+    const fn = stubFetch(base(employeeUser, { 'PATCH /api/v1/vehicles/5': jsonResponse(200, makeVehicle({ engine_number: 'ENG111222' })) }))
     renderApp('/vehicles/5')
-    await user.click(await screen.findByRole('button', { name: 'Reveal chassis and engine numbers' }))
-    await screen.findByText('MA3EXAMPLE654321')
-    await user.click(screen.getByRole('button', { name: 'Edit vehicle' }))
+    await user.click(await screen.findByRole('button', { name: 'Edit vehicle' }))
     const dialog = await screen.findByRole('dialog')
-    await user.type(within(dialog).getByLabelText('Owner name (optional)'), 'x')
+    expect((within(dialog).getByLabelText(/Chassis number/) as HTMLInputElement).value).toBe('MA3EXAMPLE654321')
+    const engine = within(dialog).getByLabelText(/Engine number/) as HTMLInputElement
+    expect(engine.value).toBe('ENG998877')
+    await user.clear(engine)
+    await user.type(engine, 'ENG111222')
     await user.click(within(dialog).getByRole('button', { name: 'Save changes' }))
     await screen.findByText('Vehicle details saved.')
-    expect(screen.queryByText('MA3EXAMPLE654321')).toBeNull()
-    expect(screen.queryByText('ENG998877')).toBeNull()
-    expect(screen.getByRole('button', { name: 'Reveal chassis and engine numbers' })).toBeTruthy()
+    expect(body(calls(fn, 'PATCH', '/api/v1/vehicles/5')[0])).toEqual({ engine_number: 'ENG111222' })
   })
 })
 

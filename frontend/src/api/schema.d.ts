@@ -105,9 +105,31 @@ export interface paths {
         /**
          * Create Customer
          * @description Create a customer, checking first for one with the same name or
-         *     phone number.
+         *     phone number. 409 is also returned (plain ``detail``) when
+         *     ``document_read_id`` was already used.
          */
         post: operations["create_customer_api_v1_customers_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/customers/birthdays": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Birthdays
+         * @description Customers whose birthday is on that date, with a WhatsApp greeting
+         *     link for each valid Indian mobile number.
+         */
+        get: operations["list_birthdays_api_v1_customers_birthdays_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -164,6 +186,46 @@ export interface paths {
          *     calendar.
          */
         get: operations["dashboard_api_v1_dashboard_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/document-reads": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Upload Document Read
+         * @description Read an Aadhaar or PAN before the customer exists, to fill the
+         *     new-customer form. Poll GET /document-reads/{id}; pass the id as
+         *     ``document_read_id`` when creating the customer. Unused reads are
+         *     deleted after 24 hours.
+         */
+        post: operations["upload_document_read_api_v1_document_reads_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/document-reads/{read_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Document Read */
+        get: operations["get_document_read_api_v1_document_reads__read_id__get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -976,7 +1038,7 @@ export interface paths {
         /**
          * Vehicles Export
          * @description Vehicles with their expiry dates and a WhatsApp link per row
-         *     (chassis, engine and mobile masked). Employees get the vehicles they
+         *     (chassis, engine and mobile numbers in full). Employees get the vehicles they
          *     may see. Audited.
          */
         get: operations["vehicles_export_api_v1_reports_vehicles_xlsx_get"];
@@ -1109,6 +1171,27 @@ export interface paths {
         head?: never;
         /** Update Requirement */
         patch: operations["update_requirement_api_v1_services__service_id__document_requirements__requirement_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/settings/birthday-greeting": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Birthday Greeting */
+        get: operations["get_birthday_greeting_api_v1_settings_birthday_greeting_get"];
+        /**
+         * Set Birthday Greeting
+         * @description Admins only. At most 500 characters, and must contain {name}.
+         */
+        put: operations["set_birthday_greeting_api_v1_settings_birthday_greeting_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/tasks": {
@@ -1625,6 +1708,52 @@ export interface components {
             /** Received */
             received: string;
         };
+        /** BirthdayCustomer */
+        BirthdayCustomer: {
+            /** Age */
+            age: number;
+            /**
+             * Date Of Birth
+             * Format: date
+             */
+            date_of_birth: string;
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+            /** Phone */
+            phone: string | null;
+            /** Whatsapp Url */
+            whatsapp_url: string | null;
+        };
+        /**
+         * BirthdayGreetingRead
+         * @description The WhatsApp birthday message; {name} becomes the customer's name.
+         */
+        BirthdayGreetingRead: {
+            /** Is Default */
+            is_default: boolean;
+            /** Template */
+            template: string;
+            /** Updated At */
+            updated_at: string | null;
+            updated_by: components["schemas"]["AssigneeRef"] | null;
+        };
+        /** BirthdayGreetingUpdate */
+        BirthdayGreetingUpdate: {
+            /** Template */
+            template: string;
+        };
+        /** BirthdayListResponse */
+        BirthdayListResponse: {
+            /** Items */
+            items: components["schemas"]["BirthdayCustomer"][];
+            /**
+             * On
+             * Format: date
+             */
+            on: string;
+        };
         /** Body_add_version_api_v1_documents__document_id__versions_post */
         Body_add_version_api_v1_documents__document_id__versions_post: {
             /** Change Reason */
@@ -1648,6 +1777,15 @@ export interface components {
             file: string;
             /** Job Id */
             job_id?: number | null;
+        };
+        /** Body_upload_document_read_api_v1_document_reads_post */
+        Body_upload_document_read_api_v1_document_reads_post: {
+            document_type: components["schemas"]["DocumentReadType"];
+            /**
+             * File
+             * @description PDF, PNG or JPEG, up to 10 MB
+             */
+            file: string;
         };
         /** CancelRequest */
         CancelRequest: {
@@ -1845,8 +1983,13 @@ export interface components {
              * @default false
              */
             allow_duplicate: boolean;
+            /** Date Of Birth */
+            date_of_birth?: string | null;
+            /** Document Read Id */
+            document_read_id?: number | null;
             /** Email */
             email?: string | null;
+            gender?: components["schemas"]["Gender"] | null;
             /** Name */
             name: string;
             /** Notes */
@@ -1920,16 +2063,26 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
+            /** Date Of Birth */
+            date_of_birth?: string | null;
             /** Email */
             email: string | null;
+            gender?: components["schemas"]["Gender"] | null;
             /** Id */
             id: number;
+            /** Last Visit At */
+            last_visit_at?: string | null;
             /** Name */
             name: string;
             /** Notes */
             notes: string | null;
             /** Phone */
             phone: string | null;
+            /**
+             * Visit Count
+             * @default 0
+             */
+            visit_count: number;
         };
         /** CustomerRef */
         CustomerRef: {
@@ -1942,7 +2095,11 @@ export interface components {
         };
         /**
          * CustomerSummary
-         * @description List and search results: the phone number is masked.
+         * @description List and search results.
+         *
+         *     Owner decision (12 Dec 2026): nothing is masked. ``phone_masked`` is
+         *     kept for older clients and now holds the full number, same as
+         *     ``phone``.
          */
         CustomerSummary: {
             /**
@@ -1957,10 +2114,19 @@ export interface components {
             created_at: string;
             /** Id */
             id: number;
+            /** Last Visit At */
+            last_visit_at?: string | null;
             /** Name */
             name: string;
+            /** Phone */
+            phone?: string | null;
             /** Phone Masked */
             phone_masked: string | null;
+            /**
+             * Visit Count
+             * @default 0
+             */
+            visit_count: number;
         };
         /**
          * CustomerUpdate
@@ -1969,8 +2135,11 @@ export interface components {
         CustomerUpdate: {
             /** Address */
             address?: string | null;
+            /** Date Of Birth */
+            date_of_birth?: string | null;
             /** Email */
             email?: string | null;
+            gender?: components["schemas"]["Gender"] | null;
             /** Name */
             name?: string | null;
             /** Notes */
@@ -2123,6 +2292,30 @@ export interface components {
             verified_at: string | null;
             verified_by: components["schemas"]["AssigneeRef"] | null;
         };
+        /** DocumentReadCreated */
+        DocumentReadCreated: {
+            /** Id */
+            id: number;
+            status: components["schemas"]["DocumentReadStatus"];
+        };
+        /** DocumentReadResult */
+        DocumentReadResult: {
+            document_type: components["schemas"]["DocumentReadType"];
+            fields: components["schemas"]["ReadFields"];
+            /** Id */
+            id: number;
+            status: components["schemas"]["DocumentReadStatus"];
+        };
+        /**
+         * DocumentReadStatus
+         * @enum {string}
+         */
+        DocumentReadStatus: "pending" | "done" | "failed";
+        /**
+         * DocumentReadType
+         * @enum {string}
+         */
+        DocumentReadType: "aadhaar" | "pan";
         /**
          * DocumentStatus
          * @enum {string}
@@ -2507,6 +2700,11 @@ export interface components {
          * @enum {string}
          */
         FieldFlag: "ok" | "low_confidence" | "missing";
+        /**
+         * Gender
+         * @enum {string}
+         */
+        Gender: "male" | "female" | "other";
         /** HTTPValidationError */
         HTTPValidationError: {
             /** Detail */
@@ -2952,6 +3150,8 @@ export interface components {
         PaymentRead: {
             /** Amount */
             amount: string;
+            /** Balance After */
+            balance_after?: string | null;
             /** Id */
             id: number;
             /** Job Id */
@@ -2979,6 +3179,8 @@ export interface components {
         PaymentRecorded: {
             /** Amount */
             amount: string;
+            /** Balance After */
+            balance_after?: string | null;
             /** Id */
             id: number;
             /** Job Id */
@@ -3030,6 +3232,8 @@ export interface components {
         PaymentWithSummary: {
             /** Amount */
             amount: string;
+            /** Balance After */
+            balance_after?: string | null;
             /** Id */
             id: number;
             /** Job Id */
@@ -3053,6 +3257,30 @@ export interface components {
             /** Voided At */
             voided_at: string | null;
             voided_by: components["schemas"]["AssigneeRef"] | null;
+        };
+        /**
+         * ReadField
+         * @description One value OCR read, with its confidence (0..1). Values under 0.80
+         *     need a person's check: values with no check behind them (names,
+         *     addresses, gender read from the text) are never above 0.79.
+         */
+        ReadField: {
+            /** Confidence */
+            confidence: number | null;
+            /** Value */
+            value: string;
+        };
+        /**
+         * ReadFields
+         * @description null: not found (or not on this kind of document: PAN cards have no
+         *     address or gender). date_of_birth is YYYY-MM-DD when a full date was
+         *     read; gender is male, female or other.
+         */
+        ReadFields: {
+            address?: components["schemas"]["ReadField"] | null;
+            date_of_birth?: components["schemas"]["ReadField"] | null;
+            gender?: components["schemas"]["ReadField"] | null;
+            name?: components["schemas"]["ReadField"] | null;
         };
         /**
          * Readiness
@@ -3094,6 +3322,8 @@ export interface components {
         ReceiptListItem: {
             /** Amount */
             amount: string;
+            /** Balance After */
+            balance_after?: string | null;
             /** Customer Id */
             customer_id: number;
             /** Customer Name */
@@ -3112,6 +3342,8 @@ export interface components {
             method: components["schemas"]["PaymentMethod"];
             /** Receipt Number */
             receipt_number: string;
+            /** Service Name */
+            service_name?: string | null;
             status: components["schemas"]["ReceiptStatus"];
         };
         /** ReceiptListResponse */
@@ -3573,7 +3805,7 @@ export interface components {
          * TaskType
          * @enum {string}
          */
-        TaskType: "document_ocr" | "vehicle_expiry_lookup" | "vehicle_mobile_lookup" | "report_export";
+        TaskType: "document_ocr" | "vehicle_expiry_lookup" | "vehicle_mobile_lookup" | "report_export" | "document_read_ocr";
         /** TaskTypeCounts */
         TaskTypeCounts: {
             /** Due */
@@ -4186,6 +4418,8 @@ export interface operations {
                 page_size?: number;
                 /** @description Name, 4+ digits of the phone number, or a vehicle registration number */
                 search?: string | null;
+                /** @description regular (default): most visits in the last year first, then latest visit, name; name: by name; recent: newest customer first */
+                sort?: "regular" | "name" | "recent";
             };
             header?: never;
             path?: never;
@@ -4271,6 +4505,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description document_read_id not found (or not yours) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             /** @description May already exist; nothing was created. Use the existing customer, or send allow_duplicate=true to create anyway. */
             409: {
                 headers: {
@@ -4278,6 +4521,56 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CustomerDuplicateConflict"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_birthdays_api_v1_customers_birthdays_get: {
+        parameters: {
+            query?: {
+                /** @description YYYY-MM-DD; default today (Asia/Kolkata). 29 February birthdays are listed on 28 February in other years. */
+                on?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BirthdayListResponse"];
+                };
+            };
+            /** @description Not signed in or session expired */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not allowed, or CSRF missing */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
             /** @description Validation Error */
@@ -4586,6 +4879,142 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    upload_document_read_api_v1_document_reads_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_upload_document_read_api_v1_document_reads_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentReadCreated"];
+                };
+            };
+            /** @description Not signed in or session expired */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not allowed, or CSRF missing */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description File too large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation error, or a business rule (e.g. the job is closed) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"] | components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_document_read_api_v1_document_reads__read_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                read_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentReadResult"];
+                };
+            };
+            /** @description Not signed in or session expired */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not allowed, or CSRF missing */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
@@ -4955,7 +5384,7 @@ export interface operations {
     get_ocr_api_v1_documents__document_id__ocr_get: {
         parameters: {
             query?: {
-                /** @description Show sensitive values and raw text (audited) */
+                /** @description Kept for older clients: values and raw text are always shown in full (owner decision, 12 Dec 2026); recorded in the audit */
                 reveal?: boolean;
             };
             header?: never;
@@ -4984,7 +5413,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Reveal needs review rights */
+            /** @description Not allowed */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -5286,7 +5715,7 @@ export interface operations {
     get_intake_api_v1_documents__document_id__vehicle_intake_get: {
         parameters: {
             query?: {
-                /** @description Show full chassis and engine numbers (admin or the responsible employee; audited) */
+                /** @description Kept for older clients; changes nothing: full chassis and engine numbers are always shown (owner decision, 12 Dec 2026) */
                 reveal?: boolean;
             };
             header?: never;
@@ -8458,6 +8887,95 @@ export interface operations {
             };
         };
     };
+    get_birthday_greeting_api_v1_settings_birthday_greeting_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BirthdayGreetingRead"];
+                };
+            };
+            /** @description Not signed in or session expired */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not allowed, or CSRF missing */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    set_birthday_greeting_api_v1_settings_birthday_greeting_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BirthdayGreetingUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BirthdayGreetingRead"];
+                };
+            };
+            /** @description Not signed in or session expired */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not allowed, or CSRF missing */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_tasks_api_v1_tasks_get: {
         parameters: {
             query?: {
@@ -9501,7 +10019,7 @@ export interface operations {
     get_vehicle_api_v1_vehicles__vehicle_id__get: {
         parameters: {
             query?: {
-                /** @description Show full chassis and engine numbers (admin or the responsible employee; audited) */
+                /** @description Kept for older clients; changes nothing: full chassis and engine numbers are always shown (owner decision, 12 Dec 2026) */
                 reveal?: boolean;
             };
             header?: never;
@@ -9530,7 +10048,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Not allowed to reveal */
+            /** @description Not allowed */
             403: {
                 headers: {
                     [name: string]: unknown;

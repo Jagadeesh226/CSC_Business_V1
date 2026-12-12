@@ -17,6 +17,8 @@ class TaskType(StrEnum):
     VEHICLE_EXPIRY_LOOKUP = "vehicle_expiry_lookup"
     VEHICLE_MOBILE_LOOKUP = "vehicle_mobile_lookup"
     REPORT_EXPORT = "report_export"
+    # Aadhaar/PAN read before the customer exists (POST /document-reads).
+    DOCUMENT_READ_OCR = "document_read_ocr"
 
 
 class TaskRead(BaseModel):

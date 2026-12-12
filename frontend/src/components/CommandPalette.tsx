@@ -65,7 +65,7 @@ export function CommandPalette({ onClose }: { onClose: (opts: { restoreFocus: bo
             id: `customer-${c.id}`,
             group: 'Customers',
             label: c.name,
-            detail: c.phone_masked ?? 'No mobile number',
+            detail: c.phone ?? c.phone_masked ?? 'No mobile number',
             to: `/customers/${c.id}`,
           }),
         ),

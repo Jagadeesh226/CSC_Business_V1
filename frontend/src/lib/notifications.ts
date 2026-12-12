@@ -46,6 +46,8 @@ export function notificationTarget(n: NotificationRead): NotificationTarget | nu
       return n.document_id ? { type: 'link', to: `/documents/${n.document_id}`, label: 'Open document' } : null
     case 'lookup_captcha':
       return n.vehicle_lookup_id ? { type: 'lookup', lookupId: n.vehicle_lookup_id, label: 'Open vehicle lookup' } : null
+    case 'birthdays':
+      return { type: 'link', to: '/#birthdays', label: 'Open birthdays' }
     case 'task_failed':
       return { type: 'link', to: '/background', label: 'Open background work' }
     case 'export_ready':

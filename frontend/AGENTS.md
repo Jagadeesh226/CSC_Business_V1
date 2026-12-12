@@ -36,7 +36,7 @@ Do not add dependencies without explaining why.
 3. Never put secrets in frontend code or Vite environment variables.
 4. Never read, print, or edit `.env.local`.
 5. Never render untrusted user/OCR content as raw HTML.
-6. Mask Aadhaar, PAN, chassis, and engine numbers in lists and exports.
+6. Show Aadhaar, PAN, chassis, engine, and phone numbers in full; nothing is masked on screen or in exports (owner decision, 12 Dec 2026).
 7. Every screen needs loading, empty, error, and success states as appropriate.
 8. Provide keyboard navigation, visible focus, readable contrast, and accessible status text.
 9. Use the API contract for request/response types.

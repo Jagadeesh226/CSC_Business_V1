@@ -1,6 +1,5 @@
 /**
- * Shows audit details as plain text, exactly as the server sent them. Values the
- * server masked stay masked: there is no way to ask for more from here.
+ * Shows audit details as plain text, exactly as the server sent them.
  */
 function Value({ value }: { value: unknown }) {
   if (value === null || value === undefined) return <span className="hint">none</span>

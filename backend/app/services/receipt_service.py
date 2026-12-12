@@ -102,6 +102,9 @@ def search(
                 customer_name=_printed_name(receipt),
                 amount=payment.amount,
                 method=payment.payment_method,
+                service_name=(receipt.snapshot.get("job") or {}).get("service_name")
+                or job.service_name,
+                balance_after=receipt.snapshot.get("balance_after"),
             )
             for receipt, payment, job in rows
         ],

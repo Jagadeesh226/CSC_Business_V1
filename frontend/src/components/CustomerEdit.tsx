@@ -1,11 +1,14 @@
 import { useState } from 'react'
-import { useForm } from 'react-hook-form'
+import { useForm, useWatch } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { ApiError, api } from '../lib/api'
 import type { Customer } from '../lib/types'
 import { customerSchema, type CustomerFormValues } from '../lib/customerSchema'
+import { genderLabel } from '../lib/people'
+import { formatDate } from '../lib/format'
 import { Field } from './Field'
+import { DobField, GenderField } from './PersonFields'
 
 const LABELS: Record<keyof CustomerFormValues, string> = {
   name: 'Name',
@@ -13,13 +16,16 @@ const LABELS: Record<keyof CustomerFormValues, string> = {
   email: 'Email',
   address: 'Address',
   notes: 'Notes',
+  date_of_birth: 'Date of birth',
+  gender: 'Gender',
 }
 const KEYS = Object.keys(LABELS) as (keyof CustomerFormValues)[]
 
+const show = (key: keyof CustomerFormValues, v: string) => (key === 'gender' ? (v ? genderLabel(v) : '') : key === 'date_of_birth' ? formatDate(v).replace(/^-$/, '') : v)
 const norm = (v: string | null | undefined) => (v ?? '').trim()
 
 function valuesOf(c: Customer): CustomerFormValues {
-  return { name: c.name, phone: c.phone ?? '', email: c.email ?? '', address: c.address ?? '', notes: c.notes ?? '' }
+  return { name: c.name, phone: c.phone ?? '', email: c.email ?? '', address: c.address ?? '', notes: c.notes ?? '', date_of_birth: c.date_of_birth ?? '', gender: c.gender ?? '' }
 }
 
 interface FieldChange {
@@ -48,9 +54,12 @@ export function CustomerEdit({ customer, onClose }: { customer: Customer; onClos
     register,
     handleSubmit,
     setError,
+    setValue,
+    control,
     formState: { errors },
   } = useForm<CustomerFormValues>({ resolver: zodResolver(customerSchema), defaultValues: valuesOf(customer) })
 
+  const gender = useWatch({ control, name: 'gender' })
   const save = useMutation({
     mutationFn: (changes: FieldChange[]) => {
       const body: Record<string, string | null> = {}
@@ -60,6 +69,7 @@ export function CustomerEdit({ customer, onClose }: { customer: Customer; onClos
     onSuccess: (data) => {
       qc.setQueryData(['customer', customer.id], data)
       void qc.invalidateQueries({ queryKey: ['customers'] })
+      void qc.invalidateQueries({ queryKey: ['birthdays'] })
       void qc.invalidateQueries({ queryKey: ['customer', customer.id, 'activity'] })
       onClose()
     },
@@ -86,7 +96,7 @@ export function CustomerEdit({ customer, onClose }: { customer: Customer; onClos
         <ul className="plain-list">
           {pending.map((c) => (
             <li key={c.key}>
-              <strong>{c.label}:</strong> {c.from || '(empty)'} to {c.to || '(empty)'}
+              <strong>{c.label}:</strong> {show(c.key, c.from) || '(empty)'} to {show(c.key, c.to) || '(empty)'}
             </li>
           ))}
         </ul>
@@ -123,6 +133,13 @@ export function CustomerEdit({ customer, onClose }: { customer: Customer; onClos
       <Field label="Email" error={errors.email?.message}>
         {(p) => <input {...p} type="email" autoComplete="off" {...register('email')} />}
       </Field>
+      <DobField register={register} error={errors.date_of_birth?.message} />
+      <GenderField
+        register={register}
+        value={gender ?? ''}
+        onClear={() => setValue('gender', '', { shouldDirty: true })}
+        error={errors.gender?.message}
+      />
       <Field label="Address" error={errors.address?.message}>
         {(p) => <textarea {...p} rows={2} {...register('address')} />}
       </Field>

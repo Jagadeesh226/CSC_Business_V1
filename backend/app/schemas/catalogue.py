@@ -150,7 +150,8 @@ class OcrField(BaseModel):
     label: Annotated[
         str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)
     ]
-    # Sensitive values (Aadhaar/PAN numbers) are masked outside the review screen.
+    # Marks identity numbers (Aadhaar/PAN). Owner decision (12 Dec 2026):
+    # they are no longer masked anywhere; the flag stays for the record.
     sensitive: bool = False
 
 

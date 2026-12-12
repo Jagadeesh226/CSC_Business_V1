@@ -26,7 +26,7 @@ class IntakeCheckField(BaseModel):
     key: str
     # missing | low_confidence | invalid | unusual_length (chassis not 17)
     reason: str
-    # What OCR read (chassis/engine masked unless revealed).
+    # What OCR read, in full.
     read_value: str | None
 
 
@@ -49,7 +49,7 @@ class IntakeRead(BaseModel):
     vehicle: IntakeVehicleRef | None
     check_fields: list[IntakeCheckField]
     pending_changes: list[IntakePendingChange]
-    values_masked: bool
+    values_masked: bool  # always false now; kept for older clients
     created_at: datetime
     resolved_by: AssigneeRef | None
     resolved_at: datetime | None

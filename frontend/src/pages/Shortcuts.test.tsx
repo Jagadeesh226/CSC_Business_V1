@@ -104,7 +104,7 @@ describe('customers list: New job', () => {
   it('opens New job with that customer already chosen', async () => {
     stubFetch({
       'GET /api/v1/auth/me': employeeUser,
-      'GET /api/v1/customers/7': { ...customerSummary, phone: 'XXXXXX3210' },
+      'GET /api/v1/customers/7': { ...customerSummary, phone: '9876543210' },
       'GET /api/v1/services': [service],
       'GET /api/v1/service-categories': [category],
     })

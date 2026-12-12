@@ -22,13 +22,12 @@ interface Values {
 
 export type VehicleFormMode =
   | { kind: 'create'; customer: { id: number; name: string } }
-  | { kind: 'edit'; vehicle: Vehicle; /** may see and change chassis/engine (admin or responsible employee) */ canReveal: boolean }
+  | { kind: 'edit'; vehicle: Vehicle; /** may change chassis/engine (admin or responsible employee) */ canEditNumbers: boolean }
 
 const blankToNull = (v: string) => (v.trim() === '' ? null : v.trim())
 
 /**
- * Add a vehicle, or edit one. Chassis and engine numbers are never shown here:
- * when editing, leave them empty to keep them, or type a new number to replace it.
+ * Add a vehicle, or edit one. Chassis and engine numbers are shown in full.
  */
 export function VehicleFormDialog({
   mode,
@@ -48,8 +47,8 @@ export function VehicleFormDialog({
     registration: editing?.registration_number ?? '',
     category: editing?.category ?? '',
     owner: editing?.owner_name ?? '',
-    chassis: '',
-    engine: '',
+    chassis: editing?.chassis_number ?? '',
+    engine: editing?.engine_number ?? '',
     phone: editing?.contact_phone ?? '',
     assignedTo: editing ? String(editing.assigned_to?.id ?? '') : meId ? String(meId) : '',
     active: editing?.is_active ?? true,
@@ -58,7 +57,7 @@ export function VehicleFormDialog({
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [formError, setFormError] = useState('')
   const set = <K extends keyof Values>(k: K, value: Values[K]) => setV((prev) => ({ ...prev, [k]: value }))
-  const canNumbers = mode.kind === 'create' || mode.canReveal
+  const canNumbers = mode.kind === 'create' || mode.canEditNumbers
 
   const users = useQuery({
     queryKey: ['users', 'active'],
@@ -87,9 +86,9 @@ export function VehicleFormDialog({
       if (v.category && v.category !== was.category) body.category = v.category
       if (v.owner.trim() !== (was.owner_name ?? '')) body.owner_name = blankToNull(v.owner)
       if (v.phone.trim() !== (was.contact_phone ?? '')) body.contact_phone = blankToNull(v.phone)
-      if (mode.canReveal) {
-        if (v.chassis.trim()) body.chassis_number = v.chassis.trim()
-        if (v.engine.trim()) body.engine_number = v.engine.trim()
+      if (mode.canEditNumbers) {
+        if (v.chassis.trim() && v.chassis.trim() !== (was.chassis_number ?? '')) body.chassis_number = v.chassis.trim()
+        if (v.engine.trim() && v.engine.trim() !== (was.engine_number ?? '')) body.engine_number = v.engine.trim()
       }
       if (isAdmin) {
         if (v.assignedTo !== String(was.assigned_to?.id ?? '')) body.assigned_to = v.assignedTo ? Number(v.assignedTo) : null
@@ -125,7 +124,7 @@ export function VehicleFormDialog({
   }
 
   const title = mode.kind === 'create' ? `Add vehicle for ${mode.customer.name}` : `Edit ${mode.vehicle.registration_number}`
-  const numberHint = mode.kind === 'create' ? '6 to 25 letters and digits. Stored encrypted; shown masked.' : 'Leave empty to keep the current number. Type a new number to replace it.'
+  const numberHint = '6 to 25 letters and digits.'
   return (
     <Dialog title={title} onClose={() => !save.isPending && onClose()}>
       <form onSubmit={submit} noValidate>
@@ -165,7 +164,7 @@ export function VehicleFormDialog({
           </>
         )}
         {isAdmin && (
-          <Field label="Responsible" hint="Gets the expiry reminders and may reveal the full chassis and engine numbers." error={errors.assigned_to}>
+          <Field label="Responsible" hint="Gets the expiry reminders and may change the chassis and engine numbers." error={errors.assigned_to}>
             {(p) => (
               <select {...p} value={v.assignedTo} onChange={(e) => set('assignedTo', e.target.value)}>
                 <option value="">Nobody</option>

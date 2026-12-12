@@ -568,6 +568,10 @@ def _queue_ocr(db: Session, document: Document, actor: User) -> None:
     )
 
 
+# For new-customer document reads (document_read_service).
+queue_ocr = _queue_ocr
+
+
 def add_version(
     db: Session, document_id: int, file: CheckedFile, change_reason: str, actor: User
 ) -> DocumentDetail:

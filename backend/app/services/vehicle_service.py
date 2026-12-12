@@ -6,9 +6,10 @@ Access (permissions.md: vehicles):
   customers they have an open job for; anything else is 404. They can add
   vehicles (assigned to themselves) and edit the vehicles they see, except
   the owner (customer), the person responsible and active/inactive.
-- Chassis and engine numbers are encrypted and masked ("****1234"); the
-  full values are shown only to an admin or the responsible employee, and
-  every view (and refused attempt) is audited.
+- Chassis and engine numbers are stored encrypted and shown in full to
+  everyone who may see the vehicle (owner decision, 12 Dec 2026: nothing
+  is masked). ``reveal`` is still accepted but changes nothing. Changing
+  them stays limited to an admin or the responsible employee.
 
 Validity dates keep their history: setting a date adds a row and retires
 the previous one.
@@ -22,7 +23,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.storage import seal, unseal
-from app.core.vehicle_numbers import mask_identifier, normalize
+from app.core.vehicle_numbers import normalize
 from app.models import Customer, User, Vehicle, VehicleExpiry
 from app.repositories import vehicle_repository as repo
 from app.repositories.document_repository import users_by_id
@@ -124,13 +125,12 @@ def _expiry_reads(
     ]
 
 
-def _identifier(vehicle: Vehicle, part: str, reveal: bool) -> str | None:
+def _identifier(vehicle: Vehicle, part: str, reveal: bool = True) -> str | None:
+    """The full number (owner decision, 12 Dec 2026: nothing masked)."""
     sealed = getattr(vehicle, f"{part}_sealed")
     if sealed is None:
         return None
-    if reveal:
-        return unseal(sealed, _context(vehicle.id, part)).decode()
-    return mask_identifier(getattr(vehicle, f"{part}_last4"))
+    return unseal(sealed, _context(vehicle.id, part)).decode()
 
 
 def _reads(
@@ -146,7 +146,6 @@ def _reads(
     today = business_today(db)
     out = []
     for vehicle, customer in rows:
-        reveal = vehicle.id in reveal_ids
         out.append(
             VehicleRead(
                 id=vehicle.id,
@@ -154,9 +153,10 @@ def _reads(
                 registration_number=vehicle.registration_number,
                 category=vehicle.category,
                 owner_name=vehicle.owner_name,
-                chassis_number=_identifier(vehicle, "chassis", reveal),
-                engine_number=_identifier(vehicle, "engine", reveal),
-                identifiers_masked=not reveal,
+                chassis_number=_identifier(vehicle, "chassis"),
+                engine_number=_identifier(vehicle, "engine"),
+                # Kept for older clients; never masked any more.
+                identifiers_masked=False,
                 assigned_to=AssigneeRef.model_validate(users[vehicle.assigned_to])
                 if vehicle.assigned_to in users
                 else None,
@@ -181,18 +181,11 @@ def _read(db: Session, vehicle: Vehicle, reveal: bool = False) -> VehicleRead:
 def get_vehicle(
     db: Session, vehicle_id: int, viewer: User, reveal: bool = False
 ) -> VehicleRead:
+    """``reveal`` is kept for older clients: full numbers are always shown
+    (owner decision, 12 Dec 2026), so it no longer needs a right or an
+    audit entry."""
     vehicle = get_visible(db, vehicle_id, viewer)
-    if reveal:
-        if not can_reveal(vehicle, viewer):
-            _audit(db, "vehicle_identifiers_reveal_denied", vehicle, viewer)
-            db.commit()
-            raise PermissionDeniedError(
-                "Only an admin or the employee responsible for this vehicle can "
-                "see the full chassis and engine numbers."
-            )
-        _audit(db, "vehicle_identifiers_viewed", vehicle, viewer)
-        db.commit()
-    return _read(db, vehicle, reveal)
+    return _read(db, vehicle)
 
 
 def list_vehicles(
@@ -244,7 +237,7 @@ def set_identifier(vehicle: Vehicle, part: str, value: str | None) -> None:
 
 
 def identifier_value(vehicle: Vehicle, part: str) -> str | None:
-    return _identifier(vehicle, part, reveal=True)
+    return _identifier(vehicle, part)
 
 
 def _check_user(db: Session, user_id: int) -> None:

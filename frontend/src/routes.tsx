@@ -24,6 +24,7 @@ import { ServicesPage } from './pages/ServicesPage'
 import { ServiceDetailPage } from './pages/ServiceDetailPage'
 import { AuditLogPage } from './pages/AuditLogPage'
 import { BackgroundPage } from './pages/BackgroundPage'
+import { SettingsPage } from './pages/SettingsPage'
 
 export function AppRoutes() {
   return (
@@ -57,6 +58,7 @@ export function AppRoutes() {
               <Route path="users" element={<UsersPage />} />
               <Route path="audit-log" element={<AuditLogPage />} />
               <Route path="background" element={<BackgroundPage />} />
+              <Route path="settings" element={<SettingsPage />} />
             </Route>
             <Route path="*" element={<NotFoundPage />} />
           </Route>

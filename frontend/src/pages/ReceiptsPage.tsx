@@ -134,13 +134,15 @@ export function ReceiptsPage() {
               <caption className="visually-hidden">Payments</caption>
               <thead>
                 <tr>
-                  <th scope="col">Receipt</th>
-                  <th scope="col">Job</th>
+                  <th scope="col">Service</th>
                   <th scope="col">Customer</th>
-                  <th scope="col">Type</th>
                   <th scope="col" className="num">
                     Amount
                   </th>
+                  <th scope="col" className="num">
+                    Balance
+                  </th>
+                  <th scope="col">Type</th>
                   <th scope="col">Status</th>
                 </tr>
               </thead>
@@ -148,16 +150,16 @@ export function ReceiptsPage() {
                 {list.data.items.map((r) => (
                   <ClickableRow key={r.id} to={`/receipts/${r.id}`}>
                     <td>
-                      <Link to={`/receipts/${r.id}`}>{r.receipt_number}</Link>
-                      <span className="hint">
-                        {' '}
-                        {formatDate(r.issued_at)}
-                      </span>
+                      <strong>{r.service_name ?? '-'}</strong>
+                      <br />
+                      <small className="hint">
+                        <Link to={`/receipts/${r.id}`}>{r.receipt_number}</Link> · {formatDate(r.issued_at)} · Job {r.job_number}
+                      </small>
                     </td>
-                    <td>{r.job_number}</td>
                     <td>{r.customer_name}</td>
-                    <td>{paymentMethodLabel(r.method)}</td>
                     <td className="num">{formatMoney(r.amount)}</td>
+                    <td className="num">{formatMoney(r.balance_after)}</td>
+                    <td>{paymentMethodLabel(r.method)}</td>
                     <td>{r.status === 'cancelled' ? <span className="status-cancelled">Cancelled</span> : 'Issued'}</td>
                   </ClickableRow>
                 ))}

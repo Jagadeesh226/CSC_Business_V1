@@ -1,10 +1,12 @@
+import { useEffect, useRef } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { Link } from 'react-router-dom'
+import { Link, useLocation } from 'react-router-dom'
 import { api } from '../lib/api'
 import type { components } from '../api/schema'
-import { formatDate, formatDateTime, statusLabel } from '../lib/format'
+import { formatDate, formatDateTime, statusLabel, todayInIndia } from '../lib/format'
 import { Icon, type IconName } from '../components/Icon'
 import { Empty, ErrorNotice, Loading } from '../components/Status'
+import { WhatsAppLink } from '../components/WhatsAppLink'
 import { StatusBadge } from '../components/StatusBadge'
 import { jobStatusTone } from '../lib/statusTone'
 
@@ -64,6 +66,8 @@ export function DashboardPage() {
           New job
         </Link>
       </div>
+
+      <BirthdaysCard />
 
       <section className="section" aria-labelledby="jobs-heading">
         <h2 id="jobs-heading">Jobs</h2>
@@ -203,5 +207,66 @@ function JobsSection({ data }: { data: DashboardData }) {
         </>
       )}
     </>
+  )
+}
+
+/** Customers whose birthday is today, each with a WhatsApp greeting ready to send. */
+function BirthdaysCard() {
+  const birthdays = useQuery({
+    queryKey: ['birthdays', todayInIndia()],
+    queryFn: () => api.get('/api/v1/customers/birthdays'),
+  })
+  const { hash } = useLocation()
+  const heading = useRef<HTMLHeadingElement>(null)
+  const ready = birthdays.data !== undefined
+  // A birthdays notification links here (/#birthdays).
+  useEffect(() => {
+    if (hash === '#birthdays' && ready) {
+      heading.current?.scrollIntoView?.()
+      heading.current?.focus()
+    }
+  }, [hash, ready])
+  const items = birthdays.data?.items ?? []
+  if (birthdays.data && items.length === 0) {
+    return (
+      <section id="birthdays" className="section" aria-labelledby="birthdays-heading">
+        <h2 id="birthdays-heading" ref={heading} tabIndex={-1}>
+          Birthdays today
+        </h2>
+        <p className="hint">No birthdays today.</p>
+      </section>
+    )
+  }
+  return (
+    <section id="birthdays" className="card section" aria-labelledby="birthdays-heading">
+      <h2 id="birthdays-heading" ref={heading} tabIndex={-1}>
+        Birthdays today
+      </h2>
+      {birthdays.isPending && <Loading label="Loading birthdays..." />}
+      {birthdays.isError && <ErrorNotice error={birthdays.error} onRetry={() => void birthdays.refetch()} />}
+      {items.length > 0 && (
+        <ul className="birthday-list">
+          {items.map((b) => (
+            <li key={b.id}>
+              <span>
+                <Link to={`/customers/${b.id}`}>
+                  <strong>{b.name}</strong>
+                </Link>{' '}
+                turns {b.age} today
+                <br />
+                <span className="hint">{b.phone ?? 'No mobile number'}</span>
+              </span>
+              <WhatsAppLink
+                link={b.whatsapp_url}
+                subject={b.name}
+                text="Send wishes on WhatsApp"
+                className="btn btn-whatsapp"
+                noLinkText="No WhatsApp: no valid Indian mobile number."
+              />
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
   )
 }

@@ -16,9 +16,21 @@ export const customer = {
   email: 'ravi@example.com',
   address: '12 Test Street',
   notes: null,
+  date_of_birth: null,
+  gender: null,
+  visit_count: 0,
+  last_visit_at: null,
   created_at: '2026-11-01T00:00:00Z',
 }
-export const customerSummary = { id: 7, name: 'Ravi Kumar', phone_masked: 'XXXXXX3210', created_at: '2026-11-01T00:00:00Z' }
+export const customerSummary = {
+  id: 7,
+  name: 'Ravi Kumar',
+  phone: '9876543210',
+  phone_masked: '9876543210',
+  visit_count: 0,
+  last_visit_at: null,
+  created_at: '2026-11-01T00:00:00Z',
+}
 
 export const service = {
   id: 3,
@@ -56,7 +68,7 @@ export function makeJob(over: Partial<Job> = {}): Job {
     due_date: '2026-12-05',
     created_by: 2,
     created_at: '2026-11-28T05:00:00Z',
-    customer: { id: 7, name: 'Ravi Kumar', phone: 'XXXXXX3210' },
+    customer: { id: 7, name: 'Ravi Kumar', phone: '9876543210' },
     service: { id: 3, name: 'RC renewal', code: 'RC' },
     assignees: [{ id: 2, name: 'Ravi Employee' }],
     allowed_next_statuses: ['waiting_for_documents', 'submitted'],
@@ -104,7 +116,7 @@ export function makeExpiry(over: Record<string, unknown> = {}) {
   }
 }
 
-/** A vehicle as the server returns it: chassis and engine masked. */
+/** A vehicle as the server returns it: chassis and engine in full (nothing is masked). */
 export function makeVehicle(over: Record<string, unknown> = {}) {
   return {
     id: 5,
@@ -112,9 +124,9 @@ export function makeVehicle(over: Record<string, unknown> = {}) {
     registration_number: 'KA01AB1234',
     category: 'two_wheeler',
     owner_name: 'Ravi Kumar',
-    chassis_number: '****4321',
-    engine_number: '****8765',
-    identifiers_masked: true,
+    chassis_number: 'MA3EXAMPLE654321',
+    engine_number: 'ENG998877',
+    identifiers_masked: false,
     assigned_to: { id: 2, name: 'Ravi Employee' },
     contact_phone: null,
     contact_phone_source: null,

@@ -133,3 +133,23 @@ label.check input { width: 1.25rem; height: 1.25rem; }
 .billing-summary { font-size: var(--font-size-lg, 1.125rem); }
 
 .plain-fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
+
+/* Customers: phase 2 */
+.radio-group { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; }
+.radio-big { display: inline-flex; align-items: center; gap: var(--space-2); min-height: var(--target-size); padding: var(--space-2) var(--space-4); border: 2px solid var(--color-border); border-radius: var(--radius-md); background: var(--color-surface); font-weight: 600; cursor: pointer; }
+.radio-big:has(input:checked) { border-color: var(--color-primary); background: var(--color-info-bg); }
+.radio-big:focus-within { outline: 3px solid var(--color-primary); outline-offset: 2px; }
+.radio-big input { width: 1.25rem; height: 1.25rem; }
+.fill-box { margin: 0 0 var(--space-4); padding: var(--space-3) var(--space-4); border: 1px dashed var(--color-primary); border-radius: var(--radius-md); background: var(--color-info-bg); }
+.fill-box legend { font-weight: 700; padding: 0 var(--space-2); }
+.read-note { margin: calc(-1 * var(--space-2)) 0 var(--space-3); font-size: var(--font-size-sm); }
+.read-note-check { color: var(--color-warning); background: var(--color-warning-bg); padding: var(--space-1) var(--space-2); border-radius: var(--radius-md); font-weight: 600; }
+.btn-whatsapp { background: var(--color-success); border-color: var(--color-success); color: #fff; text-decoration: none; }
+.btn-whatsapp:hover { background: #115224; color: #fff; }
+.birthday-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-3); }
+.birthday-list li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-3); padding: var(--space-3); border: 1px solid var(--color-border); border-radius: var(--radius-md); background: var(--color-surface); }
+.preview-box { padding: var(--space-3); border: 1px solid var(--color-border); border-radius: var(--radius-md); background: var(--color-surface-muted); white-space: pre-wrap; overflow-wrap: anywhere; }
+td .wa-cell a, td a.btn-whatsapp { white-space: nowrap; }
+
+.filters-customers { grid-template-columns: minmax(16rem, 2fr) minmax(16rem, 1fr); }
+.filters-customers select { min-width: 16rem; }
