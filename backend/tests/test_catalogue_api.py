@@ -92,6 +92,7 @@ def test_service_create_and_read(client, employee_client, service, category):
         "id": category["id"],
         "name": "Transport",
         "code": "TRANSPORT",
+        "tab": "departments",
     }
     assert employee_client.get(f"{API}/services/{service['id']}").json() == service
 
