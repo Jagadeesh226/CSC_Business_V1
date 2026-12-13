@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Link, useNavigate, useSearchParams } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from '../lib/api'
 import { formatDateTime } from '../lib/format'
@@ -15,7 +15,6 @@ export function NotificationsPage() {
   const filter = params.get('show') === 'all' ? 'all' : 'unread'
   const page = Math.max(1, Number(params.get('page')) || 1)
   const qc = useQueryClient()
-  const navigate = useNavigate()
   const [notice, setNotice] = useState('')
   const [problem, setProblem] = useState('')
   const noticeRef = useRef<HTMLDivElement>(null)
@@ -58,17 +57,6 @@ export function NotificationsPage() {
   const followed = (n: NotificationRead) => {
     if (!n.read_at) markOne.mutate(n)
   }
-  const openLookup = async (n: NotificationRead, lookupId: number) => {
-    setProblem('')
-    try {
-      const lookup = await api.get('/api/v1/vehicle-lookups/{lookup_id}', { params: { lookup_id: lookupId } })
-      followed(n)
-      navigate(`/vehicles/${lookup.vehicle_id}`)
-    } catch (e) {
-      setProblem(errorText(e))
-    }
-  }
-
   const setPage = (changes: Record<string, string>) =>
     setParams(
       (prev) => {
@@ -143,12 +131,6 @@ export function NotificationsPage() {
                       {target.label}
                       <span className="visually-hidden">: {n.title}</span>
                     </Link>
-                  )}
-                  {target?.type === 'lookup' && (
-                    <button type="button" className="btn" onClick={() => void openLookup(n, target.lookupId)}>
-                      {target.label}
-                      <span className="visually-hidden">: {n.title}</span>
-                    </button>
                   )}
                   {unreadItem && (
                     <button type="button" className="btn" disabled={markOne.isPending} onClick={() => readOne(n)}>

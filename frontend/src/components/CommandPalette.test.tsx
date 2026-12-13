@@ -22,7 +22,6 @@ function setup() {
     ]),
     'GET /api/v1/vehicles/3': makeVehicle({ id: 3 }),
     'GET /api/v1/reminders': page([]),
-    'GET /api/v1/vehicles/3/lookups': { items: [] },
     'GET /api/v1/vehicles': page([
       { id: 3, registration_number: 'KA01AB1234', owner_name: 'Ravi Kumar', customer: { id: 7, name: 'Ravi Kumar' } },
     ]),

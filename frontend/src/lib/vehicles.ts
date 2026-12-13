@@ -2,13 +2,14 @@ import { useEffect, useState } from 'react'
 import { ApiError } from './api'
 import type { ExpiryBucket, ExpiryType, ReminderStatus, VehicleCategory } from './types'
 
-export const EXPIRY_TYPES: ExpiryType[] = ['insurance', 'pucc', 'fitness', 'tax', 'permit']
+export const EXPIRY_TYPES: ExpiryType[] = ['insurance', 'pucc', 'fitness', 'tax', 'permit', 'national_permit']
 const EXPIRY_LABELS: Record<string, string> = {
   insurance: 'Insurance',
   pucc: 'PUCC',
   fitness: 'Fitness',
   tax: 'Road tax',
   permit: 'Permit',
+  national_permit: 'National permit',
 }
 export const expiryLabel = (type: string) => EXPIRY_LABELS[type] ?? type
 
@@ -68,26 +69,7 @@ export function useNow(ms = 1000): number {
   return now
 }
 
-/** "4:05" for a number of seconds. */
-export function clock(seconds: number): string {
-  const s = Math.max(0, Math.floor(seconds))
-  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
-}
-
-/** How often a running lookup is checked. A test can shorten it. */
-export const pollConfig = { ms: 2500 }
-
 /** A server timestamp as milliseconds (one without an offset is UTC). */
 export function toMillis(value: string): number {
   return Date.parse(/(Z|[+-]\d{2}:?\d{2})$/.test(value) ? value : `${value}Z`)
 }
-
-export const LOOKUP_STATUS_LABELS: Record<string, string> = {
-  queued: 'Waiting for the vehicle portal',
-  waiting_for_captcha: 'Needs a CAPTCHA',
-  completed: 'Done',
-  failed: 'Failed',
-  expired: 'Expired (CAPTCHA not answered in time)',
-}
-export const lookupStatusLabel = (s: string) => LOOKUP_STATUS_LABELS[s] ?? s
-export const lookupInProgress = (s: string) => s === 'queued' || s === 'waiting_for_captcha'

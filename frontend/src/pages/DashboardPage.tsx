@@ -91,7 +91,6 @@ export function DashboardPage() {
               { label: 'Jobs with balance due', value: queue.data.jobs_with_balance_due, icon: 'receipts', to: '/jobs?payment=due' },
               // No list shows only these, so they are not links.
               { label: 'Vehicle readings to check', value: queue.data.vehicle_readings_to_check, icon: 'vehicle' },
-              { label: 'Lookups waiting for captcha', value: queue.data.lookups_waiting_for_captcha, icon: 'vehicle' },
               ...(queue.data.unassigned_jobs != null
                 ? [{ label: 'Unassigned jobs', value: queue.data.unassigned_jobs, icon: 'users' as const, to: '/jobs?unassigned=1' }]
                 : []),

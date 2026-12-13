@@ -30,7 +30,6 @@ export function useUnreadCount() {
 
 export type NotificationTarget =
   | { type: 'link'; to: string; label: string }
-  | { type: 'lookup'; lookupId: number; label: string }
 
 /**
  * Where a notification leads, from what its payload holds. Unknown kinds, and known kinds
@@ -46,8 +45,6 @@ export function notificationTarget(n: NotificationRead): NotificationTarget | nu
       return n.job_id ? { type: 'link', to: `/jobs/${n.job_id}`, label: 'Open job' } : null
     case 'ocr_failed':
       return n.document_id ? { type: 'link', to: `/documents/${n.document_id}`, label: 'Open document' } : null
-    case 'lookup_captcha':
-      return n.vehicle_lookup_id ? { type: 'lookup', lookupId: n.vehicle_lookup_id, label: 'Open vehicle lookup' } : null
     case 'birthdays':
       return { type: 'link', to: '/#birthdays', label: 'Open birthdays' }
     case 'task_failed':

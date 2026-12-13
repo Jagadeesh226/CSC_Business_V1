@@ -3,15 +3,22 @@ import { Link, useParams } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useMe } from '../auth/useAuth'
 import { ApiError, api } from '../lib/api'
-import { formatDate, formatDateTime } from '../lib/format'
+import { formatDate } from '../lib/format'
 import { categoryLabel, sourceLabel } from '../lib/vehicles'
 import { RemindersPanel } from '../components/RemindersPanel'
 import { ErrorNotice, Loading } from '../components/Status'
 import { VehicleExpiriesPanel } from '../components/VehicleExpiriesPanel'
+import { VehicleScreenshotPanel } from '../components/VehicleScreenshotPanel'
 import { VehicleFormDialog } from '../components/VehicleFormDialog'
-import { VehicleLookupsPanel } from '../components/VehicleLookupsPanel'
 
-const CHALLAN: Record<string, string> = { unknown: 'Not checked yet', none: 'None pending', pending: 'Pending challans' }
+const DETAIL_ROWS = [
+  ['vehicle_class', 'Vehicle class'],
+  ['fuel_type', 'Fuel type'],
+  ['emission_norm', 'Emission norm'],
+  ['registering_authority', 'Registering authority'],
+  ['registration_date', 'Registration date'],
+  ['vehicle_status', 'Vehicle status'],
+] as const
 
 /** One instance per vehicle: everything on screen (notices, dialogs) starts fresh when the vehicle changes. */
 export function VehicleDetailPage() {
@@ -96,13 +103,21 @@ function VehicleDetail() {
             <dt>Engine number</dt>
             <dd>{v.engine_number ?? '-'}</dd>
           </div>
-          <div>
-            <dt>Challans</dt>
-            <dd>
-              {CHALLAN[v.challan_status] ?? v.challan_status}
-              {v.challan_checked_at && <span className="hint"> (checked {formatDateTime(v.challan_checked_at)})</span>}
-            </dd>
-          </div>
+          {DETAIL_ROWS.map(([key, label]) => {
+            const value = v[key]
+            return value === null || value === undefined || value === '' ? null : (
+              <div key={key}>
+                <dt>{label}</dt>
+                <dd>{key === 'registration_date' ? formatDate(String(value)) : String(value)}</dd>
+              </div>
+            )
+          })}
+          {v.hypothecated != null && (
+            <div>
+              <dt>Hypothecated</dt>
+              <dd>{v.hypothecated ? 'Yes' : 'No'}</dd>
+            </div>
+          )}
           <div>
             <dt>Added</dt>
             <dd>{formatDate(v.created_at)}</dd>
@@ -124,6 +139,8 @@ function VehicleDetail() {
         </div>
       </header>
 
+      <VehicleScreenshotPanel vehicle={v} />
+
       <VehicleExpiriesPanel vehicle={v} />
 
       <section className="section" aria-labelledby="reminders-heading">
@@ -143,8 +160,6 @@ function VehicleDetail() {
         </div>
         <RemindersPanel vehicleId={v.id} status={showClosed ? 'all' : 'open'} page={reminderPage} onPage={setReminderPage} />
       </section>
-
-      <VehicleLookupsPanel vehicle={v} />
 
       {editing && (
         <VehicleFormDialog

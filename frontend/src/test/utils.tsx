@@ -86,7 +86,6 @@ export const emptyQueue = {
   jobs_due_today: 0,
   vehicle_readings_to_check: 0,
   reminders_to_send: 0,
-  lookups_waiting_for_captcha: 0,
   unread_notifications: 0,
   jobs_with_balance_due: 0,
   unassigned_jobs: null,

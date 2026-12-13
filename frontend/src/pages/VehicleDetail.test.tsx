@@ -2,8 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { employeeUser, jsonResponse, renderApp, stubFetch } from '../test/utils'
-import { makeExpiry, makeLookup, makeReminder, makeVehicle, page } from '../test/fixtures'
-import { pollConfig } from '../lib/vehicles'
+import { makeExpiry, makeReminder, makeVehicle, page } from '../test/fixtures'
 
 const user = userEvent.setup({ applyAccept: false })
 
@@ -27,7 +26,6 @@ function base(me: object, extra: Record<string, unknown> = {}) {
     'GET /api/v1/auth/me': me,
     'GET /api/v1/vehicles/5': makeVehicle(),
     'GET /api/v1/reminders': page([]),
-    'GET /api/v1/vehicles/5/lookups': { items: [] },
     ...extra,
   }
 }
@@ -248,219 +246,12 @@ describe('reminders of a vehicle', () => {
   })
 })
 
-describe('vehicle lookup and CAPTCHA', () => {
-  let created: string[]
-  let revoked: string[]
-  beforeEach(() => {
-    created = []
-    revoked = []
-    let n = 0
-    vi.stubGlobal(
-      'URL',
-      Object.assign(URL, {
-        createObjectURL: vi.fn(() => {
-          const u = `blob:captcha-${++n}`
-          created.push(u)
-          return u
-        }),
-        revokeObjectURL: vi.fn((u: string) => revoked.push(u)),
-      }),
-    )
-    pollConfig.ms = 25
-  })
-  afterEach(() => {
-    pollConfig.ms = 2500
-  })
-
-  const png = () => new Response(new Uint8Array([137, 80, 78, 71]), { status: 200, headers: { 'Content-Type': 'image/png' } })
-  const inMinutes = (m: number) => new Date(Date.now() + m * 60_000).toISOString()
-
-  /** The list answers from a script: each poll takes the next state, the last one repeats. */
-  function scripted(states: object[][]) {
-    let i = 0
-    return () => jsonResponse(200, { items: states[Math.min(i++, states.length - 1)] })
-  }
-
-  it('starts a lookup, follows it, and applies dates only as the server says', async () => {
-    const done = makeLookup({
-      status: 'completed',
-      finished_at: '2026-11-29T05:01:00Z',
-      result: {
-        expiries: { insurance: '2027-01-10', pucc: '2026-12-31' },
-        applied: ['pucc'],
-        not_applied: ['insurance'],
-        challan_status: 'pending',
-        challan_count: 2,
-      },
-    })
-    let started = false
-    const fn = stubFetch(
-      base(employeeUser, {
-        'POST /api/v1/vehicles/5/lookups': () => {
-          started = true
-          return jsonResponse(202, makeLookup())
-        },
-        'GET /api/v1/vehicles/5/lookups': () => jsonResponse(200, { items: started ? [calls(fn, 'GET', '/api/v1/vehicles/5/lookups').length > 3 ? done : makeLookup()] : [] }),
-      }),
-    )
-    renderApp('/vehicles/5')
-    expect(await screen.findByText('No lookups yet.')).toBeTruthy()
-    await user.click(screen.getByRole('button', { name: 'Look up details' }))
-    expect(await screen.findByText(/Waiting: the lookup is running/)).toBeTruthy()
-    expect(calls(fn, 'POST', '/api/v1/vehicles/5/lookups')).toHaveLength(1)
-    expect((screen.getByRole('button', { name: 'Look up details' }) as HTMLButtonElement).disabled).toBe(true)
-
-    expect(await screen.findByText(/Lookup finished: Done\./)).toBeTruthy()
-    expect(screen.getByText(/Insurance: 10-01-2027/).textContent).toContain('not applied because the vehicle already has a later date')
-    expect(screen.getByText(/PUCC: 31-12-2026/).textContent).toContain('updated on the vehicle')
-    expect(screen.getByText(/Challans: pending \(2\)/)).toBeTruthy()
-    // the vehicle was reloaded so applied dates show
-    expect(calls(fn, 'GET', '/api/v1/vehicles/5').length).toBeGreaterThan(1)
-    // a finished lookup is not polled any more
-    const count = calls(fn, 'GET', '/api/v1/vehicles/5/lookups').length
-    await new Promise((r) => setTimeout(r, 150))
-    expect(calls(fn, 'GET', '/api/v1/vehicles/5/lookups').length).toBe(count)
-    // and it never asked for a CAPTCHA
-    expect(calls(fn, 'GET', '/api/v1/vehicle-lookups/91/captcha')).toHaveLength(0)
-  })
-
-  it('shows the CAPTCHA, posts the answer, and frees the image when it is replaced', async () => {
-    const waiting = (expires: string) => makeLookup({ status: 'waiting_for_captcha', captcha_expires_at: expires })
-    const first = inMinutes(4.5)
-    const second = inMinutes(5)
-    let answered = false
-    const fn = stubFetch(
-      base(employeeUser, {
-        'GET /api/v1/vehicles/5/lookups': () => jsonResponse(200, { items: [answered ? waiting(second) : waiting(first)] }),
-        'GET /api/v1/vehicle-lookups/91/captcha': png,
-        'POST /api/v1/vehicle-lookups/91/captcha': () => {
-          answered = true // the portal said "wrong": a fresh CAPTCHA is waiting
-          return jsonResponse(202, waiting(second))
-        },
-      }),
-    )
-    renderApp('/vehicles/5')
-    const img = await screen.findByAltText('CAPTCHA to type')
-    expect(img.getAttribute('src')).toBe('blob:captcha-1')
-    expect(screen.getByText(/Time left: 4:\d\d/)).toBeTruthy()
-    expect(screen.getByText(/After 5 attempts the lookup stops/)).toBeTruthy()
-    expect(screen.queryByText(/answer was not accepted/)).toBeNull() // nothing was answered yet
-
-    const input = screen.getByLabelText('Characters in the image')
-    await waitFor(() => expect(document.activeElement).toBe(input))
-    await user.click(screen.getByRole('button', { name: 'Send answer' }))
-    expect(screen.getByText('Type the characters you see in the image.')).toBeTruthy()
-    expect(calls(fn, 'POST', '/api/v1/vehicle-lookups/91/captcha')).toHaveLength(0)
-
-    await user.type(input, 'k7p2x')
-    await user.click(screen.getByRole('button', { name: 'Send answer' }))
-    await waitFor(() => expect(created).toContain('blob:captcha-2'))
-    expect(body(calls(fn, 'POST', '/api/v1/vehicle-lookups/91/captcha')[0])).toEqual({ answer: 'k7p2x' })
-    // the old picture's local address is freed once the new CAPTCHA replaces it
-    expect(revoked).toContain('blob:captcha-1')
-    expect((await screen.findByAltText('CAPTCHA to type')).getAttribute('src')).toBe('blob:captcha-2')
-    const again = screen.getByLabelText('Characters in the image') as HTMLInputElement
-    expect(again.value).toBe('')
-    const notAccepted = await screen.findByText('That answer was not accepted. Here is a new image; try again.')
-    expect(notAccepted.getAttribute('role')).toBe('status')
-    await waitFor(() => expect(document.activeElement).toBe(again))
-    // polling the list does not fetch the image again
-    await new Promise((r) => setTimeout(r, 120))
-    expect(calls(fn, 'GET', '/api/v1/vehicle-lookups/91/captcha')).toHaveLength(2)
-  })
-
-  it('frees the CAPTCHA image and stops polling when the page is left', async () => {
-    const fn = stubFetch(
-      base(employeeUser, {
-        'GET /api/v1/vehicles/5/lookups': { items: [makeLookup({ status: 'waiting_for_captcha', captcha_expires_at: inMinutes(4) })] },
-        'GET /api/v1/vehicle-lookups/91/captcha': png,
-      }),
-    )
-    const { unmount } = renderApp('/vehicles/5')
-    await screen.findByAltText('CAPTCHA to type')
-    await waitFor(() => expect(calls(fn, 'GET', '/api/v1/vehicles/5/lookups').length).toBeGreaterThan(2)) // it polls while waiting
-    unmount()
-    expect(revoked).toContain('blob:captcha-1')
-    const count = calls(fn, 'GET', '/api/v1/vehicles/5/lookups').length
-    await new Promise((r) => setTimeout(r, 150))
-    expect(calls(fn, 'GET', '/api/v1/vehicles/5/lookups').length).toBe(count)
-  })
-
-  it('moves from waiting to needs-CAPTCHA to finished states', async () => {
-    const fn = stubFetch(
-      base(employeeUser, {
-        'GET /api/v1/vehicles/5/lookups': scripted([
-          [makeLookup()],
-          [makeLookup({ status: 'waiting_for_captcha', captcha_expires_at: inMinutes(3) })],
-          [makeLookup({ status: 'failed', failure_reason: 'Too many CAPTCHA attempts; start a new lookup.', finished_at: '2026-11-29T05:05:00Z' })],
-        ]),
-        'GET /api/v1/vehicle-lookups/91/captcha': png,
-      }),
-    )
-    renderApp('/vehicles/5')
-    expect(await screen.findByText(/Waiting: the lookup is running/)).toBeTruthy()
-    expect(await screen.findByRole('group', { name: 'CAPTCHA needed' })).toBeTruthy()
-    expect(await screen.findByText(/Lookup finished: Failed\./)).toBeTruthy()
-    expect(screen.getByText(/Too many CAPTCHA attempts; start a new lookup\./)).toBeTruthy()
-    expect(screen.queryByRole('group', { name: 'CAPTCHA needed' })).toBeNull()
-    expect(revoked).toContain('blob:captcha-1')
-    expect((screen.getByRole('button', { name: 'Look up details' }) as HTMLButtonElement).disabled).toBe(false)
-    const count = calls(fn, 'GET', '/api/v1/vehicles/5/lookups').length
-    await new Promise((r) => setTimeout(r, 120))
-    expect(calls(fn, 'GET', '/api/v1/vehicles/5/lookups').length).toBe(count)
-  })
-
-  it('does not accept an answer after the CAPTCHA time ran out', async () => {
-    const fn = stubFetch(
-      base(employeeUser, {
-        'GET /api/v1/vehicles/5/lookups': { items: [makeLookup({ status: 'waiting_for_captcha', captcha_expires_at: inMinutes(-1) })] },
-        'GET /api/v1/vehicle-lookups/91/captcha': png,
-      }),
-    )
-    renderApp('/vehicles/5')
-    expect(await screen.findByText(/This CAPTCHA has expired\. Start a new lookup\./)).toBeTruthy()
-    expect((screen.getByLabelText('Characters in the image') as HTMLInputElement).disabled).toBe(true)
-    expect((screen.getByRole('button', { name: 'Send answer' }) as HTMLButtonElement).disabled).toBe(true)
-    expect(screen.queryByText(/Time left/)).toBeNull()
-    expect(calls(fn, 'POST', '/api/v1/vehicle-lookups/91/captcha')).toHaveLength(0)
-  })
-
-  it('shows an expired lookup and the server reason when a lookup is already running', async () => {
-    stubFetch(
-      base(employeeUser, {
-        'GET /api/v1/vehicles/5/lookups': { items: [makeLookup({ status: 'expired', failure_reason: 'The CAPTCHA was not answered in time.', finished_at: '2026-11-29T05:10:00Z' })] },
-        'POST /api/v1/vehicles/5/lookups': jsonResponse(409, { detail: 'A lookup for this vehicle is already in progress.' }),
-      }),
-    )
-    renderApp('/vehicles/5')
-    expect(await screen.findByText(/Expired \(CAPTCHA not answered in time\)/)).toBeTruthy()
-    expect(screen.getByText(/The CAPTCHA was not answered in time\./)).toBeTruthy()
-    await user.click(screen.getByRole('button', { name: 'Look up details' }))
-    expect(await screen.findByText('A lookup for this vehicle is already in progress.')).toBeTruthy()
-  })
-
-  it('shows why the CAPTCHA image could not load and offers to try again', async () => {
-    let n = 0
-    stubFetch(
-      base(employeeUser, {
-        'GET /api/v1/vehicles/5/lookups': { items: [makeLookup({ status: 'waiting_for_captcha', captcha_expires_at: inMinutes(4) })] },
-        'GET /api/v1/vehicle-lookups/91/captcha': () => (n++ === 0 ? jsonResponse(404, { detail: 'No CAPTCHA is waiting for this lookup.' }) : png()),
-      }),
-    )
-    renderApp('/vehicles/5')
-    expect(await screen.findByText('No CAPTCHA is waiting for this lookup.')).toBeTruthy()
-    await user.click(screen.getByRole('button', { name: 'Load the image again' }))
-    expect(await screen.findByAltText('CAPTCHA to type')).toBeTruthy()
-  })
-})
-
 describe('moving between vehicles', () => {
   /** Vehicles 5 and 4 are the employee's own (id 2); vehicle 3 belongs to someone else. */
   function vehicleRoutes(id: number, over: Record<string, unknown> = {}) {
     return {
       [`GET /api/v1/vehicles/${id}`]: () =>
         jsonResponse(200, makeVehicle({ id, registration_number: `KA0${id}XX000${id}`, ...over })),
-      [`GET /api/v1/vehicles/${id}/lookups`]: { items: [] },
     }
   }
   const routes = () => ({
@@ -537,55 +328,6 @@ describe('what the vehicle form offers', () => {
     await user.click(within(dialog).getByRole('button', { name: 'Save changes' }))
     await screen.findByText('Vehicle details saved.')
     expect(body(calls(fn, 'PATCH', '/api/v1/vehicles/5')[0])).toEqual({ engine_number: 'ENG111222' })
-  })
-})
-
-describe('a CAPTCHA whose time ran out', () => {
-  const png = () => new Response(new Uint8Array([137, 80, 78, 71]), { status: 200, headers: { 'Content-Type': 'image/png' } })
-  beforeEach(() => {
-    vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: vi.fn(() => 'blob:c'), revokeObjectURL: vi.fn() }))
-    pollConfig.ms = 25
-  })
-  afterEach(() => {
-    pollConfig.ms = 2500
-  })
-
-  it('stops polling, enables a new lookup, and tells the server once more by asking for the image', async () => {
-    const expires = new Date(Date.now() + 1200).toISOString()
-    let imageGets = 0
-    const fn = stubFetch(
-      base(employeeUser, {
-        'GET /api/v1/vehicles/5/lookups': { items: [makeLookup({ status: 'waiting_for_captcha', captcha_expires_at: expires })] },
-        'GET /api/v1/vehicle-lookups/91/captcha': () => (++imageGets === 1 ? png() : jsonResponse(404, { detail: 'The CAPTCHA has expired.' })),
-      }),
-    )
-    renderApp('/vehicles/5')
-    await screen.findByText(/Time left/)
-    const start = screen.getByRole('button', { name: 'Look up details' }) as HTMLButtonElement
-    expect(start.disabled).toBe(true) // a CAPTCHA is still being waited for
-    await screen.findByText(/This CAPTCHA has expired\. Start a new lookup\./, undefined, { timeout: 4000 })
-    await waitFor(() => expect(start.disabled).toBe(false))
-    expect(imageGets).toBe(2) // the image was asked for again, which is what makes the server record the expiry
-    await new Promise((r) => setTimeout(r, 40))
-    const count = calls(fn, 'GET', '/api/v1/vehicles/5/lookups').length
-    await new Promise((r) => setTimeout(r, 200)) // many poll intervals
-    expect(calls(fn, 'GET', '/api/v1/vehicles/5/lookups').length).toBe(count)
-    expect(imageGets).toBe(2)
-  }, 10_000)
-
-  it('does not take an answer even if the form is submitted another way', async () => {
-    const fn = stubFetch(
-      base(employeeUser, {
-        'GET /api/v1/vehicles/5/lookups': { items: [makeLookup({ status: 'waiting_for_captcha', captcha_expires_at: new Date(Date.now() - 60_000).toISOString() })] },
-        'GET /api/v1/vehicle-lookups/91/captcha': png,
-      }),
-    )
-    renderApp('/vehicles/5')
-    await screen.findByText(/This CAPTCHA has expired/)
-    const form = (screen.getByLabelText('Characters in the image') as HTMLInputElement).closest('form') as HTMLFormElement
-    fireEvent.submit(form)
-    expect(screen.queryByText('Type the characters you see in the image.')).toBeNull() // returned before even checking the text
-    expect(calls(fn, 'POST', '/api/v1/vehicle-lookups/91/captcha')).toHaveLength(0)
   })
 })
 

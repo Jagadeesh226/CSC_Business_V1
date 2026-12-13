@@ -53,7 +53,7 @@ describe('dashboard links', () => {
     renderApp('/')
     await screen.findByText('Documents to review')
     await screen.findByText('Pending')
-    for (const label of ['Created today', 'Completed today', 'Completed this month', 'Vehicle readings to check', 'Lookups waiting for captcha']) {
+    for (const label of ['Created today', 'Completed today', 'Completed this month', 'Vehicle readings to check']) {
       expect(screen.getByText(label), label).toBeTruthy()
       expect(screen.queryByRole('link', { name: new RegExp(`^${label}`) }), label).toBeNull()
     }
