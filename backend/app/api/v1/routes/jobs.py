@@ -295,8 +295,8 @@ def add_job_update(
 ) -> JobUpdateRead:
     """Add a remark. ``end_service`` completes the job; ``follow_up`` keeps
     it pending (reopening a completed job) until ``follow_up_at``: the
-    given time (must be in the future), else 10:00 IST on the job's due
-    date if still ahead, else 24 hours from now."""
+    given time (in the future, at most a year ahead), else 10:00 IST on
+    the job's due date if still ahead, else 24 hours from now."""
     return job_service.add_update(db, job_id, payload, actor=user)
 
 

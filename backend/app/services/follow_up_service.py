@@ -8,13 +8,14 @@ creator when nobody is assigned. Inactive people are skipped. A new
 follow-up time is a new event; a job update, completing or cancelling the
 job settles it. Nothing is sent outside the app (no SMS or email).
 
-Deduplicated per (job, follow-up time) whoever the recipient: the event
-key holds the job id and the exact follow-up time.
+The event key holds the job id and the exact follow-up time. One reminder
+per person and key; when the recipient changes (taken off the job,
+deactivated) after being told, the new recipient is told too.
 """
 
 from datetime import UTC, datetime
 
-from sqlalchemy import exists, func, literal, select
+from sqlalchemy import exists, func, literal, or_, select
 from sqlalchemy.orm import Session
 
 from app.models import Customer, Job, JobAssignment, Notification, User
@@ -70,13 +71,25 @@ def run(db: Session, now: datetime | None = None) -> int:
         .where(
             follow_up_due_condition(now),
             recipient.is_not(None),
-            # Already announced (to whoever it was then): nothing new.
+            # Already announced for this follow-up time, and either still
+            # waiting unread (for whoever has it) or already given to the
+            # current recipient: nothing new. When the first recipient is
+            # taken off the job or deactivated, their reminder is settled
+            # and the follow-up goes to the new recipient (owner decision,
+            # 13 Dec 2026); still one per person (uq_notifications_event).
             ~exists().where(
-                Notification.job_id == Job.id, Notification.event_key == key
+                Notification.job_id == Job.id,
+                Notification.event_key == key,
+                or_(Notification.read_at.is_(None), Notification.user_id == recipient),
             ),
         )
         .order_by(Job.follow_up_at, Job.id)
         .limit(BATCH)
+        # Review S-2: lock the jobs (job rows first, as every writer does).
+        # A job being completed or cancelled right now is skipped, and one
+        # changed since this statement began is checked again by PostgreSQL,
+        # so no reminder is made for a job that has just closed.
+        .with_for_update(of=Job, skip_locked=True)
     ).all()
     created = 0
     for job, customer_name, event_key, user_id in rows:

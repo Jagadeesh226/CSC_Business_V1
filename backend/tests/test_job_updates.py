@@ -793,7 +793,7 @@ def test_jobs_export_has_the_follow_up_and_latest_remark(
 
     from app.services import export_service
 
-    when = datetime(2030, 1, 15, 4, 30, tzinfo=UTC)  # 10:00 IST
+    when = (datetime.now(UTC) + timedelta(days=30)).replace(second=0, microsecond=0)
     post_update(client, job["id"], "=Call back", follow_up_at=when.isoformat())
     _, data, _ = export_service.build_jobs(
         db_session, admin_user, max_rows=10, follow_up_due=False
@@ -802,6 +802,265 @@ def test_jobs_export_has_the_follow_up_and_latest_remark(
     header, row = list(ws.iter_rows(values_only=True))[:2]
     values = dict(zip(header, row, strict=True))
     assert values["Status"] == "Pending"
-    assert values["Follow-up (IST)"] == "15-01-2030 10:00"
+    assert values["Follow-up (IST)"] == when.astimezone(IST).strftime("%d-%m-%Y %H:%M")
     # Spreadsheet formulas are escaped.
     assert values["Latest remark"] == "'=Call back"
+
+
+# ---------- review fixes (13 Dec 2026) ----------
+
+
+def test_a_follow_up_more_than_a_year_ahead_is_refused(client, job):
+    """Review N-3: most likely a typo (3026 for 2026)."""
+    too_far = post_update(client, job["id"], follow_up_at=soon(days=367))
+    assert too_far.status_code == 422
+    assert too_far.json() == {
+        "detail": "The follow-up time must be within a year from now."
+    }
+    assert post_update(client, job["id"], follow_up_at=soon(days=365)).status_code == (
+        201
+    )
+
+
+def test_completed_counts_follow_the_current_status_after_a_reopen(
+    client, employee_client, employee_user, job
+):
+    """Review S-1: a job completed, reopened and completed again counts
+    once; a reopened (pending) job is not counted as completed."""
+    client.post(f"{JOBS}/{job['id']}/assignments", json={"user_id": employee_user.id})
+
+    def counts():
+        body = client.get(f"{API}/dashboard").json()
+        mine = employee_client.get(f"{API}/dashboard").json()["jobs"]
+        workload = {w["user"]["id"]: w for w in body["workload"]}
+        jobs = body["jobs"]
+        return (
+            jobs["completed_today"],
+            jobs["completed_this_month"],
+            mine["completed_today"],
+            workload[employee_user.id]["completed_this_month"],
+            jobs["open"]["pending"],
+        )
+
+    post_update(employee_client, job["id"], "Delivered", "end_service")
+    assert counts() == (1, 1, 1, 1, 0)
+    post_update(employee_client, job["id"], "Customer came back")  # reopened
+    assert counts() == (0, 0, 0, 0, 1)
+    post_update(employee_client, job["id"], "Delivered again", "end_service")
+    assert counts() == (1, 1, 1, 1, 0)
+    client.post(f"{JOBS}/{job['id']}/status", json={"status": "pending"})
+    client.post(f"{JOBS}/{job['id']}/status", json={"status": "completed"})
+    assert counts() == (1, 1, 1, 1, 0)
+
+
+def test_cancelled_count_is_one_per_job(client, job):
+    client.post(f"{JOBS}/{job['id']}/cancel", json={"reason": "Customer withdrew"})
+    assert client.get(f"{API}/dashboard").json()["jobs"]["cancelled_this_month"] == 1
+
+
+def test_a_new_recipient_is_told_after_the_first_is_taken_off(
+    client, make_user, job, db_session
+):
+    """Review S-3 (owner decision): the follow-up reaches whoever is the
+    recipient now; still one reminder per person."""
+    ravi, priya = make_user("employee"), make_user("employee")
+    for user in (ravi, priya):
+        client.post(f"{JOBS}/{job['id']}/assignments", json={"user_id": user.id})
+    post_update(client, job["id"])
+    assert follow_up_service.run(db_session, now=later(25)) == 1
+    assert [n.user_id for n in follow_up_notes(db_session, job["id"])] == [ravi.id]
+    # Ravi still has it unread: nobody else is told.
+    assert follow_up_service.run(db_session, now=later(26)) == 0
+
+    client.delete(f"{JOBS}/{job['id']}/assignments/{ravi.id}")
+    assert follow_up_service.run(db_session, now=later(26)) == 1
+    assert [n.user_id for n in follow_up_notes(db_session, job["id"])] == [
+        ravi.id,
+        priya.id,
+    ]
+    assert follow_up_service.run(db_session, now=later(27)) == 0
+
+
+def test_a_deactivated_recipient_is_replaced_by_the_creator(
+    client, admin_user, make_user, job, db_session
+):
+    ravi = make_user("employee")
+    client.post(f"{JOBS}/{job['id']}/assignments", json={"user_id": ravi.id})
+    post_update(client, job["id"])
+    follow_up_service.run(db_session, now=later(25))
+    client.post(f"{API}/users/{ravi.id}/deactivate")
+    assert follow_up_service.run(db_session, now=later(26)) == 1
+    notes = follow_up_notes(db_session, job["id"])
+    assert [n.user_id for n in notes] == [ravi.id, admin_user.id]
+
+
+def test_a_reminder_read_by_its_recipient_is_not_sent_again(
+    client, employee_user, job, db_session
+):
+    client.post(f"{JOBS}/{job['id']}/assignments", json={"user_id": employee_user.id})
+    post_update(client, job["id"])
+    follow_up_service.run(db_session, now=later(25))
+    [note] = follow_up_notes(db_session, job["id"])
+    note.read_at = datetime.now(UTC)
+    db_session.flush()
+    assert follow_up_service.run(db_session, now=later(26)) == 0
+    assert len(follow_up_notes(db_session, job["id"])) == 1
+
+
+@pytest.fixture
+def committed_follow_up(test_engine):
+    """A pending job with a follow-up, committed (for row locks)."""
+    from sqlalchemy.orm import Session
+
+    from app.core.security import hash_password
+    from app.models import Customer, Service, ServiceCategory, User
+    from app.schemas.job import JobCreate, JobUpdateCreate
+    from app.services import job_service
+
+    def truncate():
+        with test_engine.begin() as conn:
+            conn.execute(
+                text(
+                    "TRUNCATE notifications, job_updates, audit_logs, "
+                    "job_status_history, job_assignments, job_fees, jobs, "
+                    "sequence_counters, customers, services, service_categories, "
+                    "user_sessions, users RESTART IDENTITY CASCADE"
+                )
+            )
+
+    truncate()
+    with Session(test_engine) as session:
+        category = ServiceCategory(name="Follow", code="FOLLOW")
+        session.add(category)
+        session.flush()
+        service = Service(
+            category_id=category.id,
+            name="Follow",
+            code="FOLLOW-SVC",
+            fee_type="variable",
+        )
+        customer = Customer(name="Follow Customer")
+        admin = User(
+            name="Admin",
+            email="follow.admin@example.com",
+            password_hash=hash_password("unused-password"),
+            role="admin",
+        )
+        session.add_all([service, customer, admin])
+        session.flush()
+        job = job_service.create_job(
+            session,
+            JobCreate(customer_id=customer.id, service_id=service.id, title="T"),
+            creator=admin,
+        )
+        job_service.add_update(
+            session,
+            job.id,
+            JobUpdateCreate(remark="Call back", outcome="follow_up"),
+            admin,
+        )
+        ids = job.id, admin.id
+    yield ids
+    truncate()
+
+
+def test_reminder_skips_a_job_being_closed(test_engine, committed_follow_up):
+    """Review S-2: the worker locks due jobs; a job being completed right
+    now is skipped (not waited for), and once completed gets nothing."""
+    from sqlalchemy.orm import Session
+
+    from app.models import User
+    from app.schemas.job import JobUpdateCreate
+    from app.services import job_service
+
+    job_id, admin_id = committed_follow_up
+    holder = Session(test_engine, autoflush=False)
+    try:
+        real_commit = holder.commit
+        holder.commit = holder.flush  # pause before the commit: keep the lock
+        job_service.add_update(
+            holder,
+            job_id,
+            JobUpdateCreate(remark="Delivered", outcome="end_service"),
+            holder.get(User, admin_id),
+        )
+        holder.commit = real_commit
+
+        with Session(test_engine) as worker:
+            # Not blocked: the locked job is skipped.
+            worker.execute(text("SET LOCAL lock_timeout = '2s'"))
+            assert follow_up_service.run(worker, now=later(25)) == 0
+            worker.commit()
+        holder.commit()
+    finally:
+        holder.close()
+
+    with Session(test_engine) as worker:
+        assert follow_up_service.run(worker, now=later(25)) == 0
+        worker.commit()
+    with Session(test_engine) as session:
+        assert session.get(Job, job_id).status == "completed"
+        assert session.scalars(select(Notification)).all() == []
+
+
+def test_reminder_is_made_for_an_unlocked_due_job(test_engine, committed_follow_up):
+    """The other side of the test above: without the lock it is made."""
+    from sqlalchemy.orm import Session
+
+    job_id, admin_id = committed_follow_up
+    with Session(test_engine) as worker:
+        assert follow_up_service.run(worker, now=later(25)) == 1
+        worker.commit()
+    with Session(test_engine) as session:
+        [note] = session.scalars(select(Notification)).all()
+        assert (note.job_id, note.user_id) == (job_id, admin_id)
+
+
+def test_migration_keeps_payments_receipts_and_billing(client, job, db_session):
+    """Review N-5: money recorded before the upgrade is unchanged after it;
+    the receipt snapshot is not touched and billing still adds up."""
+    client.post(
+        f"{JOBS}/{job['id']}/fees",
+        json={"fee_type": "department", "description": "NSDL", "amount": "50"},
+    )
+    receipt = pay(client, job["id"], "120.00")["receipt"]
+    snapshot_before = json.dumps(
+        db_session.get(Receipt, receipt["id"]).snapshot, sort_keys=True
+    )
+
+    migration = _migration()
+    connection = db_session.connection()
+    _run(connection, migration.downgrade)
+    # Old data: an in-progress job with a third-party fee as well.
+    connection.execute(
+        text("UPDATE jobs SET status = 'in_progress' WHERE id = :j"), {"j": job["id"]}
+    )
+    _insert_fee(connection, job["id"], "third_party")  # 10.00
+    _run(connection, migration.upgrade)
+    db_session.expire_all()
+
+    assert (
+        json.dumps(db_session.get(Receipt, receipt["id"]).snapshot, sort_keys=True)
+        == snapshot_before
+    )
+    read = client.get(f"{JOBS}/{job['id']}").json()
+    assert read["status"] == "pending"
+    assert read["payment_summary"] == {
+        "fees_total": "160.00",
+        "paid": "120.00",
+        "balance": "40.00",
+        "state": "partial",
+    }
+    totals = client.get(f"{JOBS}/{job['id']}/fees").json()["totals"]
+    assert totals == {"expense": "110.00", "department": "50.00", "total": "160.00"}
+    printed = pdf_text(client.post(f"{API}/receipts/{receipt['id']}/print"))
+    assert "Expense: PAN card" in printed
+    report = client.get(f"{API}/reports/billing").json()
+    billed, received = Decimal(report["billed"]), Decimal(report["received"])
+    pending, overpaid = Decimal(report["pending"]), Decimal(report["overpaid"])
+    assert (billed, received, pending) == (
+        Decimal("160.00"),
+        Decimal("120.00"),
+        Decimal("40.00"),
+    )
+    assert billed == received + pending - overpaid

@@ -5,7 +5,7 @@ from datetime import date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
 from sqlalchemy import ColumnElement, and_, func, select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, aliased
 
 from app.models import Customer, Job, JobAssignment, JobStatusHistory, User
 from app.repositories.job_repository import _actively_assigned, follow_up_due_condition
@@ -48,45 +48,73 @@ def job_counts(
         .select_from(Job)
         .where(*_scope(visible_to))
     ).one()
-    changed = JobStatusHistory.changed_at
     today_start, tomorrow = _start(today), _start(today + timedelta(days=1))
     month_from = _start(month_start)
+    completed = _closed_at("completed", month_from)
+    cancelled = _closed_at("cancelled", month_from)
     closed = db.execute(
         select(
             count(
                 and_(
-                    JobStatusHistory.new_status == "completed",
-                    changed >= today_start,
-                    changed < tomorrow,
+                    completed.c.closed_at >= today_start,
+                    completed.c.closed_at < tomorrow,
                 )
             ).label("completed_today"),
-            count(
-                and_(JobStatusHistory.new_status == "completed", changed >= month_from)
-            ).label("completed_this_month"),
-            count(
-                and_(JobStatusHistory.new_status == "cancelled", changed >= month_from)
-            ).label("cancelled_this_month"),
+            count(completed.c.closed_at >= month_from).label("completed_this_month"),
+            count(cancelled.c.closed_at >= month_from).label("cancelled_this_month"),
         )
-        .select_from(JobStatusHistory)
-        .join(Job, Job.id == JobStatusHistory.job_id)
-        .where(changed >= month_from, *_scope(visible_to))
+        .select_from(Job)
+        .outerjoin(
+            completed,
+            and_(completed.c.job_id == Job.id, Job.status == "completed"),
+        )
+        .outerjoin(
+            cancelled,
+            and_(cancelled.c.job_id == Job.id, Job.status == "cancelled"),
+        )
+        .where(*_scope(visible_to))
     ).one()
     return {**row._asdict(), **closed._asdict()}
 
 
+def _closed_at(status: str, since: datetime):
+    """Per job, when it last moved to ``status``. Joined only to jobs whose
+    CURRENT status is that one: since completed jobs can be reopened
+    (12 Dec 2026), a job counts once, by its latest completion, and a
+    reopened job not at all. Only moves from ``since`` on are read (the
+    latest one in the period is the latest one, if it is there at all)."""
+    return (
+        select(
+            JobStatusHistory.job_id.label("job_id"),
+            func.max(JobStatusHistory.changed_at).label("closed_at"),
+        )
+        .where(
+            JobStatusHistory.new_status == status,
+            JobStatusHistory.changed_at >= since,
+        )
+        .group_by(JobStatusHistory.job_id)
+        .subquery()
+    )
+
+
 def workload(db: Session, today: date) -> list[tuple]:
-    """(user, open jobs, overdue, completed this month) for active staff."""
+    """(user, open jobs, overdue, completed this month) for active staff.
+    Completed: distinct jobs that are completed now, by their latest
+    completion."""
     month_start = today.replace(day=1)
     is_open = Job.status.not_in(FINAL_STATUSES)
+    completed = _closed_at("completed", _start(month_start))
+    done = aliased(Job)
     completed_this_month = (
         select(func.count())
-        .select_from(JobStatusHistory)
-        .join(JobAssignment, JobAssignment.job_id == JobStatusHistory.job_id)
+        .select_from(completed)
+        .join(done, done.id == completed.c.job_id)
+        .join(JobAssignment, JobAssignment.job_id == completed.c.job_id)
         .where(
             JobAssignment.user_id == User.id,
             JobAssignment.unassigned_at.is_(None),
-            JobStatusHistory.new_status == "completed",
-            JobStatusHistory.changed_at >= _start(month_start),
+            done.status == "completed",
+            completed.c.closed_at >= _start(month_start),
         )
         .scalar_subquery()
     )

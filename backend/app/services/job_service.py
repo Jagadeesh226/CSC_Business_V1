@@ -68,6 +68,8 @@ BUSINESS_TIMEZONE = readiness_repository.BUSINESS_TIMEZONE
 FOLLOW_UP_TIME_ON_DUE_DATE = time(10, 0)
 # Without a time or a future due date, follow up this long from now.
 DEFAULT_FOLLOW_UP = timedelta(hours=24)
+# A given follow-up time further ahead is most likely a typo (review N-3).
+MAX_FOLLOW_UP_AHEAD = timedelta(days=366)
 
 JOB_NOT_FOUND = "Job not found."
 
@@ -721,6 +723,10 @@ def add_update(
         if data.follow_up_at is not None:
             if data.follow_up_at <= now:
                 raise BusinessRuleError("The follow-up time must be in the future.")
+            if data.follow_up_at > now + MAX_FOLLOW_UP_AHEAD:
+                raise BusinessRuleError(
+                    "The follow-up time must be within a year from now."
+                )
             follow_up_at = data.follow_up_at
         else:
             follow_up_at = _default_follow_up(job, now)
