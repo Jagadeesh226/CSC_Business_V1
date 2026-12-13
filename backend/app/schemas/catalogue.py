@@ -49,12 +49,40 @@ class _NoNulls(BaseModel):
         return self
 
 
+class CategoryTab(StrEnum):
+    """Which screen tab a category (department) appears on."""
+
+    DEPARTMENTS = "departments"
+    RTO_VAHAN = "rto_vahan"  # Vehicles tab, "RTO Vahan" panel
+    RTO_SARTHI = "rto_sarthi"  # Vehicles tab, "RTO Sarthi" panel
+
+
+class CatalogueSort(StrEnum):
+    # default: the admin's order (category, then service sort_order, name).
+    DEFAULT = "default"
+    # popular: most jobs in the last 90 days first (cancelled jobs not
+    # counted, centre-wide), then sort_order, name, id.
+    POPULAR = "popular"
+
+
+RECENT_JOB_DAYS = 90
+RECENT_JOB_COUNT_HELP = (
+    f"Jobs created in the last {RECENT_JOB_DAYS} days, cancelled jobs not "
+    "counted; centre-wide (not limited to the viewer's jobs)."
+)
+LOGO_VERSION_HELP = (
+    "Changes on every logo upload; null when there is no logo. Load the "
+    "picture from .../logo?v=<logo_version>."
+)
+
+
 class CategoryRef(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     id: int
     name: str
     code: str
+    tab: CategoryTab
 
 
 class CategoryCreate(BaseModel):
@@ -64,6 +92,7 @@ class CategoryCreate(BaseModel):
     code: Code
     description: Text5000 | None = None
     sort_order: SortOrder = 0
+    tab: CategoryTab = CategoryTab.DEPARTMENTS
 
 
 class CategoryUpdate(_NoNulls):
@@ -74,6 +103,7 @@ class CategoryUpdate(_NoNulls):
     description: Text5000 | None = None
     is_active: bool | None = None
     sort_order: SortOrder | None = None
+    tab: CategoryTab | None = None
 
 
 class CategoryRead(BaseModel):
@@ -85,6 +115,12 @@ class CategoryRead(BaseModel):
     description: str | None
     is_active: bool
     sort_order: int
+    tab: CategoryTab
+    logo_version: int | None = Field(description=LOGO_VERSION_HELP)
+    recent_job_count: int = Field(
+        # Only ACTIVE services count (owner decision, review N-3).
+        description="Sum over the category's active services. " + RECENT_JOB_COUNT_HELP
+    )
 
 
 class ServiceFeeType(StrEnum):
@@ -136,6 +172,8 @@ class ServiceRead(BaseModel):
     requires_vehicle: bool
     is_active: bool
     sort_order: int
+    logo_version: int | None = Field(description=LOGO_VERSION_HELP)
+    recent_job_count: int = Field(description=RECENT_JOB_COUNT_HELP)
 
 
 class Sensitivity(StrEnum):
