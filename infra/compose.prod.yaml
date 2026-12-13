@@ -101,7 +101,6 @@ services:
   worker:
     <<: *backend
     command: ["python", "-m", "app.workers.worker"]
-    # Room for a headless browser later (the VAHAN connection).
     shm_size: "512m"
     # Let a running task finish (or be recorded) before the stop.
     stop_grace_period: 60s
