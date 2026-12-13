@@ -1891,7 +1891,7 @@ export interface components {
             name: string;
             /**
              * Recent Job Count
-             * @description Sum over the category's services. Jobs created in the last 90 days, cancelled jobs not counted; centre-wide (not limited to the viewer's jobs).
+             * @description Sum over the category's active services. Jobs created in the last 90 days, cancelled jobs not counted; centre-wide (not limited to the viewer's jobs).
              */
             recent_job_count: number;
             /** Sort Order */
