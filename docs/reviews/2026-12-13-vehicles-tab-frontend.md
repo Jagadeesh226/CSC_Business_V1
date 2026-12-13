@@ -129,3 +129,18 @@ In a scratch detached worktree at a9be922: `bash scripts/check.sh frontend`
 | Vitest | PASS, 42 files, 671 tests |
 
 I did not run e2e, as instructed. I did not run the backend tests; I read the backend code and its tests to verify the shapes.
+
+## Resolution (13 Dec 2026)
+
+Fixed in 8a7e740 and 27e08fc on `feat/frontend-vehicles-tab`:
+
+| Finding | Outcome |
+|---|---|
+| B-1 | A screenshot reading in `needs_check` can be saved whatever the document status (not archived or rejected). |
+| S-1 | Doubtful fields are editable (date, Yes/No, text) and sent in `values`; an unsure vehicle number must be typed; doubtful-only readings have Save. |
+| S-2 | The reading names its vehicle; a reading for another vehicle links there and cannot be saved here. |
+| S-3 | Reading panel shown for no-check documents; "Vehicle readings" view of the review queue (`/documents?view=readings`, backed by the new API); the Home tile and the mismatch notification link to it. |
+| S-4 | Fixtures match the backend shapes; tests for 422 after renumbering, 409, 403 and an unsure number. |
+| Nits | Yes/No display, field lengths, 403 reason, smaller live region, "Check again" after a polling timeout. |
+
+Also: a 409 from a re-match reloads and shows the offered values; "Add vehicle" on a "no vehicle yet" message opens the vehicle form with the number filled in. Frontend check: 689 tests.

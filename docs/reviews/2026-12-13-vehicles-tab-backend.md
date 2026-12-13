@@ -117,3 +117,22 @@ Manual migration round trip on the same test database:
 Parser probes: a synthetic fuzz (17,939 random layouts) and direct `match_label`/`read_vehicle_status` probes, the results quoted in S-2 and N-1.
 
 The scratch worktree was removed afterwards.
+
+## Resolution (13 Dec 2026)
+
+Fixed in a976c14 on `feat/backend-vehicles-tab` (new migration a6b7c8d9e0f1; f4a5b6c7d8e9 not edited):
+
+| Finding | Outcome |
+|---|---|
+| S-1 | Owner decision: the uploader gets a `vehicle_reading_mismatch` notification; mismatches are counted; the message separates "no vehicle with this number yet" from "a different vehicle"; a mismatch re-matches automatically once the right vehicle exists (resolve then returns 409 so the person sees the offer). Readings are listed at `GET /review-queue?vehicle_readings=true`, using the same conditions as the count. |
+| S-2 | Exact labels beat fuzzy ones; date fields only take real dates; non-target labels (RC Valid UpTo, permit numbers, Valid From, etc.) never match. Tests with the reported rows. |
+| N-2 | Owner name removed from the stored raw OCR text. |
+| N-3 | Free text equal to the vehicle's value is not a change. |
+| N-4 | 422 for a doubtful field accepted without a value. |
+| N-5 | 422 when giving the screenshot role to a type with non-image files. |
+| N-7 | Visibility checked before the number match. |
+| N-8 | Migration handles an existing code without the role; up/down migration test with old lookup data. |
+| N-9 | Owner files cleaned on `owner/vehicles-tab-contract` (337c784). |
+| N-1, N-6 | Left as notes. |
+
+Also fixed: an employee's work queue and review queue returned 500 when a job had two or more extra files with no checklist item (regression test added). Backend check: 2067 passed.
