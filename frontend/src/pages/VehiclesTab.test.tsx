@@ -299,7 +299,7 @@ describe('vehicle status screenshot', () => {
     await uploadShot()
     const form = await reviewForm()
     await user.click(within(form).getByRole('button', { name: 'Save selected' }))
-    expect((await within(form).findByRole('alert')).textContent).toContain('newer version')
+    expect(await screen.findByText(/newer version/)).toBeTruthy()
   })
 
   it('shows the 403 reason of the server', async () => {

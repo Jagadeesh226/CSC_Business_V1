@@ -28,7 +28,7 @@ interface Values {
 }
 
 export type VehicleFormMode =
-  | { kind: 'create'; customer: { id: number; name: string } }
+  | { kind: 'create'; customer: { id: number; name: string }; /** filled in when the number is already known */ registration?: string }
   | { kind: 'edit'; vehicle: Vehicle; /** may change chassis/engine (admin or responsible employee) */ canEditNumbers: boolean }
 
 const blankToNull = (v: string) => (v.trim() === '' ? null : v.trim())
@@ -52,7 +52,7 @@ export function VehicleFormDialog({
 }) {
   const editing = mode.kind === 'edit' ? mode.vehicle : null
   const initial: Values = {
-    registration: editing?.registration_number ?? '',
+    registration: editing?.registration_number ?? (mode.kind === 'create' ? (mode.registration ?? '') : ''),
     category: editing?.category ?? '',
     owner: editing?.owner_name ?? '',
     chassis: editing?.chassis_number ?? '',

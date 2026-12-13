@@ -7,8 +7,15 @@ import { formatDate, formatRelative } from '../lib/format'
 import { Pagination } from '../components/Pagination'
 import { Empty, ErrorNotice, Loading } from '../components/Status'
 import { StatusBadge } from '../components/StatusBadge'
+import { Tabs } from '../components/Tabs'
 
 const PAGE_SIZE = 20
+const READING_KIND: Record<string, string> = { registration_certificate: 'Registration certificate', vehicle_status_screenshot: 'Status screenshot' }
+const READING_STATUS: Record<string, string> = {
+  needs_check: 'Needs checking',
+  conflict: "Belongs to another customer's vehicle",
+  mismatch: 'Wrong vehicle or vehicle not added',
+}
 
 function positiveInt(value: string | null): number | undefined {
   const n = Number(value)
@@ -21,12 +28,13 @@ export function DocumentsPage() {
   const page = positiveInt(params.get('page')) ?? 1
   const customerId = positiveInt(params.get('customer_id'))
   const jobId = positiveInt(params.get('job_id'))
+  const readings = params.get('view') === 'readings'
 
   const queue = useQuery({
-    queryKey: ['review-queue', { page, customerId, jobId }],
+    queryKey: ['review-queue', { page, customerId, jobId, readings }],
     queryFn: () =>
       api.get('/api/v1/review-queue', {
-        query: { page, page_size: PAGE_SIZE, customer_id: customerId, job_id: jobId },
+        query: { page, page_size: PAGE_SIZE, customer_id: customerId, job_id: jobId, ...(readings ? { vehicle_readings: true } : {}) },
       }),
     placeholderData: keepPreviousData,
     enabled: review === undefined,
@@ -49,6 +57,26 @@ export function DocumentsPage() {
   return (
     <div>
       <h1>Documents to review</h1>
+      <Tabs
+        label="Review lists"
+        active={readings ? 'readings' : 'documents'}
+        onSelect={(key) =>
+          setParams(
+            (prev) => {
+              const p = new URLSearchParams(prev)
+              p.delete('page')
+              if (key === 'readings') p.set('view', 'readings')
+              else p.delete('view')
+              return p
+            },
+            { replace: true },
+          )
+        }
+        tabs={[
+          { key: 'documents', label: 'Documents' },
+          { key: 'readings', label: 'Vehicle readings' },
+        ]}
+      />
       {(customerId || jobId) && (
         <p className="hint">
           Showing only {customerId ? `customer ${customerId}` : `job ${jobId}`}. <Link to="/documents">Show all</Link>
@@ -56,12 +84,12 @@ export function DocumentsPage() {
       )}
       {queue.isPending && <Loading label="Loading documents to review..." />}
       {queue.isError && <ErrorNotice error={queue.error} onRetry={() => void queue.refetch()} />}
-      {queue.data && queue.data.items.length === 0 && <Empty>Nothing to review</Empty>}
+      {queue.data && queue.data.items.length === 0 && <Empty>{readings ? 'No vehicle readings to check' : 'Nothing to review'}</Empty>}
       {queue.data && queue.data.items.length > 0 && (
         <>
           <div className="table-wrap">
             <table>
-              <caption className="visually-hidden">Documents waiting for review</caption>
+              <caption className="visually-hidden">{readings ? 'Vehicle readings waiting for a person' : 'Documents waiting for review'}</caption>
               <thead>
                 <tr>
                   <th scope="col">Document</th>
@@ -97,6 +125,12 @@ export function DocumentsPage() {
                     </td>
                     <td>
                       <StatusBadge tone={d.review_kind === 'ocr_failed' ? 'danger' : 'warning'}>{reviewKindLabel(d.review_kind)}</StatusBadge>
+                      {d.review_kind === 'vehicle_reading' && (
+                        <div className="hint">
+                          {READING_KIND[d.reading_kind ?? ''] ?? ''}
+                          {d.reading_status ? `: ${READING_STATUS[d.reading_status] ?? d.reading_status}` : ''}
+                        </div>
+                      )}
                       {d.flagged_fields != null && d.flagged_fields > 0 && (
                         <div className="hint">
                           {d.flagged_fields} {d.flagged_fields === 1 ? 'field needs' : 'fields need'} a look

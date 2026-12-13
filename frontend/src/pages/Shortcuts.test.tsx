@@ -59,11 +59,11 @@ describe('dashboard links', () => {
     }
   })
 
-  it('opens the documents list from the vehicle readings tile', async () => {
+  it('opens the Vehicle readings list from the vehicle readings tile', async () => {
     stubFetch({ 'GET /api/v1/auth/me': adminUser, 'GET /api/v1/dashboard': dashboard, 'GET /api/v1/work-queue': queue })
     renderApp('/')
     const link = await screen.findByRole('link', { name: /^Vehicle readings to check/ })
-    expect(link.getAttribute('href')).toBe('/documents')
+    expect(link.getAttribute('href')).toBe('/documents?view=readings')
   })
 
   it('does not show the admin-only unassigned tiles to an employee', async () => {

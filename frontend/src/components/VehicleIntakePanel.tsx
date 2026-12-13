@@ -6,7 +6,9 @@ import { invalidateDocument } from '../lib/documents'
 import { formatDate } from '../lib/format'
 import type { DocumentDetail, IntakeField, IntakeRead } from '../lib/types'
 import { expiryLabel } from '../lib/vehicles'
+import { useMe } from '../auth/useAuth'
 import { ErrorNotice, Loading } from './Status'
+import { VehicleFormDialog } from './VehicleFormDialog'
 
 /** The expiry dates a status screenshot can carry, in the order they are shown. */
 const EXPIRY_KEYS: [IntakeField, string][] = [
@@ -71,7 +73,49 @@ const SCREENSHOT_STATUS_TEXT: Record<string, string> = {
 }
 
 /** What OCR read for the vehicle on a registration certificate or a status screenshot, and what still needs a person. */
+const NOT_ADDED = /^No vehicle with the number/
+const NUMBER_IN_MESSAGE = /\(([^)]+)\)/
+
+/** The mismatch said the vehicle has not been added: one button adds it, then the reading is read again. */
+function AddMissingVehicle({ doc, message }: { doc: DocumentDetail; message: string }) {
+  const me = useMe()
+  const qc = useQueryClient()
+  const [open, setOpen] = useState(false)
+  const customer = useQuery({
+    queryKey: ['customer', doc.customer_id],
+    queryFn: () => api.get('/api/v1/customers/{customer_id}', { params: { customer_id: doc.customer_id } }),
+    enabled: open,
+  })
+  return (
+    <>
+      <p>
+        <button type="button" className="btn btn-primary" onClick={() => setOpen(true)}>
+          Add vehicle
+        </button>
+      </p>
+      {open && customer.isError && <ErrorNotice error={customer.error} onRetry={() => void customer.refetch()} />}
+      {open && customer.data && (
+        <VehicleFormDialog
+          mode={{ kind: 'create', customer: { id: customer.data.id, name: customer.data.name }, registration: NUMBER_IN_MESSAGE.exec(message)?.[1] }}
+          isAdmin={me.data?.role === 'admin'}
+          meId={me.data?.id}
+          onClose={() => setOpen(false)}
+          onSaved={() => {
+            setOpen(false)
+            // Reading the reading again matches it to the new vehicle.
+            void qc.invalidateQueries({ queryKey: ['document', doc.id] })
+            void qc.invalidateQueries({ queryKey: ['vehicles'] })
+            void qc.invalidateQueries({ queryKey: ['review-queue'] })
+            void qc.invalidateQueries({ queryKey: ['work-queue'] })
+          }}
+        />
+      )}
+    </>
+  )
+}
+
 export function VehicleIntakePanel({ doc, enabled, vehicleId }: { doc: DocumentDetail; enabled: boolean; /** the vehicle page this is shown on, if any */ vehicleId?: number }) {
+  const [reloaded, setReloaded] = useState('')
   const intake = useQuery({
     queryKey: ['document', doc.id, 'intake'],
     queryFn: async (): Promise<IntakeRead | null> => {
@@ -106,10 +150,18 @@ export function VehicleIntakePanel({ doc, enabled, vehicleId }: { doc: DocumentD
   return (
     <section className="section" aria-labelledby={`intake-${doc.id}`}>
       <h2 id={`intake-${doc.id}`}>{screenshot ? 'Read from the status screenshot' : 'Vehicle from this document'}</h2>
+      {reloaded && !mismatch && (
+        <p role="status" className="notice">
+          {reloaded}
+        </p>
+      )}
       {mismatch ? (
-        <div role="alert" className="notice notice-error">
-          <strong>{shown.message || 'This screenshot is for a different vehicle. Upload the right screenshot.'}</strong>
-        </div>
+        <>
+          <div role="alert" className="notice notice-error">
+            <strong>{shown.message || 'This screenshot is for a different vehicle. Upload the right screenshot.'}</strong>
+          </div>
+          {screenshot && !unusable && NOT_ADDED.test(shown.message ?? '') && <AddMissingVehicle doc={doc} message={shown.message ?? ''} />}
+        </>
       ) : (
         <p role="status">{statusText}</p>
       )}
@@ -119,16 +171,16 @@ export function VehicleIntakePanel({ doc, enabled, vehicleId }: { doc: DocumentD
         </p>
       )}
       {screenshot && !mismatch && (shown.pending_changes.length > 0 || shown.check_fields.length > 0) && !unusable && (
-        <ScreenshotReview key={`${shown.document_version}-${shown.status}`} doc={doc} intake={shown} canSave={canSaveScreenshot} vehicleId={vehicleId} />
+        <ScreenshotReview key={`${shown.document_version}-${shown.status}`} doc={doc} intake={shown} canSave={canSaveScreenshot} vehicleId={vehicleId} onReloaded={setReloaded} />
       )}
       {!screenshot && (shown.status === 'needs_check' || shown.status === 'conflict') && canResolve && (
-        <IntakeResolveForm key={shown.document_version} doc={doc} intake={shown} />
+        <IntakeResolveForm key={shown.document_version} doc={doc} intake={shown} onReloaded={setReloaded} />
       )}
     </section>
   )
 }
 
-function useResolve(doc: DocumentDetail, intake: IntakeRead, body: () => { values: Record<string, string | null>; accept_changes: boolean; accept_fields?: IntakeField[] }) {
+function useResolve(doc: DocumentDetail, intake: IntakeRead, onReloaded: (message: string) => void, body: () => { values: Record<string, string | null>; accept_changes: boolean; accept_fields?: IntakeField[] }) {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: () =>
@@ -137,7 +189,11 @@ function useResolve(doc: DocumentDetail, intake: IntakeRead, body: () => { value
         body: { ...body(), document_version: intake.document_version },
       }),
     onError: (err) => {
-      if (err instanceof ApiError && err.status === 409) void qc.invalidateQueries({ queryKey: ['document', doc.id] })
+      if (err instanceof ApiError && err.status === 409) {
+        // The reading changed under the person: show the server's words, then the new offer.
+        onReloaded(err.message)
+        void qc.invalidateQueries({ queryKey: ['document', doc.id] })
+      }
     },
     onSuccess: async (res) => {
       qc.setQueryData(['document', doc.id, 'intake'], res)
@@ -153,6 +209,8 @@ function useResolve(doc: DocumentDetail, intake: IntakeRead, body: () => { value
 }
 
 function ResolveError({ error }: { error: unknown }) {
+  // A 409 is shown once, above the reading, together with the reloaded values.
+  if (error instanceof ApiError && error.status === 409) return null
   return (
     <div role="alert" className="notice notice-error">
       {error instanceof ApiError ? (error.kind === 'forbidden' && error.detail ? error.detail : error.message) : 'Something went wrong. Please try again.'}
@@ -164,7 +222,7 @@ const HYPOTHECATED_CHOICES: [string, string][] = [['', 'Not known'], ['yes', 'Ye
 const toForm = (key: string, value: string | null) => (key === 'hypothecated' ? (value === 'true' ? 'yes' : value === 'false' ? 'no' : (value ?? '')) : (value ?? ''))
 
 /** The values read from a status screenshot: expiry dates and details, each with a tick box. */
-function ScreenshotReview({ doc, intake, canSave, vehicleId }: { doc: DocumentDetail; intake: IntakeRead; canSave: boolean; vehicleId?: number }) {
+function ScreenshotReview({ doc, intake, canSave, vehicleId, onReloaded }: { doc: DocumentDetail; intake: IntakeRead; canSave: boolean; vehicleId?: number; onReloaded: (m: string) => void }) {
   const id = useId()
   const changes = new Map(intake.pending_changes.map((p) => [p.key, p]))
   const doubtful = new Map(intake.check_fields.filter((c) => c.key !== 'registration_number').map((c) => [c.key, c]))
@@ -173,7 +231,7 @@ function ScreenshotReview({ doc, intake, canSave, vehicleId }: { doc: DocumentDe
   const [typed, setTyped] = useState<Record<string, string>>(() => Object.fromEntries(intake.check_fields.map((c) => [c.key, toForm(c.key, c.read_value)])))
   const [numberError, setNumberError] = useState('')
   const otherVehicle = !!intake.vehicle && vehicleId !== undefined && intake.vehicle.id !== vehicleId
-  const save = useResolve(doc, intake, () => {
+  const save = useResolve(doc, intake, onReloaded, () => {
     const values: Record<string, string | null> = {}
     const accept: IntakeField[] = intake.pending_changes.filter((p) => checked.has(p.key)).map((p) => p.key as IntakeField)
     if (numberCheck) values.registration_number = typed.registration_number.trim()
@@ -339,7 +397,7 @@ function DoubtfulInput({ id, field, label, value, onChange }: { id: string; fiel
   return <input id={id} aria-label={name} type={isDate ? 'date' : 'text'} maxLength={isDate ? undefined : 150} autoComplete="off" value={value} onChange={(e) => onChange(e.target.value)} />
 }
 
-function IntakeResolveForm({ doc, intake }: { doc: DocumentDetail; intake: IntakeRead }) {
+function IntakeResolveForm({ doc, intake, onReloaded }: { doc: DocumentDetail; intake: IntakeRead; onReloaded: (m: string) => void }) {
   const id = useId()
   const [values, setValues] = useState<Record<string, string>>(() =>
     Object.fromEntries(
@@ -348,7 +406,7 @@ function IntakeResolveForm({ doc, intake }: { doc: DocumentDetail; intake: Intak
   )
   const [accept, setAccept] = useState(false)
 
-  const resolve = useResolve(doc, intake, () => {
+  const resolve = useResolve(doc, intake, onReloaded, () => {
     const body: Record<string, string | null> = {}
     for (const c of intake.check_fields) {
       if (isRcField(c.key)) body[c.key] = values[c.key]?.trim() || null

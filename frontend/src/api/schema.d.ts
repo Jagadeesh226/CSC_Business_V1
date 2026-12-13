@@ -3677,7 +3677,7 @@ export interface components {
          * ReviewKind
          * @enum {string}
          */
-        ReviewKind: "ocr_check" | "ocr_failed" | "manual";
+        ReviewKind: "ocr_check" | "ocr_failed" | "manual" | "vehicle_reading";
         /** ReviewQueueItem */
         ReviewQueueItem: {
             /** Current Version */
@@ -3692,6 +3692,8 @@ export interface components {
             flagged_fields: number | null;
             /** Jobs */
             jobs: components["schemas"]["ReviewJobRef"][];
+            reading_kind?: components["schemas"]["IntakeKind"] | null;
+            reading_status?: components["schemas"]["IntakeStatus"] | null;
             review_kind: components["schemas"]["ReviewKind"];
             status: components["schemas"]["DocumentStatus"];
             /**
@@ -8462,6 +8464,8 @@ export interface operations {
                 page_size?: number;
                 customer_id?: number | null;
                 job_id?: number | null;
+                /** @description List vehicle readings (RCs and vehicle status screenshots) waiting for a person instead of documents to review; the total equals the work queue's vehicle_readings_to_check. */
+                vehicle_readings?: boolean;
             };
             header?: never;
             path?: never;

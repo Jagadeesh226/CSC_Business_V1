@@ -45,6 +45,9 @@ export function notificationTarget(n: NotificationRead): NotificationTarget | nu
       return n.job_id ? { type: 'link', to: `/jobs/${n.job_id}`, label: 'Open job' } : null
     case 'ocr_failed':
       return n.document_id ? { type: 'link', to: `/documents/${n.document_id}`, label: 'Open document' } : null
+    case 'vehicle_reading_mismatch':
+    case 'vehicle_reading_matched':
+      return n.document_id ? { type: 'link', to: `/documents/${n.document_id}`, label: 'Open vehicle reading' } : null
     case 'birthdays':
       return { type: 'link', to: '/#birthdays', label: 'Open birthdays' }
     case 'task_failed':
