@@ -27,6 +27,7 @@ type Acting =
   | { kind: 'deactivate-service'; service: Service }
   | { kind: 'deactivate-doctype'; docType: DocumentType }
 
+const TAB_LABEL: Record<Category['tab'], string> = { departments: 'Departments', rto_vahan: 'RTO Vahan', rto_sarthi: 'RTO Sarthi' }
 const STATE: [string, string][] = [
   ['true', 'Active'],
   ['false', 'Inactive'],
@@ -67,7 +68,7 @@ export function ServicesPage() {
     setNotice(text)
     refresh()
   }
-  const deactivate = useMutation({
+  const deactivate = useMutation<unknown, Error, Acting>({
     mutationFn: (a: Acting) => {
       if (a.kind === 'deactivate-category') return api.patch('/api/v1/service-categories/{category_id}', { params: { category_id: a.category.id }, body: { is_active: false } })
       if (a.kind === 'deactivate-service') return api.patch('/api/v1/services/{service_id}', { params: { service_id: a.service.id }, body: { is_active: false } })
@@ -79,8 +80,9 @@ export function ServicesPage() {
       finished(`${name} is deactivated. Existing jobs are not changed.`)
     },
   })
-  const activate = useMutation({
-    mutationFn: (a: { kind: 'category'; item: Category } | { kind: 'service'; item: Service } | { kind: 'doctype'; item: DocumentType }) => {
+  type Activating = { kind: 'category'; item: Category } | { kind: 'service'; item: Service } | { kind: 'doctype'; item: DocumentType }
+  const activate = useMutation<unknown, Error, Activating>({
+    mutationFn: (a) => {
       if (a.kind === 'category') return api.patch('/api/v1/service-categories/{category_id}', { params: { category_id: a.item.id }, body: { is_active: true } })
       if (a.kind === 'service') return api.patch('/api/v1/services/{service_id}', { params: { service_id: a.item.id }, body: { is_active: true } })
       return api.patch('/api/v1/document-types/{type_id}', { params: { type_id: a.item.id }, body: { is_active: true } })
@@ -243,6 +245,7 @@ export function ServicesPage() {
                     <tr>
                       <th scope="col">Category</th>
                       <th scope="col">Code</th>
+                      <th scope="col">Shown under</th>
                       <th scope="col">Services</th>
                       <th scope="col">Status</th>
                       <th scope="col">Actions</th>
@@ -253,6 +256,7 @@ export function ServicesPage() {
                       <tr key={c.id}>
                         <td>{c.name}</td>
                         <td>{c.code}</td>
+                        <td>{TAB_LABEL[c.tab]}</td>
                         <td>{(services.data ?? []).filter((s) => s.category.id === c.id).length}</td>
                         <td>
                           <StatusBadge tone={activeTone(c.is_active)}>{c.is_active ? 'Active' : 'Inactive'}</StatusBadge>

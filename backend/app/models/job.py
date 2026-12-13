@@ -26,6 +26,8 @@ class Job(Base):
         # The customer list's "regular customers first" order counts each
         # customer's recent jobs.
         Index("ix_jobs_customer_id_created_at", "customer_id", "created_at"),
+        # "Most used first" in the catalogue counts each service's recent jobs.
+        Index("ix_jobs_service_id_created_at", "service_id", "created_at"),
     )
 
     id: Mapped[int] = mapped_column(primary_key=True)

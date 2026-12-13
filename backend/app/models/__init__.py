@@ -1,6 +1,7 @@
 from app.models.app_setting import AppSetting
 from app.models.audit_log import AuditLog
 from app.models.background_task import TASK_TYPES, BackgroundTask
+from app.models.catalogue_image import CatalogueImage
 from app.models.customer import Customer
 from app.models.document import Document
 from app.models.document_read import DocumentRead
@@ -20,7 +21,7 @@ from app.models.reminder import DailyRun, Notification, VehicleReminder
 from app.models.report_export import EXPORT_KINDS, ReportExport
 from app.models.sequence_counter import SequenceCounter
 from app.models.service import Service
-from app.models.service_category import ServiceCategory
+from app.models.service_category import CATEGORY_TABS, ServiceCategory
 from app.models.service_document_requirement import ServiceDocumentRequirement
 from app.models.service_field_definition import ServiceFieldDefinition
 from app.models.user import User
@@ -36,6 +37,7 @@ from app.models.vehicle_lookup import VehicleLookup
 from app.models.worker_heartbeat import WorkerHeartbeat
 
 __all__ = [
+    "CATEGORY_TABS",
     "EXPIRY_TYPES",
     "EXPORT_KINDS",
     "PAYMENT_METHODS",
@@ -44,6 +46,7 @@ __all__ = [
     "AppSetting",
     "AuditLog",
     "BackgroundTask",
+    "CatalogueImage",
     "Customer",
     "DailyRun",
     "Document",

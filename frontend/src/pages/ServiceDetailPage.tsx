@@ -5,6 +5,7 @@ import { ApiError, api } from '../lib/api'
 import { positiveId } from '../lib/admin'
 import { formatMoney } from '../lib/format'
 import type { Requirement } from '../lib/types'
+import { Logo } from '../components/Logo'
 import { RequirementDialog, ServiceDialog } from '../components/CatalogueDialogs'
 import { ConfirmDialog } from '../components/ConfirmDialog'
 import { Empty, ErrorNotice, Loading } from '../components/Status'
@@ -92,7 +93,10 @@ export function ServiceDetailPage() {
         <Link to="/services">Back to services</Link>
       </p>
       <div className="page-head">
-        <h1>{s.name}</h1>
+        <div className="dept-head" style={{ marginBottom: 0 }}>
+          <Logo kind="service" id={s.id} version={s.logo_version} name={s.name} />
+          <h1>{s.name}</h1>
+        </div>
         <div className="actions" style={{ margin: 0 }}>
           <button type="button" className="btn" disabled={!categories.data} onClick={() => setActing({ kind: 'edit-service' })}>
             Edit service

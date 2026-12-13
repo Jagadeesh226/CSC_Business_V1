@@ -2,6 +2,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.models import (
+    CatalogueImage,
     DocumentType,
     Service,
     ServiceCategory,
@@ -10,9 +11,11 @@ from app.models import (
 )
 from app.repositories import catalogue_repository as repo
 from app.schemas.catalogue import (
+    CatalogueSort,
     CategoryCreate,
     CategoryRead,
     CategoryRef,
+    CategoryTab,
     CategoryUpdate,
     DocumentTypeCreate,
     DocumentTypeRead,
@@ -30,6 +33,7 @@ from app.schemas.catalogue import (
 )
 from app.services import audit_service
 from app.services.errors import BusinessRuleError, ConflictError, NotFoundError
+from app.services.logo_image import Logo
 
 # Everyone signed in can read the catalogue (it feeds the New Job dropdowns);
 # only admins change it (enforced by the routes). Changing the catalogue never
@@ -89,8 +93,42 @@ def _apply(obj, changes: dict) -> list[str]:
 # ---------- categories ----------
 
 
-def list_categories(db: Session, active: bool | None) -> list[CategoryRead]:
-    return [CategoryRead.model_validate(c) for c in repo.list_categories(db, active)]
+def _category_read(
+    category: ServiceCategory, logo_version: int | None, recent_job_count: int
+) -> CategoryRead:
+    return CategoryRead(
+        id=category.id,
+        name=category.name,
+        code=category.code,
+        description=category.description,
+        is_active=category.is_active,
+        sort_order=category.sort_order,
+        tab=category.tab,
+        logo_version=logo_version,
+        recent_job_count=int(recent_job_count),
+    )
+
+
+def list_categories(
+    db: Session,
+    active: bool | None,
+    tab: CategoryTab | None = None,
+    sort: CatalogueSort = CatalogueSort.DEFAULT,
+) -> list[CategoryRead]:
+    rows = repo.list_categories(
+        db,
+        active,
+        tab=tab.value if tab else None,
+        popular=sort == CatalogueSort.POPULAR,
+    )
+    return [_category_read(*row) for row in rows]
+
+
+def get_category(db: Session, category_id: int) -> CategoryRead:
+    row = repo.get_category_row(db, category_id)
+    if row is None:
+        raise NotFoundError("Category not found.")
+    return _category_read(*row)
 
 
 def create_category(db: Session, data: CategoryCreate, actor: User) -> CategoryRead:
@@ -100,12 +138,12 @@ def create_category(db: Session, data: CategoryCreate, actor: User) -> CategoryR
         raise ConflictError("A category with this name already exists.")
     category = _add_unique(
         db,
-        ServiceCategory(**data.model_dump()),
+        ServiceCategory(**data.model_dump(mode="json")),
         "A category with this code or name already exists.",
     )
     _audit(db, "service_category_created", "service_category", category.id, actor)
     _commit_unique(db, "A category with this code or name already exists.")
-    return CategoryRead.model_validate(category)
+    return get_category(db, category.id)
 
 
 def update_category(
@@ -114,7 +152,7 @@ def update_category(
     category = repo.get(db, ServiceCategory, category_id)
     if category is None:
         raise NotFoundError("Category not found.")
-    changes = data.model_dump(exclude_unset=True)
+    changes = data.model_dump(mode="json", exclude_unset=True)
     if "name" in changes and repo.name_taken(
         db, ServiceCategory, changes["name"], exclude_id=category.id
     ):
@@ -130,13 +168,18 @@ def update_category(
             changed,
         )
     _commit_unique(db, "A category with this name already exists.")
-    return CategoryRead.model_validate(category)
+    return get_category(db, category.id)
 
 
 # ---------- services ----------
 
 
-def _service_read(service: Service, category: ServiceCategory) -> ServiceRead:
+def _service_read(
+    service: Service,
+    category: ServiceCategory,
+    logo_version: int | None,
+    recent_job_count: int,
+) -> ServiceRead:
     return ServiceRead(
         id=service.id,
         category=CategoryRef.model_validate(category),
@@ -148,13 +191,26 @@ def _service_read(service: Service, category: ServiceCategory) -> ServiceRead:
         requires_vehicle=service.requires_vehicle,
         is_active=service.is_active,
         sort_order=service.sort_order,
+        logo_version=logo_version,
+        recent_job_count=int(recent_job_count),
     )
 
 
 def list_services(
-    db: Session, active: bool | None, category_id: int | None
+    db: Session,
+    active: bool | None,
+    category_id: int | None,
+    tab: CategoryTab | None = None,
+    sort: CatalogueSort = CatalogueSort.DEFAULT,
 ) -> list[ServiceRead]:
-    return [_service_read(s, c) for s, c in repo.list_services(db, active, category_id)]
+    rows = repo.list_services(
+        db,
+        active,
+        category_id,
+        tab=tab.value if tab else None,
+        popular=sort == CatalogueSort.POPULAR,
+    )
+    return [_service_read(*row) for row in rows]
 
 
 def get_service(db: Session, service_id: int) -> ServiceRead:
@@ -389,3 +445,102 @@ def update_requirement(
         )
     db.commit()
     return _requirement_read(req, doc_type)
+
+
+# ---------- logos ----------
+
+# entity type (also the audit entity type) -> (model, image column, 404 text)
+_LOGO_OWNERS = {
+    "service_category": (ServiceCategory, "category_id", "Category not found."),
+    "service": (Service, "service_id", "Service not found."),
+}
+_LOGO_RACE = "The logo was changed at the same time. Try again."
+
+
+def _logo_column(db: Session, entity_type: str, owner_id: int) -> str:
+    model, column, missing = _LOGO_OWNERS[entity_type]
+    if repo.get(db, model, owner_id) is None:
+        raise NotFoundError(missing)
+    return column
+
+
+def _set_logo(
+    db: Session, entity_type: str, owner_id: int, logo: Logo, actor: User
+) -> None:
+    column = _logo_column(db, entity_type, owner_id)
+    replaced = repo.delete_logo(db, column, owner_id)
+    image = _add_unique(
+        db,
+        CatalogueImage(
+            **{column: owner_id},
+            content_type=logo.content_type,
+            data=logo.data,
+            sha256=logo.sha256,
+            width=logo.width,
+            height=logo.height,
+            uploaded_by=actor.id,
+        ),
+        _LOGO_RACE,
+    )
+    _audit(
+        db,
+        f"{entity_type}_logo_set",
+        entity_type,
+        owner_id,
+        actor,
+        extra={
+            "logo_version": image.id,
+            "replaced_logo_version": replaced or None,
+            "sha256": logo.sha256,
+            "size_bytes": len(logo.data),
+            "width": logo.width,
+            "height": logo.height,
+        },
+    )
+    _commit_unique(db, _LOGO_RACE)
+
+
+def _remove_logo(db: Session, entity_type: str, owner_id: int, actor: User) -> None:
+    column = _logo_column(db, entity_type, owner_id)
+    removed = repo.delete_logo(db, column, owner_id)
+    if removed:
+        _audit(
+            db,
+            f"{entity_type}_logo_removed",
+            entity_type,
+            owner_id,
+            actor,
+            extra={"logo_version": removed},
+        )
+    db.commit()
+
+
+def get_logo(db: Session, entity_type: str, owner_id: int) -> CatalogueImage:
+    """The stored logo; 404 if the owner does not exist or has none."""
+    column = _logo_column(db, entity_type, owner_id)
+    image = repo.get_logo(db, column, owner_id)
+    if image is None:
+        raise NotFoundError("No logo.")
+    return image
+
+
+def set_category_logo(
+    db: Session, category_id: int, logo: Logo, actor: User
+) -> CategoryRead:
+    _set_logo(db, "service_category", category_id, logo, actor)
+    return get_category(db, category_id)
+
+
+def remove_category_logo(db: Session, category_id: int, actor: User) -> None:
+    _remove_logo(db, "service_category", category_id, actor)
+
+
+def set_service_logo(
+    db: Session, service_id: int, logo: Logo, actor: User
+) -> ServiceRead:
+    _set_logo(db, "service", service_id, logo, actor)
+    return get_service(db, service_id)
+
+
+def remove_service_logo(db: Session, service_id: int, actor: User) -> None:
+    _remove_logo(db, "service", service_id, actor)

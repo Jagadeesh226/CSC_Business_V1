@@ -4,6 +4,7 @@ import { ApiError, api } from '../lib/api'
 import { CODE_PATTERN, OCR_KEY_PATTERN, parseFee } from '../lib/admin'
 import type { Category, DocumentType, OcrFieldDefinition, Requirement, Service, ServiceFeeType } from '../lib/types'
 import { Dialog } from './Dialog'
+import { LogoPicker } from './LogoPicker'
 import { Field } from './Field'
 import { ErrorNotice, Loading } from './Status'
 
@@ -90,17 +91,18 @@ export function CategoryDialog({ category, onClose, onSaved }: { category?: Cate
   const [code, setCode] = useState(category?.code ?? '')
   const [description, setDescription] = useState(category?.description ?? '')
   const [sort, setSort] = useState(String(category?.sort_order ?? 0))
+  const [tab, setTab] = useState<Category['tab']>(category?.tab ?? 'departments')
   const { errors, setErrors, fromServer } = useFieldErrors()
   const save = useMutation({
     mutationFn: () => {
       if (!category) {
         return api.post('/api/v1/service-categories', {
-          body: { name: name.trim(), code: code.trim(), description: description.trim() || null, sort_order: Number(sort) },
+          body: { name: name.trim(), code: code.trim(), description: description.trim() || null, sort_order: Number(sort), tab },
         })
       }
       return api.patch('/api/v1/service-categories/{category_id}', {
         params: { category_id: category.id },
-        body: { name: name.trim(), description: description.trim() || null, sort_order: Number(sort) },
+        body: { name: name.trim(), description: description.trim() || null, sort_order: Number(sort), tab },
       })
     },
     onSuccess: onSaved,
@@ -142,6 +144,20 @@ export function CategoryDialog({ category, onClose, onSaved }: { category?: Cate
       <Field label="Sort order" hint="Lower numbers are listed first." error={errors.sort_order}>
         {(p) => <input {...p} type="text" inputMode="numeric" autoComplete="off" value={sort} onChange={(e) => setSort(e.target.value)} />}
       </Field>
+      <Field label="Shown under" hint="Departments appear on the Departments tab." error={errors.tab}>
+        {(p) => (
+          <select {...p} value={tab} onChange={(e) => setTab(e.target.value as Category['tab'])}>
+            <option value="departments">Departments</option>
+            <option value="rto_vahan">RTO Vahan</option>
+            <option value="rto_sarthi">RTO Sarthi</option>
+          </select>
+        )}
+      </Field>
+      {category ? (
+        <LogoPicker kind="category" id={category.id} name={category.name} version={category.logo_version} />
+      ) : (
+        <p className="hint">Add the category first, then edit it to add a picture.</p>
+      )}
     </FormDialog>
   )
 }
@@ -442,6 +458,7 @@ export function ServiceDialog({
         <Field label="Sort order" hint="Lower numbers are listed first." error={errors.sort_order}>
           {(p) => <input {...p} type="text" inputMode="numeric" autoComplete="off" value={sort} onChange={(e) => setSort(e.target.value)} />}
         </Field>
+        {service && <LogoPicker kind="service" id={service.id} name={service.name} version={service.logo_version} />}
       </fieldset>
 
       {!service && (

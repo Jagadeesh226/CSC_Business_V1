@@ -352,6 +352,13 @@ export const api = {
   ): Promise<OkOf<OpOf<P, 'put'>>> {
     return request('PUT', path, (args[0] ?? {}) as RequestOptions) as Promise<OkOf<OpOf<P, 'put'>>>
   },
+  /** multipart/form-data replace (for example a logo picture). */
+  putForm<P extends PutPath>(
+    path: P,
+    ...args: OptsArg<OpOf<P, 'put'>, Omit<RequestOptions, 'body' | 'params' | 'form'> & { form: FormData }>
+  ): Promise<OkOf<OpOf<P, 'put'>>> {
+    return request('PUT', path, args[0] as RequestOptions) as Promise<OkOf<OpOf<P, 'put'>>>
+  },
   patch<P extends PatchPath>(
     path: P,
     ...args: OptsArg<OpOf<P, 'patch'>, Omit<RequestOptions, 'body' | 'params'> & { body?: PatchBody<P> }>
