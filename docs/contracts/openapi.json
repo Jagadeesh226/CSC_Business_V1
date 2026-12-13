@@ -6467,7 +6467,8 @@
         "enum": [
           "ocr_check",
           "ocr_failed",
-          "manual"
+          "manual",
+          "vehicle_reading"
         ],
         "title": "ReviewKind",
         "type": "string"
@@ -6516,6 +6517,26 @@
             },
             "title": "Jobs",
             "type": "array"
+          },
+          "reading_kind": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/IntakeKind"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "reading_status": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/IntakeStatus"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "review_kind": {
             "$ref": "#/components/schemas/ReviewKind"
@@ -14781,6 +14802,18 @@
                 }
               ],
               "title": "Job Id"
+            }
+          },
+          {
+            "description": "List vehicle readings (RCs and vehicle status screenshots) waiting for a person instead of documents to review; the total equals the work queue's vehicle_readings_to_check.",
+            "in": "query",
+            "name": "vehicle_readings",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "List vehicle readings (RCs and vehicle status screenshots) waiting for a person instead of documents to review; the total equals the work queue's vehicle_readings_to_check.",
+              "title": "Vehicle Readings",
+              "type": "boolean"
             }
           }
         ],
