@@ -118,9 +118,8 @@ class CategoryRead(BaseModel):
     tab: CategoryTab
     logo_version: int | None = Field(description=LOGO_VERSION_HELP)
     recent_job_count: int = Field(
-        # Only ACTIVE services count (owner, review N-3); the description is
-        # left as published so the approved contract does not change.
-        description="Sum over the category's services. " + RECENT_JOB_COUNT_HELP
+        # Only ACTIVE services count (owner decision, review N-3).
+        description="Sum over the category's active services. " + RECENT_JOB_COUNT_HELP
     )
 
 
