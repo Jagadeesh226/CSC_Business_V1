@@ -769,7 +769,7 @@
             "type": "string"
           },
           "recent_job_count": {
-            "description": "Sum over the category's services. Jobs created in the last 90 days, cancelled jobs not counted; centre-wide (not limited to the viewer's jobs).",
+            "description": "Sum over the category's active services. Jobs created in the last 90 days, cancelled jobs not counted; centre-wide (not limited to the viewer's jobs).",
             "title": "Recent Job Count",
             "type": "integer"
           },
