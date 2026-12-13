@@ -3,6 +3,7 @@ import { Link, useSearchParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useMe } from '../auth/useAuth'
 import { ApiError, api } from '../lib/api'
+import { positiveId } from '../lib/admin'
 import { formatDate, statusLabel } from '../lib/format'
 import type { Job, Service } from '../lib/types'
 import { AssigneesPanel } from '../components/AssigneesPanel'
@@ -20,7 +21,17 @@ import { UnsavedWarning } from '../components/UnsavedWarning'
 export function NewJobPage() {
   // "Create another job" starts a fresh wizard.
   const [run, setRun] = useState(0)
-  return <Wizard key={run} onAnother={() => setRun((n) => n + 1)} />
+  const [params, setParams] = useSearchParams()
+  const another = () => {
+    // The next customer usually needs a different service, so the chosen one is not kept.
+    if (params.has('service_id')) {
+      const next = new URLSearchParams(params)
+      next.delete('service_id')
+      setParams(next, { replace: true })
+    }
+    setRun((n) => n + 1)
+  }
+  return <Wizard key={run} onAnother={another} />
 }
 
 function Wizard({ onAnother }: { onAnother: () => void }) {
@@ -30,7 +41,7 @@ function Wizard({ onAnother }: { onAnother: () => void }) {
   const [params] = useSearchParams()
   const urlCustomerId = Number(params.get('customer_id')) || 0
 
-  const urlServiceId = Number(params.get('service_id')) || 0
+  const urlServiceId = positiveId(params.get('service_id')) ?? 0
   const [pickedService, setPickedService] = useState<Service | null | undefined>(undefined)
   const [mobile, setMobile] = useState('')
   const [picked, setPicked] = useState<PickedCustomer | null | undefined>(undefined)
@@ -128,7 +139,7 @@ function Wizard({ onAnother }: { onAnother: () => void }) {
 
   const created = createdId !== null
   const beforeDirty =
-    (service !== null && service.id !== urlService?.id) ||
+    (pickedService !== undefined && (pickedService?.id ?? null) !== (urlService?.id ?? null)) ||
     mobile.trim() !== '' ||
     titleText !== null ||
     dueDate !== '' ||
@@ -154,6 +165,12 @@ function Wizard({ onAnother }: { onAnother: () => void }) {
           <section className="card section" aria-labelledby="step-service">
             <h2 id="step-service">1. Service</h2>
             <ServicePicker value={service} onChange={chooseService} />
+            {urlServiceId > 0 && serviceFromUrl.isError && <ErrorNotice error={serviceFromUrl.error} onRetry={() => void serviceFromUrl.refetch()} />}
+            {serviceFromUrl.data && !serviceFromUrl.data.is_active && pickedService === undefined && (
+              <div role="status" className="notice">
+                That service is switched off — choose another.
+              </div>
+            )}
             {touched && errors.service && (
               <p role="alert" className="field-error">
                 {errors.service}

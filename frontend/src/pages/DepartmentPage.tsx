@@ -1,6 +1,6 @@
 import { Link, useParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
-import { ApiError, api } from '../lib/api'
+import { api } from '../lib/api'
 import { positiveId } from '../lib/admin'
 import { formatMoney } from '../lib/format'
 import { Logo } from '../components/Logo'
@@ -24,10 +24,7 @@ export function DepartmentPage() {
 
   if (categoryId === undefined) return <NotFoundPage />
   if (departments.isPending) return <Loading label="Loading department..." />
-  if (departments.isError) {
-    if (departments.error instanceof ApiError && departments.error.status === 404) return <NotFoundPage />
-    return <ErrorNotice error={departments.error} onRetry={() => void departments.refetch()} />
-  }
+  if (departments.isError) return <ErrorNotice error={departments.error} onRetry={() => void departments.refetch()} />
   const dept = departments.data.find((d) => d.id === categoryId)
   if (!dept) return <NotFoundPage />
 

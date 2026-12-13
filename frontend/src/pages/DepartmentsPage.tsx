@@ -26,6 +26,7 @@ export function DepartmentsPage() {
       <p className="hint">Choose a department, then the service, to start a new job.</p>
       {departments.isPending && <Loading label="Loading departments..." />}
       {departments.isError && <ErrorNotice error={departments.error} onRetry={() => void departments.refetch()} />}
+      {services.isError && <ErrorNotice error={services.error} onRetry={() => void services.refetch()} />}
       {departments.data && departments.data.length === 0 && <Empty>No departments yet.</Empty>}
       {departments.data && departments.data.length > 0 && (
         <ul className="dept-grid">
@@ -36,7 +37,7 @@ export function DepartmentsPage() {
                 <Link to={`/departments/${d.id}`} className="dept-card">
                   <Logo kind="category" id={d.id} version={d.logo_version} name={d.name} size="lg" />
                   <span className="dept-name">{d.name}</span>
-                  <span className="dept-meta">{n === undefined ? (services.isPending ? '' : '0 services') : n === 1 ? '1 service' : `${n} services`}</span>
+                  <span className="dept-meta">{n === undefined ? (services.isSuccess ? '0 services' : '') : n === 1 ? '1 service' : `${n} services`}</span>
                 </Link>
               </li>
             )

@@ -72,6 +72,9 @@ export function LogoPicker({ kind, id, name, version }: { kind: LogoKind; id: nu
     <div>
       <div className="logo-picker">
         <Logo kind={kind} id={id} version={current} name={name} size="lg" />
+        <span className="visually-hidden" role="status">
+          {current !== null ? 'Picture set' : 'No picture'}
+        </span>
         <div>
           <label htmlFor={inputId}>Picture (optional)</label>
           <br />
@@ -86,7 +89,7 @@ export function LogoPicker({ kind, id, name, version }: { kind: LogoKind; id: nu
             }}
           />
           <p className="hint" style={{ margin: 0 }}>
-            {RULE}
+            {RULE} Pictures are saved straight away; Cancel does not undo them.
           </p>
         </div>
         {current !== null && (

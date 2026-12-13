@@ -75,6 +75,21 @@ describe('Departments grid', () => {
     expect(calls(fn, '/api/v1/services')[0].searchParams.get('active')).toBe('true')
   })
 
+  it('shows an error with Retry, and no "0 services", when the services request fails', async () => {
+    let fail = true
+    setup(employeeUser, {
+      'GET /api/v1/services': () => (fail ? jsonResponse(500, { detail: 'boom' }) : jsonResponse(200, taxServices)),
+    })
+    renderApp('/departments')
+    await screen.findByRole('link', { name: /Banking/ })
+    expect(await screen.findByRole('alert')).toBeTruthy()
+    expect(screen.queryByText('0 services')).toBeNull()
+    fail = false
+    await user.click(screen.getByRole('button', { name: 'Try again' }))
+    expect(await screen.findByText('2 services')).toBeTruthy()
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
   it('says so when there are no departments', async () => {
     setup(employeeUser, { 'GET /api/v1/service-categories': [] })
     renderApp('/departments')
@@ -127,12 +142,46 @@ describe('New job reads service_id from the URL', () => {
     expect(select.value).toBe('32')
   })
 
-  it('does not preselect a switched-off service', async () => {
+  it('does not preselect a switched-off service, and says so', async () => {
     setup(employeeUser, { 'GET /api/v1/services/31': { ...taxServices[0], is_active: false } })
     renderApp('/jobs/new?service_id=31')
     const select = (await screen.findByLabelText('Service')) as HTMLSelectElement
     await screen.findByLabelText('Customer name or phone number')
+    expect(await screen.findByText('That service is switched off — choose another.')).toBeTruthy()
     expect(select.value).toBe('')
+  })
+
+  it('shows an error with Retry when the service cannot be loaded', async () => {
+    let fail = true
+    setup(employeeUser, { 'GET /api/v1/services/31': () => (fail ? jsonResponse(500, { detail: 'boom' }) : jsonResponse(200, taxServices[0])) })
+    renderApp('/jobs/new?service_id=31')
+    const select = (await screen.findByLabelText('Service')) as HTMLSelectElement
+    expect(await screen.findByRole('alert')).toBeTruthy()
+    fail = false
+    await user.click(screen.getByRole('button', { name: 'Try again' }))
+    await waitFor(() => expect(select.value).toBe('31'))
+  })
+
+  it('makes no request for a service_id that is not a whole positive number', async () => {
+    const fn = setup(employeeUser)
+    renderApp('/jobs/new?service_id=1.5')
+    await screen.findByLabelText('Service')
+    expect(calls(fn, '/api/v1/services/1.5')).toHaveLength(0)
+    expect(calls(fn, '/api/v1/services/1')).toHaveLength(0)
+  })
+
+  it('counts clearing a preselected service as an unsaved change', async () => {
+    setup(employeeUser, { 'GET /api/v1/services/31': taxServices[0] })
+    renderApp('/jobs/new?service_id=31')
+    const select = (await screen.findByLabelText('Service')) as HTMLSelectElement
+    await waitFor(() => expect(select.value).toBe('31'))
+    const before = new Event('beforeunload', { cancelable: true })
+    window.dispatchEvent(before)
+    expect(before.defaultPrevented).toBe(false)
+    await user.selectOptions(select, '')
+    const after = new Event('beforeunload', { cancelable: true })
+    window.dispatchEvent(after)
+    expect(after.defaultPrevented).toBe(true)
   })
 
   it('asks for the most used services first in the picker', async () => {
