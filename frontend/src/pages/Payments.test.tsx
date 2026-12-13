@@ -46,6 +46,7 @@ function routes(me: object, job = makeJob({ payment_summary: unpaid }), extra: R
     'GET /api/v1/customers/7/documents': [],
     'GET /api/v1/jobs/21/fees': noFees,
     'GET /api/v1/jobs/21/status-history': [],
+    'GET /api/v1/jobs/21/updates': [],
     'GET /api/v1/users': page([employeeUser, adminUser]),
     'GET /api/v1/jobs/21/payments': { items: [], summary: job.payment_summary },
     ...extra,

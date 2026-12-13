@@ -87,8 +87,7 @@ export function DashboardPage() {
               { label: 'Reminders to send', value: queue.data.reminders_to_send, icon: 'reminders', to: '/reminders' },
               { label: 'Unread notifications', value: queue.data.unread_notifications, icon: 'bell', to: '/notifications' },
               { label: 'Jobs missing documents', value: queue.data.jobs_missing_documents, icon: 'jobs', to: '/jobs?readiness=missing_documents' },
-              { label: 'Jobs ready to submit', value: queue.data.jobs_ready_to_submit, icon: 'jobs', to: '/jobs?readiness=ready_to_submit' },
-              { label: 'Jobs ready to resume', value: queue.data.jobs_ready_to_resume, icon: 'jobs', to: '/jobs?readiness=ready_to_resume' },
+              { label: 'Jobs with all documents ready', value: queue.data.jobs_ready_to_submit, icon: 'jobs', to: '/jobs?readiness=ready_to_submit' },
               { label: 'Jobs with balance due', value: queue.data.jobs_with_balance_due, icon: 'receipts', to: '/jobs?payment=due' },
               // No list shows only these, so they are not links.
               { label: 'Vehicle readings to check', value: queue.data.vehicle_readings_to_check, icon: 'vehicle' },
@@ -109,7 +108,6 @@ export function DashboardPage() {
 
 function JobsSection({ data }: { data: DashboardData }) {
   const open = data.jobs.open
-  const openTotal = open.pending + open.in_progress + open.waiting_for_documents + open.submitted
   return (
     <>
       <p className="hint">
@@ -117,8 +115,9 @@ function JobsSection({ data }: { data: DashboardData }) {
       </p>
       <Tiles
         tiles={[
-          // Open jobs, Created today and the completed counts have no matching list filter, so they are not links.
-          { label: 'Open jobs', value: openTotal, icon: 'jobs' },
+          // Created today and the completed counts have no matching list filter, so they are not links.
+          { label: statusLabel('pending'), value: open.pending, icon: 'jobs', to: '/jobs?status=pending' },
+          { label: 'Follow-ups due', value: data.jobs.follow_ups_due, icon: 'reminders', attention: true, to: '/jobs?follow_up_due=true' },
           { label: 'Due today', value: data.jobs.due_today, icon: 'reminders', to: '/jobs?due=today' },
           { label: 'Overdue', value: data.jobs.overdue, icon: 'reminders', attention: true, to: '/jobs?due=overdue' },
           { label: 'Created today', value: data.jobs.created_today, icon: 'plus' },
@@ -129,16 +128,6 @@ function JobsSection({ data }: { data: DashboardData }) {
             : []),
         ]}
       />
-      <h3>Open jobs by status</h3>
-      <Tiles
-        tiles={[
-          { label: statusLabel('pending'), value: open.pending, icon: 'jobs', to: '/jobs?status=pending' },
-          { label: statusLabel('in_progress'), value: open.in_progress, icon: 'jobs', to: '/jobs?status=in_progress' },
-          { label: statusLabel('waiting_for_documents'), value: open.waiting_for_documents, icon: 'documents', to: '/jobs?status=waiting_for_documents' },
-          { label: statusLabel('submitted'), value: open.submitted, icon: 'jobs', to: '/jobs?status=submitted' },
-        ]}
-      />
-
       <h3>Recent jobs</h3>
       {data.recent_jobs.length === 0 ? (
         <Empty>No jobs yet.</Empty>

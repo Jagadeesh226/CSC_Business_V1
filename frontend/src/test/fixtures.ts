@@ -76,14 +76,17 @@ export function makeJob(over: Partial<Job> = {}): Job {
     job_number: 'J-0021',
     title: 'RC renewal',
     description: null,
-    status: 'in_progress',
+    status: 'pending',
     due_date: '2026-12-05',
     created_by: 2,
     created_at: '2026-11-28T05:00:00Z',
     customer: { id: 7, name: 'Ravi Kumar', phone: '9876543210' },
     service: { id: 3, name: 'RC renewal', code: 'RC' },
     assignees: [{ id: 2, name: 'Ravi Employee' }],
-    allowed_next_statuses: ['waiting_for_documents', 'submitted'],
+    allowed_next_statuses: ['completed'],
+    latest_remark: null,
+    follow_up_at: null,
+    follow_up_due: false,
     document_progress: { required_total: 1, verified: 0, to_review: 0, processing: 0, rejected: 0, missing: 1, complete: false },
     payment_summary: { fees_total: '0.00', paid: '0.00', balance: '0.00', state: 'no_fees' },
     vehicle: null,
@@ -113,7 +116,7 @@ export function makeChecklist(status?: string) {
   }
 }
 
-export const noFees = { items: [], totals: { service: '0.00', third_party: '0.00', department: '0.00', total: '0.00' } }
+export const noFees = { items: [], totals: { expense: '0.00', department: '0.00', total: '0.00' } }
 
 export function makeExpiry(over: Record<string, unknown> = {}) {
   return {

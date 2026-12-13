@@ -40,6 +40,8 @@ export function notificationTarget(n: NotificationRead): NotificationTarget | nu
   switch (n.kind) {
     case 'vehicle_expiry':
       return { type: 'link', to: '/reminders', label: 'Open reminders' }
+    case 'follow_up_due':
+      return n.job_id ? { type: 'link', to: `/jobs/${n.job_id}#update-heading`, label: 'Open job update' } : null
     case 'job_assigned':
       return n.job_id ? { type: 'link', to: `/jobs/${n.job_id}`, label: 'Open job' } : null
     case 'ocr_failed':

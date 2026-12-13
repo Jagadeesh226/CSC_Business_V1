@@ -137,6 +137,7 @@ describe('notifications page', () => {
     makeNotification({ id: 4, kind: 'export_ready', job_id: null, report_export_id: 41, title: 'Export note' }),
     makeNotification({ id: 5, kind: 'task_failed', job_id: null, task_type: 'document_ocr', title: 'Task note', occurrences: 3 }),
     makeNotification({ id: 6, kind: 'lookup_captcha', job_id: null, vehicle_lookup_id: 91, title: 'Lookup note' }),
+    makeNotification({ id: 8, kind: 'follow_up_due', job_id: 14, title: 'Follow-up note' }),
     makeNotification({ id: 7, kind: 'something_new', job_id: null, title: 'Mystery note', body: 'A future kind.' }),
   ]
   const base = {
@@ -150,6 +151,7 @@ describe('notifications page', () => {
     renderApp('/notifications')
     const item = async (title: string) => (await screen.findByRole('heading', { name: new RegExp(title) })).closest('li') as HTMLElement
     expect(within(await item('Job note')).getByRole('link', { name: /Open job/ }).getAttribute('href')).toBe('/jobs/12')
+    expect(within(await item('Follow-up note')).getByRole('link', { name: /Open job update/ }).getAttribute('href')).toBe('/jobs/14#update-heading')
     expect(within(await item('Document note')).getByRole('link', { name: /Open document/ }).getAttribute('href')).toBe('/documents/33')
     expect(within(await item('Expiry note')).getByRole('link', { name: /Open reminders/ }).getAttribute('href')).toBe('/reminders')
     expect(within(await item('Export note')).getByRole('link', { name: /Open exports/ }).getAttribute('href')).toBe('/reports')

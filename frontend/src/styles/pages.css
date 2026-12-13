@@ -171,3 +171,20 @@ td .wa-cell a, td a.btn-whatsapp { white-space: nowrap; }
 .dept-head { display: flex; align-items: center; gap: var(--space-3); margin-bottom: var(--space-4); }
 .dept-head h1 { margin: 0; }
 .logo-picker { display: flex; align-items: center; gap: var(--space-3); flex-wrap: wrap; margin-bottom: var(--space-4); }
+
+/* Job update box, remarks and follow-up chip */
+.chip { display: inline-block; padding: 0.125rem 0.625rem; border-radius: 999px; font-size: var(--font-size-sm); font-weight: 600; line-height: 1.4; border: 1px solid currentColor; }
+.chip-amber { color: var(--color-warning); background: var(--color-warning-bg); }
+.btn-big { min-height: 3.25rem; padding: 0 var(--space-5); font-size: var(--font-size-lg); font-weight: 600; flex: 1 1 14rem; }
+.btn-amber { color: var(--color-warning); background: var(--color-warning-bg); border-color: var(--color-warning); }
+.btn-amber:hover { box-shadow: var(--shadow-hover); }
+.latest-update { background: var(--color-surface-muted); border-radius: var(--radius-md); padding: var(--space-3) var(--space-4); margin-bottom: var(--space-4); }
+.latest-update p { margin: 0 0 var(--space-2); }
+.latest-remark { font-size: var(--font-size-lg); overflow-wrap: anywhere; }
+.update-actions { margin-top: var(--space-3); }
+.remarks { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-3); }
+.remarks li { border-left: 3px solid var(--color-border); padding-left: var(--space-3); }
+.remarks p { margin: 0; }
+.remark-text { overflow-wrap: anywhere; white-space: pre-wrap; }
+.cancel-zone { margin-top: var(--space-5); }
+.label-required::after { content: " (required)"; font-weight: 400; color: var(--color-text-muted); }

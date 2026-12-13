@@ -78,7 +78,7 @@ const queueItem = {
   current_version: 1,
   document_type: docType,
   customer: { id: 7, name: 'Ravi Kumar', phone: '9876543210' },
-  jobs: [{ id: 21, job_number: 'J-0021', title: 'RC renewal', status: 'in_progress' }],
+  jobs: [{ id: 21, job_number: 'J-0021', title: 'RC renewal', status: 'pending' }],
   review_kind: 'ocr_check',
   flagged_fields: 2,
   waiting_since: '2026-11-28T05:00:00Z',

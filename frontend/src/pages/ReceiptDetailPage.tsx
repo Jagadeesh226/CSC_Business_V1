@@ -1,15 +1,9 @@
 import { Link, useParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { ApiError, api } from '../lib/api'
-import { formatDateTime, formatMoney, paymentMethodLabel } from '../lib/format'
+import { feeTypeLabel, formatDateTime, formatMoney, paymentMethodLabel } from '../lib/format'
 import { ReceiptPrint } from '../components/ReceiptPrint'
 import { ErrorNotice, Loading } from '../components/Status'
-
-const FEE_TYPE_LABELS: Record<string, string> = {
-  service: 'Service fee',
-  third_party: 'Third-party fee',
-  department: 'Department fee',
-}
 
 export function ReceiptDetailPage() {
   const { id } = useParams()
@@ -125,7 +119,7 @@ export function ReceiptDetailPage() {
               <tbody>
                 {s.fees.map((f, i) => (
                   <tr key={i}>
-                    <td>{FEE_TYPE_LABELS[f.fee_type] ?? f.fee_type}</td>
+                    <td>{feeTypeLabel(f.fee_type, f.label)}</td>
                     <td>{f.description}</td>
                     <td className="num">{formatMoney(f.amount)}</td>
                   </tr>

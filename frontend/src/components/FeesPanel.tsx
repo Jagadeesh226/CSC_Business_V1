@@ -8,9 +8,12 @@ import { Field } from './Field'
 import { Empty, ErrorNotice, Loading } from './Status'
 
 const FEE_TYPE_LABELS: Record<FeeType, string> = {
-  service: 'Service fee',
-  third_party: 'Third-party fee',
-  department: 'Department fee',
+  expense: 'Expense',
+  department: 'Department',
+}
+const FEE_TYPE_HELP: Record<FeeType, string> = {
+  expense: 'Expense: your own charge plus any third-party costs.',
+  department: 'Department: the government fee. It may change.',
 }
 const FEE_TYPES = Object.keys(FEE_TYPE_LABELS) as FeeType[]
 const AMOUNT = /^\d{1,9}(\.\d{1,2})?$/
@@ -47,7 +50,7 @@ export function FeesPanel({ jobId, isAdmin, canAdd: canAddProp, addBlockedReason
     queryKey: ['job', jobId, 'fees'],
     queryFn: () => api.get('/api/v1/jobs/{job_id}/fees', { params: { job_id: jobId } }),
   })
-  const [feeType, setFeeType] = useState<FeeType>('service')
+  const [feeType, setFeeType] = useState<FeeType>('expense')
   const [description, setDescription] = useState('')
   const [amount, setAmount] = useState('')
   const [shown, setShown] = useState(false)
@@ -186,6 +189,20 @@ export function FeesPanel({ jobId, isAdmin, canAdd: canAddProp, addBlockedReason
             <tfoot>
               <tr>
                 <th scope="row" colSpan={2}>
+                  Expense
+                </th>
+                <td className="num">{formatMoney(fees.data.totals.expense)}</td>
+                {showActions && <td />}
+              </tr>
+              <tr>
+                <th scope="row" colSpan={2}>
+                  Department
+                </th>
+                <td className="num">{formatMoney(fees.data.totals.department)}</td>
+                {showActions && <td />}
+              </tr>
+              <tr>
+                <th scope="row" colSpan={2}>
                   Total
                 </th>
                 <td className="num">
@@ -211,7 +228,7 @@ export function FeesPanel({ jobId, isAdmin, canAdd: canAddProp, addBlockedReason
                 {message(add.error)}
               </div>
             )}
-            <Field label="Fee type">
+            <Field label="Fee type" hint={`${FEE_TYPE_HELP.expense} ${FEE_TYPE_HELP.department}`}>
               {(p) => (
                 <select {...p} value={feeType} onChange={(e) => setFeeType(e.target.value as FeeType)}>
                   {FEE_TYPES.map((t) => (
@@ -279,7 +296,7 @@ function FeeEditRow({
   return (
     <tr>
       <td>
-        <select aria-label="Fee type" value={feeType} onChange={(e) => setFeeType(e.target.value as FeeType)}>
+        <select aria-label="Fee type" title={`${FEE_TYPE_HELP.expense} ${FEE_TYPE_HELP.department}`} value={feeType} onChange={(e) => setFeeType(e.target.value as FeeType)}>
           {FEE_TYPES.map((t) => (
             <option key={t} value={t}>
               {FEE_TYPE_LABELS[t]}

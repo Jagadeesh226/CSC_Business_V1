@@ -63,6 +63,7 @@ function routes(docs: unknown[], extra: Record<string, unknown> = {}, job = make
     'GET /api/v1/customers/7/documents': docs,
     'GET /api/v1/jobs/21/fees': { items: [], totals: { service: '0.00', third_party: '0.00', department: '0.00', total: '0.00' } },
     'GET /api/v1/jobs/21/status-history': [],
+    'GET /api/v1/jobs/21/updates': [],
     'GET /api/v1/users': page([employeeUser, adminUser]),
     'GET /api/v1/jobs/21/payments': { items: [], summary: { fees_total: '0.00', paid: '0.00', balance: '0.00', state: 'no_fees' } },
     ...extra,
