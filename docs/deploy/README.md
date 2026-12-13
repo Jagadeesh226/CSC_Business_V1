@@ -119,9 +119,8 @@ CENTRE_NAME='<Your Centre Name>'
 CENTRE_ADDRESS='<address printed on receipts>'
 CENTRE_PHONE='<phone printed on receipts>'
 
-# --- OCR (runs on this server; nothing is sent out) and vehicle lookup ---
+# --- OCR (runs on this server; nothing is sent out) ---
 OCR_PROVIDER=local
-# VEHICLE_LOOKUP_PROVIDER=
 ```
 
 Optional settings and their defaults:

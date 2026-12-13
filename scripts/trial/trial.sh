@@ -71,9 +71,8 @@ DOCUMENT_ENCRYPTION_KEY=$key
 CENTRE_NAME='Sample Centre (TRIAL)'
 CENTRE_ADDRESS='Trial only - not a real address'
 CENTRE_PHONE='0000000000'
-# OCR runs on this computer (local engine, nothing is sent out); vehicle lookups are made up.
+# OCR runs on this computer (local engine, nothing is sent out).
 OCR_PROVIDER=local
-VEHICLE_LOOKUP_PROVIDER=fake
 EOF
     chmod 600 "$ENV_FILE"
     echo "Created $ENV_FILE (readable only by you). Next: bash scripts/trial/trial.sh up"
