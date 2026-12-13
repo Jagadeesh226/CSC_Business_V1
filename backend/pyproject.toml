@@ -11,6 +11,9 @@ dependencies = [
     "fpdf2>=2.8",
     "onnxruntime>=1.32.0",
     "openpyxl>=3.1",
+    # Catalogue logo thumbnails. Already installed (fpdf2, rapidocr need it);
+    # declared because the app now imports it directly.
+    "pillow>=12.0",
     "psycopg[binary]>=3.3.6",
     "pydantic-settings>=2.16.0",
     "pypdf>=5.1.0",
