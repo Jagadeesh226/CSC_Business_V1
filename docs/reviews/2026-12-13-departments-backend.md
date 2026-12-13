@@ -122,3 +122,18 @@ Manual probes of `normalise_logo` (Pillow 13.0.0, from the branch's `.venv`):
 | 5000×5000 JPEG | accepted via `draft`, low memory |
 | 4000×6000 PNG with EXIF orientation 6 | accepted, about 96 MB extra peak RSS (the rotation itself is covered by `test_exif_orientation_is_applied_before_stripping`) |
 | two overlapping 4000×4000 decodes in threads | global `DecompressionBombWarning` error filter left behind (S-1) |
+
+## Resolution (13 Dec 2026)
+
+Fixed in a7d891d and 48c904e on `feat/backend-departments`:
+
+| Finding | Outcome |
+|---|---|
+| S-1 | Thread-unsafe warnings filter removed; DecompressionBombError still gives 422. |
+| N-1 | 16-bit greyscale scaled to 8-bit (mid-grey test added). |
+| N-2 | MAX_LOGO_PIXELS lowered to 16 MP. |
+| N-3 | Owner decision: a department's count sums only its active services. Contract description updated (owner branch 1c8f490). |
+| N-5 | Tests added for animated WebP/APNG, CMYK, palette transparency, truncated files, 16 MP edge. Concurrent-upload test skipped (needs separate committed transactions). |
+| N-4 | Left as a note. |
+
+Backend check after the fixes: 1988 passed, contract in sync.

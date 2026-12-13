@@ -91,3 +91,17 @@ No e2e was run, as instructed. S-1 and S-2 were found by reading the code, and b
 ## Contract
 
 No mismatches. Query parameters (`tab`, `active`, `sort=popular`, `category_id`), `CategoryCreate.tab` / `CategoryUpdate.tab`, `logo_version`, the multipart `file` field, and the logo PUT/DELETE/GET routes all match `docs/contracts/openapi.json` on the base branch. No contract change is requested.
+
+## Resolution (13 Dec 2026)
+
+Fixed in 751762b on `feat/frontend-departments`:
+
+| Finding | Outcome |
+|---|---|
+| S-1 | Error notice with retry when the services request fails; no false "0 services". Test added. |
+| S-2 | `service_id` parsed with `positiveId`; load failure shows a retryable notice; a switched-off service says so. Tests added. |
+| N-1 | Owner decision: "Create another job" drops `service_id`. Test added. |
+| N-2, N-3, N-4, N-6 | Fixed (clearing counts as unsaved; "saved straight away" hint; picture status for screen readers; dead branch removed). |
+| N-5 | Left as a note. |
+
+Frontend check after the fixes: 640 tests passed.
