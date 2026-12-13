@@ -37,6 +37,7 @@ export function JobsTable({ jobs, showCustomer = true }: { jobs: Job[]; showCust
               )}
               <td>
                 <StatusBadge tone={jobStatusTone(j.status)}>{statusLabel(j.status)}</StatusBadge>
+                {j.follow_up_due && j.status === 'pending' && <span className="chip chip-amber"> Follow-up due</span>}
               </td>
               <td>{formatDate(j.due_date)}</td>
               <td>{documentProgressText(j)}</td>

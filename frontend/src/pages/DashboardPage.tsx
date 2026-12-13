@@ -83,12 +83,12 @@ export function DashboardPage() {
         {queue.data && (
           <Tiles
             tiles={[
+              { label: 'Follow-ups due', value: queue.data.jobs_follow_up_due, icon: 'reminders', attention: true, to: '/jobs?follow_up_due=true' },
               { label: 'Documents to review', value: queue.data.documents_to_review, icon: 'documents', to: '/documents' },
               { label: 'Reminders to send', value: queue.data.reminders_to_send, icon: 'reminders', to: '/reminders' },
               { label: 'Unread notifications', value: queue.data.unread_notifications, icon: 'bell', to: '/notifications' },
               { label: 'Jobs missing documents', value: queue.data.jobs_missing_documents, icon: 'jobs', to: '/jobs?readiness=missing_documents' },
               { label: 'Jobs ready to submit', value: queue.data.jobs_ready_to_submit, icon: 'jobs', to: '/jobs?readiness=ready_to_submit' },
-              { label: 'Jobs ready to resume', value: queue.data.jobs_ready_to_resume, icon: 'jobs', to: '/jobs?readiness=ready_to_resume' },
               { label: 'Jobs with balance due', value: queue.data.jobs_with_balance_due, icon: 'receipts', to: '/jobs?payment=due' },
               // No list shows only these, so they are not links.
               { label: 'Vehicle readings to check', value: queue.data.vehicle_readings_to_check, icon: 'vehicle' },
@@ -109,7 +109,7 @@ export function DashboardPage() {
 
 function JobsSection({ data }: { data: DashboardData }) {
   const open = data.jobs.open
-  const openTotal = open.pending + open.in_progress + open.waiting_for_documents + open.submitted
+  const openTotal = open.pending
   return (
     <>
       <p className="hint">
@@ -133,9 +133,6 @@ function JobsSection({ data }: { data: DashboardData }) {
       <Tiles
         tiles={[
           { label: statusLabel('pending'), value: open.pending, icon: 'jobs', to: '/jobs?status=pending' },
-          { label: statusLabel('in_progress'), value: open.in_progress, icon: 'jobs', to: '/jobs?status=in_progress' },
-          { label: statusLabel('waiting_for_documents'), value: open.waiting_for_documents, icon: 'documents', to: '/jobs?status=waiting_for_documents' },
-          { label: statusLabel('submitted'), value: open.submitted, icon: 'jobs', to: '/jobs?status=submitted' },
         ]}
       />
 

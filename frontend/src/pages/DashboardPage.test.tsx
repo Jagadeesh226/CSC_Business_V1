@@ -44,4 +44,33 @@ describe('dashboard', () => {
     expect(tile('Overdue').className).not.toContain('tile-attention')
     expect(tile('Overdue').textContent).not.toContain('needs attention')
   })
+
+  it('shows a Follow-ups due tile that links to the filtered jobs list and flags it', async () => {
+    stubFetch({
+      'GET /api/v1/auth/me': adminUser,
+      'GET /api/v1/dashboard': emptyDashboard,
+      'GET /api/v1/work-queue': emptyQueue, // jobs_follow_up_due: 3
+    })
+    renderApp('/')
+    await screen.findByText(/Showing all jobs\./)
+    const li = await screen.findByText('Follow-ups due').then((e) => e.closest('li') as HTMLElement)
+    expect(li.className).toContain('tile-attention')
+    expect(li.querySelector('.value')?.textContent).toBe('3')
+    expect(li.querySelector('a')?.getAttribute('href')).toBe('/jobs?follow_up_due=true')
+  })
+
+  it('shows Pending as the only open status and no old status tiles', async () => {
+    stubFetch({
+      'GET /api/v1/auth/me': adminUser,
+      'GET /api/v1/dashboard': emptyDashboard,
+      'GET /api/v1/work-queue': emptyQueue,
+    })
+    renderApp('/')
+    await screen.findByText(/Showing all jobs\./)
+    expect(tile('Pending').querySelector('.value')?.textContent).toBe('1')
+    expect(tile('Open jobs').querySelector('.value')?.textContent).toBe('1')
+    for (const old of ['In progress', 'Waiting for documents', 'Submitted', 'Jobs ready to resume']) {
+      expect(screen.queryByText(old)).toBeNull()
+    }
+  })
 })

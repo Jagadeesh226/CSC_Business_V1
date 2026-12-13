@@ -18,6 +18,7 @@ function routes(me: object, job = makeJob(), extra: Record<string, unknown> = {}
     'GET /api/v1/customers/7/documents': [],
     'GET /api/v1/jobs/21/fees': noFees,
     'GET /api/v1/jobs/21/status-history': [],
+    'GET /api/v1/jobs/21/updates': [],
     'GET /api/v1/jobs/21/payments': { items: [], summary: { fees_total: '0.00', paid: '0.00', balance: '0.00', state: 'no_fees' } },
     'GET /api/v1/users': page([employeeUser, adminUser]),
     'GET /api/v1/services': [service],

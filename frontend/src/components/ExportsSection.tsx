@@ -23,9 +23,6 @@ const KIND_LABELS: Record<ExportRead['kind'], string> = { vehicles: 'Vehicles', 
 
 const JOB_STATUSES = [
   ['pending', 'Pending'],
-  ['in_progress', 'In progress'],
-  ['waiting_for_documents', 'Waiting for documents'],
-  ['submitted', 'Submitted'],
   ['completed', 'Completed'],
   ['cancelled', 'Cancelled'],
 ] as const
@@ -34,7 +31,6 @@ const READINESS = [
   ['needs_review', 'Needs review'],
   ['processing', 'Being read'],
   ['ready_to_submit', 'Ready to submit'],
-  ['ready_to_resume', 'Ready to resume'],
 ] as const
 const DUE = [
   ['overdue', 'Overdue'],
@@ -135,6 +131,7 @@ function RequestForm({ onRequested }: { onRequested: (e: ExportRead) => void }) 
   const [due, setDue] = useState('')
   const [payment, setPayment] = useState('')
   const [unassigned, setUnassigned] = useState(false)
+  const [followUpDue, setFollowUpDue] = useState(false)
   const [touched, setTouched] = useState(false)
 
   const daysNumber = days.trim() === '' ? null : Number(days)
@@ -161,6 +158,7 @@ function RequestForm({ onRequested }: { onRequested: (e: ExportRead) => void }) 
         due: (due || null) as (typeof DUE)[number][0] | null,
         payment: (payment || null) as (typeof PAYMENT)[number][0] | null,
         unassigned,
+        follow_up_due: followUpDue,
       })
     }
   }
@@ -217,6 +215,12 @@ function RequestForm({ onRequested }: { onRequested: (e: ExportRead) => void }) 
             <label className="check">
               <input type="checkbox" checked={unassigned} onChange={(e) => setUnassigned(e.target.checked)} />
               Only jobs nobody is assigned to
+            </label>
+          </div>
+          <div className="field">
+            <label className="check">
+              <input type="checkbox" checked={followUpDue} onChange={(e) => setFollowUpDue(e.target.checked)} />
+              Only jobs with a follow-up due
             </label>
           </div>
         </>

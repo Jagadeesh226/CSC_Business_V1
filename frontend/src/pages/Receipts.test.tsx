@@ -39,7 +39,7 @@ const detail = (over: Record<string, unknown> = {}) => ({
   snapshot: {
     customer: { id: 7, name: 'Ravi Kumar', phone: '9876543210' },
     job: { id: 21, job_number: 'J-0021', title: 'RC renewal', service_name: 'RC renewal' },
-    fees: [{ fee_type: 'service', description: 'Service charge', amount: '1000.00' }],
+    fees: [{ fee_type: 'expense', label: 'Expense', description: 'Service charge', amount: '1000.00' }],
     fees_total: '1000.00',
     paid_before: '0.00',
     amount: '400.00',
@@ -158,6 +158,25 @@ describe('receipt detail and printing', () => {
     expect(screen.getByText('₹600.00')).toBeTruthy()
     expect(screen.getByText('UTR123')).toBeTruthy()
     expect(fn.mock.calls.some(([, i]) => (i as RequestInit | undefined)?.method === 'POST')).toBe(false)
+  })
+
+  it('labels new receipt fees from the snapshot label and old ones readably', async () => {
+    const base = detail()
+    const fees = [
+      { fee_type: 'expense', label: 'Expense', description: 'Typing', amount: '100.00' },
+      { fee_type: 'department', label: 'Department', description: 'Stamp', amount: '50.00' },
+      { fee_type: 'service', description: 'Old service', amount: '200.00' },
+      { fee_type: 'third_party', description: 'Old courier', amount: '30.00' },
+      { fee_type: 'department', description: 'Old govt', amount: '20.00' },
+    ]
+    stubFetch({ 'GET /api/v1/auth/me': employeeUser, 'GET /api/v1/receipts/61': detail({ snapshot: { ...base.snapshot, fees } }) })
+    renderApp('/receipts/61')
+    const row = async (d: string) => (await screen.findByText(d)).closest('tr') as HTMLElement
+    expect(within(await row('Typing')).getByText('Expense')).toBeTruthy()
+    expect(within(await row('Stamp')).getByText('Department')).toBeTruthy()
+    expect(within(await row('Old service')).getByText('Service charge')).toBeTruthy()
+    expect(within(await row('Old courier')).getByText('Third-party fee')).toBeTruthy()
+    expect(within(await row('Old govt')).getByText('Department')).toBeTruthy()
   })
 
   it('prints only on click, posts to the print URL, and revokes the object URL', async () => {

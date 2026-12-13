@@ -9,9 +9,10 @@ import { JobEditDialog } from '../components/JobEditDialog'
 import { ChecklistPanel } from '../components/ChecklistPanel'
 import { FeesPanel } from '../components/FeesPanel'
 import { StatusHistory } from '../components/JobPanels'
+import { CancelJob } from '../components/CancelJob'
+import { JobUpdatePanel, LatestUpdate, RemarksList } from '../components/JobUpdatePanel'
 import { PaymentsPanel } from '../components/PaymentsPanel'
 import { hasReceivedPayment, isCancelled, isClosed } from '../lib/jobs'
-import { StatusPanel } from '../components/StatusPanel'
 import { ErrorNotice, Loading } from '../components/Status'
 import { StatusBadge } from '../components/StatusBadge'
 import { jobStatusTone } from '../lib/statusTone'
@@ -106,6 +107,7 @@ export function JobDetailPage() {
         )}
         <p>
           <StatusBadge tone={jobStatusTone(j.status)}>{statusLabel(j.status)}</StatusBadge>
+          {j.follow_up_due && j.status === 'pending' && <span className="chip chip-amber"> Follow-up due</span>}
           {readOnly && !cancelled && <span className="hint"> (read-only: this job is closed)</span>}
         </p>
         {cancelled && (
@@ -155,13 +157,31 @@ export function JobDetailPage() {
         />
       )}
 
-      <section className="section card" aria-labelledby="status-heading">
-        <h2 id="status-heading">Status</h2>
-        <StatusPanel job={j} isAdmin={isAdmin} />
+      <section className="section card" aria-labelledby="update-heading">
+        <h2 id="update-heading" tabIndex={-1}>
+          Update
+        </h2>
+        <LatestUpdate job={j} />
+        {cancelled ? (
+          <p className="hint">This job was cancelled. No further updates are possible.</p>
+        ) : (
+          <JobUpdatePanel key={`${j.id}-${j.status}`} job={j} canUpdate={canRecord} />
+        )}
+        {isAdmin && !closed && (
+          <div className="cancel-zone">
+            <CancelJob job={j} />
+          </div>
+        )}
+      </section>
+
+      <section className="section card" aria-labelledby="remarks-heading">
+        <h2 id="remarks-heading">Remarks</h2>
+        <RemarksList jobId={j.id} />
       </section>
 
       <section className="section card" aria-labelledby="docs-heading">
         <h2 id="docs-heading">Documents</h2>
+        <p className="hint">The checklist is for information. It never stops you ending a service.</p>
         <ChecklistPanel jobId={j.id} customerId={j.customer.id} canChange={!readOnly} />
       </section>
 

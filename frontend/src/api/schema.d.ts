@@ -805,6 +805,33 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/jobs/{job_id}/updates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Job Updates
+         * @description The job's remarks, newest first.
+         */
+        get: operations["list_job_updates_api_v1_jobs__job_id__updates_get"];
+        put?: never;
+        /**
+         * Add Job Update
+         * @description Add a remark. ``end_service`` completes the job; ``follow_up`` keeps
+         *     it pending (reopening a completed job) until ``follow_up_at``: the
+         *     given time (must be in the future), else 10:00 IST on the job's due
+         *     date if still ahead, else 24 hours from now.
+         */
+        post: operations["add_job_update_api_v1_jobs__job_id__updates_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/notifications": {
         parameters: {
             query?: never;
@@ -2754,19 +2781,19 @@ export interface components {
         FeeTotals: {
             /** Department */
             department: string;
-            /** Service */
-            service: string;
-            /** Third Party */
-            third_party: string;
+            /** Expense */
+            expense: string;
             /** Total */
             total: string;
         };
         /**
          * FeeType
-         * @description Matches the ck_job_fees_fee_type database constraint.
+         * @description Matches the ck_job_fees_fee_type database constraint (client Phase 4,
+         *     owner decision 12 Dec 2026; the former service and third_party types
+         *     became expense).
          * @enum {string}
          */
-        FeeType: "service" | "third_party" | "department";
+        FeeType: "expense" | "department";
         /** FeeUpdate */
         FeeUpdate: {
             /** Amount */
@@ -2899,6 +2926,8 @@ export interface components {
             created_today: number;
             /** Due Today */
             due_today: number;
+            /** Follow Ups Due */
+            follow_ups_due: number;
             open: components["schemas"]["OpenJobCounts"];
             /** Overdue */
             overdue: number;
@@ -2918,6 +2947,14 @@ export interface components {
             /** Vehicle Id */
             vehicle_id?: number | null;
         };
+        /**
+         * JobHistoryStatus
+         * @description Statuses that can appear in a job's status history. History is a
+         *     record and is never rewritten: entries made before 13 Dec 2026 may name
+         *     the former statuses (in_progress, waiting_for_documents, submitted).
+         * @enum {string}
+         */
+        JobHistoryStatus: "pending" | "completed" | "cancelled" | "in_progress" | "waiting_for_documents" | "submitted";
         /** JobListResponse */
         JobListResponse: {
             /** Items */
@@ -2950,10 +2987,19 @@ export interface components {
             document_progress?: components["schemas"]["DocumentProgress"] | null;
             /** Due Date */
             due_date: string | null;
+            /** Follow Up At */
+            follow_up_at?: string | null;
+            /**
+             * Follow Up Due
+             * @default false
+             */
+            follow_up_due: boolean;
             /** Id */
             id: number;
             /** Job Number */
             job_number: string;
+            /** Latest Remark */
+            latest_remark?: string | null;
             payment_summary?: components["schemas"]["PaymentSummary"] | null;
             service: components["schemas"]["ServiceRef"] | null;
             /** Status */
@@ -2969,10 +3015,12 @@ export interface components {
         JobSort: "newest" | "urgency";
         /**
          * JobStatus
-         * @description Job statuses approved in docs/contracts/decisions.md section 7.
+         * @description Job statuses (client Phase 4, owner decision 12 Dec 2026): three
+         *     only. The former in_progress, waiting_for_documents and submitted were
+         *     merged into pending.
          * @enum {string}
          */
-        JobStatus: "pending" | "in_progress" | "waiting_for_documents" | "submitted" | "completed" | "cancelled";
+        JobStatus: "pending" | "completed" | "cancelled";
         /**
          * JobUpdate
          * @description Partial update: title, description, due_date and the vehicle
@@ -2987,6 +3035,46 @@ export interface components {
             title?: string | null;
             /** Vehicle Id */
             vehicle_id?: number | null;
+        };
+        /**
+         * JobUpdateCreate
+         * @description A remark on the job and what happens next.
+         *
+         *     ``follow_up``: the job is (or becomes again) pending, to be followed up
+         *     at ``follow_up_at`` if given (it must be in the future), otherwise on
+         *     the job's due date (10:00 in the centre's time zone) if that is still
+         *     ahead, otherwise 24 hours from now. ``end_service``: the job is
+         *     completed; ``follow_up_at`` must not be given.
+         */
+        JobUpdateCreate: {
+            /** Follow Up At */
+            follow_up_at?: string | null;
+            outcome: components["schemas"]["JobUpdateOutcome"];
+            /** Remark */
+            remark: string;
+        };
+        /**
+         * JobUpdateOutcome
+         * @enum {string}
+         */
+        JobUpdateOutcome: "follow_up" | "end_service";
+        /** JobUpdateRead */
+        JobUpdateRead: {
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            created_by: components["schemas"]["AssigneeRef"] | null;
+            /** Follow Up At */
+            follow_up_at: string | null;
+            /** Id */
+            id: number;
+            /** Job Id */
+            job_id: number;
+            outcome: components["schemas"]["JobUpdateOutcome"];
+            /** Remark */
+            remark: string;
         };
         /** JobVehicleRef */
         JobVehicleRef: {
@@ -3006,6 +3094,11 @@ export interface components {
             /** Customer Id */
             customer_id?: number | null;
             due?: components["schemas"]["DueFilter"] | null;
+            /**
+             * Follow Up Due
+             * @default false
+             */
+            follow_up_due: boolean;
             /**
              * Kind
              * @constant
@@ -3181,16 +3274,15 @@ export interface components {
          * @enum {string}
          */
         OcrStatus: "not_applicable" | "not_started" | "pending" | "completed" | "failed";
-        /** OpenJobCounts */
+        /**
+         * OpenJobCounts
+         * @description Open jobs by status. Since 12 Dec 2026 pending is the only open
+         *     status (in_progress, waiting_for_documents and submitted were merged
+         *     into it).
+         */
         OpenJobCounts: {
-            /** In Progress */
-            in_progress: number;
             /** Pending */
             pending: number;
-            /** Submitted */
-            submitted: number;
-            /** Waiting For Documents */
-            waiting_for_documents: number;
         };
         /** PasswordReset */
         PasswordReset: {
@@ -3364,11 +3456,11 @@ export interface components {
         };
         /**
          * Readiness
-         * @description Job list filter by document progress. Only jobs still gathering
-         *     documents (pending, in progress, waiting for documents) match.
+         * @description Job list filter by document progress. Only pending jobs match. The
+         *     document checklist is informational: it never blocks completing a job.
          * @enum {string}
          */
-        Readiness: "missing_documents" | "needs_review" | "processing" | "ready_to_submit" | "ready_to_resume";
+        Readiness: "missing_documents" | "needs_review" | "processing" | "ready_to_submit";
         /** ReceiptDetail */
         ReceiptDetail: {
             /** Amount In Words */
@@ -3791,6 +3883,8 @@ export interface components {
             description: string;
             /** Fee Type */
             fee_type: string;
+            /** Label */
+            label?: string | null;
         };
         /** SnapshotJob */
         SnapshotJob: {
@@ -3807,6 +3901,7 @@ export interface components {
         StatusChangeRequest: {
             /**
              * Override Document Check
+             * @deprecated
              * @default false
              */
             override_document_check: boolean;
@@ -3824,8 +3919,8 @@ export interface components {
             changed_by: components["schemas"]["AssigneeRef"] | null;
             /** Id */
             id: number;
-            new_status: components["schemas"]["JobStatus"];
-            old_status: components["schemas"]["JobStatus"] | null;
+            new_status: components["schemas"]["JobHistoryStatus"];
+            old_status: components["schemas"]["JobHistoryStatus"] | null;
             /** Reason */
             reason: string | null;
         };
@@ -4206,6 +4301,8 @@ export interface components {
             documents_to_review: number;
             /** Jobs Due Today */
             jobs_due_today: number;
+            /** Jobs Follow Up Due */
+            jobs_follow_up_due: number;
             /** Jobs Missing Documents */
             jobs_missing_documents: number;
             /** Jobs Overdue */
@@ -4214,8 +4311,6 @@ export interface components {
             jobs_overpaid: number | null;
             /** Jobs Processing */
             jobs_processing: number;
-            /** Jobs Ready To Resume */
-            jobs_ready_to_resume: number;
             /** Jobs Ready To Submit */
             jobs_ready_to_submit: number;
             /** Jobs With Balance Due */
@@ -6453,6 +6548,8 @@ export interface operations {
                 sort?: components["schemas"]["JobSort"];
                 /** @description Money: due, fully paid or overpaid (not cancelled) */
                 payment?: components["schemas"]["PaymentFilter"] | null;
+                /** @description Pending jobs whose follow-up time has come */
+                follow_up_due?: boolean;
             };
             header?: never;
             path?: never;
@@ -7567,6 +7664,135 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_job_updates_api_v1_jobs__job_id__updates_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobUpdateRead"][];
+                };
+            };
+            /** @description Not signed in or session expired */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not allowed, or CSRF missing */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Job not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    add_job_update_api_v1_jobs__job_id__updates_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["JobUpdateCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobUpdateRead"];
+                };
+            };
+            /** @description Not signed in or session expired */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not allowed, or CSRF missing */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Job not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The job is cancelled */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation error, or a business rule (e.g. the job is closed) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"] | components["schemas"]["ErrorResponse"];
                 };
             };
         };

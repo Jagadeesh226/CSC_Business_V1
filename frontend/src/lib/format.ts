@@ -47,6 +47,7 @@ function hasZone(value: string): boolean {
 
 const STATUS_LABELS: Record<string, string> = {
   pending: 'Pending',
+  // Former statuses: they can still appear in a job's history.
   in_progress: 'In progress',
   waiting_for_documents: 'Waiting for documents',
   submitted: 'Submitted',
@@ -110,4 +111,17 @@ const PAYMENT_METHOD_LABELS: Record<string, string> = {
 export const PAYMENT_METHODS = Object.keys(PAYMENT_METHOD_LABELS)
 export function paymentMethodLabel(method: string): string {
   return PAYMENT_METHOD_LABELS[method] ?? method
+}
+
+const FEE_TYPE_LABELS: Record<string, string> = {
+  expense: 'Expense',
+  department: 'Department',
+  // Receipts issued before 13 Dec 2026 keep the former type names.
+  service: 'Service charge',
+  third_party: 'Third-party fee',
+}
+/** A fee's label on a receipt: the snapshot's own label when it has one, else from its type. */
+export function feeTypeLabel(feeType: string, label?: string | null): string {
+  if (label) return label
+  return FEE_TYPE_LABELS[feeType] ?? feeType
 }

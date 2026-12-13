@@ -23,7 +23,7 @@ describe('dashboard links', () => {
     expect(tileLink('Documents to review')).toBe('/documents')
     expect(tileLink('Jobs missing documents')).toBe('/jobs?readiness=missing_documents')
     expect(tileLink('Jobs ready to submit')).toBe('/jobs?readiness=ready_to_submit')
-    expect(tileLink('Jobs ready to resume')).toBe('/jobs?readiness=ready_to_resume')
+    expect(tileLink('Follow-ups due')).toBe('/jobs?follow_up_due=true')
     expect(tileLink('Jobs with balance due')).toBe('/jobs?payment=due')
     expect(tileLink('Overpaid jobs')).toBe('/jobs?payment=overpaid')
     expect(tileLink('Unassigned jobs')).toBe('/jobs?unassigned=1')
@@ -31,9 +31,11 @@ describe('dashboard links', () => {
     expect(tileLink('Unread notifications')).toBe('/notifications')
     expect(tileLink('Reminders to send')).toBe('/reminders')
     expect(tileLink('Pending')).toBe('/jobs?status=pending')
-    expect(tileLink('In progress')).toBe('/jobs?status=in_progress')
-    expect(tileLink('Waiting for documents')).toBe('/jobs?status=waiting_for_documents')
-    expect(tileLink('Submitted')).toBe('/jobs?status=submitted')
+    // Pending is the only open status now: the old status tiles are gone.
+    expect(screen.queryByText('In progress')).toBeNull()
+    expect(screen.queryByText('Waiting for documents')).toBeNull()
+    expect(screen.queryByText('Submitted')).toBeNull()
+    expect(screen.queryByText('Jobs ready to resume')).toBeNull()
   })
 
   it('puts the number (and the attention flag) in the link name', async () => {

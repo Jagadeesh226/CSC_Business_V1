@@ -12,13 +12,12 @@ import { Empty, ErrorNotice, Loading } from '../components/Status'
 
 type JobQuery = NonNullable<GetQuery<'/api/v1/jobs'>>
 
-const STATUSES: JobStatus[] = ['pending', 'in_progress', 'waiting_for_documents', 'submitted', 'completed', 'cancelled']
+const STATUSES: JobStatus[] = ['pending', 'completed', 'cancelled']
 const READINESS: [string, string][] = [
   ['missing_documents', 'Missing documents'],
   ['needs_review', 'Documents to review'],
   ['processing', 'Documents being read'],
   ['ready_to_submit', 'Ready to submit'],
-  ['ready_to_resume', 'Ready to resume'],
 ]
 const DUE: [string, string][] = [
   ['overdue', 'Overdue'],
@@ -73,6 +72,7 @@ export function JobsPage() {
     due: (get('due') || undefined) as JobQuery['due'],
     readiness: (get('readiness') || undefined) as JobQuery['readiness'],
     payment: (get('payment') || undefined) as JobQuery['payment'],
+    follow_up_due: get('follow_up_due') === 'true' ? true : undefined,
     sort: (get('sort') || undefined) as JobQuery['sort'],
     ...(isAdmin
       ? { assigned_to: get('assigned_to') || undefined, unassigned: get('unassigned') === '1' ? true : undefined }
@@ -85,7 +85,7 @@ export function JobsPage() {
     enabled: me.isSuccess,
   })
 
-  const filtered = urlSearch !== '' || ['status', 'due', 'readiness', 'payment', 'assigned_to', 'unassigned'].some((k) => get(k))
+  const filtered = urlSearch !== '' || ['status', 'due', 'readiness', 'payment', 'assigned_to', 'unassigned', 'follow_up_due'].some((k) => get(k))
   const select = (key: string, label: string, options: [string, string][]) => (
     <Field label={label}>
       {(p) => (
@@ -149,6 +149,16 @@ export function JobsPage() {
             </div>
           </>
         )}
+        <div className="field">
+          <label className="check">
+            <input
+              type="checkbox"
+              checked={get('follow_up_due') === 'true'}
+              onChange={(e) => update({ follow_up_due: e.target.checked ? 'true' : '' })}
+            />
+            Follow-ups due
+          </label>
+        </div>
         {select('sort', 'Sort by', SORT)}
         {filtered && (
           <div className="field">

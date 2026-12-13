@@ -1,12 +1,14 @@
 import type { Tone } from '../components/StatusBadge'
 
+// Pending is red, Completed is green, Cancelled is grey (client request, Dec 2026).
 const JOB: Record<string, Tone> = {
-  pending: 'neutral',
-  in_progress: 'info',
-  waiting_for_documents: 'warning',
-  submitted: 'info',
+  pending: 'danger',
   completed: 'success',
-  cancelled: 'danger',
+  cancelled: 'neutral',
+  // Former statuses, seen only in old history rows: still open work, so red.
+  in_progress: 'danger',
+  waiting_for_documents: 'danger',
+  submitted: 'danger',
 }
 export function jobStatusTone(status: string): Tone {
   return JOB[status] ?? 'neutral'
