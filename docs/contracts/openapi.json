@@ -659,22 +659,6 @@
         "title": "CancelRequest",
         "type": "object"
       },
-      "CaptchaAnswer": {
-        "additionalProperties": false,
-        "properties": {
-          "answer": {
-            "maxLength": 20,
-            "minLength": 1,
-            "title": "Answer",
-            "type": "string"
-          }
-        },
-        "required": [
-          "answer"
-        ],
-        "title": "CaptchaAnswer",
-        "type": "object"
-      },
       "CatalogueSort": {
         "enum": [
           "default",
@@ -897,15 +881,6 @@
         },
         "title": "CategoryUpdate",
         "type": "object"
-      },
-      "ChallanStatus": {
-        "enum": [
-          "unknown",
-          "none",
-          "pending"
-        ],
-        "title": "ChallanStatus",
-        "type": "string"
       },
       "ChangePasswordRequest": {
         "additionalProperties": false,
@@ -3168,7 +3143,8 @@
           "pucc",
           "fitness",
           "tax",
-          "permit"
+          "permit",
+          "national_permit"
         ],
         "title": "ExpiryType",
         "type": "string"
@@ -3653,9 +3629,31 @@
           "registration_number",
           "owner_name",
           "chassis_number",
-          "engine_number"
+          "engine_number",
+          "vehicle_class",
+          "fuel_type",
+          "registration_date",
+          "registering_authority",
+          "emission_norm",
+          "hypothecated",
+          "vehicle_status",
+          "fitness_valid_until",
+          "tax_valid_until",
+          "insurance_valid_until",
+          "pucc_valid_until",
+          "permit_valid_until",
+          "national_permit_valid_until"
         ],
         "title": "IntakeField",
+        "type": "string"
+      },
+      "IntakeKind": {
+        "description": "What was read: the document type's vehicle role.",
+        "enum": [
+          "registration_certificate",
+          "vehicle_status_screenshot"
+        ],
+        "title": "IntakeKind",
         "type": "string"
       },
       "IntakePendingChange": {
@@ -3716,6 +3714,21 @@
           "document_version": {
             "title": "Document Version",
             "type": "integer"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/IntakeKind",
+            "default": "registration_certificate"
+          },
+          "message": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Message"
           },
           "pending_changes": {
             "items": {
@@ -3788,6 +3801,14 @@
             "title": "Accept Changes",
             "type": "boolean"
           },
+          "accept_fields": {
+            "items": {
+              "$ref": "#/components/schemas/IntakeField"
+            },
+            "maxItems": 30,
+            "title": "Accept Fields",
+            "type": "array"
+          },
           "document_version": {
             "anyOf": [
               {
@@ -3829,7 +3850,8 @@
           "no_changes",
           "needs_check",
           "conflict",
-          "resolved"
+          "resolved",
+          "mismatch"
         ],
         "title": "IntakeStatus",
         "type": "string"
@@ -4686,17 +4708,6 @@
           "title": {
             "title": "Title",
             "type": "string"
-          },
-          "vehicle_lookup_id": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Vehicle Lookup Id"
           }
         },
         "required": [
@@ -7225,8 +7236,6 @@
       "TaskType": {
         "enum": [
           "document_ocr",
-          "vehicle_expiry_lookup",
-          "vehicle_mobile_lookup",
           "report_export",
           "document_read_ocr"
         ],
@@ -7565,6 +7574,19 @@
             "title": "Customer Id",
             "type": "integer"
           },
+          "emission_norm": {
+            "anyOf": [
+              {
+                "maxLength": 50,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Emission Norm"
+          },
           "engine_number": {
             "anyOf": [
               {
@@ -7576,6 +7598,30 @@
               }
             ],
             "title": "Engine Number"
+          },
+          "fuel_type": {
+            "anyOf": [
+              {
+                "maxLength": 50,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fuel Type"
+          },
+          "hypothecated": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hypothecated"
           },
           "owner_name": {
             "anyOf": [
@@ -7590,10 +7636,61 @@
             ],
             "title": "Owner Name"
           },
+          "registering_authority": {
+            "anyOf": [
+              {
+                "maxLength": 150,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Registering Authority"
+          },
+          "registration_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Registration Date"
+          },
           "registration_number": {
             "maxLength": 30,
             "title": "Registration Number",
             "type": "string"
+          },
+          "vehicle_class": {
+            "anyOf": [
+              {
+                "maxLength": 100,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vehicle Class"
+          },
+          "vehicle_status": {
+            "anyOf": [
+              {
+                "maxLength": 50,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vehicle Status"
           }
         },
         "required": [
@@ -7658,189 +7755,6 @@
         "title": "VehicleListResponse",
         "type": "object"
       },
-      "VehicleLookupList": {
-        "properties": {
-          "items": {
-            "items": {
-              "$ref": "#/components/schemas/VehicleLookupRead"
-            },
-            "title": "Items",
-            "type": "array"
-          }
-        },
-        "required": [
-          "items"
-        ],
-        "title": "VehicleLookupList",
-        "type": "object"
-      },
-      "VehicleLookupRead": {
-        "properties": {
-          "captcha_expires_at": {
-            "anyOf": [
-              {
-                "format": "date-time",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Captcha Expires At"
-          },
-          "created_at": {
-            "format": "date-time",
-            "title": "Created At",
-            "type": "string"
-          },
-          "failure_reason": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Failure Reason"
-          },
-          "finished_at": {
-            "anyOf": [
-              {
-                "format": "date-time",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Finished At"
-          },
-          "id": {
-            "title": "Id",
-            "type": "integer"
-          },
-          "provider": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Provider"
-          },
-          "requested_by": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/AssigneeRef"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "result": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/VehicleLookupResult"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "status": {
-            "$ref": "#/components/schemas/VehicleLookupStatus"
-          },
-          "vehicle_id": {
-            "title": "Vehicle Id",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "id",
-          "vehicle_id",
-          "status",
-          "provider",
-          "requested_by",
-          "created_at",
-          "finished_at",
-          "failure_reason",
-          "result",
-          "captcha_expires_at"
-        ],
-        "title": "VehicleLookupRead",
-        "type": "object"
-      },
-      "VehicleLookupResult": {
-        "properties": {
-          "applied": {
-            "items": {
-              "type": "string"
-            },
-            "title": "Applied",
-            "type": "array"
-          },
-          "challan_count": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Challan Count"
-          },
-          "challan_status": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Challan Status"
-          },
-          "expiries": {
-            "additionalProperties": {
-              "type": "string"
-            },
-            "title": "Expiries",
-            "type": "object"
-          },
-          "not_applied": {
-            "items": {
-              "type": "string"
-            },
-            "title": "Not Applied",
-            "type": "array"
-          }
-        },
-        "required": [
-          "expiries",
-          "challan_status",
-          "challan_count",
-          "applied",
-          "not_applied"
-        ],
-        "title": "VehicleLookupResult",
-        "type": "object"
-      },
-      "VehicleLookupStatus": {
-        "enum": [
-          "queued",
-          "waiting_for_captcha",
-          "completed",
-          "failed",
-          "expired"
-        ],
-        "title": "VehicleLookupStatus",
-        "type": "string"
-      },
       "VehicleRead": {
         "properties": {
           "assigned_to": {
@@ -7855,21 +7769,6 @@
           },
           "category": {
             "$ref": "#/components/schemas/VehicleCategory"
-          },
-          "challan_checked_at": {
-            "anyOf": [
-              {
-                "format": "date-time",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Challan Checked At"
-          },
-          "challan_status": {
-            "$ref": "#/components/schemas/ChallanStatus"
           },
           "chassis_number": {
             "anyOf": [
@@ -7911,6 +7810,17 @@
           "customer": {
             "$ref": "#/components/schemas/VehicleCustomerRef"
           },
+          "emission_norm": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Emission Norm"
+          },
           "engine_number": {
             "anyOf": [
               {
@@ -7928,6 +7838,28 @@
             },
             "title": "Expiries",
             "type": "array"
+          },
+          "fuel_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fuel Type"
+          },
+          "hypothecated": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hypothecated"
           },
           "id": {
             "title": "Id",
@@ -7952,6 +7884,29 @@
             ],
             "title": "Owner Name"
           },
+          "registering_authority": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Registering Authority"
+          },
+          "registration_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Registration Date"
+          },
           "registration_number": {
             "title": "Registration Number",
             "type": "string"
@@ -7960,6 +7915,28 @@
             "format": "date-time",
             "title": "Updated At",
             "type": "string"
+          },
+          "vehicle_class": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vehicle Class"
+          },
+          "vehicle_status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vehicle Status"
           }
         },
         "required": [
@@ -7974,8 +7951,6 @@
           "assigned_to",
           "contact_phone",
           "contact_phone_source",
-          "challan_status",
-          "challan_checked_at",
           "is_active",
           "created_at",
           "updated_at",
@@ -7986,14 +7961,15 @@
       },
       "VehicleRole": {
         "enum": [
-          "registration_certificate"
+          "registration_certificate",
+          "vehicle_status_screenshot"
         ],
         "title": "VehicleRole",
         "type": "string"
       },
       "VehicleUpdate": {
         "additionalProperties": false,
-        "description": "Partial update. Owner name, chassis, engine and contact phone can be\ncleared with null. Admins only: customer_id (ownership transfer),\nassigned_to and is_active.",
+        "description": "Partial update. Owner name, chassis, engine, contact phone and the\nregistration details can be cleared with null. Admins only: customer_id (ownership transfer),\nassigned_to and is_active.",
         "properties": {
           "assigned_to": {
             "anyOf": [
@@ -8055,6 +8031,19 @@
             ],
             "title": "Customer Id"
           },
+          "emission_norm": {
+            "anyOf": [
+              {
+                "maxLength": 50,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Emission Norm"
+          },
           "engine_number": {
             "anyOf": [
               {
@@ -8066,6 +8055,30 @@
               }
             ],
             "title": "Engine Number"
+          },
+          "fuel_type": {
+            "anyOf": [
+              {
+                "maxLength": 50,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fuel Type"
+          },
+          "hypothecated": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hypothecated"
           },
           "is_active": {
             "anyOf": [
@@ -8091,6 +8104,31 @@
             ],
             "title": "Owner Name"
           },
+          "registering_authority": {
+            "anyOf": [
+              {
+                "maxLength": 150,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Registering Authority"
+          },
+          "registration_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Registration Date"
+          },
           "registration_number": {
             "anyOf": [
               {
@@ -8102,6 +8140,32 @@
               }
             ],
             "title": "Registration Number"
+          },
+          "vehicle_class": {
+            "anyOf": [
+              {
+                "maxLength": 100,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vehicle Class"
+          },
+          "vehicle_status": {
+            "anyOf": [
+              {
+                "maxLength": 50,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vehicle Status"
           }
         },
         "title": "VehicleUpdate",
@@ -8247,10 +8311,6 @@
             "title": "Jobs With Balance Due",
             "type": "integer"
           },
-          "lookups_waiting_for_captcha": {
-            "title": "Lookups Waiting For Captcha",
-            "type": "integer"
-          },
           "reminders_to_send": {
             "title": "Reminders To Send",
             "type": "integer"
@@ -8286,7 +8346,6 @@
           "jobs_due_today",
           "vehicle_readings_to_check",
           "reminders_to_send",
-          "lookups_waiting_for_captcha",
           "unread_notifications",
           "jobs_with_balance_due",
           "unassigned_jobs",
@@ -17465,238 +17524,6 @@
         ]
       }
     },
-    "/api/v1/vehicle-lookups/{lookup_id}": {
-      "get": {
-        "operationId": "get_lookup_api_v1_vehicle_lookups__lookup_id__get",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "lookup_id",
-            "required": true,
-            "schema": {
-              "exclusiveMinimum": 0,
-              "maximum": 2147483647,
-              "title": "Lookup Id",
-              "type": "integer"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/VehicleLookupRead"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Not signed in or session expired"
-          },
-          "403": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Not allowed, or CSRF missing"
-          },
-          "404": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Not found"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Get Lookup",
-        "tags": [
-          "vehicles"
-        ]
-      }
-    },
-    "/api/v1/vehicle-lookups/{lookup_id}/captcha": {
-      "get": {
-        "operationId": "captcha_image_api_v1_vehicle_lookups__lookup_id__captcha_get",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "lookup_id",
-            "required": true,
-            "schema": {
-              "exclusiveMinimum": 0,
-              "maximum": 2147483647,
-              "title": "Lookup Id",
-              "type": "integer"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "image/png": {
-                "schema": {
-                  "format": "binary",
-                  "type": "string"
-                }
-              }
-            },
-            "description": "The CAPTCHA to read"
-          },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Not signed in or session expired"
-          },
-          "403": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Not allowed, or CSRF missing"
-          },
-          "404": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Not found"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Captcha Image",
-        "tags": [
-          "vehicles"
-        ]
-      },
-      "post": {
-        "description": "The person's answer to the CAPTCHA; the lookup continues.",
-        "operationId": "answer_captcha_api_v1_vehicle_lookups__lookup_id__captcha_post",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "lookup_id",
-            "required": true,
-            "schema": {
-              "exclusiveMinimum": 0,
-              "maximum": 2147483647,
-              "title": "Lookup Id",
-              "type": "integer"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/CaptchaAnswer"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "202": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/VehicleLookupRead"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Not signed in or session expired"
-          },
-          "403": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Not allowed, or CSRF missing"
-          },
-          "404": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Not found"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Answer Captcha",
-        "tags": [
-          "vehicles"
-        ]
-      }
-    },
     "/api/v1/vehicles": {
       "get": {
         "operationId": "list_vehicles_api_v1_vehicles_get",
@@ -18291,163 +18118,6 @@
           }
         },
         "summary": "Expiry History",
-        "tags": [
-          "vehicles"
-        ]
-      }
-    },
-    "/api/v1/vehicles/{vehicle_id}/lookups": {
-      "get": {
-        "operationId": "list_lookups_api_v1_vehicles__vehicle_id__lookups_get",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "vehicle_id",
-            "required": true,
-            "schema": {
-              "exclusiveMinimum": 0,
-              "maximum": 2147483647,
-              "title": "Vehicle Id",
-              "type": "integer"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/VehicleLookupList"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Not signed in or session expired"
-          },
-          "403": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Not allowed, or CSRF missing"
-          },
-          "404": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Not found"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "List Lookups",
-        "tags": [
-          "vehicles"
-        ]
-      },
-      "post": {
-        "description": "Look up the vehicle's validity dates and pending challans from the\nconfigured source (in the background).",
-        "operationId": "request_lookup_api_v1_vehicles__vehicle_id__lookups_post",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "vehicle_id",
-            "required": true,
-            "schema": {
-              "exclusiveMinimum": 0,
-              "maximum": 2147483647,
-              "title": "Vehicle Id",
-              "type": "integer"
-            }
-          }
-        ],
-        "responses": {
-          "202": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/VehicleLookupRead"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Not signed in or session expired"
-          },
-          "403": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Not allowed, or CSRF missing"
-          },
-          "404": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Not found"
-          },
-          "409": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "A lookup is already running"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Request Lookup",
         "tags": [
           "vehicles"
         ]
