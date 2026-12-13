@@ -118,7 +118,7 @@ describe('Edit job', () => {
     const done = makeJob({ status: 'completed', allowed_next_statuses: [] })
     stubFetch(routes(employeeUser, done))
     const first = renderApp('/jobs/21')
-    await screen.findByText(/read-only: this job is closed/)
+    await screen.findByText(/closed: reopen it in the Update box/)
     expect(screen.queryByRole('button', { name: 'Edit job' })).toBeNull()
     first.unmount()
 

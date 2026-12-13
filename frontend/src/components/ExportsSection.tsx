@@ -30,7 +30,7 @@ const READINESS = [
   ['missing_documents', 'Missing documents'],
   ['needs_review', 'Needs review'],
   ['processing', 'Being read'],
-  ['ready_to_submit', 'Ready to submit'],
+  ['ready_to_submit', 'All documents ready'],
 ] as const
 const DUE = [
   ['overdue', 'Overdue'],

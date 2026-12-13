@@ -187,3 +187,4 @@ td .wa-cell a, td a.btn-whatsapp { white-space: nowrap; }
 .remarks p { margin: 0; }
 .remark-text { overflow-wrap: anywhere; white-space: pre-wrap; }
 .cancel-zone { margin-top: var(--space-5); }
+.label-required::after { content: " (required)"; font-weight: 400; color: var(--color-text-muted); }

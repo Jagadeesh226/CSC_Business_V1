@@ -22,6 +22,8 @@ export function CancelJob({ job }: { job: Job }) {
       void qc.invalidateQueries({ queryKey: ['job', job.id, 'status-history'] })
       void qc.invalidateQueries({ queryKey: ['jobs'] })
       void qc.invalidateQueries({ queryKey: ['dashboard'] })
+      void qc.invalidateQueries({ queryKey: ['work-queue'] })
+      void qc.invalidateQueries({ queryKey: ['notifications'] })
       setCancelling(false)
       setReason('')
     },
@@ -62,7 +64,7 @@ export function CancelJob({ job }: { job: Job }) {
           {message(cancel.error)}
         </div>
       )}
-      <Field label="Reason for cancelling" error={error}>
+      <Field label="Reason for cancelling" required error={error}>
         {(p) => <textarea {...p} rows={2} maxLength={1000} value={reason} onChange={(e) => setReason(e.target.value)} />}
       </Field>
       <div className="actions">

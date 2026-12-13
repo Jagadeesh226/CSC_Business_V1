@@ -31,3 +31,27 @@ export function defaultFollowUp(dueDate: string | null | undefined, now: Date = 
   const at = new Date(now.getTime() + 24 * 60 * 60 * 1000)
   return { at, text: `in 24 hours, ${formatDateTime(at.toISOString())}` }
 }
+
+const istParts = new Intl.DateTimeFormat('en-CA', {
+  timeZone: 'Asia/Kolkata',
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+  hour: '2-digit',
+  minute: '2-digit',
+  hourCycle: 'h23',
+})
+
+/** A moment as a datetime-local value in India time ("2026-12-14T10:30"), for the picker's min and max. */
+export function toIstLocal(date: Date): string {
+  const p = Object.fromEntries(istParts.formatToParts(date).map((x) => [x.type, x.value]))
+  return `${p.year}-${p.month}-${p.day}T${p.hour}:${p.minute}`
+}
+
+const YEAR_MS = 365 * 24 * 60 * 60 * 1000
+/** The server refuses a follow-up more than a year ahead. */
+export function isWithinYear(local: string, now: Date = new Date()): boolean {
+  const iso = istLocalToIso(local)
+  return iso !== null && Date.parse(iso) <= now.getTime() + YEAR_MS
+}
+export const followUpRange = (now: Date = new Date()) => ({ min: toIstLocal(now), max: toIstLocal(new Date(now.getTime() + YEAR_MS)) })

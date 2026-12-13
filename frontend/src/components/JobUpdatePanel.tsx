@@ -1,7 +1,7 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ApiError, api } from '../lib/api'
-import { defaultFollowUp, isFuture, istLocalToIso } from '../lib/followUp'
+import { defaultFollowUp, followUpRange, isFuture, isWithinYear, istLocalToIso } from '../lib/followUp'
 import { formatDateTime } from '../lib/format'
 import { useOnce } from '../lib/hooks'
 import type { Job } from '../lib/types'
@@ -41,7 +41,8 @@ export function LatestUpdate({ job }: { job: Job }) {
 
 /**
  * One simple Update box: a remark and two buttons. "Follow-up needed" keeps the job pending
- * (and reopens a completed one); "End service" completes it. Documents never block either.
+ * (and "Reopen" reopens a completed one); "End service" completes it. Documents never block either.
+ * The panel stays mounted when the status changes, so the saved message and focus survive.
  */
 export function JobUpdatePanel({ job, canUpdate }: { job: Job; canUpdate: boolean }) {
   const qc = useQueryClient()
@@ -50,9 +51,18 @@ export function JobUpdatePanel({ job, canUpdate }: { job: Job; canUpdate: boolea
   const [remarkError, setRemarkError] = useState('')
   const [when, setWhen] = useState('')
   const [whenError, setWhenError] = useState('')
+  const whenRef = useRef<HTMLInputElement>(null)
   const completed = job.status === 'completed'
+  const cancelled = job.status === 'cancelled'
 
-  const defaults = useMemo(() => defaultFollowUp(job.due_date), [job.due_date])
+  // The default shown is worked out again every minute, so it never goes stale.
+  const [now, setNow] = useState(() => new Date())
+  useEffect(() => {
+    const t = setInterval(() => setNow(new Date()), 60_000)
+    return () => clearInterval(t)
+  }, [])
+  const defaults = defaultFollowUp(job.due_date, now)
+  const range = followUpRange(now)
 
   const post = useMutation({
     mutationFn: (v: { outcome: 'follow_up' | 'end_service'; remark: string; follow_up_at?: string }) =>
@@ -69,6 +79,9 @@ export function JobUpdatePanel({ job, canUpdate }: { job: Job; canUpdate: boolea
       void qc.invalidateQueries({ queryKey: ['jobs'] })
       void qc.invalidateQueries({ queryKey: ['dashboard'] })
       void qc.invalidateQueries({ queryKey: ['work-queue'] })
+      void qc.invalidateQueries({ queryKey: ['notifications'] })
+      // The button that was pressed may disappear (End service on a job that is now completed).
+      document.getElementById('update-heading')?.focus()
     },
     onError: (err) => {
       // 409: the job was cancelled meanwhile. Reload it so the page shows the real state.
@@ -84,18 +97,40 @@ export function JobUpdatePanel({ job, canUpdate }: { job: Job; canUpdate: boolea
     }
     setRemarkError('')
     let follow_up_at: string | undefined
-    if (outcome === 'follow_up' && when) {
-      const iso = istLocalToIso(when)
-      if (!iso || !isFuture(when)) {
-        setWhenError('Pick a date and time that is still ahead.')
+    if (outcome === 'follow_up') {
+      if (whenRef.current?.validity.badInput) {
+        setWhenError('Enter both a date and a time, or leave it empty.')
         return
       }
-      follow_up_at = iso
+      if (when) {
+        const iso = istLocalToIso(when)
+        if (!iso || !isFuture(when)) {
+          setWhenError('Pick a date and time that is still ahead.')
+          return
+        }
+        if (!isWithinYear(when)) {
+          setWhenError('Pick a time within the next year.')
+          return
+        }
+        follow_up_at = iso
+      }
     }
     setWhenError('')
     void once(() => post.mutateAsync({ outcome, remark: remark.trim(), follow_up_at }))
   }
 
+  if (cancelled) {
+    return (
+      <div>
+        <p className="hint">This job was cancelled. No further updates are possible.</p>
+        {post.isError && (
+          <div role="alert" className="notice notice-error">
+            {message(post.error)} Your remark was not saved: {remark}
+          </div>
+        )}
+      </div>
+    )
+  }
   if (!canUpdate) {
     return <p className="hint">Only an admin or the person assigned to this job can add updates.</p>
   }
@@ -112,20 +147,28 @@ export function JobUpdatePanel({ job, canUpdate }: { job: Job; canUpdate: boolea
           Update saved.
         </div>
       )}
-      <Field label="Remark" error={remarkError} hint="What happened, or what is still needed?">
+      <Field label="Remark" required error={remarkError} hint="What happened, or what is still needed?">
         {(p) => (
           <textarea {...p} rows={3} maxLength={2000} value={remark} onChange={(e) => setRemark(e.target.value)} />
         )}
       </Field>
-      {!completed && (
-        <Field
-          label="Ask me again on (optional)"
-          error={whenError}
-          hint={`If you leave this empty we will remind you ${defaults.text}. Times are India time.`}
-        >
-          {(p) => <input {...p} type="datetime-local" value={when} onChange={(e) => setWhen(e.target.value)} />}
-        </Field>
-      )}
+      <Field
+        label="Ask me again on (optional)"
+        error={whenError}
+        hint={`If you leave this empty we will remind you ${defaults.text}. Times are India time.`}
+      >
+        {(p) => (
+          <input
+            {...p}
+            ref={whenRef}
+            type="datetime-local"
+            min={range.min}
+            max={range.max}
+            value={when}
+            onChange={(e) => setWhen(e.target.value)}
+          />
+        )}
+      </Field>
       <div className="actions update-actions">
         <button type="button" className="btn btn-big btn-amber" disabled={post.isPending} onClick={() => send('follow_up')}>
           {completed ? 'Reopen' : 'Follow-up needed'}
@@ -136,12 +179,7 @@ export function JobUpdatePanel({ job, canUpdate }: { job: Job; canUpdate: boolea
           </button>
         )}
       </div>
-      {completed && (
-        <p className="hint">
-          This job is completed. Reopen puts it back to pending and sets a follow-up
-          {` ${defaults.text}.`}
-        </p>
-      )}
+      {completed && <p className="hint">This job is completed. Reopen puts it back to pending with a follow-up.</p>}
     </form>
   )
 }

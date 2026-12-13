@@ -64,7 +64,7 @@ export const emptyDashboard = {
     open: { pending: 1 },
     due_today: 1,
     overdue: 2,
-    follow_ups_due: 0,
+    follow_ups_due: 3,
     created_today: 0,
     completed_today: 0,
     created_this_month: 0,

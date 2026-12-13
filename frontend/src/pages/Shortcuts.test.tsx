@@ -17,12 +17,12 @@ describe('dashboard links', () => {
     stubFetch({ 'GET /api/v1/auth/me': adminUser, 'GET /api/v1/dashboard': dashboard, 'GET /api/v1/work-queue': queue })
     renderApp('/')
     await screen.findByText('Documents to review')
-    await screen.findByText('Open jobs')
+    await screen.findByText('Pending')
     expect(tileLink('Overdue')).toBe('/jobs?due=overdue')
     expect(tileLink('Due today')).toBe('/jobs?due=today')
     expect(tileLink('Documents to review')).toBe('/documents')
     expect(tileLink('Jobs missing documents')).toBe('/jobs?readiness=missing_documents')
-    expect(tileLink('Jobs ready to submit')).toBe('/jobs?readiness=ready_to_submit')
+    expect(tileLink('Jobs with all documents ready')).toBe('/jobs?readiness=ready_to_submit')
     expect(tileLink('Follow-ups due')).toBe('/jobs?follow_up_due=true')
     expect(tileLink('Jobs with balance due')).toBe('/jobs?payment=due')
     expect(tileLink('Overpaid jobs')).toBe('/jobs?payment=overpaid')
@@ -41,7 +41,7 @@ describe('dashboard links', () => {
   it('puts the number (and the attention flag) in the link name', async () => {
     stubFetch({ 'GET /api/v1/auth/me': adminUser, 'GET /api/v1/dashboard': dashboard, 'GET /api/v1/work-queue': queue })
     renderApp('/')
-    await screen.findByText('Open jobs')
+    await screen.findByText('Pending')
     const main = within(screen.getByRole('main'))
     expect(main.getByRole('link', { name: 'Overdue: 2, needs attention' })).toBeTruthy()
     expect(main.getByRole('link', { name: 'Due today: 1' })).toBeTruthy()
@@ -52,8 +52,8 @@ describe('dashboard links', () => {
     stubFetch({ 'GET /api/v1/auth/me': adminUser, 'GET /api/v1/dashboard': dashboard, 'GET /api/v1/work-queue': queue })
     renderApp('/')
     await screen.findByText('Documents to review')
-    await screen.findByText('Open jobs')
-    for (const label of ['Open jobs', 'Created today', 'Completed today', 'Completed this month', 'Vehicle readings to check', 'Lookups waiting for captcha']) {
+    await screen.findByText('Pending')
+    for (const label of ['Created today', 'Completed today', 'Completed this month', 'Vehicle readings to check', 'Lookups waiting for captcha']) {
       expect(screen.getByText(label), label).toBeTruthy()
       expect(screen.queryByRole('link', { name: new RegExp(`^${label}`) }), label).toBeNull()
     }
@@ -63,7 +63,7 @@ describe('dashboard links', () => {
     stubFetch({ 'GET /api/v1/auth/me': employeeUser, 'GET /api/v1/dashboard': emptyDashboard, 'GET /api/v1/work-queue': emptyQueue })
     renderApp('/')
     await screen.findByText('Documents to review')
-    await screen.findByText('Open jobs')
+    await screen.findByText('Pending')
     expect(screen.queryByText('Unassigned jobs')).toBeNull()
     expect(screen.queryByText('Unassigned open jobs')).toBeNull()
   })

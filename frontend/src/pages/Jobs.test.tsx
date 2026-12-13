@@ -4,6 +4,10 @@ import userEvent from '@testing-library/user-event'
 import { adminUser, employeeUser, jsonResponse, renderApp, stubFetch } from '../test/utils'
 import { makeChecklist, makeJob, page } from '../test/fixtures'
 import { debounceConfig } from '../lib/hooks'
+import { toIstLocal } from '../lib/followUp'
+
+/** A time a month ahead, as the picker holds it (India time). */
+const inAMonth = () => toIstLocal(new Date(Date.now() + 30 * 24 * 60 * 60 * 1000))
 
 const user = userEvent.setup({ applyAccept: false })
 
@@ -247,7 +251,7 @@ describe('job detail', () => {
     it('makes a closed job read-only for employees', async () => {
       stubFetch(detailRoutes(employeeUser, makeJob({ status: 'completed', allowed_next_statuses: [] })))
       renderApp('/jobs/21')
-      expect(await screen.findByText(/read-only: this job is closed/)).toBeTruthy()
+      expect(await screen.findByText(/closed: reopen it in the Update box/)).toBeTruthy()
       await screen.findByText('Service charge')
       expect(screen.queryByLabelText(/^Upload/)).toBeNull()
       expect(screen.queryByRole('button', { name: 'Add fee' })).toBeNull()
@@ -336,9 +340,9 @@ describe('job detail', () => {
       }))
       renderApp('/jobs/21')
       await user.type(await screen.findByLabelText('Remark'), 'Call back')
-      fireEvent.change(screen.getByLabelText(/Ask me again on/), { target: { value: '2099-01-02T15:30' } })
+      fireEvent.change(screen.getByLabelText(/Ask me again on/), { target: { value: inAMonth() } })
       await user.click(screen.getByRole('button', { name: 'Follow-up needed' }))
-      await waitFor(() => expect(body).toEqual({ remark: 'Call back', outcome: 'follow_up', follow_up_at: '2099-01-02T15:30:00+05:30' }))
+      await waitFor(() => expect(body).toEqual({ remark: 'Call back', outcome: 'follow_up', follow_up_at: `${inAMonth()}:00+05:30` }))
     })
 
     it('refuses a follow-up time that is not in the future', async () => {
@@ -355,7 +359,7 @@ describe('job detail', () => {
     it('shows the server message on 409 (cancelled meanwhile) and reloads the job', async () => {
       let jobReads = 0
       stubFetch(withUpdates(employeeUser, makeJob(), {
-        'GET /api/v1/jobs/21': () => { jobReads += 1; return jsonResponse(200, makeJob()) },
+        'GET /api/v1/jobs/21': () => { jobReads += 1; return jsonResponse(200, makeJob({ status: jobReads > 1 ? 'cancelled' : 'pending' })) },
         'POST /api/v1/jobs/21/updates': jsonResponse(409, { detail: 'This job was cancelled.' }),
       }))
       renderApp('/jobs/21')
@@ -363,6 +367,65 @@ describe('job detail', () => {
       await user.click(screen.getByRole('button', { name: 'End service' }))
       expect((await screen.findByRole('alert')).textContent).toContain('This job was cancelled.')
       await waitFor(() => expect(jobReads).toBeGreaterThan(1))
+      expect(screen.getByRole('alert').textContent).toContain('Your remark was not saved: Done')
+    })
+
+    it('keeps "Update saved." and moves focus to the heading when the job comes back completed', async () => {
+      let posted = false
+      stubFetch(withUpdates(employeeUser, makeJob(), {
+        'GET /api/v1/jobs/21': () => jsonResponse(200, makeJob({ status: posted ? 'completed' : 'pending' })),
+        'POST /api/v1/jobs/21/updates': () => { posted = true; return jsonResponse(201, upd({ outcome: 'end_service' })) },
+      }))
+      renderApp('/jobs/21')
+      await user.type(await screen.findByLabelText('Remark'), 'Done')
+      await user.click(screen.getByRole('button', { name: 'End service' }))
+      expect(await screen.findByRole('button', { name: 'Reopen' })).toBeTruthy()
+      expect(screen.getByText('Update saved.')).toBeTruthy()
+      expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Update' }))
+    })
+
+    it('shows an error for a half-filled follow-up time instead of using the default', async () => {
+      let posts = 0
+      stubFetch(withUpdates(employeeUser, makeJob(), { 'POST /api/v1/jobs/21/updates': () => { posts += 1; return jsonResponse(201, upd()) } }))
+      renderApp('/jobs/21')
+      await user.type(await screen.findByLabelText('Remark'), 'Call back')
+      const when = screen.getByLabelText(/Ask me again on/)
+      Object.defineProperty(when, 'validity', { value: { badInput: true } })
+      await user.click(screen.getByRole('button', { name: 'Follow-up needed' }))
+      expect(await screen.findByText('Enter both a date and a time, or leave it empty.')).toBeTruthy()
+      expect(posts).toBe(0)
+    })
+
+    it('limits the picker to now ... one year ahead and refuses a time beyond that', async () => {
+      let posts = 0
+      stubFetch(withUpdates(employeeUser, makeJob(), { 'POST /api/v1/jobs/21/updates': () => { posts += 1; return jsonResponse(201, upd()) } }))
+      renderApp('/jobs/21')
+      await user.type(await screen.findByLabelText('Remark'), 'Call back')
+      const when = screen.getByLabelText(/Ask me again on/) as HTMLInputElement
+      expect(when.min).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/)
+      expect(when.max > when.min).toBe(true)
+      fireEvent.change(when, { target: { value: '2099-01-02T15:30' } })
+      await user.click(screen.getByRole('button', { name: 'Follow-up needed' }))
+      expect(await screen.findByText('Pick a time within the next year.')).toBeTruthy()
+      expect(posts).toBe(0)
+    })
+
+    it('marks the remark as required', async () => {
+      stubFetch(withUpdates(employeeUser))
+      renderApp('/jobs/21')
+      expect((await screen.findByLabelText('Remark')).getAttribute('aria-required')).toBe('true')
+    })
+
+    it('reopen takes the same remark and the optional time', async () => {
+      let body: unknown
+      stubFetch(withUpdates(employeeUser, makeJob({ status: 'completed', allowed_next_statuses: ['pending'] }), {
+        'POST /api/v1/jobs/21/updates': (_u: URL, init: RequestInit) => { body = JSON.parse(String(init.body)); return jsonResponse(201, upd()) },
+      }))
+      renderApp('/jobs/21')
+      await user.type(await screen.findByLabelText('Remark'), 'Needs a fix')
+      fireEvent.change(screen.getByLabelText(/Ask me again on/), { target: { value: inAMonth() } })
+      await user.click(screen.getByRole('button', { name: 'Reopen' }))
+      await waitFor(() => expect(body).toEqual({ remark: 'Needs a fix', outcome: 'follow_up', follow_up_at: `${inAMonth()}:00+05:30` }))
     })
 
     it('sends one request for a double click', async () => {

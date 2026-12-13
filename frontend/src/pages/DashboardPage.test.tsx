@@ -56,6 +56,7 @@ describe('dashboard', () => {
     const li = await screen.findByText('Follow-ups due').then((e) => e.closest('li') as HTMLElement)
     expect(li.className).toContain('tile-attention')
     expect(li.querySelector('.value')?.textContent).toBe('3')
+    expect(screen.getAllByText('Follow-ups due')).toHaveLength(1) // one source: the dashboard
     expect(li.querySelector('a')?.getAttribute('href')).toBe('/jobs?follow_up_due=true')
   })
 
@@ -68,8 +69,8 @@ describe('dashboard', () => {
     renderApp('/')
     await screen.findByText(/Showing all jobs\./)
     expect(tile('Pending').querySelector('.value')?.textContent).toBe('1')
-    expect(tile('Open jobs').querySelector('.value')?.textContent).toBe('1')
-    for (const old of ['In progress', 'Waiting for documents', 'Submitted', 'Jobs ready to resume']) {
+    expect(tile('Follow-ups due').querySelector('.value')?.textContent).toBe('3')
+    for (const old of ['In progress', 'Waiting for documents', 'Submitted', 'Jobs ready to resume', 'Open jobs by status']) {
       expect(screen.queryByText(old)).toBeNull()
     }
   })

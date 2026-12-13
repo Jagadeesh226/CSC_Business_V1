@@ -108,7 +108,7 @@ export function JobDetailPage() {
         <p>
           <StatusBadge tone={jobStatusTone(j.status)}>{statusLabel(j.status)}</StatusBadge>
           {j.follow_up_due && j.status === 'pending' && <span className="chip chip-amber"> Follow-up due</span>}
-          {readOnly && !cancelled && <span className="hint"> (read-only: this job is closed)</span>}
+          {readOnly && !cancelled && <span className="hint"> (closed: reopen it in the Update box to make changes)</span>}
         </p>
         {cancelled && (
           <div role="status" className="notice notice-warning" data-testid="cancelled-banner">
@@ -162,11 +162,7 @@ export function JobDetailPage() {
           Update
         </h2>
         <LatestUpdate job={j} />
-        {cancelled ? (
-          <p className="hint">This job was cancelled. No further updates are possible.</p>
-        ) : (
-          <JobUpdatePanel key={`${j.id}-${j.status}`} job={j} canUpdate={canRecord} />
-        )}
+        <JobUpdatePanel key={j.id} job={j} canUpdate={canRecord} />
         {isAdmin && !closed && (
           <div className="cancel-zone">
             <CancelJob job={j} />

@@ -17,7 +17,7 @@ const READINESS: [string, string][] = [
   ['missing_documents', 'Missing documents'],
   ['needs_review', 'Documents to review'],
   ['processing', 'Documents being read'],
-  ['ready_to_submit', 'Ready to submit'],
+  ['ready_to_submit', 'All documents ready'],
 ]
 const DUE: [string, string][] = [
   ['overdue', 'Overdue'],
