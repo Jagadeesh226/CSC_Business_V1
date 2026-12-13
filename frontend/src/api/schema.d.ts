@@ -822,8 +822,8 @@ export interface paths {
          * Add Job Update
          * @description Add a remark. ``end_service`` completes the job; ``follow_up`` keeps
          *     it pending (reopening a completed job) until ``follow_up_at``: the
-         *     given time (must be in the future), else 10:00 IST on the job's due
-         *     date if still ahead, else 24 hours from now.
+         *     given time (in the future, at most a year ahead), else 10:00 IST on
+         *     the job's due date if still ahead, else 24 hours from now.
          */
         post: operations["add_job_update_api_v1_jobs__job_id__updates_post"];
         delete?: never;
@@ -3041,9 +3041,9 @@ export interface components {
          * @description A remark on the job and what happens next.
          *
          *     ``follow_up``: the job is (or becomes again) pending, to be followed up
-         *     at ``follow_up_at`` if given (it must be in the future), otherwise on
-         *     the job's due date (10:00 in the centre's time zone) if that is still
-         *     ahead, otherwise 24 hours from now. ``end_service``: the job is
+         *     at ``follow_up_at`` if given (in the future, at most a year ahead),
+         *     otherwise on the job's due date (10:00 in the centre's time zone) if
+         *     that is still ahead, otherwise 24 hours from now. ``end_service``: the job is
          *     completed; ``follow_up_at`` must not be given.
          */
         JobUpdateCreate: {
