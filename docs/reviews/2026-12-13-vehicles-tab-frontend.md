@@ -144,3 +144,5 @@ Fixed in 8a7e740 and 27e08fc on `feat/frontend-vehicles-tab`:
 | Nits | Yes/No display, field lengths, 403 reason, smaller live region, "Check again" after a polling timeout. |
 
 Also: a 409 from a re-match reloads and shows the offered values; "Add vehicle" on a "no vehicle yet" message opens the vehicle form with the number filled in. Frontend check: 689 tests.
+
+Trial-site check (13 Dec 2026, combined build): a synthetic status screenshot was read correctly (all 16 values, owner name not shown) and saved (dates "From a document", reminders updated). Two gaps found there and fixed in 65c1878: an unsaved reading now shows on the vehicle page under "Earlier readings waiting for you", and rows in the Documents-to-review lists open on a click anywhere. Final checks: frontend 693 tests, backend 2067, e2e passed.
