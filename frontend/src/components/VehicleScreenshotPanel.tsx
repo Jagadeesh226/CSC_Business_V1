@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import { useMe } from '../auth/useAuth'
 import { ApiError, api } from '../lib/api'
 import { isProcessing, pollConfig, uploadDocument } from '../lib/documents'
-import type { Vehicle } from '../lib/types'
+import type { IntakeRead, Vehicle } from '../lib/types'
 import { VehicleIntakePanel } from './VehicleIntakePanel'
 import { ErrorNotice } from './Status'
 
@@ -86,8 +86,50 @@ export function VehicleScreenshotPanel({ vehicle }: { vehicle: Vehicle }) {
         </p>
       )}
       {documentId !== null && <ScreenshotReading documentId={documentId} vehicleId={vehicle.id} />}
+      <OpenReadings vehicle={vehicle} skip={documentId} />
     </section>
   )
+}
+
+const plain = (s: string | null | undefined) => (s ?? '').replace(/[^A-Za-z0-9]/g, '').toUpperCase()
+
+/** Unsaved readings (screenshots or RCs) of this customer that belong to this vehicle, still waiting for a person. */
+function OpenReadings({ vehicle, skip }: { vehicle: Vehicle; skip: number | null }) {
+  const queue = useQuery({
+    queryKey: ['review-queue', { readingsOf: vehicle.customer.id }],
+    queryFn: () => api.get('/api/v1/review-queue', { query: { vehicle_readings: true, customer_id: vehicle.customer.id, page_size: 20 } }),
+  })
+  const items = (queue.data?.items ?? []).filter((i) => i.document_id !== skip)
+  if (items.length === 0) return null
+  return (
+    <div>
+      <h3>Earlier readings waiting for you</h3>
+      {items.map((i) => (
+        <OpenReading key={i.document_id} documentId={i.document_id} vehicle={vehicle} />
+      ))}
+    </div>
+  )
+}
+
+function OpenReading({ documentId, vehicle }: { documentId: number; vehicle: Vehicle }) {
+  const intake = useQuery({
+    queryKey: ['document', documentId, 'intake'],
+    queryFn: async (): Promise<IntakeRead | null> => {
+      try {
+        return await api.get('/api/v1/documents/{document_id}/vehicle-intake', { params: { document_id: documentId } })
+      } catch (err) {
+        if (err instanceof ApiError && err.status === 404) return null
+        throw err
+      }
+    },
+    retry: false,
+  })
+  const r = intake.data
+  if (!r) return null
+  const number = r.check_fields.find((c) => c.key === 'registration_number')?.read_value
+  const mine = r.vehicle ? r.vehicle.id === vehicle.id : !!number && plain(number) === plain(vehicle.registration_number)
+  if (!mine || r.status === 'resolved' || r.status === 'no_changes' || r.status === 'mismatch') return null
+  return <ScreenshotReading documentId={documentId} vehicleId={vehicle.id} />
 }
 
 function ScreenshotReading({ documentId, vehicleId }: { documentId: number; vehicleId: number }) {

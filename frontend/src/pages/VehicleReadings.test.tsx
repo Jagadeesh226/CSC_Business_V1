@@ -159,3 +159,65 @@ describe('adding the missing vehicle from a mismatch', () => {
     expect(screen.queryByRole('button', { name: 'Add vehicle' })).toBeNull()
   })
 })
+
+describe('clicking a row', () => {
+  it.each(['/documents?view=readings', '/documents'])('opens the document from anywhere on the row in %s', async (path) => {
+    stubFetch({
+      'GET /api/v1/auth/me': employeeUser,
+      'GET /api/v1/review-queue': page([readingRow]),
+      'GET /api/v1/documents/90': uploaded,
+      'GET /api/v1/documents/90/ocr': ocrDone,
+      'GET /api/v1/customers/7': customer,
+      'GET /api/v1/documents/90/vehicle-intake': matched,
+    })
+    const { router } = renderApp(path)
+    const row = (await screen.findAllByRole('row', { name: /Vehicle status screenshot/ }))[0]
+    await user.click(within(row).getByText('Needs checking', { exact: false }) ?? row)
+    await waitFor(() => expect(router.state.location.pathname).toBe('/documents/90'))
+  })
+})
+
+describe('earlier readings on the vehicle page', () => {
+  const second = { ...readingRow, document_id: 91 }
+  const other = { ...readingRow, document_id: 92 }
+  const unsure = { ...base, document_id: 93, status: 'needs_check', vehicle: null, check_fields: [{ key: 'registration_number', reason: 'low_confidence', read_value: 'ka 01 ab-1234' }], pending_changes: [{ key: 'fuel_type', current: null, proposed: 'Diesel' }] }
+  it('shows this vehicle\'s unsaved readings with the review panel, and not other vehicles\'', async () => {
+    const fn = stubFetch({
+      'GET /api/v1/auth/me': employeeUser,
+      'GET /api/v1/vehicles/5': makeVehicle(),
+      'GET /api/v1/reminders': page([]),
+      'GET /api/v1/document-types': [],
+      'GET /api/v1/review-queue': page([second, other, { ...readingRow, document_id: 93 }]),
+      'GET /api/v1/documents/91': { ...uploaded, id: 91 },
+      'GET /api/v1/documents/92': { ...uploaded, id: 92 },
+      'GET /api/v1/documents/93': { ...uploaded, id: 93 },
+      'GET /api/v1/documents/91/ocr': { ...ocrDone, document_id: 91 },
+      'GET /api/v1/documents/92/ocr': { ...ocrDone, document_id: 92 },
+      'GET /api/v1/documents/93/ocr': { ...ocrDone, document_id: 93 },
+      'GET /api/v1/documents/91/vehicle-intake': { ...matched, document_id: 91 },
+      'GET /api/v1/documents/92/vehicle-intake': { ...matched, document_id: 92, vehicle: { id: 6, registration_number: 'KA02ZZ0001', customer_id: 7 } },
+      'GET /api/v1/documents/93/vehicle-intake': unsure,
+    })
+    renderApp('/vehicles/5')
+    expect(await screen.findByText('Earlier readings waiting for you')).toBeTruthy()
+    await waitFor(() => expect(screen.getAllByRole('form', { name: 'Values read from the screenshot' })).toHaveLength(2))
+    expect(screen.getAllByRole('button', { name: 'Save selected' })).toHaveLength(2)
+    const q = fn.mock.calls.map((c) => new URL(String(c[0]), 'http://localhost')).find((u) => u.pathname === '/api/v1/review-queue')!
+    expect(q.searchParams.get('vehicle_readings')).toBe('true')
+    expect(q.searchParams.get('customer_id')).toBe('7')
+    expect(screen.queryByText('KA02ZZ0001')).toBeNull()
+  })
+
+  it('shows nothing extra when there are no open readings', async () => {
+    stubFetch({
+      'GET /api/v1/auth/me': employeeUser,
+      'GET /api/v1/vehicles/5': makeVehicle(),
+      'GET /api/v1/reminders': page([]),
+      'GET /api/v1/document-types': [],
+      'GET /api/v1/review-queue': page([]),
+    })
+    renderApp('/vehicles/5')
+    await screen.findByRole('heading', { name: 'KA01AB1234' })
+    expect(screen.queryByText('Earlier readings waiting for you')).toBeNull()
+  })
+})

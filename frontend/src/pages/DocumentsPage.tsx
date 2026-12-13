@@ -4,6 +4,7 @@ import { api } from '../lib/api'
 import { VerifiedTick } from '../components/Toast'
 import { documentStatusLabel, reviewKindLabel, reviewPath } from '../lib/documents'
 import { formatDate, formatRelative } from '../lib/format'
+import { ClickableRow } from '../components/ClickableRow'
 import { Pagination } from '../components/Pagination'
 import { Empty, ErrorNotice, Loading } from '../components/Status'
 import { StatusBadge } from '../components/StatusBadge'
@@ -102,7 +103,7 @@ export function DocumentsPage() {
               </thead>
               <tbody>
                 {queue.data.items.map((d) => (
-                  <tr key={d.document_id}>
+                  <ClickableRow key={d.document_id} to={reviewPath(d.document_id)}>
                     <td>
                       <Link to={reviewPath(d.document_id)}>
                         {d.document_type?.name ?? 'Document'}
@@ -145,7 +146,7 @@ export function DocumentsPage() {
                       {d.status === 'verified' && <VerifiedTick />}
                       {documentStatusLabel(d.status)}
                     </td>
-                  </tr>
+                  </ClickableRow>
                 ))}
               </tbody>
             </table>

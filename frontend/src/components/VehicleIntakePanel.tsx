@@ -203,6 +203,7 @@ function useResolve(doc: DocumentDetail, intake: IntakeRead, onReloaded: (messag
         qc.invalidateQueries({ queryKey: ['vehicle'] }),
         qc.invalidateQueries({ queryKey: ['vehicle-expiries'] }),
         qc.invalidateQueries({ queryKey: ['reminders'] }),
+        qc.invalidateQueries({ queryKey: ['review-queue'] }),
       ])
     },
   })
