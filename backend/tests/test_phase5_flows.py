@@ -186,7 +186,6 @@ def test_a_day_of_work_reaches_the_right_person_once(
 
     # The customer's Aadhaar scan is unreadable: Priya is asked to check it;
     # an expected outcome, so the admins are not alarmed.
-    ok(desk.move(job["id"], "in_progress"))
     blurry = desk.upload(job, "AADHAAR", aadhaar_scan(error="unsupported"))
     run_worker(db_session, expect=1)
     [failed] = inbox(desk.c, "ocr_failed", unread=True)
@@ -237,16 +236,8 @@ def test_a_day_of_work_reaches_the_right_person_once(
     )
     run_worker(db_session, expect=1)
     assert kinds(desk.c) == ["job_assigned", "ocr_failed"]
-    ok(
-        client.post(
-            f"{API}/jobs/{job['id']}/status",
-            json={
-                "status": "submitted",
-                "override_document_check": True,
-                "reason": "Verified at the counter from the original card",
-            },
-        )
-    )
+    # No submit step since 12 Dec 2026: the checklist does not block
+    # completing, so no admin override is needed.
     ok(desk.move(job["id"], "completed"))
     assert kinds(desk.c) == []
     nobody_else_told()
@@ -258,7 +249,6 @@ def test_a_day_of_work_reaches_the_right_person_once(
         "document_ocr_failed",
         "document_rejected",
         "document_version_added",
-        "document_check_overridden",
         "job_status_changed",
         "export_requested",
         "jobs_exported",

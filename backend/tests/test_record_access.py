@@ -70,14 +70,14 @@ def test_other_employees_job_is_404_everywhere(e2, world):
         ("get", f"/jobs/{j1}", None),
         ("patch", f"/jobs/{j1}", {"title": "x"}),
         ("get", f"/jobs/{j1}/assignments", None),
-        ("post", f"/jobs/{j1}/status", {"status": "in_progress"}),
+        ("post", f"/jobs/{j1}/status", {"status": "completed"}),
         ("get", f"/jobs/{j1}/status-history", None),
         ("get", f"/jobs/{j1}/checklist", None),
         ("get", f"/jobs/{j1}/fees", None),
         (
             "post",
             f"/jobs/{j1}/fees",
-            {"fee_type": "service", "description": "x", "amount": "1.00"},
+            {"fee_type": "expense", "description": "x", "amount": "1.00"},
         ),
         ("get", f"/jobs/{j1}/payments", None),
     ]:
@@ -220,7 +220,7 @@ def test_cancelled_job_is_read_only_for_its_employee(client, e1, anil, world):
     assert (
         c.post(
             f"{API}/jobs/{j1}/fees",
-            json={"fee_type": "service", "description": "x", "amount": "1.00"},
+            json={"fee_type": "expense", "description": "x", "amount": "1.00"},
         ).status_code
         == 422
     )

@@ -13,7 +13,8 @@ COLLECTIONS_NOTE = (
     "shown separately as voided. Voids made during this period are also shown, "
     'so each day\'s cash count can be explained. "Received by" is the person '
     "who recorded the payment. This is collections, not profit: it includes "
-    "department and third-party fees passed on, and no expenses."
+    "department fees and third-party costs passed on, and the centre's own "
+    "costs are not taken off."
 )
 
 

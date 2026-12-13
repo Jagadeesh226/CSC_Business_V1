@@ -34,6 +34,11 @@ class SnapshotJob(BaseModel):
 
 class SnapshotFee(BaseModel):
     fee_type: str
+    # The printed label ("Expense", "Department"), frozen on receipts issued
+    # from 13 Dec 2026. Older receipts have none: they print the label of
+    # their fee type as it was then ("Service charge", "Third-party fee",
+    # "Department fee").
+    label: str | None = None
     description: str
     amount: Decimal
 

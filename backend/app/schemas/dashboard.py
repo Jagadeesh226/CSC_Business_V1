@@ -15,10 +15,11 @@ class DashboardScope(StrEnum):
 
 
 class OpenJobCounts(BaseModel):
+    """Open jobs by status. Since 12 Dec 2026 pending is the only open
+    status (in_progress, waiting_for_documents and submitted were merged
+    into it)."""
+
     pending: int
-    in_progress: int
-    waiting_for_documents: int
-    submitted: int
 
 
 class JobCounts(BaseModel):
@@ -28,6 +29,8 @@ class JobCounts(BaseModel):
     # Open jobs past their due date / due today (centre's calendar).
     overdue: int
     due_today: int
+    # Pending jobs whose follow-up time has come (GET /jobs?follow_up_due=true).
+    follow_ups_due: int
     completed_today: int
     completed_this_month: int
     cancelled_this_month: int

@@ -167,8 +167,9 @@ def test_first_print_is_the_original_then_duplicates(client, make_job, db_sessio
         "RC Renewal",
         "Ravi Kumar",
         "9876543210",  # in full (owner decision, 12 Dec 2026)
-        "Service charge: RC Renewal",
-        "Department fee: RTO fee",
+        # New receipts print the new labels (12 Dec 2026).
+        "Expense: RC Renewal",
+        "Department: RTO fee",
         "Rs. 157.00",  # total fees
         "Rs. 100.00",  # paid earlier
         "Rs. 57.00",  # received now
@@ -396,7 +397,7 @@ def test_long_text_wraps_instead_of_overlapping(
     description = "Government portal convenience charge for online application " * 4
     client.post(
         f"{API}/jobs/{job['id']}/fees",
-        json={"fee_type": "third_party", "description": description, "amount": "1250"},
+        json={"fee_type": "expense", "description": description, "amount": "1250"},
     )
     payment = pay(client, job["id"], "100.00")
     response = client.post(f"{API}/receipts/{payment['receipt']['id']}/print")
@@ -412,7 +413,7 @@ def test_marks_repeat_on_every_page(client, make_job, db_session):
     for n in range(40):
         client.post(
             f"{API}/jobs/{job['id']}/fees",
-            json={"fee_type": "third_party", "description": f"Item {n}", "amount": "1"},
+            json={"fee_type": "expense", "description": f"Item {n}", "amount": "1"},
         )
     payment = pay(client, job["id"], "10.00")
     receipt_id = payment["receipt"]["id"]

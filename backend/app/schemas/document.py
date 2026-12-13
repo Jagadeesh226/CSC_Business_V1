@@ -145,5 +145,5 @@ class ChecklistResponse(BaseModel):
     # needed.
     required_verified: int
     # True when every required item is verified, or received where no check
-    # is needed: the job may be submitted.
+    # is needed. Informational: it never blocks completing the job.
     complete: bool

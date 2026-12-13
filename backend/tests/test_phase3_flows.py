@@ -68,7 +68,6 @@ def test_from_walk_in_to_paid_receipt(client, desk, priya, db_session):
         ),
         201,
     )
-    ok(desk.move(job["id"], "in_progress"))
     documents_ready(desk, db_session, job, "Ravi Kumar")
     assert desk.job(job["id"])["payment_summary"] == {
         "fees_total": "157.00",
@@ -101,7 +100,7 @@ def test_from_walk_in_to_paid_receipt(client, desk, priya, db_session):
     # Money has been received: the employee can no longer add fees.
     late_fee = desk.c.post(
         f"{API}/jobs/{job['id']}/fees",
-        json={"fee_type": "third_party", "description": "Courier", "amount": "20"},
+        json={"fee_type": "expense", "description": "Courier", "amount": "20"},
     )
     assert late_fee.status_code == 422
     assert "payment has been received" in late_fee.json()["detail"]
@@ -109,7 +108,6 @@ def test_from_walk_in_to_paid_receipt(client, desk, priya, db_session):
     # Once documents are complete the money due shows in the queue.
     summary = desk.queue()
     assert (summary["jobs_ready_to_submit"], summary["jobs_with_balance_due"]) == (1, 1)
-    ok(desk.move(job["id"], "submitted"))
     ok(desk.move(job["id"], "completed"))  # allowed with a balance due
     assert desk.queue()["jobs_with_balance_due"] == 1  # still to collect
 

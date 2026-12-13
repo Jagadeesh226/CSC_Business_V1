@@ -80,6 +80,9 @@ MATRIX = {
     ("POST", "/api/v1/jobs/{job_id}/payments"): STAFF,
     ("POST", "/api/v1/jobs/{job_id}/status"): STAFF,
     ("GET", "/api/v1/jobs/{job_id}/status-history"): STAFF,
+    # Remarks and follow-ups: assigned employees and admins (record-level).
+    ("GET", "/api/v1/jobs/{job_id}/updates"): STAFF,
+    ("POST", "/api/v1/jobs/{job_id}/updates"): STAFF,
     ("GET", "/api/v1/notifications"): STAFF,
     ("GET", "/api/v1/settings/birthday-greeting"): STAFF,
     ("PUT", "/api/v1/settings/birthday-greeting"): ADMIN,
@@ -280,6 +283,7 @@ def test_the_matrix_matches_the_owners_permission_rules():
         ("POST", "/api/v1/customers"),  # create customers
         ("POST", "/api/v1/jobs"),  # create jobs
         ("POST", "/api/v1/jobs/{job_id}/status"),  # change status (assigned)
+        ("POST", "/api/v1/jobs/{job_id}/updates"),  # remarks (assigned)
         ("POST", "/api/v1/jobs/{job_id}/fees"),  # add fees until paid
         ("POST", "/api/v1/jobs/{job_id}/payments"),
         ("POST", "/api/v1/vehicles"),  # create vehicles
