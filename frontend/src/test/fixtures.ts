@@ -34,7 +34,7 @@ export const customerSummary = {
 
 export const service = {
   id: 3,
-  category: { id: 1, name: 'Transport', code: 'TRN' },
+  category: { id: 1, name: 'Transport', code: 'TRN', tab: 'departments' as const },
   name: 'RC renewal',
   code: 'RC',
   description: null,
@@ -43,8 +43,20 @@ export const service = {
   requires_vehicle: false,
   is_active: true,
   sort_order: 1,
+  logo_version: null,
+  recent_job_count: 0,
 }
-export const category = { id: 1, name: 'Transport', code: 'TRN', description: null, is_active: true, sort_order: 1 }
+export const category = {
+  id: 1,
+  name: 'Transport',
+  code: 'TRN',
+  description: null,
+  is_active: true,
+  sort_order: 1,
+  tab: 'departments' as const,
+  logo_version: null,
+  recent_job_count: 0,
+}
 export const requirements = [
   {
     id: 1,

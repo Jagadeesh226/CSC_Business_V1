@@ -30,7 +30,8 @@ function Wizard({ onAnother }: { onAnother: () => void }) {
   const [params] = useSearchParams()
   const urlCustomerId = Number(params.get('customer_id')) || 0
 
-  const [service, setService] = useState<Service | null>(null)
+  const urlServiceId = Number(params.get('service_id')) || 0
+  const [pickedService, setPickedService] = useState<Service | null | undefined>(undefined)
   const [mobile, setMobile] = useState('')
   const [picked, setPicked] = useState<PickedCustomer | null | undefined>(undefined)
   const [titleText, setTitleText] = useState<string | null>(null) // null: follow the service name
@@ -52,13 +53,22 @@ function Wizard({ onAnother }: { onAnother: () => void }) {
     queryFn: () => api.get('/api/v1/customers/{customer_id}', { params: { customer_id: urlCustomerId } }),
     enabled: urlCustomerId > 0,
   })
+  // A service chosen in the URL (from a department page) is preselected; the employee can still change it.
+  const serviceFromUrl = useQuery({
+    queryKey: ['service', urlServiceId],
+    queryFn: () => api.get('/api/v1/services/{service_id}', { params: { service_id: urlServiceId } }),
+    enabled: urlServiceId > 0,
+    retry: false,
+  })
+  const urlService = serviceFromUrl.data?.is_active ? serviceFromUrl.data : null
+  const service = pickedService !== undefined ? pickedService : urlService
   const urlCustomer: PickedCustomer | null = fromUrl.data
     ? { id: fromUrl.data.id, name: fromUrl.data.name, phone: fromUrl.data.phone }
     : null
   const customer = picked !== undefined ? picked : urlCustomer
   // A vehicle belongs to one customer and one kind of service: start again when either changes.
   const chooseService = (next: Service | null) => {
-    setService(next)
+    setPickedService(next)
     setVehicleId('')
   }
   const chooseCustomer = (next: PickedCustomer | null) => {
@@ -118,7 +128,7 @@ function Wizard({ onAnother }: { onAnother: () => void }) {
 
   const created = createdId !== null
   const beforeDirty =
-    service !== null ||
+    (service !== null && service.id !== urlService?.id) ||
     mobile.trim() !== '' ||
     titleText !== null ||
     dueDate !== '' ||

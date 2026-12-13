@@ -18,14 +18,14 @@ export const PRIMARY_TABS: NavItem[] = [
   { to: '/', label: 'Home', icon: 'dashboard' },
   { to: '/customers', label: 'Customers', icon: 'customers' },
   { to: '/jobs', label: 'Jobs', icon: 'jobs' },
+  { to: '/departments', label: 'Departments', icon: 'services' },
   { to: '/documents', label: 'Documents', icon: 'documents' },
   { to: '/vehicles', label: 'Vehicles', icon: 'vehicle' },
   { to: '/receipts', label: 'Payments', icon: 'receipts' },
 ]
 
 /**
- * Everything else lives under "More". A later phase adds "Departments" here
- * (for admins) once that page exists; keep it next to the other admin items.
+ * Everything else lives under "More". Departments is a primary tab (for everyone).
  */
 export const MORE_ITEMS: NavItem[] = [
   { to: '/reminders', label: 'Reminders', icon: 'reminders' },

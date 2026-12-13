@@ -3,6 +3,7 @@ import { useMe } from '../auth/useAuth'
 import { api } from '../lib/api'
 import { formatMoney } from '../lib/format'
 import type { Service } from '../lib/types'
+import { Logo } from './Logo'
 import { Field } from './Field'
 import { ErrorNotice, Loading } from './Status'
 
@@ -18,8 +19,8 @@ export function ServicePicker({
 }) {
   const isAdmin = useMe().data?.role === 'admin'
   const services = useQuery({
-    queryKey: ['services', 'active'],
-    queryFn: () => api.get('/api/v1/services', { query: { active: true } }),
+    queryKey: ['services', 'active', 'popular'],
+    queryFn: () => api.get('/api/v1/services', { query: { active: true, sort: 'popular' } }),
     // A service added in another tab (the catalogue link) appears when this tab is shown again.
     staleTime: 0,
     refetchOnWindowFocus: true,
@@ -66,13 +67,12 @@ export function ServicePicker({
             <option value="">Choose a service</option>
             {grouped.map(([id, g]) => (
               <optgroup key={id} label={g.name}>
-                {g.items
-                  .sort((a, b) => a.sort_order - b.sort_order || a.name.localeCompare(b.name))
-                  .map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {s.name}
-                    </option>
-                  ))}
+                {/* The server sends the most used services first. */}
+                {g.items.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.name}
+                  </option>
+                ))}
               </optgroup>
             ))}
           </select>
@@ -88,12 +88,15 @@ export function ServicePicker({
       )}
       {value && (
         <div className="notice" aria-live="polite">
-          <p style={{ margin: 0 }}>
+          <p style={{ margin: 0, display: 'flex', alignItems: 'center', gap: 8 }}>
+            <Logo kind="service" id={value.id} version={value.logo_version} name={value.name} size="sm" />
+            <span>
             <strong>{value.name}</strong>:{' '}
             {value.fee_type === 'fixed' && value.default_service_fee
               ? `service fee ${formatMoney(value.default_service_fee)}`
               : 'service fee decided per job'}
             {value.requires_vehicle ? '. Needs a vehicle.' : '.'}
+            </span>
           </p>
           {value.description && <p style={{ margin: '4px 0 0' }}>{value.description}</p>}
           {requirements.data && (

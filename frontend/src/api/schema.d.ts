@@ -1102,6 +1102,25 @@ export interface paths {
         patch: operations["update_category_api_v1_service_categories__category_id__patch"];
         trace?: never;
     };
+    "/api/v1/service-categories/{category_id}/logo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Category Logo */
+        get: operations["get_category_logo_api_v1_service_categories__category_id__logo_get"];
+        /** Set Category Logo */
+        put: operations["set_category_logo_api_v1_service_categories__category_id__logo_put"];
+        post?: never;
+        /** Remove Category Logo */
+        delete: operations["remove_category_logo_api_v1_service_categories__category_id__logo_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/services": {
         parameters: {
             query?: never;
@@ -1171,6 +1190,25 @@ export interface paths {
         head?: never;
         /** Update Requirement */
         patch: operations["update_requirement_api_v1_services__service_id__document_requirements__requirement_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/services/{service_id}/logo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Service Logo */
+        get: operations["get_service_logo_api_v1_services__service_id__logo_get"];
+        /** Set Service Logo */
+        put: operations["set_service_logo_api_v1_services__service_id__logo_put"];
+        post?: never;
+        /** Remove Service Logo */
+        delete: operations["remove_service_logo_api_v1_services__service_id__logo_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/settings/birthday-greeting": {
@@ -1764,6 +1802,22 @@ export interface components {
              */
             file: string;
         };
+        /** Body_set_category_logo_api_v1_service_categories__category_id__logo_put */
+        Body_set_category_logo_api_v1_service_categories__category_id__logo_put: {
+            /**
+             * File
+             * @description PNG, JPEG or WebP image, up to 2 MB
+             */
+            file: string;
+        };
+        /** Body_set_service_logo_api_v1_services__service_id__logo_put */
+        Body_set_service_logo_api_v1_services__service_id__logo_put: {
+            /**
+             * File
+             * @description PNG, JPEG or WebP image, up to 2 MB
+             */
+            file: string;
+        };
         /** Body_upload_document_api_v1_customers__customer_id__documents_post */
         Body_upload_document_api_v1_customers__customer_id__documents_post: {
             /** Checklist Item Id */
@@ -1797,6 +1851,11 @@ export interface components {
             /** Answer */
             answer: string;
         };
+        /**
+         * CatalogueSort
+         * @enum {string}
+         */
+        CatalogueSort: "default" | "popular";
         /** CategoryCreate */
         CategoryCreate: {
             /** Code */
@@ -1810,6 +1869,8 @@ export interface components {
              * @default 0
              */
             sort_order: number;
+            /** @default departments */
+            tab: components["schemas"]["CategoryTab"];
         };
         /** CategoryRead */
         CategoryRead: {
@@ -1821,10 +1882,21 @@ export interface components {
             id: number;
             /** Is Active */
             is_active: boolean;
+            /**
+             * Logo Version
+             * @description Changes on every logo upload; null when there is no logo. Load the picture from .../logo?v=<logo_version>.
+             */
+            logo_version: number | null;
             /** Name */
             name: string;
+            /**
+             * Recent Job Count
+             * @description Sum over the category's services. Jobs created in the last 90 days, cancelled jobs not counted; centre-wide (not limited to the viewer's jobs).
+             */
+            recent_job_count: number;
             /** Sort Order */
             sort_order: number;
+            tab: components["schemas"]["CategoryTab"];
         };
         /** CategoryRef */
         CategoryRef: {
@@ -1834,7 +1906,14 @@ export interface components {
             id: number;
             /** Name */
             name: string;
+            tab: components["schemas"]["CategoryTab"];
         };
+        /**
+         * CategoryTab
+         * @description Which screen tab a category (department) appears on.
+         * @enum {string}
+         */
+        CategoryTab: "departments" | "rto_vahan" | "rto_sarthi";
         /** CategoryUpdate */
         CategoryUpdate: {
             /** Description */
@@ -1845,6 +1924,7 @@ export interface components {
             name?: string | null;
             /** Sort Order */
             sort_order?: number | null;
+            tab?: components["schemas"]["CategoryTab"] | null;
         };
         /**
          * ChallanStatus
@@ -3650,8 +3730,18 @@ export interface components {
             id: number;
             /** Is Active */
             is_active: boolean;
+            /**
+             * Logo Version
+             * @description Changes on every logo upload; null when there is no logo. Load the picture from .../logo?v=<logo_version>.
+             */
+            logo_version: number | null;
             /** Name */
             name: string;
+            /**
+             * Recent Job Count
+             * @description Jobs created in the last 90 days, cancelled jobs not counted; centre-wide (not limited to the viewer's jobs).
+             */
+            recent_job_count: number;
             /** Requires Vehicle */
             requires_vehicle: boolean;
             /** Sort Order */
@@ -8267,6 +8357,10 @@ export interface operations {
             query?: {
                 /** @description true: only active; false: only inactive */
                 active?: boolean | null;
+                /** @description Only categories (or services of categories) on this tab */
+                tab?: components["schemas"]["CategoryTab"] | null;
+                /** @description default: the admin's order. popular: most jobs in the last 90 days first (cancelled jobs not counted), then sort_order, name, id. */
+                sort?: components["schemas"]["CatalogueSort"];
             };
             header?: never;
             path?: never;
@@ -8443,12 +8537,222 @@ export interface operations {
             };
         };
     };
+    get_category_logo_api_v1_service_categories__category_id__logo_get: {
+        parameters: {
+            query?: {
+                /** @description logo_version; ignored by the server */
+                v?: number | null;
+            };
+            header?: {
+                "if-none-match"?: string | null;
+            };
+            path: {
+                category_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The logo (PNG) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/png": unknown;
+                };
+            };
+            /** @description Not modified (If-None-Match matched the ETag) */
+            304: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not signed in or session expired */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not allowed, or CSRF missing */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    set_category_logo_api_v1_service_categories__category_id__logo_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                category_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_set_category_logo_api_v1_service_categories__category_id__logo_put"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CategoryRead"];
+                };
+            };
+            /** @description Not signed in or session expired */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not allowed, or CSRF missing */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Changed at the same time */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description File too large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation error, or a business rule (e.g. the job is closed) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"] | components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    remove_category_logo_api_v1_service_categories__category_id__logo_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                category_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not signed in or session expired */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not allowed, or CSRF missing */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_services_api_v1_services_get: {
         parameters: {
             query?: {
                 /** @description true: only active; false: only inactive */
                 active?: boolean | null;
                 category_id?: number | null;
+                /** @description Only categories (or services of categories) on this tab */
+                tab?: components["schemas"]["CategoryTab"] | null;
+                /** @description default: the admin's order. popular: most jobs in the last 90 days first (cancelled jobs not counted), then sort_order, name, id. */
+                sort?: components["schemas"]["CatalogueSort"];
             };
             header?: never;
             path?: never;
@@ -8848,6 +9152,212 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["RequirementRead"];
                 };
+            };
+            /** @description Not signed in or session expired */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not allowed, or CSRF missing */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_service_logo_api_v1_services__service_id__logo_get: {
+        parameters: {
+            query?: {
+                /** @description logo_version; ignored by the server */
+                v?: number | null;
+            };
+            header?: {
+                "if-none-match"?: string | null;
+            };
+            path: {
+                service_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The logo (PNG) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/png": unknown;
+                };
+            };
+            /** @description Not modified (If-None-Match matched the ETag) */
+            304: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not signed in or session expired */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not allowed, or CSRF missing */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    set_service_logo_api_v1_services__service_id__logo_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                service_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_set_service_logo_api_v1_services__service_id__logo_put"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ServiceRead"];
+                };
+            };
+            /** @description Not signed in or session expired */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not allowed, or CSRF missing */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Changed at the same time */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description File too large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation error, or a business rule (e.g. the job is closed) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"] | components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    remove_service_logo_api_v1_services__service_id__logo_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                service_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Not signed in or session expired */
             401: {

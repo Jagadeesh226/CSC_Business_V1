@@ -153,3 +153,21 @@ td .wa-cell a, td a.btn-whatsapp { white-space: nowrap; }
 
 .filters-customers { grid-template-columns: minmax(16rem, 2fr) minmax(16rem, 1fr); }
 .filters-customers select { min-width: 16rem; }
+
+/* Departments: logos and cards */
+.logo { display: inline-grid; place-items: center; flex: none; border-radius: 50%; overflow: hidden; background: var(--color-border); color: var(--color-text-muted); font-weight: 700; line-height: 1; }
+.logo img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.logo-sm { width: 1.75rem; height: 1.75rem; font-size: var(--font-size-sm); }
+.logo-md { width: 3rem; height: 3rem; font-size: 1.1rem; }
+.logo-lg { width: 5rem; height: 5rem; font-size: 1.75rem; }
+.dept-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr)); gap: var(--space-3); margin: 0 0 var(--space-5); padding: 0; list-style: none; }
+.dept-card {
+  display: grid; justify-items: center; align-content: start; gap: var(--space-2); min-height: 11rem; padding: var(--space-4) var(--space-3); text-align: center;
+  color: inherit; text-decoration: none; background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--radius-lg); box-shadow: var(--shadow-card);
+}
+.dept-card:hover { border-color: var(--color-primary); }
+.dept-card .dept-name { font-weight: 700; overflow-wrap: anywhere; }
+.dept-card .dept-meta { color: var(--color-text-muted); font-size: var(--font-size-sm); }
+.dept-head { display: flex; align-items: center; gap: var(--space-3); margin-bottom: var(--space-4); }
+.dept-head h1 { margin: 0; }
+.logo-picker { display: flex; align-items: center; gap: var(--space-3); flex-wrap: wrap; margin-bottom: var(--space-4); }

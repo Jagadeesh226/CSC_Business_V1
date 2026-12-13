@@ -6,6 +6,8 @@ import { ChangePasswordPage } from './pages/ChangePasswordPage'
 import { DashboardPage } from './pages/DashboardPage'
 import { CustomersPage } from './pages/CustomersPage'
 import { CustomerDetailPage } from './pages/CustomerDetailPage'
+import { DepartmentsPage } from './pages/DepartmentsPage'
+import { DepartmentPage } from './pages/DepartmentPage'
 import { DocumentsPage } from './pages/DocumentsPage'
 import { DocumentReviewPage } from './pages/DocumentReviewPage'
 import { JobsPage } from './pages/JobsPage'
@@ -40,6 +42,8 @@ export function AppRoutes() {
             <Route index element={<DashboardPage />} />
             <Route path="customers" element={<CustomersPage />} />
             <Route path="customers/:id" element={<CustomerDetailPage />} />
+            <Route path="departments" element={<DepartmentsPage />} />
+            <Route path="departments/:id" element={<DepartmentPage />} />
             <Route path="documents" element={<DocumentsPage />} />
             <Route path="documents/:id" element={<DocumentReviewPage />} />
             <Route path="jobs" element={<JobsPage />} />
