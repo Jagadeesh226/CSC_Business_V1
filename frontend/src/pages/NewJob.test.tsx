@@ -676,6 +676,19 @@ describe('unsaved-changes dialog', () => {
     expect(await screen.findByLabelText('Service')).toBeTruthy()
   })
 
+  it('drops service_id from the address when starting another job, so the service is not kept', async () => {
+    const { routes } = wizardRoutes()
+    stubFetch({ ...routes, 'GET /api/v1/services/3': service })
+    const { router } = renderApp('/jobs/new?service_id=3')
+    const select = (await screen.findByLabelText('Service')) as HTMLSelectElement
+    await waitFor(() => expect(select.value).toBe('3'))
+    await fillAndCreate()
+    await user.click(await screen.findByRole('button', { name: 'Create another job' }))
+    const fresh = (await screen.findByLabelText('Service')) as HTMLSelectElement
+    expect(router.state.location.search).toBe('')
+    expect(fresh.value).toBe('')
+  })
+
   it('starts fresh at once when nothing is pending', async () => {
     const { routes } = wizardRoutes()
     stubFetch(routes)

@@ -32,7 +32,7 @@ describe('top navigation', () => {
     renderApp('/')
     const nav = await screen.findByRole('navigation', { name: 'Main' })
     expect(within(nav).getAllByRole('link').map((l) => l.textContent)).toEqual([
-      'Home', 'Customers', 'Jobs', 'Documents', 'Vehicles', 'Payments', 'New Job',
+      'Home', 'Customers', 'Jobs', 'Departments', 'Documents', 'Vehicles', 'Payments', 'New Job',
     ])
     for (const link of within(nav).getAllByRole('link')) {
       const icon = link.querySelector('svg')
