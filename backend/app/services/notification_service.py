@@ -4,7 +4,6 @@ needs them.
 - ``job_assigned``: someone else assigned you to a job.
 - ``ocr_failed``: OCR could not read a document: told to the uploader if
   they can still check it, otherwise to the people on its open jobs.
-- ``lookup_captcha``: the vehicle lookup you started waits for a CAPTCHA.
 - ``follow_up_due``: a pending job of yours has reached its follow-up time
   (client Phase 4); one per job and follow-up time.
 - ``task_failed`` (admins): background tasks of a type failed for good for
@@ -14,7 +13,7 @@ needs them.
 
 Each is created in the caller's transaction (never committed here), at
 most once per person and event (``event_key``). When the work no longer
-needs the person (unassigned, job closed, document reviewed, lookup over)
+needs the person (unassigned, job closed, document reviewed)
 the notification is settled: marked read, never deleted.
 
 Messages hold what staff already see in the app (names, job numbers,
@@ -43,7 +42,6 @@ from app.schemas.job import FINAL_STATUSES
 WORK_KINDS = (
     "job_assigned",
     "ocr_failed",
-    "lookup_captcha",
     "task_failed",
     "export_ready",
     "export_failed",
@@ -52,8 +50,6 @@ WORK_KINDS = (
 
 TASK_LABELS = {
     "document_ocr": "document reading (OCR)",
-    "vehicle_expiry_lookup": "vehicle lookup",
-    "vehicle_mobile_lookup": "mobile number lookup",
     "report_export": "Excel export",
     "document_read_ocr": "new-customer document reading (OCR)",
 }
@@ -74,7 +70,7 @@ def _insert(db: Session, user_id: int, kind: str, key: str, **values) -> None:
 
 def settle(db: Session, *, kinds: tuple[str, ...], user_id: int | None = None, **about):
     """Mark matching unread notifications read: the work no longer needs
-    them. ``about``: job_id, document_id or vehicle_lookup_id."""
+    them. ``about``: job_id or document_id."""
     conditions = [Notification.kind.in_(kinds), Notification.read_at.is_(None)]
     if user_id is not None:
         conditions.append(Notification.user_id == user_id)
@@ -262,32 +258,6 @@ def ocr_failed(
 def document_handled(db: Session, document_id: int) -> None:
     """Reviewed, replaced or archived: the OCR failure needs nobody now."""
     settle(db, kinds=("ocr_failed",), document_id=document_id)
-
-
-# ---------- vehicle lookups ----------
-
-
-def lookup_captcha(db: Session, lookup, registration_number: str) -> None:
-    """Once per lookup: later rounds follow a wrong answer the person has
-    just typed, so they are already looking."""
-    user = _active(db, lookup.requested_by)
-    if user is None:
-        return
-    _insert(
-        db,
-        user.id,
-        "lookup_captcha",
-        f"lookup_captcha:{lookup.id}",
-        vehicle_lookup_id=lookup.id,
-        title=f"Type the CAPTCHA for {registration_number}",
-        body=(
-            "The vehicle lookup is waiting for you. The CAPTCHA expires in 5 minutes."
-        ),
-    )
-
-
-def lookup_over(db: Session, lookup_id: int) -> None:
-    settle(db, kinds=("lookup_captcha",), vehicle_lookup_id=lookup_id)
 
 
 # ---------- background tasks (admins) ----------

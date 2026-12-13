@@ -64,6 +64,8 @@ def type_code(db: Session, document: Document) -> str | None:
         return None
     if doc_type.vehicle_role == "registration_certificate":
         return "RC"  # whatever the owner named the type's code
+    if doc_type.vehicle_role == "vehicle_status_screenshot":
+        return "VEHICLE_STATUS_SCREENSHOT"
     return doc_type.code
 
 
@@ -72,8 +74,9 @@ def wants_ocr(db: Session, document: Document) -> bool:
         return False
     doc_type = db.get(DocumentType, document.document_type_id)
     if doc_type.vehicle_role is not None:
-        # Registration certificates are always read: the reading fills the
-        # vehicle, checked in the vehicle readings queue.
+        # Registration certificates and vehicle status screenshots are
+        # always read: the reading fills or proposes the vehicle's details,
+        # checked in the vehicle readings queue.
         return True
     # A document that needs no check (owner decisions, 7 Dec 2026: decided
     # by the frozen values of the jobs using it, see
@@ -82,6 +85,15 @@ def wants_ocr(db: Session, document: Document) -> bool:
     # alone cannot decide, because an old job may have frozen "no check"
     # while the type has since gained OCR fields (review S-3).
     return document_repository.needs_check_for(db, [document.id])[document.id]
+
+
+def _read_status(db: Session, document: Document) -> str:
+    """After reading: 'needs_review', or 'uploaded' for a document that
+    needs no check (a vehicle status screenshot: its values are checked in
+    the vehicle reading instead), like any other no-check document."""
+    if document_repository.needs_check_for(db, [document.id])[document.id]:
+        return "needs_review"
+    return "uploaded"
 
 
 def _is_current(document: Document | None, version: int) -> bool:
@@ -175,19 +187,22 @@ def run_document_ocr(db: Session, info: TaskInfo) -> dict:
     )
     result.failure_reason = None
     db.add(result)
-    document.status = "needs_review"
+    document.status = _read_status(db, document)
 
     doc_type = db.get(DocumentType, document.document_type_id)
-    if (
-        doc_type is not None
-        and doc_type.vehicle_role == "registration_certificate"
-        and not only_cancelled
-    ):
-        # Phase 4.1: create or fill the customer's vehicle from this RC.
+    if doc_type is not None and doc_type.vehicle_role and not only_cancelled:
+        # Phase 4.1: create or fill the customer's vehicle from this RC; a
+        # vehicle status screenshot only proposes (client Phase 5).
         from app.services import vehicle_intake
 
         vehicle_intake.process(
-            db, document, version, values, confidences, stored.uploaded_by
+            db,
+            document,
+            version,
+            values,
+            confidences,
+            stored.uploaded_by,
+            kind=doc_type.vehicle_role,
         )
 
     missing = sorted(k for k, c in confidences.items() if c is None)
@@ -236,7 +251,7 @@ def send_to_manual_review(
     result.confidences = result.confidences or {}
     result.failure_reason = reason[:500]
     db.add(result)
-    document.status = "needs_review"
+    document.status = _read_status(db, document)
     audit_service.record(
         db,
         action="document_ocr_failed",

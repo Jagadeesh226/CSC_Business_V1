@@ -48,11 +48,6 @@ CATEGORY_LABELS = {
     "commercial": "Commercial",
     "other": "Other",
 }
-CHALLAN_LABELS = {
-    "unknown": "Not checked",
-    "none": "None pending",
-    "pending": "Pending",
-}
 
 
 def safe_text(value: object) -> object:
@@ -239,7 +234,7 @@ def build_vehicles(
     ]
     for label in EXPIRY_LABELS.values():
         headers += [f"{label} valid until", f"{label} days left"]
-    headers += ["Challan status", "Active"]
+    headers += ["Active"]
     if include_whatsapp:
         headers.append("WhatsApp")
     _header(ws, headers)
@@ -263,10 +258,7 @@ def build_vehicles(
             e = current.get(kind)
             until = e.valid_until if e is not None else None
             values += [until, (until - today).days if until else None]
-        values += [
-            CHALLAN_LABELS.get(vehicle.challan_status, vehicle.challan_status),
-            "Yes" if vehicle.is_active else "No",
-        ]
+        values.append("Yes" if vehicle.is_active else "No")
         cells = [_cell(ws, value) for value in values]
         if include_whatsapp:
             message = _message(vehicle, customer, expiries[vehicle.id], today, window)

@@ -680,6 +680,21 @@ _OWNER = _label_regex(
 _CHASSIS = _label_regex("Chassis No", "Chassis Number", "Chassis", "Ch No", "VIN")
 _ENGINE = _label_regex("Engine No", "Engine Number", "Engine", "Motor No", "Eng No")
 _CLASS = _label_regex("Vehicle Class", "Class of Vehicle", "Veh Class", "Body Type")
+_FUEL = _label_regex("Fuel Type", "Fuel Used", "Type of Fuel", "Fuel")
+_REG_DATE = _label_regex(
+    "Date of Registration",
+    "Registration Date",
+    "Regn Date",
+    "Regn. Date",
+    "Reg Date",
+    "Date of Regn",
+    "Reg. Date",
+)
+_FUEL_WORDS = re.compile(
+    r"(?i)\b(PETROL/CNG|PETROL/LPG|PETROL/HYBRID|DIESEL/HYBRID|PETROL|DIESEL|"
+    r"CNG|LPG|LNG|ELECTRIC\(BOV\)|ELECTRIC|EV|HYBRID|BATTERY|ETHANOL|HYDROGEN)"
+    r"(?![A-Za-z])"
+)
 
 
 def read_rc(lines, specs, qr) -> dict[str, Found]:
@@ -699,6 +714,18 @@ def read_rc(lines, specs, qr) -> dict[str, Found]:
         elif key == "vehicle_class":
             found = after_label(lines, _CLASS)
             out[key] = uncertain(found[0], found[1]) if found else NOT_FOUND
+        elif key == "fuel_type":
+            # A fuel word after the label; never checked, so always flagged.
+            found = after_label(
+                lines, _FUEL, accept=lambda s: _FUEL_WORDS.search(s) is not None
+            )
+            out[key] = (
+                uncertain(_FUEL_WORDS.search(found[0]).group(0).upper(), found[1])
+                if found
+                else NOT_FOUND
+            )
+        elif key == "registration_date":
+            out[key] = date_after(lines, _REG_DATE)
         elif key in ("valid_until", "fitness_valid_until", "registration_valid_until"):
             found = date_after(lines, _VALID, latest=True)
             out[key] = found if found != NOT_FOUND else generic(lines, key, label)
@@ -866,6 +893,10 @@ READERS = {
 }
 
 
+# The vehicle status screenshot's code (``ocr_handler.type_code`` gives it
+# for any document type with that vehicle role).
+VEHICLE_STATUS = "VEHICLE_STATUS_SCREENSHOT"
+
 # Document type codes are set by the owner in the catalogue; these common
 # spellings are read as the trial codes above.
 ALIASES = {
@@ -928,6 +959,13 @@ def read_fields(
     qr=None,
 ) -> dict[str, Found]:
     """``specs``: (key, label) pairs. ``lines`` must be in reading order."""
-    reader = READERS.get(canonical_type(type_code) or "", read_generic)
+    code = canonical_type(type_code) or ""
+    if code == VEHICLE_STATUS:
+        # A layout reader of its own (label left, value right).
+        from app.services.integration.vehicle_status_reader import (
+            read_vehicle_status as reader,
+        )
+    else:
+        reader = READERS.get(code, read_generic)
     found = reader(lines, specs, qr)
     return {key: found.get(key, NOT_FOUND) for key, _ in specs}

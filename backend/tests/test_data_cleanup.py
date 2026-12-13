@@ -19,7 +19,6 @@ from app.models import (
     OcrResult,
     UserSession,
     Vehicle,
-    VehicleLookup,
 )
 from app.repositories.readiness_repository import business_today
 from app.services import cleanup_service
@@ -170,55 +169,6 @@ def test_ended_sessions_go(db_session, employee_user):
         assert alive(db_session, UserSession, kept.id)
 
 
-def test_captcha_leftovers_are_cleared_on_finished_lookups(db_session, make_customer):
-    customer = make_customer()
-    vehicle = Vehicle(
-        customer_id=customer.id,
-        registration_number="GA 07 AB 1234",
-        registration_key="GA07AB1234",
-        category="private_four_wheeler",
-    )
-    db_session.add(vehicle)
-    db_session.flush()
-    finished = VehicleLookup(
-        vehicle_id=vehicle.id,
-        status="completed",
-        captcha_png=b"png",
-        state_sealed=b"state",
-        captcha_answer_sealed=b"answer",
-    )
-    db_session.add(finished)
-    db_session.flush()
-    others = [
-        VehicleLookup(
-            vehicle_id=vehicle.id,
-            status=status,
-            captcha_png=b"png",
-            state_sealed=b"state",
-            captcha_answer_sealed=b"answer",
-        )
-        for status in ("failed", "expired")
-    ]
-    db_session.add_all(others)
-    waiting = VehicleLookup(
-        vehicle_id=vehicle.id, status="waiting_for_captcha", captcha_png=b"png"
-    )
-    db_session.add(waiting)
-    db_session.flush()
-    run(db_session)
-    db_session.refresh(finished)
-    db_session.refresh(waiting)
-    assert (
-        finished.captcha_png,
-        finished.state_sealed,
-        finished.captcha_answer_sealed,
-    ) == (None, None, None)
-    for other in others:
-        db_session.refresh(other)
-        assert (other.captcha_png, other.state_sealed) == (None, None)
-    assert waiting.captcha_png == b"png"  # someone is about to answer it
-
-
 def test_old_daily_markers_go(db_session):
     today = business_today(db_session)
     old = DailyRun(name="vehicle_expiry_check", business_date=today - timedelta(181))
@@ -264,7 +214,6 @@ def test_once_a_day_and_audited_with_counts(db_session, employee_user):
         "user_sessions": 0,
         "daily_runs": 0,
         "login_failures": 0,
-        "lookup_leftovers_cleared": 0,
         "finished": True,
     }
     assert db_session.scalar(

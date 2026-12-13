@@ -30,6 +30,7 @@ from app.repositories.document_repository import users_by_id
 from app.repositories.readiness_repository import business_today
 from app.schemas.job import AssigneeRef
 from app.schemas.vehicle import (
+    DETAIL_FIELDS,
     ExpiryHistoryResponse,
     ExpiryRead,
     ExpirySet,
@@ -162,8 +163,13 @@ def _reads(
                 else None,
                 contact_phone=vehicle.contact_phone,
                 contact_phone_source=vehicle.contact_phone_source,
-                challan_status=vehicle.challan_status,
-                challan_checked_at=vehicle.challan_checked_at,
+                vehicle_class=vehicle.vehicle_class,
+                fuel_type=vehicle.fuel_type,
+                registration_date=vehicle.registration_date,
+                registering_authority=vehicle.registering_authority,
+                emission_norm=vehicle.emission_norm,
+                hypothecated=vehicle.hypothecated,
+                vehicle_status=vehicle.vehicle_status,
                 is_active=vehicle.is_active,
                 created_at=vehicle.created_at,
                 updated_at=vehicle.updated_at,
@@ -272,6 +278,7 @@ def create_vehicle(db: Session, data: VehicleCreate, actor: User) -> VehicleRead
                 registration_key=key,
                 category=data.category.value,
                 owner_name=data.owner_name,
+                **{field: getattr(data, field) for field in DETAIL_FIELDS},
                 assigned_to=data.assigned_to if admin else actor.id,
                 contact_phone=data.contact_phone,
                 contact_phone_source=ValueSource.MANUAL.value
@@ -352,7 +359,7 @@ def update_vehicle(
         }
         vehicle.assigned_to = changes["assigned_to"]
         changed.append("assigned_to")
-    for field in ("category", "owner_name", "is_active"):
+    for field in ("category", "owner_name", "is_active", *DETAIL_FIELDS):
         if field in changes:
             value = changes[field]
             value = value.value if hasattr(value, "value") else value

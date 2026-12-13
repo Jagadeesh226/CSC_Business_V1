@@ -7,7 +7,7 @@ import pytest
 from flow_helpers import API, Counter, aadhaar_scan, ok, run_worker, setup_catalogue
 from sqlalchemy import select
 
-from app.models import BackgroundTask, Notification, VehicleLookup
+from app.models import BackgroundTask, Notification
 from app.services import notification_service
 
 
@@ -181,92 +181,6 @@ def test_notifications_hold_no_document_contents(desk, db_session):
     run_worker(db_session, expect=1)
     text_ = desk.c.get(f"{API}/notifications").text
     assert "1234 5678 9012" not in text_ and "FAKEOCR" not in text_
-
-
-# ---------- vehicle lookups ----------
-
-
-@pytest.fixture
-def lookup_worker():
-    from app.workers import registry
-
-    saved = (dict(registry._REGISTRY), list(registry._MAINTENANCE))
-    from app.workers import lookup_handler
-
-    registry.register(
-        lookup_handler.TASK_TYPE,
-        lookup_handler.run_vehicle_lookup,
-        on_final_failure=lookup_handler.on_lookup_failed,
-    )
-    registry.register_maintenance(lookup_handler.expire_unanswered)
-    yield
-    registry._REGISTRY.clear()
-    registry._REGISTRY.update(saved[0])
-    registry._MAINTENANCE[:] = saved[1]
-
-
-def vehicle_lookup(desk, registration):
-    customer = desk.new_customer("Ravi Kumar", "9876543210")["customer"]
-    vehicle = ok(
-        desk.c.post(
-            f"{API}/vehicles",
-            json={
-                "customer_id": customer["id"],
-                "registration_number": registration,
-                "category": "private_four_wheeler",
-            },
-        ),
-        201,
-    )
-    return ok(desk.c.post(f"{API}/vehicles/{vehicle['id']}/lookups"), 202)
-
-
-def test_a_captcha_waits_for_the_person_who_asked(
-    lookup_worker, client, desk, db_session
-):
-    started = vehicle_lookup(desk, "GA 07 CAP 321")
-    run_worker(db_session, expect=1)
-    [note] = notes(desk.c, "lookup_captcha")
-    assert note["vehicle_lookup_id"] == started["id"]
-    assert note["title"] == "Type the CAPTCHA for GA 07 CAP 321"
-    assert notes(client, "lookup_captcha") == []
-
-    url = f"{API}/vehicle-lookups/{started['id']}/captcha"
-    # Answering settles it; a wrong answer's next CAPTCHA adds nothing,
-    # the person is at the screen.
-    ok(desk.c.post(url, json={"answer": "WXYZ"}), 202)
-    assert unread_of(desk.c) == 0
-    run_worker(db_session, expect=1)
-    assert len(notes(desk.c, "lookup_captcha")) == 1
-    assert unread_of(desk.c) == 0
-    ok(desk.c.post(url, json={"answer": "ABCD"}), 202)
-    run_worker(db_session, expect=1)
-    assert notes(desk.c, "lookup_captcha")[0]["read_at"] is not None
-
-
-def test_an_expired_captcha_settles(lookup_worker, desk, db_session):
-    started = vehicle_lookup(desk, "GA 07 CAP 322")
-    run_worker(db_session, expect=1)
-    assert unread_of(desk.c) == 1
-    row = db_session.get(VehicleLookup, started["id"])
-    row.captcha_expires_at = row.created_at - timedelta(minutes=1)
-    db_session.flush()
-    run_worker(db_session, expect=0)  # maintenance expires it
-    assert db_session.get(VehicleLookup, started["id"]).status == "expired"
-    assert unread_of(desk.c) == 0
-
-
-def test_a_failed_lookup_settles(lookup_worker, desk, db_session):
-    started = vehicle_lookup(desk, "GA 07 CAP 323")
-    run_worker(db_session, expect=1)
-    url = f"{API}/vehicle-lookups/{started['id']}/captcha"
-    from app.workers.lookup_handler import MAX_ROUNDS
-
-    for _ in range(MAX_ROUNDS - 1):
-        ok(desk.c.post(url, json={"answer": "WRONG"}), 202)
-        run_worker(db_session, expect=1)
-    assert db_session.get(VehicleLookup, started["id"]).status == "failed"
-    assert unread_of(desk.c) == 0
 
 
 # ---------- background tasks (admins) ----------
@@ -545,18 +459,3 @@ def test_reviewing_or_archiving_settles_a_failed_reading(client, desk, db_sessio
         )
     )
     assert notes(desk.c, "ocr_failed", unread=True) == []
-
-
-def test_an_inactive_requester_is_not_told_about_a_captcha(
-    lookup_worker, client, desk, priya, db_session
-):
-    vehicle_lookup(desk, "GA 07 CAP 324")
-    priya.is_active = False
-    db_session.flush()
-    run_worker(db_session, expect=1)
-    assert (
-        db_session.scalar(
-            select(Notification).where(Notification.kind == "lookup_captcha")
-        )
-        is None
-    )

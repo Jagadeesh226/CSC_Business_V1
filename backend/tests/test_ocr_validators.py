@@ -639,16 +639,22 @@ def test_misread_registration_cannot_create_a_vehicle():
         "owner_name": "low_confidence",
         "chassis_number": "low_confidence",
         "engine_number": "low_confidence",
+        # Client Phase 5: the class is offered too (free text: a person).
+        "vehicle_class": "low_confidence",
     }
 
     # Clear reading: registration and chassis (format-checked) apply on
-    # their own; owner name and engine number still wait for a person.
+    # their own; owner name, engine number and class still wait for a person.
     found = read_fields("RC", lines(*texts, confidence=0.97), specs)
     values = {k: v for k, (v, _) in found.items()}
     confidences = {k: c for k, (_, c) in found.items()}
     clean, checks = vehicle_intake.assess(values, confidences)
     assert set(clean) == {"registration_number", "chassis_number"}
-    assert {c["key"] for c in checks} == {"owner_name", "engine_number"}
+    assert {c["key"] for c in checks} == {
+        "owner_name",
+        "engine_number",
+        "vehicle_class",
+    }
 
 
 # ---------- labels, addresses, type codes ----------

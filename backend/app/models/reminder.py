@@ -41,7 +41,8 @@ class VehicleReminder(Base):
             name="ck_vehicle_reminders_status",
         ),
         CheckConstraint(
-            "expiry_type IN ('insurance', 'pucc', 'fitness', 'tax', 'permit')",
+            "expiry_type IN ('insurance', 'pucc', 'fitness', 'tax', 'permit', "
+            "'national_permit')",
             name="ck_vehicle_reminders_type",
         ),
         Index(
@@ -73,7 +74,6 @@ NOTIFICATION_KINDS = (
     # Phase 5.1: work that needs this person.
     "job_assigned",
     "ocr_failed",
-    "lookup_captcha",
     "task_failed",
     # Phase 5.2: background exports.
     "export_ready",
@@ -98,7 +98,7 @@ class Notification(Base):
         UniqueConstraint("user_id", "event_key", name="uq_notifications_event"),
         CheckConstraint(
             "kind IN ('vehicle_expiry', 'job_assigned', 'ocr_failed', "
-            "'lookup_captcha', 'task_failed', 'export_ready', 'export_failed', "
+            "'task_failed', 'export_ready', 'export_failed', "
             "'birthdays', 'follow_up_due')",
             name="ck_notifications_kind",
         ),
@@ -125,14 +125,6 @@ class Notification(Base):
     )
     document_id: Mapped[int | None] = mapped_column(
         ForeignKey("documents.id", name="fk_notifications_document"), index=True
-    )
-    vehicle_lookup_id: Mapped[int | None] = mapped_column(
-        ForeignKey(
-            "vehicle_lookups.id",
-            name="fk_notifications_vehicle_lookup",
-            ondelete="SET NULL",
-        ),
-        index=True,
     )
     report_export_id: Mapped[int | None] = mapped_column(
         ForeignKey(
