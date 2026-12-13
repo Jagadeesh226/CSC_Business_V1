@@ -125,7 +125,7 @@ test('employee takes a job from customer to paid receipt, admin audits it, emplo
 
   await test.step('the employee writes a remark and ends the service; the job shows Completed in green', async () => {
     await page.goto(jobPath)
-    await page.getByLabel('Remark').fill('Customer collected the card.')
+    await page.getByRole('textbox', { name: /^Remark/ }).fill('Customer collected the card.')
     await page.getByRole('button', { name: 'End service' }).click()
     await expect(page.getByRole('status').filter({ hasText: 'Update saved.' })).toBeVisible()
     await expect(page.locator('.job-head .badge-success')).toHaveText('Completed')
