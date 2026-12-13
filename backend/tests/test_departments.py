@@ -314,8 +314,9 @@ def _png_claiming(width: int, height: int) -> bytes:
         _png_claiming(60_000, 60_000),  # beyond Pillow's own bomb limit
         _png_claiming(20_000, 10),  # one side too long
         _png_claiming(6_000, 6_000),  # 36 million pixels
+        _png_claiming(4_001, 4_000),  # just over 16 million pixels
     ],
-    ids=["bomb-header", "too-wide", "too-many-pixels"],
+    ids=["bomb-header", "too-wide", "too-many-pixels", "just-over-16-mp"],
 )
 def test_huge_dimensions_are_refused(client, category, data):
     response = put_logo(client, f"{CATEGORIES}/{category['id']}/logo", data)
@@ -330,6 +331,80 @@ def test_real_decompression_bomb_is_refused(client, category):
     response = put_logo(client, f"{CATEGORIES}/{category['id']}/logo", data)
     assert response.status_code == 422
     assert "too large" in response.json()["detail"]
+
+
+def _stored(client, url):
+    return Image.open(io.BytesIO(client.get(url).content))
+
+
+def _close(pixel, expected, tolerance=12):
+    return all(abs(a - b) <= tolerance for a, b in zip(pixel, expected, strict=True))
+
+
+def test_16_bit_greyscale_is_scaled_not_clipped(client, service):
+    """Review N-1: a mid-grey 16-bit PNG stays mid-grey."""
+    out = io.BytesIO()
+    Image.new("I;16", (64, 64), 30000).save(out, format="PNG")
+    url = f"{SERVICES}/{service['id']}/logo"
+    assert put_logo(client, url, out.getvalue()).status_code == 200
+    assert _close(_stored(client, url).getpixel((10, 10)), (117, 117, 117), 2)
+
+
+@pytest.mark.parametrize("fmt", ["WEBP", "PNG"], ids=["animated-webp", "apng"])
+def test_animated_images_keep_the_first_frame(client, service, fmt):
+    frames = [Image.new("RGB", (64, 64), c) for c in ((255, 0, 0), (0, 0, 255))]
+    out = io.BytesIO()
+    extra = {"lossless": True} if fmt == "WEBP" else {}
+    frames[0].save(
+        out, format=fmt, save_all=True, append_images=frames[1:], duration=100, **extra
+    )
+    data = out.getvalue()
+    assert getattr(Image.open(io.BytesIO(data)), "n_frames", 1) == 2
+    url = f"{SERVICES}/{service['id']}/logo"
+    assert put_logo(client, url, data).status_code == 200
+    stored = _stored(client, url)
+    assert getattr(stored, "n_frames", 1) == 1
+    assert _close(stored.convert("RGB").getpixel((10, 10)), (255, 0, 0))
+
+
+def test_cmyk_jpeg_is_converted(client, service):
+    data = image_bytes("JPEG", mode="CMYK", color=(0, 255, 255, 0))  # red
+    url = f"{SERVICES}/{service['id']}/logo"
+    assert put_logo(client, url, data, "logo.jpg", "image/jpeg").status_code == 200
+    stored = _stored(client, url)
+    assert stored.mode == "RGB"
+    assert _close(stored.getpixel((10, 10)), (255, 0, 0), 30)
+
+
+def test_palette_png_keeps_transparency(client, service):
+    picture = Image.new("P", (64, 64), 0)
+    picture.putpalette([0, 0, 0, 255, 0, 0] + [0] * 762)
+    for x in range(32, 64):
+        for y in range(64):
+            picture.putpixel((x, y), 1)
+    out = io.BytesIO()
+    picture.save(out, format="PNG", transparency=0)
+    url = f"{SERVICES}/{service['id']}/logo"
+    assert put_logo(client, url, out.getvalue()).status_code == 200
+    stored = _stored(client, url)
+    assert stored.mode == "RGBA"
+    assert stored.getpixel((5, 5))[3] == 0  # transparent half
+    assert stored.getpixel((60, 5)) == (255, 0, 0, 255)
+
+
+@pytest.mark.parametrize(
+    ("fmt", "filename"), [("PNG", "logo.png"), ("JPEG", "logo.jpg")]
+)
+def test_truncated_files_are_refused(client, service, fmt, filename):
+    out = io.BytesIO()
+    # Noise does not compress, so half the file cuts into the pixel data.
+    Image.effect_noise((128, 128), 64).convert("RGB").save(out, format=fmt)
+    data = out.getvalue()
+    response = put_logo(
+        client, f"{SERVICES}/{service['id']}/logo", data[: len(data) // 2]
+    )
+    assert response.status_code == 422, response.text
+    assert response.json()["detail"] == "The image could not be read."
 
 
 def test_metadata_is_stripped(client, service):
@@ -562,8 +637,15 @@ def test_counts_are_centre_wide(client, make_user, make_client, usage):
     assert counts(stranger, CATEGORIES) == {"Revenue": 4, "Transport": 2}
 
 
-def test_inactive_services_still_count_for_their_category(client, usage):
+def test_only_active_services_count_for_their_category(client, usage):
+    """Owner decision (review N-3): a service no longer offered does not
+    lift its department."""
     income = usage["services"]["income"]
     client.patch(f"{SERVICES}/{income['id']}", json={"is_active": False})
-    assert counts(client, CATEGORIES)["Revenue"] == 4
+    assert counts(client, CATEGORIES) == {"Revenue": 1, "Transport": 2}
+    assert names(client, CATEGORIES, sort="popular") == ["Transport", "Revenue"]
+    # The service itself still shows its own number.
+    assert counts(client, SERVICES)["Income Certificate"] == 3
     assert "Income Certificate" not in names(client, SERVICES, active=True)
+    client.patch(f"{SERVICES}/{income['id']}", json={"is_active": True})
+    assert counts(client, CATEGORIES)["Revenue"] == 4

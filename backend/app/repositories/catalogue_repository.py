@@ -59,7 +59,10 @@ def service_job_counts() -> Subquery:
 
 
 def category_job_counts() -> Subquery:
-    """Per category: the sum of its services' recent job counts."""
+    """Per category: the sum of its ACTIVE services' recent job counts.
+
+    Owner decision (13 Dec 2026, review N-3): a service no longer offered
+    does not lift its department in "most used first"."""
     per_service = service_job_counts()
     return (
         select(
@@ -67,6 +70,7 @@ def category_job_counts() -> Subquery:
             func.sum(per_service.c.n).label("n"),
         )
         .join(per_service, per_service.c.service_id == Service.id)
+        .where(Service.is_active.is_(True))
         .group_by(Service.category_id)
         .subquery("category_jobs")
     )

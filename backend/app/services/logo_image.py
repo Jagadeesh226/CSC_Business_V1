@@ -12,7 +12,6 @@ GPS, text chunks, ICC profiles, comments).
 import hashlib
 import io
 import threading
-import warnings
 from dataclasses import dataclass
 
 from PIL import Image, ImageOps
@@ -22,7 +21,9 @@ from app.services.file_validation import FileTooLargeError
 
 MAX_LOGO_BYTES = 2 * 1024 * 1024  # 2 MB
 MAX_LOGO_SIDE = 10_000  # px, either side
-MAX_LOGO_PIXELS = 25_000_000  # e.g. a 5000 x 5000 picture
+# 16 million pixels (e.g. 4000 x 4000) is far more than a logo needs and
+# bounds decode memory (about 64 MB a picture) on a small server.
+MAX_LOGO_PIXELS = 16_000_000
 LOGO_SIZE = 256  # px, longer side of the stored thumbnail
 LOGO_CONTENT_TYPE = "image/png"
 TOO_LARGE = "Logos can be at most 2 MB."
@@ -60,6 +61,14 @@ def _has_alpha(image: Image.Image) -> bool:
     )
 
 
+def _to_8_bit(image: Image.Image) -> Image.Image:
+    """16-bit greyscale (PNG) to 8-bit, scaling instead of clipping:
+    convert("RGB") would turn every value above 255 white (review N-1)."""
+    if image.mode.startswith("I;16") or image.mode == "I":
+        return image.convert("I").point(lambda v: v * (1 / 256)).convert("L")
+    return image
+
+
 def normalise_logo(data: bytes) -> Logo:
     if len(data) > MAX_LOGO_BYTES:
         raise FileTooLargeError(TOO_LARGE)
@@ -69,10 +78,11 @@ def normalise_logo(data: bytes) -> Logo:
     if image_format is None:
         raise BusinessRuleError("Only PNG, JPEG and WebP images are accepted.")
     try:
-        with _DECODE_SLOTS, warnings.catch_warnings():
-            # Pillow's own bomb check warns below its hard limit; treat the
-            # warning as an error too (our limit below is lower anyway).
-            warnings.simplefilter("error", Image.DecompressionBombWarning)
+        # No warnings filter here: warnings.catch_warnings is not thread-safe
+        # (review S-1). Pillow raises DecompressionBombError for headers far
+        # beyond its limit; anything smaller is refused by our own, lower
+        # pixel limit below before any pixels are decoded.
+        with _DECODE_SLOTS:
             image = Image.open(io.BytesIO(data), formats=[image_format])
             width, height = image.size
             if (
@@ -90,6 +100,7 @@ def normalise_logo(data: bytes) -> Logo:
             # Turn the picture upright as the camera recorded, before the
             # EXIF that says so is dropped.
             image = ImageOps.exif_transpose(image)
+            image = _to_8_bit(image)
             mode = "RGBA" if _has_alpha(image) else "RGB"
             image = image.convert(mode)
             image.thumbnail((LOGO_SIZE, LOGO_SIZE), Image.Resampling.LANCZOS)
@@ -99,7 +110,7 @@ def normalise_logo(data: bytes) -> Logo:
             clean.save(out, format="PNG", optimize=True)
     except BusinessRuleError:
         raise
-    except (Image.DecompressionBombError, Image.DecompressionBombWarning):
+    except Image.DecompressionBombError:
         raise BusinessRuleError(TOO_MANY_PIXELS) from None
     except Exception as exc:  # any decode failure of an untrusted file
         raise BusinessRuleError("The image could not be read.") from exc
