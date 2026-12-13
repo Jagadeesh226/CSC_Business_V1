@@ -512,72 +512,48 @@ def test_reuse_rules(client, job, customer, make_customer, catalogue):
     assert client.post(url, json={"document_id": other_doc["id"]}).status_code == 404
 
 
-# ---------- submitting needs verified documents ----------
+# ---------- the checklist never blocks completing (12 Dec 2026) ----------
 
 
 def move(client, job_id, status, **extra):
     return client.post(f"{API}/jobs/{job_id}/status", json={"status": status, **extra})
 
 
-def test_submit_blocked_until_required_documents_verified(client, job):
-    move(client, job["id"], "in_progress")
-    blocked = move(client, job["id"], "submitted")
-    assert blocked.status_code == 422
-    assert blocked.json()["detail"] == (
-        "Required documents are not ready yet: Aadhaar card, Photo."
-    )
-
-    for code in ("AADHAAR", "PHOTO"):
-        doc = upload_for(client, job, code).json()
-        client.post(f"{API}/documents/{doc['id']}/verify")
-    assert move(client, job["id"], "submitted").status_code == 200
+def test_completing_does_not_wait_for_required_documents(client, job):
+    """Owner decision (12 Dec 2026): there is no submit step and the
+    checklist is informational, so a job completes with documents missing."""
+    done = move(client, job["id"], "completed")
+    assert done.status_code == 200, done.text
+    progress = done.json()["document_progress"]
+    assert (progress["missing"], progress["complete"]) == (2, False)
 
 
-def test_admin_override_needs_reason_and_is_audited(
+def test_override_flag_is_ignored_and_never_audited(
     client, employee_client, employee_user, job, db_session
 ):
+    """The deprecated override flag is accepted from older clients, from
+    employees too, and changes nothing."""
     client.post(
         f"{API}/jobs/{job['id']}/assignments", json={"user_id": employee_user.id}
     )
-    move(client, job["id"], "in_progress")
-
-    no_reason = move(client, job["id"], "submitted", override_document_check=True)
-    assert no_reason.status_code == 422
-    employee = move(
-        employee_client,
-        job["id"],
-        "submitted",
-        override_document_check=True,
-        reason="Rush",
+    done = move(employee_client, job["id"], "completed", override_document_check=True)
+    assert done.status_code == 200, done.text
+    assert (
+        db_session.scalar(
+            select(AuditLog).where(AuditLog.action == "document_check_overridden")
+        )
+        is None
     )
-    assert employee.status_code == 403
-
-    ok = move(
-        client,
-        job["id"],
-        "submitted",
-        override_document_check=True,
-        reason="Customer will bring Aadhaar later",
-    )
-    assert ok.status_code == 200
-    entry = db_session.scalar(
-        select(AuditLog).where(AuditLog.action == "document_check_overridden")
-    )
-    assert json.loads(entry.details) == {
-        "missing": ["Aadhaar card", "Photo"],
-        "reason": "Customer will bring Aadhaar later",
-    }
 
 
-def test_job_without_required_documents_submits_freely(client, customer, make_service):
+def test_job_without_required_documents_completes(client, customer, make_service):
     plain = make_service()  # no document requirements
     job = client.post(
         f"{API}/jobs",
         json={"customer_id": customer.id, "service_id": plain.id, "title": "J"},
     ).json()
     assert checklist(client, job["id"])["items"] == []
-    move(client, job["id"], "in_progress")
-    assert move(client, job["id"], "submitted").status_code == 200
+    assert move(client, job["id"], "completed").status_code == 200
 
 
 # ---------- access ----------
@@ -913,8 +889,10 @@ def test_pdf_declaring_too_many_pages_is_refused_cheaply():
         check_upload(pdf_bytes(25), "big.pdf")
 
 
-def test_reject_and_submit_race(test_engine, committed):
-    """Review L-6: a reject in flight is seen by a concurrent submit."""
+def test_reject_and_complete_race(test_engine, committed):
+    """Review L-6 (lock order kept): a status change waits for a reject in
+    flight on the job's document. Since 12 Dec 2026 the documents no longer
+    block completing, so it then succeeds."""
     customer_id, job_id, item_id, admin_id = committed
     with Session(test_engine, autoflush=False) as session:
         admin = session.get(User, admin_id)
@@ -927,10 +905,6 @@ def test_reject_and_submit_race(test_engine, committed):
             checklist_item_id=item_id,
         )
         document_service.verify(session, doc.id, admin)
-        for status in ("in_progress",):
-            job_service.change_status(
-                session, job_id, job_service.JobStatus(status), actor=admin
-            )
 
     holder = Session(test_engine, autoflush=False)
     result: dict[str, object] = {}
@@ -942,19 +916,19 @@ def test_reject_and_submit_race(test_engine, committed):
         )
         holder.commit = real_commit
 
-        def submit():
+        def complete():
             with Session(test_engine, autoflush=False) as session:
                 try:
                     result["value"] = job_service.change_status(
                         session,
                         job_id,
-                        job_service.JobStatus("submitted"),
+                        job_service.JobStatus("completed"),
                         actor=session.get(User, admin_id),
                     )
                 except Exception as exc:  # noqa: BLE001
                     result["error"] = exc
 
-        thread = threading.Thread(target=submit)
+        thread = threading.Thread(target=complete)
         thread.start()
         thread.join(timeout=1)
         blocked = thread.is_alive()
@@ -963,10 +937,11 @@ def test_reject_and_submit_race(test_engine, committed):
         holder.close()
     thread.join(timeout=10)
 
-    assert blocked, f"expected the submit to wait for the reject, got {result}"
-    assert isinstance(result.get("error"), BusinessRuleError), result
+    assert blocked, f"expected the change to wait for the reject, got {result}"
+    assert "error" not in result, result
     with Session(test_engine) as session:
-        assert session.get(Job, job_id).status == "in_progress"
+        assert session.get(Job, job_id).status == "completed"
+        assert session.get(Document, doc.id).status == "rejected"
 
 
 # ---------- owner decision: rejecting a shared verified document ----------

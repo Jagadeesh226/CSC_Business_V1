@@ -5,6 +5,8 @@ needs them.
 - ``ocr_failed``: OCR could not read a document: told to the uploader if
   they can still check it, otherwise to the people on its open jobs.
 - ``lookup_captcha``: the vehicle lookup you started waits for a CAPTCHA.
+- ``follow_up_due``: a pending job of yours has reached its follow-up time
+  (client Phase 4); one per job and follow-up time.
 - ``task_failed`` (admins): background tasks of a type failed for good for
   a system reason (retries used up, timeouts, no handler; not expected
   outcomes such as an unreadable scan); one notification per type per
@@ -45,6 +47,7 @@ WORK_KINDS = (
     "task_failed",
     "export_ready",
     "export_failed",
+    "follow_up_due",
 )
 
 TASK_LABELS = {
@@ -102,15 +105,43 @@ def job_assigned(
 
 
 def job_unassigned(db: Session, job_id: int, user_id: int) -> None:
-    settle(db, kinds=("job_assigned",), user_id=user_id, job_id=job_id)
+    settle(db, kinds=("job_assigned", "follow_up_due"), user_id=user_id, job_id=job_id)
     _settle_ocr_nobody_can_act_on(db, _documents_of(db, job_id), user_id)
 
 
 def job_closed(db: Session, job_id: int) -> None:
     """Call after the job's status became final."""
     db.flush()  # the checks below must see the new status
-    settle(db, kinds=("job_assigned",), job_id=job_id)
+    settle(db, kinds=("job_assigned", "follow_up_due"), job_id=job_id)
     _settle_ocr_nobody_can_act_on(db, _documents_of(db, job_id))
+
+
+def follow_up_answered(db: Session, job_id: int) -> None:
+    """Someone added an update to the job: its earlier follow-up is done."""
+    settle(db, kinds=("follow_up_due",), job_id=job_id)
+
+
+def follow_up_due(
+    db: Session, job: Job, user_id: int, event_key: str, customer_name: str
+) -> bool:
+    """Ask the job's person for its status. Returns whether it is new."""
+    inserted = db.scalar(
+        insert(Notification)
+        .values(
+            user_id=user_id,
+            kind="follow_up_due",
+            event_key=event_key,
+            job_id=job.id,
+            title=f"Follow-up due: what is the status of job {job.job_number}?",
+            body=(
+                f"{job.title} for {customer_name}. Add a remark: follow up "
+                "again later, or end the service."
+            ),
+        )
+        .on_conflict_do_nothing(constraint="uq_notifications_event")
+        .returning(Notification.id)
+    )
+    return inserted is not None
 
 
 def user_deactivated(db: Session, user_id: int) -> None:

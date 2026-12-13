@@ -51,6 +51,8 @@ class JobsExportRequest(BaseModel):
     due: DueFilter | None = None
     payment: PaymentFilter | None = None
     unassigned: bool = False
+    # Pending jobs whose follow-up time has come.
+    follow_up_due: bool = False
 
 
 ExportRequest = Annotated[

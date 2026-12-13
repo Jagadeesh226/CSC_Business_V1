@@ -16,11 +16,21 @@ from app.schemas.job import AssigneeRef
 
 
 class FeeType(StrEnum):
-    """Matches the ck_job_fees_fee_type database constraint."""
+    """Matches the ck_job_fees_fee_type database constraint (client Phase 4,
+    owner decision 12 Dec 2026; the former service and third_party types
+    became expense)."""
 
-    SERVICE = "service"
-    THIRD_PARTY = "third_party"
+    # The centre's own service charge plus any third-party cost.
+    EXPENSE = "expense"
+    # The government department's fee, kept apart because it can change.
     DEPARTMENT = "department"
+
+
+# Printed on receipts issued from 13 Dec 2026 (frozen in their snapshot).
+FEE_TYPE_LABELS = {
+    FeeType.EXPENSE.value: "Expense",
+    FeeType.DEPARTMENT.value: "Department",
+}
 
 
 # Matches job_fees.amount NUMERIC(12, 2); fees are positive amounts in rupees.
@@ -71,8 +81,7 @@ class FeeRead(BaseModel):
 
 
 class FeeTotals(BaseModel):
-    service: Decimal
-    third_party: Decimal
+    expense: Decimal
     department: Decimal
     total: Decimal
 

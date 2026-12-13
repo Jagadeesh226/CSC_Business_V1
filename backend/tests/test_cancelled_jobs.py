@@ -133,7 +133,7 @@ def refused(response):
 def add_fee(client, job_id, amount="100"):
     return client.post(
         f"{API}/jobs/{job_id}/fees",
-        json={"fee_type": "service", "description": "Service", "amount": amount},
+        json={"fee_type": "expense", "description": "Service", "amount": amount},
     )
 
 
@@ -226,7 +226,7 @@ def test_job_details_cannot_be_edited(who, client, job):
 @BOTH
 def test_status_cannot_change(who, client, job):
     cancel(client, job["id"])
-    for status in ("in_progress", "submitted", "completed", "pending"):
+    for status in ("completed", "pending"):
         response = who.post(f"{API}/jobs/{job['id']}/status", json={"status": status})
         assert response.status_code == 422
         assert response.json() == {"detail": "A cancelled job cannot change status."}

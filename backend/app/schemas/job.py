@@ -2,7 +2,14 @@ from datetime import date, datetime
 from enum import StrEnum
 from typing import Annotated
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
+from pydantic import (
+    AwareDatetime,
+    BaseModel,
+    ConfigDict,
+    Field,
+    StringConstraints,
+    model_validator,
+)
 
 from app.schemas.money import PaymentSummary
 
@@ -21,30 +28,37 @@ JobDescription = Annotated[str, StringConstraints(max_length=5000)]
 
 
 class JobStatus(StrEnum):
-    """Job statuses approved in docs/contracts/decisions.md section 7."""
+    """Job statuses (client Phase 4, owner decision 12 Dec 2026): three
+    only. The former in_progress, waiting_for_documents and submitted were
+    merged into pending."""
 
     PENDING = "pending"
-    IN_PROGRESS = "in_progress"
-    WAITING_FOR_DOCUMENTS = "waiting_for_documents"
-    SUBMITTED = "submitted"
     COMPLETED = "completed"
     CANCELLED = "cancelled"
 
 
-# Jobs in these statuses are closed: no new assignments, never reopened.
+class JobHistoryStatus(StrEnum):
+    """Statuses that can appear in a job's status history. History is a
+    record and is never rewritten: entries made before 13 Dec 2026 may name
+    the former statuses (in_progress, waiting_for_documents, submitted)."""
+
+    PENDING = "pending"
+    COMPLETED = "completed"
+    CANCELLED = "cancelled"
+    IN_PROGRESS = "in_progress"
+    WAITING_FOR_DOCUMENTS = "waiting_for_documents"
+    SUBMITTED = "submitted"
+
+
+# Jobs in these statuses are closed: no new assignments. A completed job
+# can be reopened (back to pending); a cancelled one never.
 FINAL_STATUSES = (JobStatus.COMPLETED.value, JobStatus.CANCELLED.value)
 
-# Normal moves (docs/contracts/decisions.md section 7). Cancelling is a
-# separate admin-only action, allowed from any status that is not final.
+# Normal moves. Cancelling is a separate admin-only action, allowed from
+# any status that is not final.
 STATUS_TRANSITIONS: dict[str, tuple[JobStatus, ...]] = {
-    JobStatus.PENDING.value: (JobStatus.IN_PROGRESS,),
-    JobStatus.IN_PROGRESS.value: (
-        JobStatus.WAITING_FOR_DOCUMENTS,
-        JobStatus.SUBMITTED,
-    ),
-    JobStatus.WAITING_FOR_DOCUMENTS.value: (JobStatus.IN_PROGRESS,),
-    JobStatus.SUBMITTED.value: (JobStatus.COMPLETED,),
-    JobStatus.COMPLETED.value: (),
+    JobStatus.PENDING.value: (JobStatus.COMPLETED,),
+    JobStatus.COMPLETED.value: (JobStatus.PENDING,),
     JobStatus.CANCELLED.value: (),
 }
 
@@ -84,23 +98,20 @@ class JobUpdate(BaseModel):
         return self
 
 
-# Statuses in which a job is still gathering documents (before submission).
-DOCUMENT_STAGES = (
-    JobStatus.PENDING.value,
-    JobStatus.IN_PROGRESS.value,
-    JobStatus.WAITING_FOR_DOCUMENTS.value,
-)
+# Statuses in which a job is still being worked on (gathering documents).
+DOCUMENT_STAGES = (JobStatus.PENDING.value,)
 
 
 class Readiness(StrEnum):
-    """Job list filter by document progress. Only jobs still gathering
-    documents (pending, in progress, waiting for documents) match."""
+    """Job list filter by document progress. Only pending jobs match. The
+    document checklist is informational: it never blocks completing a job."""
 
     MISSING_DOCUMENTS = "missing_documents"  # a required one is missing or rejected
     NEEDS_REVIEW = "needs_review"  # a document waits for a person to check it
     PROCESSING = "processing"  # OCR is still reading a document
-    READY_TO_SUBMIT = "ready_to_submit"  # in progress, every required one verified
-    READY_TO_RESUME = "ready_to_resume"  # waiting for documents, now all verified
+    # Pending, and every required document is verified (or received where
+    # no check is needed): ready to submit to the department.
+    READY_TO_SUBMIT = "ready_to_submit"
 
 
 class DueFilter(StrEnum):
@@ -136,7 +147,7 @@ class DocumentProgress(BaseModel):
     rejected: int
     missing: int
     # Every required document is verified, or received where no check is
-    # needed (same as the checklist's ``complete``): the job may be submitted.
+    # needed (same as the checklist's ``complete``). Informational only.
     complete: bool
 
 
@@ -187,6 +198,12 @@ class JobRead(BaseModel):
     # Statuses the job can move to next with POST /jobs/{id}/status.
     # Cancelling (admins only) is separate and possible while not final.
     allowed_next_statuses: list[JobStatus]
+    # The remark of the job's latest update (POST /jobs/{id}/updates).
+    latest_remark: str | None = None
+    # When to follow up on a pending job; null once completed or cancelled.
+    follow_up_at: datetime | None = None
+    # Pending and its follow-up time has come.
+    follow_up_due: bool = False
     # Always returned; optional only so older clients' schemas stay valid.
     document_progress: DocumentProgress | None = None
     # Fees, received payments and balance; always returned.
@@ -223,9 +240,10 @@ class StatusChangeRequest(BaseModel):
 
     status: JobStatus
     reason: Reason | None = None
-    # Admins only: submit although required documents are not all verified.
-    # Needs a reason, and is audited.
-    override_document_check: bool = False
+    # Deprecated and ignored (12 Dec 2026): there is no submit step and the
+    # document checklist no longer blocks anything. Kept so older clients'
+    # requests are still accepted.
+    override_document_check: bool = Field(default=False, deprecated=True)
 
 
 class CancelRequest(BaseModel):
@@ -236,8 +254,54 @@ class CancelRequest(BaseModel):
 
 class StatusHistoryRead(BaseModel):
     id: int
-    old_status: JobStatus | None
-    new_status: JobStatus
+    old_status: JobHistoryStatus | None
+    new_status: JobHistoryStatus
     changed_by: AssigneeRef | None
     reason: str | None
     changed_at: datetime
+
+
+# ---------- remarks and follow-ups (client Phase 4) ----------
+
+
+class JobUpdateOutcome(StrEnum):
+    FOLLOW_UP = "follow_up"  # keep (or reopen) the job pending; follow up later
+    END_SERVICE = "end_service"  # the service is done: the job is completed
+
+
+Remark = Annotated[
+    str, StringConstraints(strip_whitespace=True, min_length=1, max_length=2000)
+]
+
+
+class JobUpdateCreate(BaseModel):
+    """A remark on the job and what happens next.
+
+    ``follow_up``: the job is (or becomes again) pending, to be followed up
+    at ``follow_up_at`` if given (it must be in the future), otherwise on
+    the job's due date (10:00 in the centre's time zone) if that is still
+    ahead, otherwise 24 hours from now. ``end_service``: the job is
+    completed; ``follow_up_at`` must not be given."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    remark: Remark
+    outcome: JobUpdateOutcome
+    follow_up_at: AwareDatetime | None = None
+
+    @model_validator(mode="after")
+    def follow_up_time_only_for_follow_up(self) -> "JobUpdateCreate":
+        if self.outcome == JobUpdateOutcome.END_SERVICE and self.follow_up_at:
+            raise ValueError("follow_up_at is only for the follow_up outcome")
+        return self
+
+
+class JobUpdateRead(BaseModel):
+    id: int
+    job_id: int
+    remark: str
+    outcome: JobUpdateOutcome
+    # The follow-up time set by this update (null for end_service).
+    follow_up_at: datetime | None
+    created_by: AssigneeRef | None
+    created_at: datetime

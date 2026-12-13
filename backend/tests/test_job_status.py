@@ -24,14 +24,9 @@ from app.services.errors import BusinessRuleError
 
 JOBS = "/api/v1/jobs"
 
-# A path through every normal move, ending in completed.
-FULL_PATH = [
-    "in_progress",
-    "waiting_for_documents",
-    "in_progress",
-    "submitted",
-    "completed",
-]
+# A path through every normal move (complete, reopen, complete again),
+# ending in completed. Three states since 12 Dec 2026.
+FULL_PATH = ["completed", "pending", "completed"]
 
 
 @pytest.fixture
@@ -71,7 +66,7 @@ def set_status(db_session, job_id, status):
 
 def test_new_job_offers_next_status(job):
     assert job["status"] == "pending"
-    assert job["allowed_next_statuses"] == ["in_progress"]
+    assert job["allowed_next_statuses"] == ["completed"]
 
 
 def test_full_lifecycle(client, admin_user, job, db_session):
@@ -81,15 +76,13 @@ def test_full_lifecycle(client, admin_user, job, db_session):
         assert response.json()["status"] == status
 
     final = response.json()
-    assert final["allowed_next_statuses"] == []
+    assert final["allowed_next_statuses"] == ["pending"]  # it can be reopened
     history = client.get(f"{JOBS}/{job['id']}/status-history").json()
     assert [(h["old_status"], h["new_status"]) for h in history] == [
         (None, "pending"),
-        ("pending", "in_progress"),
-        ("in_progress", "waiting_for_documents"),
-        ("waiting_for_documents", "in_progress"),
-        ("in_progress", "submitted"),
-        ("submitted", "completed"),
+        ("pending", "completed"),
+        ("completed", "pending"),
+        ("pending", "completed"),
     ]
     assert all(h["changed_by"]["id"] == admin_user.id for h in history)
 
@@ -97,11 +90,8 @@ def test_full_lifecycle(client, admin_user, job, db_session):
 @pytest.mark.parametrize(
     "current, allowed",
     [
-        ("pending", ["in_progress"]),
-        ("in_progress", ["waiting_for_documents", "submitted"]),
-        ("waiting_for_documents", ["in_progress"]),
-        ("submitted", ["completed"]),
-        ("completed", []),
+        ("pending", ["completed"]),
+        ("completed", ["pending"]),
         ("cancelled", []),
     ],
 )
@@ -109,13 +99,7 @@ def test_allowed_moves_match_rules(client, job, db_session, current, allowed):
     set_status(db_session, job["id"], current)
     assert client.get(f"{JOBS}/{job['id']}").json()["allowed_next_statuses"] == allowed
 
-    for target in (
-        "pending",
-        "in_progress",
-        "waiting_for_documents",
-        "submitted",
-        "completed",
-    ):
+    for target in ("pending", "completed"):
         if target == current:
             continue
         response = move(client, job["id"], target)
@@ -124,18 +108,73 @@ def test_allowed_moves_match_rules(client, job, db_session, current, allowed):
         set_status(db_session, job["id"], current)
 
 
-def test_blocked_move_explains_options(client, job):
+@pytest.mark.parametrize(
+    "current, target, options",
+    [("pending", "pending", "completed"), ("completed", "completed", "pending")],
+)
+def test_blocked_move_explains_options(
+    client, job, db_session, current, target, options
+):
+    set_status(db_session, job["id"], current)
+    response = move(client, job["id"], target)
+    assert response.status_code == 422
+    assert response.json() == {
+        "detail": f"A {current} job can only move to: {options}."
+    }
+
+
+def test_cancelled_job_cannot_change_status(client, job, db_session):
+    set_status(db_session, job["id"], "cancelled")
+    for target in ("pending", "completed"):
+        response = move(client, job["id"], target)
+        assert response.status_code == 422
+        assert response.json() == {"detail": "A cancelled job cannot change status."}
+
+
+def test_completed_job_can_be_reopened(client, job):
+    assert move(client, job["id"], "completed").status_code == 200
+    response = move(client, job["id"], "pending", reason="Customer came back")
+    assert response.status_code == 200
+    assert response.json()["status"] == "pending"
+    assert response.json()["allowed_next_statuses"] == ["completed"]
+
+
+def test_completing_ignores_the_document_checklist(
+    client, customer, service, db_session
+):
+    """Owner decision (12 Dec 2026): no submit step; the checklist is
+    informational. A job with a required document missing completes."""
+    from app.models import DocumentType, ServiceDocumentRequirement
+
+    doc_type = DocumentType(code="PHOTO-REQ", name="Photo")
+    db_session.add(doc_type)
+    db_session.flush()
+    db_session.add(
+        ServiceDocumentRequirement(
+            service_id=service.id,
+            document_type_id=doc_type.id,
+            is_required=True,
+            allow_multiple=False,
+            sort_order=1,
+        )
+    )
+    db_session.flush()
+    job = client.post(
+        JOBS,
+        json={"customer_id": customer.id, "service_id": service.id, "title": "Docs"},
+    ).json()
+    assert job["document_progress"]["required_total"] == 1
+    assert job["document_progress"]["complete"] is False
     response = move(client, job["id"], "completed")
-    assert response.status_code == 422
-    assert response.json() == {"detail": "A pending job can only move to: in_progress."}
+    assert response.status_code == 200, response.text
+    assert response.json()["status"] == "completed"
 
 
-@pytest.mark.parametrize("status", ["completed", "cancelled"])
-def test_closed_job_cannot_change_status(client, job, db_session, status):
-    set_status(db_session, job["id"], status)
-    response = move(client, job["id"], "in_progress")
-    assert response.status_code == 422
-    assert response.json() == {"detail": f"A {status} job cannot change status."}
+@pytest.mark.parametrize(
+    "status", ["in_progress", "waiting_for_documents", "submitted"]
+)
+def test_former_statuses_are_refused(client, job, status):
+    assert move(client, job["id"], status).status_code == 422
 
 
 def test_cancel_is_not_a_normal_move(client, job):
@@ -145,7 +184,7 @@ def test_cancel_is_not_a_normal_move(client, job):
 
 
 def test_reason_is_optional_and_stored(client, job):
-    move(client, job["id"], "in_progress", reason="  Customer brought papers  ")
+    move(client, job["id"], "completed", reason="  Customer brought papers  ")
     history = client.get(f"{JOBS}/{job['id']}/status-history").json()
     assert history[-1]["reason"] == "Customer brought papers"
 
@@ -155,9 +194,9 @@ def test_reason_is_optional_and_stored(client, job):
     [
         {},
         {"status": "unknown"},
-        {"status": "in_progress", "reason": ""},
-        {"status": "in_progress", "reason": "x" * 1001},
-        {"status": "in_progress", "changed_by": 1},
+        {"status": "completed", "reason": ""},
+        {"status": "completed", "reason": "x" * 1001},
+        {"status": "completed", "changed_by": 1},
     ],
 )
 def test_status_change_validation(client, job, body):
@@ -165,11 +204,11 @@ def test_status_change_validation(client, job, body):
 
 
 def test_status_change_unknown_job(client):
-    assert move(client, 999999, "in_progress").status_code == 404
+    assert move(client, 999999, "completed").status_code == 404
 
 
 def test_status_changes_are_audited(client, admin_user, job, db_session):
-    move(client, job["id"], "in_progress", reason="Started")
+    move(client, job["id"], "completed", reason="Started")
     entry = db_session.scalar(
         select(AuditLog).where(
             AuditLog.action == "job_status_changed", AuditLog.entity_id == job["id"]
@@ -178,7 +217,7 @@ def test_status_changes_are_audited(client, admin_user, job, db_session):
     assert entry.user_id == admin_user.id
     assert json.loads(entry.details) == {
         "from": "pending",
-        "to": "in_progress",
+        "to": "completed",
         "reason": "Started",
     }
 
@@ -199,9 +238,12 @@ def test_closing_a_job_applies_closed_job_rules(
 # ---------- cancel ----------
 
 
-@pytest.mark.parametrize("current", ["pending", "in_progress", "submitted"])
-def test_admin_cancels_job(client, admin_user, job, db_session, current):
-    set_status(db_session, job["id"], current)
+@pytest.mark.parametrize("reopened", [False, True])
+def test_admin_cancels_job(client, admin_user, job, db_session, reopened):
+    current = "pending"
+    if reopened:  # completed, then reopened: pending again, so cancellable
+        move(client, job["id"], "completed")
+        move(client, job["id"], "pending")
 
     response = client.post(
         f"{JOBS}/{job['id']}/cancel", json={"reason": "Customer withdrew"}
@@ -242,7 +284,7 @@ def test_cancel_unknown_job(client):
 
 
 def test_status_routes_require_sign_in(anon_client, job):
-    assert move(anon_client, job["id"], "in_progress").status_code == 401
+    assert move(anon_client, job["id"], "completed").status_code == 401
     url = f"{JOBS}/{job['id']}"
     assert anon_client.post(f"{url}/cancel", json={"reason": "x"}).status_code == 401
     assert anon_client.get(f"{url}/status-history").status_code == 401
@@ -251,13 +293,14 @@ def test_status_routes_require_sign_in(anon_client, job):
 def test_employee_changes_status_of_assigned_job_only(
     client, employee_client, employee_user, job
 ):
-    assert move(employee_client, job["id"], "in_progress").status_code == 404
+    assert move(employee_client, job["id"], "completed").status_code == 404
     history_url = f"{JOBS}/{job['id']}/status-history"
     assert employee_client.get(history_url).status_code == 404
 
     client.post(f"{JOBS}/{job['id']}/assignments", json={"user_id": employee_user.id})
 
-    for status in FULL_PATH:  # employees may complete their assigned jobs
+    # Employees may complete and reopen their assigned jobs.
+    for status in FULL_PATH:
         assert move(employee_client, job["id"], status).status_code == 200
     history = employee_client.get(history_url).json()
     assert history[-1]["changed_by"]["id"] == employee_user.id
@@ -272,7 +315,7 @@ def test_employee_cannot_cancel(client, employee_client, employee_user, job):
 
 def test_status_change_requires_csrf(client, job):
     del client.headers["X-CSRF-Token"]
-    assert move(client, job["id"], "in_progress").status_code == 403
+    assert move(client, job["id"], "completed").status_code == 403
 
 
 # ---------- creation entry and database rule ----------
@@ -292,8 +335,11 @@ def test_employee_created_job_history_names_creator(
     assert history[0]["changed_by"]["id"] == employee_user.id
 
 
-def test_database_rejects_unknown_status(db_session, job):
-    db_session.get(Job, job["id"]).status = "on_hold"
+@pytest.mark.parametrize(
+    "status", ["on_hold", "in_progress", "waiting_for_documents", "submitted"]
+)
+def test_database_rejects_unknown_status(db_session, job, status):
+    db_session.get(Job, job["id"]).status = status
     with pytest.raises(IntegrityError):
         db_session.flush()
 
@@ -381,7 +427,7 @@ def test_concurrent_status_changes_apply_once(test_engine, committed_job):
     # First change applied but not committed: it holds the job row.
     job = first.get(Job, job_id)
     job_service._record_status_change(
-        first, job, JobStatus.IN_PROGRESS.value, first_admin, None
+        first, job, JobStatus.COMPLETED.value, first_admin, None
     )
     first.flush()
 
@@ -389,7 +435,7 @@ def test_concurrent_status_changes_apply_once(test_engine, committed_job):
         with Session(test_engine) as session:
             admin = session.get(User, admin_id)
             return job_service.change_status(
-                session, job_id, JobStatus.IN_PROGRESS, actor=admin
+                session, job_id, JobStatus.COMPLETED, actor=admin
             )
 
     result = _run_while_locked(first, second_change)
@@ -399,7 +445,7 @@ def test_concurrent_status_changes_apply_once(test_engine, committed_job):
         moves = session.scalars(
             select(JobStatusHistory).where(
                 JobStatusHistory.job_id == job_id,
-                JobStatusHistory.new_status == "in_progress",
+                JobStatusHistory.new_status == "completed",
             )
         ).all()
     assert len(moves) == 1
@@ -461,8 +507,7 @@ def _assign_committed(test_engine, job_id, admin_id, user_id):
 
 def _move_to_completed(session, job_id, admin_id):
     admin = session.get(User, admin_id)
-    for status in ("in_progress", "submitted", "completed"):
-        job_service.change_status(session, job_id, JobStatus(status), actor=admin)
+    job_service.change_status(session, job_id, JobStatus.COMPLETED, actor=admin)
 
 
 def test_assign_waits_for_real_deactivation(test_engine, committed_job):
@@ -559,12 +604,12 @@ def test_status_history_follows_lock_order_not_start_time(test_engine, committed
         early_admin = early.get(User, admin_id)
         with Session(test_engine, autoflush=False) as late:
             job_service.change_status(
-                late, job_id, JobStatus.IN_PROGRESS, actor=late.get(User, admin_id)
+                late, job_id, JobStatus.COMPLETED, actor=late.get(User, admin_id)
             )
-        job_service.change_status(early, job_id, JobStatus.SUBMITTED, actor=early_admin)
+        job_service.change_status(early, job_id, JobStatus.PENDING, actor=early_admin)
     finally:
         early.close()
 
     with Session(test_engine) as session:
         history = job_service.list_status_history(session, job_id)
-    assert [h.new_status for h in history] == ["pending", "in_progress", "submitted"]
+    assert [h.new_status for h in history] == ["pending", "completed", "pending"]

@@ -1,11 +1,19 @@
 import math
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, time, timedelta
 from decimal import Decimal
+from zoneinfo import ZoneInfo
 
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.models import Job, JobAssignment, JobStatusHistory, User, Vehicle
+from app.models import (
+    Job,
+    JobAssignment,
+    JobStatusHistory,
+    JobUpdateEntry,
+    User,
+    Vehicle,
+)
 from app.repositories import job_repository as repo
 from app.repositories import (
     payment_repository,
@@ -29,6 +37,9 @@ from app.schemas.job import (
     JobSort,
     JobStatus,
     JobUpdate,
+    JobUpdateCreate,
+    JobUpdateOutcome,
+    JobUpdateRead,
     JobVehicleRef,
     PaymentFilter,
     Readiness,
@@ -46,7 +57,6 @@ from app.services.errors import (
     BusinessRuleError,
     ConflictError,
     NotFoundError,
-    PermissionDeniedError,
 )
 from app.services.payment_summary import summarize
 
@@ -54,6 +64,10 @@ JOB_NUMBER_SEQUENCE = "job_number"
 JOB_NUMBER_PREFIX = "CSC"
 # The job-number year follows the centre's local calendar, not UTC.
 BUSINESS_TIMEZONE = readiness_repository.BUSINESS_TIMEZONE
+# A follow-up on the job's due date is set for this time of that day.
+FOLLOW_UP_TIME_ON_DUE_DATE = time(10, 0)
+# Without a time or a future due date, follow up this long from now.
+DEFAULT_FOLLOW_UP = timedelta(hours=24)
 
 JOB_NOT_FOUND = "Job not found."
 
@@ -96,12 +110,26 @@ def _progress(counts: dict[str, int]) -> DocumentProgress:
     )
 
 
+def _now() -> datetime:
+    return datetime.now(UTC)
+
+
+def follow_up_due(job: Job, now: datetime) -> bool:
+    return (
+        job.status == JobStatus.PENDING.value
+        and job.follow_up_at is not None
+        and job.follow_up_at <= now
+    )
+
+
 def _to_read(
     row: JobRow,
     assignees: list[User],
     counts: dict[str, int],
     money: tuple[Decimal, Decimal],
     vehicle: Vehicle | None = None,
+    latest_remark: str | None = None,
+    now: datetime | None = None,
 ) -> JobRead:
     job, customer, service = row
     return JobRead(
@@ -124,6 +152,9 @@ def _to_read(
         else None,
         assignees=[AssigneeRef.model_validate(u) for u in assignees],
         allowed_next_statuses=list(STATUS_TRANSITIONS.get(job.status, ())),
+        latest_remark=latest_remark,
+        follow_up_at=job.follow_up_at,
+        follow_up_due=follow_up_due(job, now or _now()),
         document_progress=_progress(counts),
         payment_summary=summarize(*money),
         vehicle=JobVehicleRef(
@@ -145,6 +176,7 @@ def get_job(db: Session, job_id: int, viewer: User | None = None) -> JobRead:
         readiness_repository.progress_for_jobs(db, [job_id])[job_id],
         payment_repository.totals_for_jobs(db, [job_id])[job_id],
         db.get(Vehicle, row[0].vehicle_id) if row[0].vehicle_id else None,
+        repo.latest_remarks(db, [job_id]).get(job_id),
     )
 
 
@@ -255,6 +287,7 @@ def list_jobs(
     unassigned: bool = False,
     sort: JobSort = JobSort.NEWEST,
     payment: PaymentFilter | None = None,
+    follow_up_due: bool = False,
 ) -> JobListResponse:
     rows, total = repo.list_jobs(
         db,
@@ -274,6 +307,7 @@ def list_jobs(
             due=due,
             unassigned=unassigned,
             payment=payment,
+            follow_up_due=follow_up_due,
         ),
     )
     return JobListResponse(
@@ -299,6 +333,7 @@ def _repo_filters(
     due: DueFilter | None = None,
     unassigned: bool = False,
     payment: PaymentFilter | None = None,
+    follow_up_due: bool = False,
 ) -> dict:
     search = search.strip() if search else None
     return {
@@ -314,6 +349,7 @@ def _repo_filters(
         "today": readiness_repository.business_today(db) if due is not None else None,
         "unassigned": unassigned,
         "payment": payment.value if payment is not None else None,
+        "follow_up_due_at": _now() if follow_up_due else None,
     }
 
 
@@ -323,6 +359,8 @@ def _reads(db: Session, rows) -> list[JobRead]:
     progress = readiness_repository.progress_for_jobs(db, job_ids)
     money = payment_repository.totals_for_jobs(db, job_ids)
     vehicles = vehicle_repository.refs_for(db, {row[0].vehicle_id for row in rows})
+    remarks = repo.latest_remarks(db, job_ids)
+    now = _now()
     return [
         _to_read(
             row,
@@ -330,6 +368,8 @@ def _reads(db: Session, rows) -> list[JobRead]:
             progress[i],
             money[i],
             vehicles.get(row[0].vehicle_id),
+            remarks.get(i),
+            now,
         )
         for i, row in zip(job_ids, rows, strict=True)
     ]
@@ -512,8 +552,12 @@ def _record_status_change(
     db: Session, job: Job, new_status: str, actor: User, reason: str | None
 ) -> None:
     old_status = job.status
+    if new_status == JobStatus.COMPLETED.value:
+        _record_received(db, job, actor)
     job.status = new_status
     if new_status in FINAL_STATUSES:
+        # Nothing to follow up on a closed job.
+        job.follow_up_at = None
         notification_service.job_closed(db, job.id)
     repo.add_status_history(
         db,
@@ -546,9 +590,11 @@ def change_status(
     new_status: JobStatus,
     actor: User,
     reason: str | None = None,
-    override_document_check: bool = False,
 ) -> JobRead:
-    """Move a job to its next status. Admins: any job; employees: assigned.
+    """Complete a pending job, or reopen a completed one (back to pending).
+    Admins: any job; employees: jobs they are assigned to. The document
+    checklist is informational and never blocks completing (owner decision,
+    12 Dec 2026).
 
     The job row is locked, so concurrent changes are applied one at a time and
     the later one is checked against the status the earlier one left.
@@ -565,59 +611,22 @@ def change_status(
             raise BusinessRuleError(f"A {job.status} job cannot change status.")
         options = ", ".join(s.value for s in allowed)
         raise BusinessRuleError(f"A {job.status} job can only move to: {options}.")
-    if new_status == JobStatus.SUBMITTED:
-        _check_documents_before_submit(db, job, actor, reason, override_document_check)
     _record_status_change(db, job, new_status.value, actor, reason)
     db.commit()
     return get_job(db, job_id)
 
 
-def _check_documents_before_submit(
-    db: Session, job: Job, actor: User, reason: str | None, override: bool
-) -> None:
-    """Owner decision: a job is submitted only when every required checklist
-    document is verified, or received where its type needs no check (owner
-    rule, 7 Dec 2026). Admins may override, with a reason, and it is
-    audited. Runs under the job lock, which document writes also take."""
-    checklist = document_service.build_checklist(db, job.id)
-    missing = [
-        i.document_type_name
-        for i in checklist.items
-        if i.is_required and i.state not in document_service.DONE_STATES
-    ]
+def _record_received(db: Session, job: Job, actor: User) -> None:
+    """Review S-2, kept for completion: completing a job whose required items
+    were only received (their type needs no check) is recorded, so it can be
+    explained later whatever the document-type setting is by then. Runs
+    under the job lock, which document writes also take. Nothing blocks
+    completing (owner decision, 12 Dec 2026)."""
     received = [
         i.document_type_name
-        for i in checklist.items
+        for i in document_service.build_checklist(db, job.id).items
         if i.is_required and i.state == ChecklistState.RECEIVED
     ]
-    if not missing:
-        if override:
-            raise BusinessRuleError("No override is needed: all documents are ready.")
-        _record_received(db, job, actor, received)
-        return
-    if not override:
-        raise BusinessRuleError(
-            "Required documents are not ready yet: " + ", ".join(missing) + "."
-        )
-    if not is_admin(actor):
-        raise PermissionDeniedError("Only an admin can override the document check.")
-    if not reason:
-        raise BusinessRuleError("Overriding the document check needs a reason.")
-    audit_service.record(
-        db,
-        action="document_check_overridden",
-        entity_type="job",
-        entity_id=job.id,
-        user_id=actor.id,
-        details={"missing": missing, "reason": reason},
-    )
-    _record_received(db, job, actor, received)
-
-
-def _record_received(db: Session, job: Job, actor: User, received: list[str]) -> None:
-    """Review S-2: a submit with required items that were only received
-    (their type needs no check) is recorded, so it can be explained later
-    whatever the document-type setting is by then."""
     if received:
         audit_service.record(
             db,
@@ -658,3 +667,111 @@ def list_status_history(
         )
         for entry, user in repo.list_status_history(db, job_id)
     ]
+
+
+# ---------- remarks and follow-ups (client Phase 4) ----------
+
+
+def _default_follow_up(job: Job, now: datetime) -> datetime:
+    """The job's due date (10:00 in the centre's time zone) if that is still
+    ahead, otherwise 24 hours from now."""
+    if job.due_date is not None:
+        on_due_date = datetime.combine(
+            job.due_date, FOLLOW_UP_TIME_ON_DUE_DATE, ZoneInfo(BUSINESS_TIMEZONE)
+        )
+        if on_due_date > now:
+            return on_due_date
+    return now + DEFAULT_FOLLOW_UP
+
+
+def _update_read(entry: JobUpdateEntry, author: User | None) -> JobUpdateRead:
+    return JobUpdateRead(
+        id=entry.id,
+        job_id=entry.job_id,
+        remark=entry.remark,
+        outcome=entry.outcome,
+        follow_up_at=entry.follow_up_at,
+        created_by=AssigneeRef.model_validate(author) if author else None,
+        created_at=entry.created_at,
+    )
+
+
+def add_update(
+    db: Session, job_id: int, data: JobUpdateCreate, actor: User
+) -> JobUpdateRead:
+    """Record a remark and its outcome. Same people as status changes:
+    admins on any job, employees on jobs they are assigned to.
+
+    - ``end_service``: a pending job is completed (a completed one stays
+      completed; the remark is still recorded).
+    - ``follow_up``: the job is pending (a completed job is reopened) and
+      is to be followed up at the given time, or by default on its due date
+      or 24 hours from now.
+
+    Cancelled jobs take no updates (409)."""
+    job = repo.get_job_for_update(db, job_id)
+    if job is None:
+        raise NotFoundError(JOB_NOT_FOUND)
+    ensure_job_access(db, job_id, actor)
+    if job.status == JobStatus.CANCELLED.value:
+        raise ConflictError(JOB_CANCELLED)
+    now = _now()
+    follow_up_at: datetime | None = None
+    if data.outcome == JobUpdateOutcome.FOLLOW_UP:
+        if data.follow_up_at is not None:
+            if data.follow_up_at <= now:
+                raise BusinessRuleError("The follow-up time must be in the future.")
+            follow_up_at = data.follow_up_at
+        else:
+            follow_up_at = _default_follow_up(job, now)
+
+    entry = repo.add_update(
+        db,
+        JobUpdateEntry(
+            job_id=job.id,
+            remark=data.remark,
+            outcome=data.outcome.value,
+            follow_up_at=follow_up_at,
+            created_by=actor.id,
+        ),
+    )
+    # The earlier follow-up (if any) is answered by this update.
+    notification_service.follow_up_answered(db, job.id)
+    old_status = job.status
+    if data.outcome == JobUpdateOutcome.END_SERVICE:
+        if job.status != JobStatus.COMPLETED.value:
+            _record_status_change(db, job, JobStatus.COMPLETED.value, actor, None)
+        job.follow_up_at = None
+    else:
+        if job.status != JobStatus.PENDING.value:
+            _record_status_change(db, job, JobStatus.PENDING.value, actor, None)
+        job.follow_up_at = follow_up_at
+    audit_service.record(
+        db,
+        action="job_update_added",
+        entity_type="job",
+        entity_id=job.id,
+        user_id=actor.id,
+        # The remark is free text: only its length is kept in the audit log.
+        details={
+            "update_id": entry.id,
+            "outcome": entry.outcome,
+            "follow_up_at": follow_up_at.isoformat() if follow_up_at else None,
+            "from": old_status,
+            "to": job.status,
+            "remark_length": len(data.remark),
+        },
+    )
+    db.commit()
+    db.refresh(entry)
+    return _update_read(entry, actor)
+
+
+def list_updates(
+    db: Session, job_id: int, viewer: User | None = None
+) -> list[JobUpdateRead]:
+    """A job's remarks, newest first."""
+    if repo.get_job(db, job_id) is None:
+        raise NotFoundError(JOB_NOT_FOUND)
+    ensure_job_access(db, job_id, viewer)
+    return [_update_read(entry, user) for entry, user in repo.list_updates(db, job_id)]

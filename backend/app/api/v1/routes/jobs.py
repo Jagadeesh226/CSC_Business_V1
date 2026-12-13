@@ -19,6 +19,8 @@ from app.schemas.job import (
     JobSort,
     JobStatus,
     JobUpdate,
+    JobUpdateCreate,
+    JobUpdateRead,
     PaymentFilter,
     Readiness,
     StatusChangeRequest,
@@ -122,6 +124,10 @@ def list_jobs(
         PaymentFilter | None,
         Query(description="Money: due, fully paid or overpaid (not cancelled)"),
     ] = None,
+    follow_up_due: Annotated[
+        bool,
+        Query(description="Pending jobs whose follow-up time has come"),
+    ] = False,
 ) -> JobListResponse:
     assignee_id = _parse_assigned_to(assigned_to, user)
     return job_service.list_jobs(
@@ -139,6 +145,7 @@ def list_jobs(
         due=due,
         unassigned=unassigned,
         payment=payment,
+        follow_up_due=follow_up_due,
         sort=sort,
     )
 
@@ -245,7 +252,6 @@ def change_status(
         payload.status,
         actor=user,
         reason=payload.reason,
-        override_document_check=payload.override_document_check,
     )
 
 
@@ -269,3 +275,38 @@ def list_status_history(
     job_id: JobId, user: CurrentUser, db: DbSession
 ) -> list[StatusHistoryRead]:
     return job_service.list_status_history(db, job_id, viewer=user)
+
+
+# ---------- remarks and follow-ups (employees: assigned jobs) ----------
+
+
+@router.post(
+    "/{job_id}/updates",
+    response_model=JobUpdateRead,
+    status_code=status.HTTP_201_CREATED,
+    responses={
+        **NOT_FOUND,
+        409: {"model": ErrorResponse, "description": "The job is cancelled"},
+        422: RULE_422,
+    },
+)
+def add_job_update(
+    job_id: JobId, payload: JobUpdateCreate, user: CurrentUser, db: DbSession
+) -> JobUpdateRead:
+    """Add a remark. ``end_service`` completes the job; ``follow_up`` keeps
+    it pending (reopening a completed job) until ``follow_up_at``: the
+    given time (must be in the future), else 10:00 IST on the job's due
+    date if still ahead, else 24 hours from now."""
+    return job_service.add_update(db, job_id, payload, actor=user)
+
+
+@router.get(
+    "/{job_id}/updates",
+    response_model=list[JobUpdateRead],
+    responses=NOT_FOUND,
+)
+def list_job_updates(
+    job_id: JobId, user: CurrentUser, db: DbSession
+) -> list[JobUpdateRead]:
+    """The job's remarks, newest first."""
+    return job_service.list_updates(db, job_id, viewer=user)

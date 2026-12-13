@@ -8,7 +8,7 @@ from sqlalchemy import ColumnElement, and_, func, select
 from sqlalchemy.orm import Session
 
 from app.models import Customer, Job, JobAssignment, JobStatusHistory, User
-from app.repositories.job_repository import _actively_assigned
+from app.repositories.job_repository import _actively_assigned, follow_up_due_condition
 from app.repositories.readiness_repository import BUSINESS_TIMEZONE
 from app.schemas.job import FINAL_STATUSES
 
@@ -26,7 +26,9 @@ def _scope(visible_to: int | None) -> list[ColumnElement[bool]]:
     return [] if visible_to is None else [_actively_assigned(visible_to)]
 
 
-def job_counts(db: Session, today: date, visible_to: int | None) -> dict[str, int]:
+def job_counts(
+    db: Session, today: date, visible_to: int | None, now: datetime
+) -> dict[str, int]:
     month_start = today.replace(day=1)
     created = _local_date(Job.created_at)
     is_open = Job.status.not_in(FINAL_STATUSES)
@@ -39,11 +41,9 @@ def job_counts(db: Session, today: date, visible_to: int | None) -> dict[str, in
             count(created == today).label("created_today"),
             count(created >= month_start).label("created_this_month"),
             count(Job.status == "pending").label("pending"),
-            count(Job.status == "in_progress").label("in_progress"),
-            count(Job.status == "waiting_for_documents").label("waiting_for_documents"),
-            count(Job.status == "submitted").label("submitted"),
             count(and_(is_open, Job.due_date < today)).label("overdue"),
             count(and_(is_open, Job.due_date == today)).label("due_today"),
+            count(follow_up_due_condition(now)).label("follow_ups_due"),
         )
         .select_from(Job)
         .where(*_scope(visible_to))

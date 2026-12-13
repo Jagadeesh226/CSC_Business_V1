@@ -19,7 +19,7 @@ class JobFee(Base):
     __tablename__ = "job_fees"
     __table_args__ = (
         CheckConstraint(
-            "fee_type IN ('service', 'third_party', 'department')",
+            "fee_type IN ('expense', 'department')",
             name="ck_job_fees_fee_type",
         ),
         CheckConstraint(
