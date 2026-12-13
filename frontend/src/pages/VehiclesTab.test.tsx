@@ -1,9 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { screen, waitFor, within } from '@testing-library/react'
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { adminUser, employeeUser, jsonResponse, renderApp, stubFetch } from '../test/utils'
-import { makeExpiry, makeVehicle, page, service } from '../test/fixtures'
+import { customer, makeExpiry, makeVehicle, page, service } from '../test/fixtures'
 import { expiryLabel } from '../lib/vehicles'
+import { pollConfig } from '../lib/documents'
 
 const user = userEvent.setup({ applyAccept: false })
 
@@ -77,18 +78,19 @@ describe('Vehicles tab: RTO panels', () => {
   })
 })
 
-const screenshotType = { id: 21, code: 'vstatus', name: 'Vehicle status screenshot', description: null, is_active: true, sensitivity: 'normal', needs_verification: true, sort_order: 5, ocr_fields: [], vehicle_role: 'vehicle_status_screenshot' }
+const screenshotType = { id: 21, code: 'vstatus', name: 'Vehicle status screenshot', description: null, is_active: true, sensitivity: 'normal', needs_verification: false, sort_order: 5, ocr_fields: [], vehicle_role: 'vehicle_status_screenshot' }
+// What the backend gives: the document needs no check, so it stays "uploaded" after reading.
 const uploaded = {
   id: 90,
   customer_id: 7,
-  needs_verification: true,
+  needs_verification: false,
   document_type: { id: 21, code: 'vstatus', name: 'Vehicle status screenshot', sensitivity: 'normal' },
   filename: 'status.png',
   content_type: 'image/png',
   size_bytes: 1000,
   page_count: 1,
   current_version: 1,
-  status: 'needs_review',
+  status: 'uploaded',
   rejection_reason: null,
   uploaded_by: { id: 2, name: 'Ravi Employee' },
   created_at: '2026-11-28T05:00:00Z',
@@ -101,7 +103,8 @@ const uploaded = {
   job_ids: [],
   versions: [],
 }
-const ocrDone = { document_id: 90, document_version: 1, document_status: 'needs_review', ocr_status: 'completed', provider: 'fake', failure_reason: null, fields: [], raw_text: null, reviewed_by: null, reviewed_at: null }
+const ocrDone = { document_id: 90, document_version: 1, document_status: 'uploaded', ocr_status: 'completed', provider: 'fake', failure_reason: null, fields: [], raw_text: null, reviewed_by: null, reviewed_at: null }
+// A doubtful field (check_fields) is never also a pending change; proposed values are clean (ISO dates, yes/no).
 const reading = {
   document_id: 90,
   document_version: 1,
@@ -109,18 +112,26 @@ const reading = {
   status: 'needs_check',
   message: null,
   vehicle: { id: 5, registration_number: 'KA01AB1234', customer_id: 7 },
-  check_fields: [{ key: 'tax_valid_until', reason: 'low_confidence', read_value: '2027-03-31' }],
+  check_fields: [{ key: 'tax_valid_until', reason: 'low_confidence', read_value: '31-03-2027' }],
   pending_changes: [
     { key: 'insurance_valid_until', current: '2026-12-20', proposed: '2027-12-19' },
-    { key: 'tax_valid_until', current: null, proposed: '2027-03-31' },
     { key: 'national_permit_valid_until', current: null, proposed: '2027-01-05' },
     { key: 'fuel_type', current: 'Petrol', proposed: 'Diesel' },
-    { key: 'hypothecated', current: null, proposed: 'true' },
+    { key: 'hypothecated', current: null, proposed: 'yes' },
   ],
   values_masked: false,
   created_at: '2026-11-28T05:00:00Z',
   resolved_by: null,
   resolved_at: null,
+}
+const unsureNumber = {
+  ...reading,
+  vehicle: null,
+  check_fields: [{ key: 'registration_number', reason: 'low_confidence', read_value: 'KA01AB123' }],
+  pending_changes: [
+    { key: 'insurance_valid_until', current: null, proposed: '2027-12-19' },
+    { key: 'fuel_type', current: null, proposed: 'Diesel' },
+  ],
 }
 
 function vehicleSetup(intake: object, extra: Record<string, unknown> = {}) {
@@ -149,13 +160,17 @@ async function uploadShot(file: File = png()) {
   await waitFor(() => expect((button as HTMLButtonElement).disabled).toBe(false))
   await user.upload(screen.getByLabelText(/Status screenshot file/), file)
 }
+const reviewForm = () => screen.findByRole('form', { name: 'Values read from the screenshot' })
+const resolveError = (status: number, detail: string) => ({
+  'POST /api/v1/documents/90/vehicle-intake/resolve': jsonResponse(status, { detail }),
+})
 
 describe('vehicle status screenshot', () => {
   it('uploads with the screenshot document type and shows what was read, grouped, with current and read values', async () => {
     const { fn } = vehicleSetup(reading)
     renderApp('/vehicles/5')
     await uploadShot()
-    const form = await screen.findByRole('form', { name: 'Values read from the screenshot' })
+    const form = await reviewForm()
     const post = fn.mock.calls.find(([u, i]) => String(u).endsWith('/customers/7/documents') && (i as RequestInit).method === 'POST')
     const sent = (post?.[1] as RequestInit).body as FormData
     expect(sent.get('document_type_id')).toBe('21')
@@ -166,64 +181,185 @@ describe('vehicle status screenshot', () => {
     expect(row.textContent).toContain('20-12-2026')
     expect(row.textContent).toContain('19-12-2027')
     expect(within(form).getByRole('checkbox', { name: 'Save National permit' })).toBeTruthy()
+    // "yes" is shown as Yes
     expect((within(form).getByRole('checkbox', { name: 'Save Hypothecated' }).closest('tr') as HTMLElement).textContent).toContain('Yes')
     for (const box of within(form).getAllByRole('checkbox')) expect((box as HTMLInputElement).checked).toBe(true)
     expect(within(form).queryByText(/Owner/)).toBeNull()
+    expect(within(form).getByRole('link', { name: 'KA01AB1234' }).getAttribute('href')).toBe('/vehicles/5')
   })
 
-  it('marks a doubtful value "Please check"', async () => {
+  it('still offers saving when the document is "uploaded" (it never needs a check)', async () => {
     vehicleSetup(reading)
     renderApp('/vehicles/5')
     await uploadShot()
-    const form = await screen.findByRole('form', { name: 'Values read from the screenshot' })
+    const form = await reviewForm()
+    expect(within(form).getByRole('button', { name: 'Save selected' })).toBeTruthy()
+  })
+
+  it('shows a doubtful value as an editable, ticked input marked "Please check"', async () => {
+    vehicleSetup(reading)
+    renderApp('/vehicles/5')
+    await uploadShot()
+    const form = await reviewForm()
     const tax = within(form).getByRole('checkbox', { name: 'Save Road tax' }).closest('tr') as HTMLElement
     expect(within(tax).getByText('Please check')).toBeTruthy()
+    expect((within(tax).getByLabelText('Road tax as read') as HTMLInputElement).type).toBe('date')
     const insurance = within(form).getByRole('checkbox', { name: 'Save Insurance' }).closest('tr') as HTMLElement
     expect(within(insurance).queryByText('Please check')).toBeNull()
   })
 
-  it('saves exactly the ticked fields with accept_fields', async () => {
+  it('saves exactly the ticked fields: accepted changes and confirmed doubtful values', async () => {
     const { resolved } = vehicleSetup(reading)
     renderApp('/vehicles/5')
     await uploadShot()
-    const form = await screen.findByRole('form', { name: 'Values read from the screenshot' })
-    await user.click(within(form).getByRole('checkbox', { name: 'Save Road tax' }))
+    const form = await reviewForm()
     await user.click(within(form).getByRole('checkbox', { name: 'Save Fuel type' }))
+    fireEvent.change(within(form).getByLabelText('Road tax as read'), { target: { value: '2027-04-01' } })
     await user.click(within(form).getByRole('button', { name: 'Save selected' }))
     await waitFor(() => expect(resolved).toHaveLength(1))
     expect(resolved[0]).toEqual({
-      values: {},
+      values: { tax_valid_until: '2027-04-01' },
       accept_changes: false,
-      accept_fields: ['insurance_valid_until', 'national_permit_valid_until', 'hypothecated'],
+      accept_fields: ['insurance_valid_until', 'national_permit_valid_until', 'hypothecated', 'tax_valid_until'],
       document_version: 1,
     })
     expect(await screen.findByText('These details were checked and saved.')).toBeTruthy()
   })
 
-  it('cannot save with nothing ticked', async () => {
-    const { resolved } = vehicleSetup({ ...reading, pending_changes: [reading.pending_changes[0]], check_fields: [] })
+  it('does not send a doubtful value that is unticked', async () => {
+    const { resolved } = vehicleSetup(reading)
     renderApp('/vehicles/5')
     await uploadShot()
-    const form = await screen.findByRole('form', { name: 'Values read from the screenshot' })
-    await user.click(within(form).getByRole('checkbox', { name: 'Save Insurance' }))
-    expect((within(form).getByRole('button', { name: 'Save selected' }) as HTMLButtonElement).disabled).toBe(true)
+    const form = await reviewForm()
+    await user.click(within(form).getByRole('checkbox', { name: 'Save Road tax' }))
+    await user.click(within(form).getByRole('button', { name: 'Save selected' }))
+    await waitFor(() => expect(resolved).toHaveLength(1))
+    expect(resolved[0]).toMatchObject({ values: {} })
+    expect((resolved[0] as { accept_fields: string[] }).accept_fields).not.toContain('tax_valid_until')
+  })
+
+  it('has a Save button when only doubtful fields were read', async () => {
+    const { resolved } = vehicleSetup({ ...reading, pending_changes: [] })
+    renderApp('/vehicles/5')
+    await uploadShot()
+    const form = await reviewForm()
+    await user.click(within(form).getByRole('button', { name: 'Save selected' }))
+    await waitFor(() => expect(resolved).toHaveLength(1))
+    expect(resolved[0]).toMatchObject({ values: { tax_valid_until: '31-03-2027' }, accept_fields: ['tax_valid_until'] })
+  })
+
+  it('offers a Yes/No choice for a doubtful hypothecated value', async () => {
+    const { resolved } = vehicleSetup({ ...reading, pending_changes: [], check_fields: [{ key: 'hypothecated', reason: 'invalid', read_value: null }] })
+    renderApp('/vehicles/5')
+    await uploadShot()
+    const form = await reviewForm()
+    const choice = within(form).getByLabelText('Hypothecated as read') as HTMLSelectElement
+    expect(choice.tagName).toBe('SELECT')
+    expect((within(form).getByRole('button', { name: 'Save selected' }) as HTMLButtonElement).disabled).toBe(true) // nothing to send yet
+    await user.selectOptions(choice, 'no')
+    await user.click(within(form).getByRole('button', { name: 'Save selected' }))
+    await waitFor(() => expect(resolved).toHaveLength(1))
+    expect(resolved[0]).toMatchObject({ values: { hypothecated: 'no' }, accept_fields: ['hypothecated'] })
+  })
+
+  it('needs the vehicle number typed when it was read unsure, and sends it in values', async () => {
+    const { resolved } = vehicleSetup(unsureNumber)
+    renderApp('/vehicles/5')
+    await uploadShot()
+    const form = await reviewForm()
+    const number = within(form).getByLabelText('Vehicle number on the screenshot') as HTMLInputElement
+    expect(number.value).toBe('KA01AB123')
+    await user.clear(number)
+    await user.click(within(form).getByRole('button', { name: 'Save selected' }))
+    expect(await within(form).findByText('Type the vehicle number shown on the screenshot.')).toBeTruthy()
     expect(resolved).toHaveLength(0)
+    await user.type(number, 'KA01AB1234')
+    await user.click(within(form).getByRole('button', { name: 'Save selected' }))
+    await waitFor(() => expect(resolved).toHaveLength(1))
+    expect(resolved[0]).toEqual({
+      values: { registration_number: 'KA01AB1234' },
+      accept_changes: false,
+      accept_fields: ['insurance_valid_until', 'fuel_type'],
+      document_version: 1,
+    })
+  })
+
+  it('shows the server reason when the vehicle was renumbered (422)', async () => {
+    vehicleSetup(reading, resolveError(422, 'The vehicle number on this screenshot (KA01AB1234) is not the number of this customer\'s vehicle for this work.'))
+    renderApp('/vehicles/5')
+    await uploadShot()
+    const form = await reviewForm()
+    await user.click(within(form).getByRole('button', { name: 'Save selected' }))
+    expect((await within(form).findByRole('alert')).textContent).toContain('is not the number of this customer')
+  })
+
+  it('shows the server message on a 409 and the 403 reason', async () => {
+    vehicleSetup(reading, resolveError(409, 'A newer version of this document exists.'))
+    renderApp('/vehicles/5')
+    await uploadShot()
+    const form = await reviewForm()
+    await user.click(within(form).getByRole('button', { name: 'Save selected' }))
+    expect((await within(form).findByRole('alert')).textContent).toContain('newer version')
+  })
+
+  it('shows the 403 reason of the server', async () => {
+    vehicleSetup(reading, resolveError(403, 'You cannot change this vehicle.'))
+    renderApp('/vehicles/5')
+    await uploadShot()
+    const form = await reviewForm()
+    await user.click(within(form).getByRole('button', { name: 'Save selected' }))
+    expect((await within(form).findByRole('alert')).textContent).toContain('You cannot change this vehicle.')
+  })
+
+  it('does not allow saving a screenshot that is for another vehicle, and links to that vehicle', async () => {
+    vehicleSetup({ ...reading, vehicle: { id: 6, registration_number: 'KA02ZZ0001', customer_id: 7 } })
+    renderApp('/vehicles/5')
+    await uploadShot()
+    const alert = await screen.findByText(/This screenshot is for/)
+    const box = alert.closest('[role="alert"]') as HTMLElement
+    expect(within(box).getByRole('link', { name: 'KA02ZZ0001' }).getAttribute('href')).toBe('/vehicles/6')
+    expect(screen.queryByRole('button', { name: 'Save selected' })).toBeNull()
+    expect(screen.queryByRole('checkbox', { name: /^Save / })).toBeNull()
   })
 
   it('shows the server message prominently on a mismatch and offers no save', async () => {
     vehicleSetup({
       ...reading,
       status: 'mismatch',
-      message: 'This screenshot is for GA01AB1234, not this vehicle. Upload the right screenshot.',
+      vehicle: null,
+      message: 'The vehicle number on this screenshot (GA01AB1234) is not the number of this customer\'s vehicle for this work. Nothing was applied; upload the screenshot of the right vehicle.',
       check_fields: [],
       pending_changes: [],
     })
     renderApp('/vehicles/5')
     await uploadShot()
     const alert = await screen.findByRole('alert')
-    expect(alert.textContent).toContain('This screenshot is for GA01AB1234, not this vehicle. Upload the right screenshot.')
+    expect(alert.textContent).toContain('GA01AB1234')
     expect(screen.queryByRole('button', { name: 'Save selected' })).toBeNull()
     expect(screen.queryByRole('checkbox', { name: /^Save / })).toBeNull()
+  })
+
+  it('says "Still reading" with a retry when reading takes too long', async () => {
+    const old = { ...pollConfig }
+    pollConfig.ms = 10
+    pollConfig.maxMs = 60
+    try {
+      vehicleSetup(reading, { 'GET /api/v1/documents/90/ocr': { ...ocrDone, ocr_status: 'pending' } })
+      renderApp('/vehicles/5')
+      await uploadShot()
+      expect(await screen.findByText('Reading the screenshot...')).toBeTruthy()
+      expect(await screen.findByText('Still reading. Try again in a minute.')).toBeTruthy()
+      expect(screen.getByRole('button', { name: 'Check again' })).toBeTruthy()
+    } finally {
+      Object.assign(pollConfig, old)
+    }
+  })
+
+  it('also shows the reading on the document page of a screenshot that needs no check', async () => {
+    vehicleSetup(reading, { 'GET /api/v1/customers/7': customer })
+    renderApp('/documents/90')
+    const form = await reviewForm()
+    expect(within(form).getByRole('button', { name: 'Save selected' })).toBeTruthy()
   })
 
   it('refuses a PDF without uploading it', async () => {

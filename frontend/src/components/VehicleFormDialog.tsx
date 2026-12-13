@@ -186,16 +186,16 @@ export function VehicleFormDialog({
           {(p) => <input {...p} value={v.vehicleClass} maxLength={100} autoComplete="off" onChange={(e) => set('vehicleClass', e.target.value)} />}
         </Field>
         <Field label="Fuel type (optional)" error={errors.fuel_type}>
-          {(p) => <input {...p} value={v.fuelType} maxLength={100} autoComplete="off" onChange={(e) => set('fuelType', e.target.value)} />}
+          {(p) => <input {...p} value={v.fuelType} maxLength={50} autoComplete="off" onChange={(e) => set('fuelType', e.target.value)} />}
         </Field>
         <Field label="Registration date (optional)" error={errors.registration_date}>
           {(p) => <input {...p} type="date" value={v.registrationDate} onChange={(e) => set('registrationDate', e.target.value)} />}
         </Field>
         <Field label="Registering authority (optional)" error={errors.registering_authority}>
-          {(p) => <input {...p} value={v.registeringAuthority} maxLength={200} autoComplete="off" onChange={(e) => set('registeringAuthority', e.target.value)} />}
+          {(p) => <input {...p} value={v.registeringAuthority} maxLength={150} autoComplete="off" onChange={(e) => set('registeringAuthority', e.target.value)} />}
         </Field>
         <Field label="Emission norm (optional)" error={errors.emission_norm}>
-          {(p) => <input {...p} value={v.emissionNorm} maxLength={100} autoComplete="off" onChange={(e) => set('emissionNorm', e.target.value)} />}
+          {(p) => <input {...p} value={v.emissionNorm} maxLength={50} autoComplete="off" onChange={(e) => set('emissionNorm', e.target.value)} />}
         </Field>
         <Field label="Hypothecated (optional)" error={errors.hypothecated}>
           {(p) => (
@@ -207,7 +207,7 @@ export function VehicleFormDialog({
           )}
         </Field>
         <Field label="Vehicle status (optional)" error={errors.vehicle_status}>
-          {(p) => <input {...p} value={v.vehicleStatus} maxLength={100} autoComplete="off" onChange={(e) => set('vehicleStatus', e.target.value)} />}
+          {(p) => <input {...p} value={v.vehicleStatus} maxLength={50} autoComplete="off" onChange={(e) => set('vehicleStatus', e.target.value)} />}
         </Field>
         {canNumbers && (
           <>

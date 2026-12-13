@@ -89,8 +89,8 @@ export function DashboardPage() {
               { label: 'Jobs missing documents', value: queue.data.jobs_missing_documents, icon: 'jobs', to: '/jobs?readiness=missing_documents' },
               { label: 'Jobs with all documents ready', value: queue.data.jobs_ready_to_submit, icon: 'jobs', to: '/jobs?readiness=ready_to_submit' },
               { label: 'Jobs with balance due', value: queue.data.jobs_with_balance_due, icon: 'receipts', to: '/jobs?payment=due' },
-              // No list shows only these, so they are not links.
-              { label: 'Vehicle readings to check', value: queue.data.vehicle_readings_to_check, icon: 'vehicle' },
+              // Readings to check open in the documents list (no list shows only readings yet).
+              { label: 'Vehicle readings to check', value: queue.data.vehicle_readings_to_check, icon: 'vehicle', to: '/documents' },
               ...(queue.data.unassigned_jobs != null
                 ? [{ label: 'Unassigned jobs', value: queue.data.unassigned_jobs, icon: 'users' as const, to: '/jobs?unassigned=1' }]
                 : []),

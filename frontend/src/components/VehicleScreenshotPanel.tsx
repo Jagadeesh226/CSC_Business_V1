@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useMe } from '../auth/useAuth'
 import { ApiError, api } from '../lib/api'
@@ -79,21 +79,24 @@ export function VehicleScreenshotPanel({ vehicle }: { vehicle: Vehicle }) {
           Status screenshots are not set up yet.{isAdmin ? ' Add a document type with the vehicle role “Vehicle status screenshot” in Service catalogue.' : ' Ask an admin to set them up.'}
         </p>
       )}
-      <div aria-live="polite">
-        {busy && <p role="status" className="hint">Uploading {busy}...</p>}
-      </div>
+      {busy && <p role="status" className="hint">Uploading {busy}...</p>}
       {error && (
         <p role="alert" className="field-error">
           {error}
         </p>
       )}
-      {documentId !== null && <ScreenshotReading documentId={documentId} />}
+      {documentId !== null && <ScreenshotReading documentId={documentId} vehicleId={vehicle.id} />}
     </section>
   )
 }
 
-function ScreenshotReading({ documentId }: { documentId: number }) {
-  const [started] = useState(() => Date.now())
+function ScreenshotReading({ documentId, vehicleId }: { documentId: number; vehicleId: number }) {
+  const [started, setStarted] = useState(() => Date.now())
+  const [timedOut, setTimedOut] = useState(false)
+  useEffect(() => {
+    const t = setTimeout(() => setTimedOut(true), pollConfig.maxMs)
+    return () => clearTimeout(t)
+  }, [started])
   const withinPolling = () => Date.now() - started < pollConfig.maxMs
   const doc = useQuery({
     queryKey: ['document', documentId],
@@ -113,19 +116,35 @@ function ScreenshotReading({ documentId }: { documentId: number }) {
   if (doc.isError) return <ErrorNotice error={doc.error} onRetry={() => void doc.refetch()} />
   if (ocr.isError) return <ErrorNotice error={ocr.error} onRetry={() => void ocr.refetch()} />
   const done = ocr.data?.ocr_status === 'completed' && ocr.data.document_version === doc.data?.current_version
+  const failed = ocr.data?.ocr_status === 'failed'
+  const stillReading = !done && !failed && timedOut
+  const retry = () => {
+    setTimedOut(false)
+    setStarted(Date.now())
+    void doc.refetch()
+    void ocr.refetch()
+  }
   return (
-    <div aria-live="polite">
-      {!done && ocr.data?.ocr_status !== 'failed' && (
+    <div>
+      {!done && !failed && !stillReading && (
         <p role="status" className="hint">
           Reading the screenshot...
         </p>
       )}
-      {ocr.data?.ocr_status === 'failed' && (
+      {stillReading && (
+        <div role="status">
+          <p className="hint">Still reading. Try again in a minute.</p>
+          <button type="button" className="btn" onClick={retry}>
+            Check again
+          </button>
+        </div>
+      )}
+      {failed && (
         <p role="alert" className="notice notice-error">
-          The screenshot could not be read{ocr.data.failure_reason ? `: ${ocr.data.failure_reason}` : '.'} Try a clearer screenshot.
+          The screenshot could not be read{ocr.data?.failure_reason ? `: ${ocr.data.failure_reason}` : '.'} Try a clearer screenshot.
         </p>
       )}
-      {doc.data && <VehicleIntakePanel key={`${doc.data.id}-${doc.data.current_version}`} doc={doc.data} enabled={done} />}
+      {doc.data && <VehicleIntakePanel key={`${doc.data.id}-${doc.data.current_version}`} doc={doc.data} enabled={done} vehicleId={vehicleId} />}
     </div>
   )
 }

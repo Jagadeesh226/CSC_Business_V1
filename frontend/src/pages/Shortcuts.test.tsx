@@ -53,10 +53,17 @@ describe('dashboard links', () => {
     renderApp('/')
     await screen.findByText('Documents to review')
     await screen.findByText('Pending')
-    for (const label of ['Created today', 'Completed today', 'Completed this month', 'Vehicle readings to check']) {
+    for (const label of ['Created today', 'Completed today', 'Completed this month']) {
       expect(screen.getByText(label), label).toBeTruthy()
       expect(screen.queryByRole('link', { name: new RegExp(`^${label}`) }), label).toBeNull()
     }
+  })
+
+  it('opens the documents list from the vehicle readings tile', async () => {
+    stubFetch({ 'GET /api/v1/auth/me': adminUser, 'GET /api/v1/dashboard': dashboard, 'GET /api/v1/work-queue': queue })
+    renderApp('/')
+    const link = await screen.findByRole('link', { name: /^Vehicle readings to check/ })
+    expect(link.getAttribute('href')).toBe('/documents')
   })
 
   it('does not show the admin-only unassigned tiles to an employee', async () => {

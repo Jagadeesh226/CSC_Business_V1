@@ -284,7 +284,7 @@ export function DocumentReviewPage() {
             retrying={retry.isPending}
             retryError={retry.error}
           />}
-          {!stale && !jobsLoading && !allJobsCancelled && !noCheck && <VehicleIntakePanel key={`${d.id}-${d.current_version}`} doc={d} enabled={ocr.data?.ocr_status === 'completed' && ocr.data.document_version === d.current_version} />}
+          {!stale && !jobsLoading && !allJobsCancelled && <VehicleIntakePanel key={`${d.id}-${d.current_version}`} doc={d} enabled={ocr.data?.ocr_status === 'completed' && ocr.data.document_version === d.current_version} />}
           <section className="section" aria-label="Document actions">
             <h2>File</h2>
             <DocumentActions

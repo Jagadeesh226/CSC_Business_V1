@@ -42,8 +42,8 @@ const labelOf = (key: string) => FIELD_LABEL[key] ?? key
 function shownValue(v: string | null | undefined): string {
   if (v === null || v === undefined || v === '') return '-'
   if (/^\d{4}-\d{2}-\d{2}$/.test(v)) return formatDate(v)
-  if (v === 'true') return 'Yes'
-  if (v === 'false') return 'No'
+  if (v === 'yes' || v === 'true') return 'Yes'
+  if (v === 'no' || v === 'false') return 'No'
   return v
 }
 
@@ -71,7 +71,7 @@ const SCREENSHOT_STATUS_TEXT: Record<string, string> = {
 }
 
 /** What OCR read for the vehicle on a registration certificate or a status screenshot, and what still needs a person. */
-export function VehicleIntakePanel({ doc, enabled }: { doc: DocumentDetail; enabled: boolean }) {
+export function VehicleIntakePanel({ doc, enabled, vehicleId }: { doc: DocumentDetail; enabled: boolean; /** the vehicle page this is shown on, if any */ vehicleId?: number }) {
   const intake = useQuery({
     queryKey: ['document', doc.id, 'intake'],
     queryFn: async (): Promise<IntakeRead | null> => {
@@ -97,6 +97,8 @@ export function VehicleIntakePanel({ doc, enabled }: { doc: DocumentDetail; enab
   // A rejected or archived document must not change the vehicle.
   const unusable = !!doc.archived_at || doc.status === 'rejected'
   const canResolve = !doc.archived_at && (doc.status === 'needs_review' || doc.status === 'verified')
+  // A status screenshot needs no check, so its document stays "uploaded": only its reading decides.
+  const canSaveScreenshot = !doc.archived_at && doc.status !== 'rejected' && shown.status === 'needs_check'
   const statusText = unusable
     ? `This document was ${doc.archived_at ? 'archived' : 'rejected'}, so its vehicle details are not used.`
     : ((screenshot ? SCREENSHOT_STATUS_TEXT : STATUS_TEXT)[shown.status] ?? shown.status)
@@ -111,13 +113,13 @@ export function VehicleIntakePanel({ doc, enabled }: { doc: DocumentDetail; enab
       ) : (
         <p role="status">{statusText}</p>
       )}
-      {shown.vehicle && !mismatch && !screenshot && (
+      {shown.vehicle && !mismatch && (!screenshot || vehicleId === undefined) && (
         <p>
           Vehicle: <Link to={`/vehicles/${shown.vehicle.id}`}>{shown.vehicle.registration_number}</Link>
         </p>
       )}
       {screenshot && !mismatch && (shown.pending_changes.length > 0 || shown.check_fields.length > 0) && !unusable && (
-        <ScreenshotReview key={`${shown.document_version}-${shown.status}`} doc={doc} intake={shown} canSave={canResolve && shown.status !== 'resolved'} />
+        <ScreenshotReview key={`${shown.document_version}-${shown.status}`} doc={doc} intake={shown} canSave={canSaveScreenshot} vehicleId={vehicleId} />
       )}
       {!screenshot && (shown.status === 'needs_check' || shown.status === 'conflict') && canResolve && (
         <IntakeResolveForm key={shown.document_version} doc={doc} intake={shown} />
@@ -153,22 +155,37 @@ function useResolve(doc: DocumentDetail, intake: IntakeRead, body: () => { value
 function ResolveError({ error }: { error: unknown }) {
   return (
     <div role="alert" className="notice notice-error">
-      {error instanceof ApiError ? error.message : 'Something went wrong. Please try again.'}
+      {error instanceof ApiError ? (error.kind === 'forbidden' && error.detail ? error.detail : error.message) : 'Something went wrong. Please try again.'}
     </div>
   )
 }
 
-/** The values read from a status screenshot: expiry dates and details, each changed one with a tick box. */
-function ScreenshotReview({ doc, intake, canSave }: { doc: DocumentDetail; intake: IntakeRead; canSave: boolean }) {
+const HYPOTHECATED_CHOICES: [string, string][] = [['', 'Not known'], ['yes', 'Yes'], ['no', 'No']]
+const toForm = (key: string, value: string | null) => (key === 'hypothecated' ? (value === 'true' ? 'yes' : value === 'false' ? 'no' : (value ?? '')) : (value ?? ''))
+
+/** The values read from a status screenshot: expiry dates and details, each with a tick box. */
+function ScreenshotReview({ doc, intake, canSave, vehicleId }: { doc: DocumentDetail; intake: IntakeRead; canSave: boolean; vehicleId?: number }) {
   const id = useId()
   const changes = new Map(intake.pending_changes.map((p) => [p.key, p]))
-  const doubtful = new Map(intake.check_fields.map((c) => [c.key, c]))
-  const [checked, setChecked] = useState<Set<string>>(() => new Set(intake.pending_changes.map((p) => p.key)))
-  const save = useResolve(doc, intake, () => ({
-    values: {},
-    accept_changes: false,
-    accept_fields: intake.pending_changes.filter((p) => checked.has(p.key)).map((p) => p.key as IntakeField),
-  }))
+  const doubtful = new Map(intake.check_fields.filter((c) => c.key !== 'registration_number').map((c) => [c.key, c]))
+  const numberCheck = intake.check_fields.find((c) => c.key === 'registration_number')
+  const [checked, setChecked] = useState<Set<string>>(() => new Set([...intake.pending_changes.map((p) => p.key), ...intake.check_fields.filter((c) => c.key !== 'registration_number' && c.read_value).map((c) => c.key)]))
+  const [typed, setTyped] = useState<Record<string, string>>(() => Object.fromEntries(intake.check_fields.map((c) => [c.key, toForm(c.key, c.read_value)])))
+  const [numberError, setNumberError] = useState('')
+  const otherVehicle = !!intake.vehicle && vehicleId !== undefined && intake.vehicle.id !== vehicleId
+  const save = useResolve(doc, intake, () => {
+    const values: Record<string, string | null> = {}
+    const accept: IntakeField[] = intake.pending_changes.filter((p) => checked.has(p.key)).map((p) => p.key as IntakeField)
+    if (numberCheck) values.registration_number = typed.registration_number.trim()
+    for (const key of doubtful.keys()) {
+      const value = (typed[key] ?? '').trim()
+      if (checked.has(key) && value) {
+        values[key] = value
+        accept.push(key as IntakeField)
+      }
+    }
+    return { values, accept_changes: false, accept_fields: accept }
+  })
   const toggle = (key: string, on: boolean) =>
     setChecked((prev) => {
       const next = new Set(prev)
@@ -176,9 +193,35 @@ function ScreenshotReview({ doc, intake, canSave }: { doc: DocumentDetail; intak
       else next.delete(key)
       return next
     })
+  const anything = [...checked].some((k) => changes.has(k) || (doubtful.has(k) && (typed[k] ?? '').trim() !== ''))
   const onSubmit = (e: FormEvent) => {
     e.preventDefault()
-    if (!save.isPending && checked.size > 0) save.mutate()
+    if (save.isPending) return
+    if (numberCheck && !typed.registration_number.trim()) {
+      setNumberError('Type the vehicle number shown on the screenshot.')
+      return
+    }
+    setNumberError('')
+    if (anything || numberCheck) save.mutate()
+  }
+
+  const vehicleLine = intake.vehicle ? (
+    <p>
+      {otherVehicle ? 'This screenshot is for ' : 'Screenshot is for vehicle '}
+      <Link to={`/vehicles/${intake.vehicle.id}`}>{intake.vehicle.registration_number}</Link>.
+    </p>
+  ) : null
+  if (otherVehicle) {
+    return (
+      <div role="alert" className="notice notice-error">
+        <p>
+          <strong>
+            This screenshot is for <Link to={`/vehicles/${intake.vehicle!.id}`}>{intake.vehicle!.registration_number}</Link>.
+          </strong>{' '}
+          It cannot be saved on this vehicle. Open that vehicle to save it, or upload the right screenshot.
+        </p>
+      </div>
+    )
   }
 
   const groups: [string, [IntakeField, string][]][] = [
@@ -187,8 +230,34 @@ function ScreenshotReview({ doc, intake, canSave }: { doc: DocumentDetail; intak
   ]
   return (
     <form onSubmit={onSubmit} noValidate aria-label="Values read from the screenshot">
+      {vehicleLine}
+      {numberCheck && canSave && (
+        <div className="field field-flagged">
+          <label htmlFor={`${id}-number`}>Vehicle number on the screenshot</label>
+          <input
+            id={`${id}-number`}
+            type="text"
+            required
+            maxLength={30}
+            autoComplete="off"
+            value={typed.registration_number}
+            aria-invalid={numberError ? true : undefined}
+            aria-describedby={`${id}-number-hint`}
+            onChange={(e) => setTyped((prev) => ({ ...prev, registration_number: e.target.value }))}
+          />
+          <span id={`${id}-number-hint`} className="flag-text">
+            <span aria-hidden="true">⚠ </span>
+            <strong>Please check</strong>: the number could not be read with confidence. Type it as shown on the screenshot.
+          </span>
+          {numberError && (
+            <span role="alert" className="field-error">
+              {numberError}
+            </span>
+          )}
+        </div>
+      )}
       {groups.map(([title, keys]) => {
-        const rows = keys.filter(([k]) => changes.has(k) || doubtful.get(k)?.read_value)
+        const rows = keys.filter(([k]) => changes.has(k) || doubtful.has(k))
         if (rows.length === 0) return null
         return (
           <fieldset key={title} className="apply-box">
@@ -206,11 +275,10 @@ function ScreenshotReview({ doc, intake, canSave }: { doc: DocumentDetail; intak
                   {rows.map(([key, label]) => {
                     const change = changes.get(key)
                     const flag = doubtful.get(key)
-                    const read = change ? change.proposed : (flag?.read_value ?? null)
                     return (
                       <tr key={key}>
                         <th scope="row">
-                          {change && canSave ? (
+                          {canSave ? (
                             <label className="check" htmlFor={`${id}-${key}`}>
                               <input id={`${id}-${key}`} type="checkbox" aria-label={`Save ${label}`} checked={checked.has(key)} onChange={(e) => toggle(key, e.target.checked)} />
                               <span>{label}</span>
@@ -221,7 +289,11 @@ function ScreenshotReview({ doc, intake, canSave }: { doc: DocumentDetail; intak
                         </th>
                         <td>{change ? shownValue(change.current) : '-'}</td>
                         <td>
-                          {shownValue(read)}
+                          {flag && canSave ? (
+                            <DoubtfulInput id={`${id}-${key}-value`} field={key} label={label} value={typed[key] ?? ''} onChange={(v) => { setTyped((prev) => ({ ...prev, [key]: v })); if (v.trim()) toggle(key, true) }} />
+                          ) : (
+                            shownValue(change ? change.proposed : (flag?.read_value ?? null))
+                          )}
                           {flag && (
                             <span className="flag-text">
                               {' '}
@@ -241,13 +313,30 @@ function ScreenshotReview({ doc, intake, canSave }: { doc: DocumentDetail; intak
         )
       })}
       {save.isError && <ResolveError error={save.error} />}
-      {canSave && intake.pending_changes.length > 0 && (
-        <button type="submit" className="btn btn-primary" disabled={save.isPending || checked.size === 0}>
+      {canSave && (intake.pending_changes.length > 0 || intake.check_fields.length > 0) && (
+        <button type="submit" className="btn btn-primary" disabled={save.isPending || (!anything && !numberCheck)}>
           {save.isPending ? 'Saving...' : 'Save selected'}
         </button>
       )}
     </form>
   )
+}
+
+function DoubtfulInput({ id, field, label, value, onChange }: { id: string; field: string; label: string; value: string; onChange: (v: string) => void }) {
+  const name = `${label} as read`
+  if (field === 'hypothecated') {
+    return (
+      <select id={id} aria-label={name} value={value} onChange={(e) => onChange(e.target.value)}>
+        {HYPOTHECATED_CHOICES.map(([v, l]) => (
+          <option key={v} value={v}>
+            {l}
+          </option>
+        ))}
+      </select>
+    )
+  }
+  const isDate = field.endsWith('_valid_until') || field === 'registration_date'
+  return <input id={id} aria-label={name} type={isDate ? 'date' : 'text'} maxLength={isDate ? undefined : 150} autoComplete="off" value={value} onChange={(e) => onChange(e.target.value)} />
 }
 
 function IntakeResolveForm({ doc, intake }: { doc: DocumentDetail; intake: IntakeRead }) {
