@@ -129,3 +129,18 @@ I ran these in a detached scratch worktree at `6e55099`, with `docs/contracts/op
 | OpenAPI contract in sync | PASS |
 
 The script ended with "All required checks passed." I removed the scratch worktree afterwards.
+
+## Resolution (13 Dec 2026)
+
+Fixed in 7bda4a4 on `feat/backend-jobs-fees`:
+
+| Finding | Outcome |
+|---|---|
+| S-1 | Completed/cancelled counts use distinct jobs by current status and latest completion. Reopen tests added. |
+| S-2 | Reminder worker locks due jobs (`FOR UPDATE OF jobs SKIP LOCKED`). Test with a held lock added (fails without the fix). |
+| S-3 | Owner decision: the current recipient is told after reassignment or deactivation; one reminder per person. Tests added. |
+| N-3 | `follow_up_at` capped at one year (422). Contract descriptions updated (owner c8c9c71). |
+| N-5 | Migration test now includes a fee, payment and receipt; billing invariant checked. |
+| N-1, N-2, N-4 | Left as notes. |
+
+Backend check after the fixes: 2064 passed.

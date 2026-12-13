@@ -159,3 +159,17 @@ I ran this in a detached scratch worktree at `6179420`:
 | Vitest | PASS: 41 files, 662 tests |
 
 The script ended with "All required checks passed." I also ran `bash scripts/gen_frontend_api.sh`, and it produced no diff in `frontend/src/api/schema.d.ts`. I did not run the e2e tests, as instructed. I removed the scratch worktree afterwards.
+
+## Resolution (13 Dec 2026)
+
+Fixed in 4df7a01 and 96300b5 on `feat/frontend-jobs-fees`:
+
+| Finding | Outcome |
+|---|---|
+| S-1 | Panel no longer remounts on status change; "Update saved." stays and focus moves to the Update heading. Test added. |
+| S-2 | A half-filled date-time shows an error and sends nothing. |
+| S-3 | "Jobs with all documents ready" tile; "All documents ready" filter. |
+| N-1 to N-7, N-9 | Fixed (closed-job wording, 1-year picker range, live default hint, required markers, remark kept after 409, notification and work-queue refresh, single follow-up number on Home, Reopen with optional time — owner decision). |
+| N-8 | Left as a note. |
+
+Also added an e2e step (remark + End service → Completed). Checks: frontend 667 tests; combined backend 2064, e2e passed; trial site migrated (6 jobs pending, fees 300 expense + 100 department, unchanged totals) and checked in Chromium.
