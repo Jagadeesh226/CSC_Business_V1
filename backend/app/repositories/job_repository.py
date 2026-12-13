@@ -16,7 +16,7 @@ from sqlalchemy import (
     select,
     update,
 )
-from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.dialects.postgresql import distinct_on, insert
 from sqlalchemy.orm import Session, aliased
 
 from app.models import (
@@ -25,6 +25,7 @@ from app.models import (
     JobAssignment,
     JobFee,
     JobStatusHistory,
+    JobUpdateEntry,
     Payment,
     SequenceCounter,
     Service,
@@ -169,6 +170,7 @@ def _job_filters(
     today: date | None = None,
     unassigned: bool = False,
     payment: str | None = None,
+    follow_up_due_at: datetime | None = None,
 ) -> tuple[list[ColumnElement[bool]], Subquery | None]:
     conditions: list[ColumnElement[bool]] = []
     if search:
@@ -210,7 +212,14 @@ def _job_filters(
         )
     if payment is not None:
         conditions.append(payment_condition(payment))
+    if follow_up_due_at is not None:
+        conditions.append(follow_up_due_condition(follow_up_due_at))
     return conditions, progress
+
+
+def follow_up_due_condition(now: datetime) -> ColumnElement[bool]:
+    """Pending jobs whose follow-up time has come."""
+    return and_(Job.status == "pending", Job.follow_up_at <= now)
 
 
 def _fees_total() -> ColumnElement:
@@ -314,7 +323,7 @@ def list_jobs(
 def readiness_condition(progress: Subquery, readiness: str) -> ColumnElement[bool]:
     """Jobs still gathering documents whose progress matches ``readiness``
     (see ``app.schemas.job.Readiness``). A job whose service needs no
-    documents counts as complete, as for the submit check."""
+    documents counts as complete, as the checklist does."""
 
     def col(name: str) -> ColumnElement[int]:
         return readiness_repo.column(progress, name)
@@ -328,9 +337,7 @@ def readiness_condition(progress: Subquery, readiness: str) -> ColumnElement[boo
         case "processing":
             cond = col("processing") > 0
         case "ready_to_submit":
-            return and_(Job.status == "in_progress", complete)
-        case "ready_to_resume":
-            return and_(Job.status == "waiting_for_documents", complete)
+            cond = complete
         case _:
             raise ValueError(f"Unknown readiness {readiness!r}")
     return and_(Job.status.in_(DOCUMENT_STAGES), cond)
@@ -500,3 +507,39 @@ def list_status_history(
             .order_by(JobStatusHistory.id)  # ids follow the job lock; times may not
         ).all()
     )
+
+
+# ---------- remarks and follow-ups ----------
+
+
+def add_update(db: Session, entry: JobUpdateEntry) -> JobUpdateEntry:
+    db.add(entry)
+    db.flush()
+    return entry
+
+
+def list_updates(
+    db: Session, job_id: int
+) -> list[Row[tuple[JobUpdateEntry, User | None]]]:
+    """A job's updates, newest first (ids follow the job lock)."""
+    return list(
+        db.execute(
+            select(JobUpdateEntry, User)
+            .outerjoin(User, JobUpdateEntry.created_by == User.id)
+            .where(JobUpdateEntry.job_id == job_id)
+            .order_by(JobUpdateEntry.id.desc())
+        ).all()
+    )
+
+
+def latest_remarks(db: Session, job_ids: list[int]) -> dict[int, str]:
+    """The remark of each job's latest update, for a page of jobs."""
+    if not job_ids:
+        return {}
+    rows = db.execute(
+        select(JobUpdateEntry.job_id, JobUpdateEntry.remark)
+        .where(JobUpdateEntry.job_id.in_(job_ids))
+        .ext(distinct_on(JobUpdateEntry.job_id))
+        .order_by(JobUpdateEntry.job_id, JobUpdateEntry.id.desc())
+    )
+    return {job_id: remark for job_id, remark in rows}

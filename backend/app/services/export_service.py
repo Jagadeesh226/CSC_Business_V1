@@ -300,9 +300,6 @@ def build_vehicles(
 
 JOB_STATUS_LABELS = {
     "pending": "Pending",
-    "in_progress": "In progress",
-    "waiting_for_documents": "Waiting for documents",
-    "submitted": "Submitted",
     "completed": "Completed",
     "cancelled": "Cancelled",
 }
@@ -354,6 +351,8 @@ def build_jobs(
             "Balance (Rs)",
             "Payment",
             "Due date",
+            "Follow-up (IST)",
+            "Latest remark",
         ],
     )
     ist = ZoneInfo(BUSINESS_TIMEZONE)
@@ -381,6 +380,10 @@ def build_jobs(
                 float(money.balance),
                 PAYMENT_LABELS.get(money.state, money.state),
                 job.due_date,
+                job.follow_up_at.astimezone(ist).strftime("%d-%m-%Y %H:%M")
+                if job.follow_up_at
+                else None,
+                job.latest_remark,
             ]
             ws.append([_cell(ws, value) for value in values])
             count += 1

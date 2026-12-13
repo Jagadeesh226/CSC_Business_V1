@@ -550,12 +550,12 @@ describe('birthdays on Home', () => {
     'GET /api/v1/dashboard': {
       as_of: '2026-12-13',
       scope: 'all',
-      jobs: { open: { pending: 0, in_progress: 0, waiting_for_documents: 0, submitted: 0 }, due_today: 0, overdue: 0, created_today: 0, completed_today: 0, created_this_month: 0, completed_this_month: 0, cancelled_this_month: 0 },
+      jobs: { open: { pending: 0 }, due_today: 0, overdue: 0, follow_ups_due: 0, created_today: 0, completed_today: 0, created_this_month: 0, completed_this_month: 0, cancelled_this_month: 0 },
       recent_jobs: [],
       unassigned_open_jobs: null,
       workload: null,
     },
-    'GET /api/v1/work-queue': { documents_to_review: 0, jobs_missing_documents: 0, jobs_processing: 0, jobs_ready_to_submit: 0, jobs_ready_to_resume: 0, jobs_overdue: 0, jobs_due_today: 0, vehicle_readings_to_check: 0, reminders_to_send: 0, lookups_waiting_for_captcha: 0, unread_notifications: 0, jobs_with_balance_due: 0, unassigned_jobs: null, jobs_overpaid: null },
+    'GET /api/v1/work-queue': { documents_to_review: 0, jobs_missing_documents: 0, jobs_processing: 0, jobs_ready_to_submit: 0, jobs_follow_up_due: 0, jobs_overdue: 0, jobs_due_today: 0, vehicle_readings_to_check: 0, reminders_to_send: 0, lookups_waiting_for_captcha: 0, unread_notifications: 0, jobs_with_balance_due: 0, unassigned_jobs: null, jobs_overpaid: null },
     'GET /api/v1/customers/birthdays': birthdays,
     ...over,
   })

@@ -37,6 +37,7 @@ function jobRoutes(me: object, checklist: object, job: Job = makeJob(), extra: R
     'GET /api/v1/customers/7/documents': [],
     'GET /api/v1/jobs/21/fees': { items: [], totals: { service: '0.00', third_party: '0.00', department: '0.00', total: '0.00' } },
     'GET /api/v1/jobs/21/status-history': [],
+    'GET /api/v1/jobs/21/updates': [],
     'GET /api/v1/users': page([employeeUser, adminUser]),
     'GET /api/v1/jobs/21/payments': { items: [], summary: { fees_total: '0.00', paid: '0.00', balance: '0.00', state: 'no_fees' } },
     ...extra,
@@ -98,24 +99,26 @@ describe('checklist: received items and document links', () => {
     expect(screen.queryByText('Ready for review')).toBeNull()
   })
 
-  it('lets the job be submitted when the only open required item is a received photo', async () => {
+  it('lets the service end when the only open required item is a received photo, with no override step', async () => {
     const bodies: unknown[] = []
     const job = makeJob({ document_progress: { required_total: 2, verified: 2, to_review: 0, processing: 0, rejected: 0, missing: 0, complete: true } })
     const verified = { state: 'verified', documents: [{ id: 90, filename: 'aadhaar.pdf', status: 'verified', current_version: 1 }] }
     stubFetch(
       jobRoutes(adminUser, checklistWith([verified, photo], { required_verified: 2, required_total: 2, complete: true }), job, {
-        'POST /api/v1/jobs/21/status': (_u: URL, init: RequestInit) => {
+        'POST /api/v1/jobs/21/updates': (_u: URL, init: RequestInit) => {
           bodies.push(JSON.parse(String(init.body)))
-          return jsonResponse(200, makeJob({ status: 'submitted', allowed_next_statuses: ['completed'] }))
+          return jsonResponse(201, { id: 1, job_id: 21, remark: 'Done', outcome: 'end_service', follow_up_at: null, created_by: null, created_at: '2026-12-13T05:00:00Z' })
         },
       }),
     )
     renderApp('/jobs/21')
     expect(await screen.findAllByText(/2 of 2/)).toBeTruthy()
-    const submit = await screen.findByRole('button', { name: 'Mark as submitted' })
-    expect((submit as HTMLButtonElement).disabled).toBe(false)
-    await user.click(submit)
-    await waitFor(() => expect(bodies).toEqual([{ status: 'submitted', override_document_check: false }]))
+    await user.type(await screen.findByLabelText('Remark'), 'Done')
+    const end = await screen.findByRole('button', { name: 'End service' })
+    expect((end as HTMLButtonElement).disabled).toBe(false)
+    await user.click(end)
+    // No override_document_check is sent any more: documents never block completing.
+    await waitFor(() => expect(bodies).toEqual([{ remark: 'Done', outcome: 'end_service' }]))
     expect(screen.queryByText(/documents are not verified/)).toBeNull()
     expect(screen.queryByRole('button', { name: /Override/ })).toBeNull()
   })

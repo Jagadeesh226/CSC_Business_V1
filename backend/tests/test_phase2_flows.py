@@ -63,7 +63,6 @@ def test_new_customer_from_counter_to_submission(
     assert fees["items"][0]["amount"] == "107.00"
     summary = desk.queue()
     assert (summary["jobs_missing_documents"], summary["documents_to_review"]) == (1, 0)
-    ok(desk.move(job["id"], "in_progress"))
 
     # 3. Scans the Aadhaar and the photo; OCR is queued for the Aadhaar only.
     aadhaar = desk.upload(job, "AADHAAR", aadhaar_scan(address="12 MG Road"))
@@ -117,15 +116,15 @@ def test_new_customer_from_counter_to_submission(
         "12 MG Road, Bengaluru",
     )
 
-    # 7. Everything verified: the queue says submit, and submitting works.
+    # 7. Everything verified: the queue says ready to submit to the
+    #    department; completing is a separate step.
     assert desk.review_queue() == []
     summary = desk.queue()
     assert (summary["jobs_ready_to_submit"], summary["jobs_missing_documents"]) == (
         1,
         0,
     )
-    assert desk.job(job["id"])["status"] == "in_progress"  # never automatic
-    assert desk.move(job["id"], "submitted").status_code == 200
+    assert desk.job(job["id"])["status"] == "pending"  # never automatic
     assert desk.move(job["id"], "completed").status_code == 200
     assert desk.queue()["jobs_ready_to_submit"] == 0
 
@@ -193,7 +192,6 @@ def test_unreadable_scan_goes_to_manual_review_and_is_replaced(
     desk = Counter(employee, catalogue["service"])
     customer = desk.new_customer("Meena", "9000011111")["customer"]
     job = desk.open_job(customer["id"])
-    ok(desk.move(job["id"], "in_progress"))
     picture = desk.upload(job, "PHOTO", photo())
     ok(employee.post(f"{API}/documents/{picture['id']}/verify"))
 
@@ -210,8 +208,14 @@ def test_unreadable_scan_goes_to_manual_review_and_is_replaced(
     )
     assert rejected.status_code == 200
     assert desk.job(job["id"])["document_progress"]["rejected"] == 1
-    assert desk.move(job["id"], "submitted").status_code == 422  # not verified
-    assert desk.move(job["id"], "waiting_for_documents").status_code == 200
+    # Parked with a remark and a follow-up (no waiting status since
+    # 12 Dec 2026).
+    parked = employee.post(
+        f"{API}/jobs/{job['id']}/updates",
+        json={"remark": "Waiting for a clear Aadhaar copy", "outcome": "follow_up"},
+    )
+    assert parked.status_code == 201, parked.text
+    assert desk.job(job["id"])["status"] == "pending"
     assert desk.queue()["jobs_missing_documents"] == 1
 
     # The customer brings a clear copy: a new version is read and reviewed.
@@ -227,9 +231,8 @@ def test_unreadable_scan_goes_to_manual_review_and_is_replaced(
     # Verified without copying anything onto the customer.
     reviewed = ok(desk.review(blurry["id"], "Meena Devi"))
     assert reviewed["customer_fields_updated"] == []
-    assert desk.queue()["jobs_ready_to_resume"] == 1
-    assert desk.move(job["id"], "in_progress").status_code == 200
-    assert desk.move(job["id"], "submitted").status_code == 200
+    assert desk.queue()["jobs_ready_to_submit"] == 1
+    assert desk.move(job["id"], "completed").status_code == 200
     # OCR never overwrites the customer record on its own.
     assert db_session.get(Customer, customer["id"]).name == "Meena"
     assert "customer_updated_from_ocr" not in audit(
@@ -246,7 +249,6 @@ def test_employee_limits_along_the_way(
     desk = Counter(employee, catalogue["service"])
     customer = desk.new_customer("Asha", "9000022222")["customer"]
     job = desk.open_job(customer["id"])
-    ok(desk.move(job["id"], "in_progress"))
     aadhaar = desk.upload(job, "AADHAAR", aadhaar_scan(name="Asha"))
     run_worker(db_session, expect=1)
 
@@ -257,26 +259,14 @@ def test_employee_limits_along_the_way(
     assert colleague.get(f"{API}/review-queue").json()["total"] == 0
     assert colleague.get(f"{API}/work-queue").json()["jobs_missing_documents"] == 0
 
-    # The employee cannot skip the document check; only an admin can, with
-    # a reason, and it is recorded.
-    assert desk.move(job["id"], "submitted").status_code == 422
-    override = desk.move(
-        job["id"], "submitted", override_document_check=True, reason="Urgent"
-    )
-    assert override.status_code == 403
-    admin_override = client.post(
-        f"{API}/jobs/{job['id']}/status",
-        json={
-            "status": "submitted",
-            "override_document_check": True,
-            "reason": "Customer travelling; photo sent later",
-        },
-    )
-    assert admin_override.status_code == 200, admin_override.text
-    assert "document_check_overridden" in audit(db_session, "job", job["id"])
+    # No document check blocks completing any more (owner decision,
+    # 12 Dec 2026): the employee completes with the photo still missing.
+    # The deprecated override flag is accepted and ignored.
+    done = desk.move(job["id"], "completed", override_document_check=True)
+    assert done.status_code == 200, done.text
+    assert "document_check_overridden" not in audit(db_session, "job", job["id"])
 
     # Once the job is completed, its documents are a record.
-    assert desk.move(job["id"], "completed").status_code == 200
     late = employee.post(
         f"{API}/documents/{aadhaar['id']}/ocr/review",
         json={

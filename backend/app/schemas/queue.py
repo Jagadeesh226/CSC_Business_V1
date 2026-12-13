@@ -19,8 +19,10 @@ class WorkQueueSummary(BaseModel):
     # GET /jobs?readiness=... for each of these.
     jobs_missing_documents: int
     jobs_processing: int
+    # Pending jobs whose required documents are all done.
     jobs_ready_to_submit: int
-    jobs_ready_to_resume: int
+    # GET /jobs?follow_up_due=true: pending jobs whose follow-up time has come.
+    jobs_follow_up_due: int
     # GET /jobs?due=overdue and ?due=today.
     jobs_overdue: int
     jobs_due_today: int

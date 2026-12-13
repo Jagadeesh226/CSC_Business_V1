@@ -123,6 +123,15 @@ test('employee takes a job from customer to paid receipt, admin audits it, emplo
     expect(prints, 'only the click printed').toHaveLength(1)
   })
 
+  await test.step('the employee writes a remark and ends the service; the job shows Completed in green', async () => {
+    await page.goto(jobPath)
+    await page.getByRole('textbox', { name: /^Remark/ }).fill('Customer collected the card.')
+    await page.getByRole('button', { name: 'End service' }).click()
+    await expect(page.getByRole('status').filter({ hasText: 'Update saved.' })).toBeVisible()
+    await expect(page.locator('.job-head .badge-success')).toHaveText('Completed')
+    await expect(page.getByText('Customer collected the card.').first()).toBeVisible()
+  })
+
   await test.step('an employee is refused the users page', async () => {
     await page.goto('/users')
     await expect(page.getByRole('heading', { name: 'Admins only' })).toBeVisible()

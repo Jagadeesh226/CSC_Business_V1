@@ -7,6 +7,7 @@ admins see everything.
 """
 
 import math
+from datetime import UTC, datetime
 
 from sqlalchemy.orm import Session
 
@@ -45,7 +46,7 @@ def work_queue(db: Session, viewer: User) -> WorkQueueSummary:
         jobs_missing_documents=jobs(readiness="missing_documents"),
         jobs_processing=jobs(readiness="processing"),
         jobs_ready_to_submit=jobs(readiness="ready_to_submit"),
-        jobs_ready_to_resume=jobs(readiness="ready_to_resume"),
+        jobs_follow_up_due=jobs(follow_up_due_at=datetime.now(UTC)),
         jobs_overdue=jobs(due="overdue", today=today),
         jobs_due_today=jobs(due="today", today=today),
         vehicle_readings_to_check=queue_repository.vehicle_readings_to_check(

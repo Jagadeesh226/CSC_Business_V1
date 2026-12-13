@@ -24,7 +24,7 @@ from app.services import fee_service, job_service
 from app.services.errors import BusinessRuleError, NotFoundError
 
 JOBS = "/api/v1/jobs"
-FEE = {"fee_type": "third_party", "description": "Stamp paper", "amount": "50.00"}
+FEE = {"fee_type": "expense", "description": "Stamp paper", "amount": "50.00"}
 
 
 @pytest.fixture
@@ -99,11 +99,10 @@ def test_fixed_fee_service_adds_default_fee(client, customer, make_service):
 
     body = client.get(fees_url(job["id"])).json()
     assert [(f["fee_type"], f["description"], f["amount"]) for f in body["items"]] == [
-        ("service", "PAN card", "100.00")
+        ("expense", "PAN card", "100.00")
     ]
     assert body["totals"] == {
-        "service": "100.00",
-        "third_party": "0.00",
+        "expense": "100.00",
         "department": "0.00",
         "total": "100.00",
     }
@@ -122,16 +121,15 @@ def test_admin_adds_fees_and_totals(client, admin_user, job, db_session):
     first = add(client, job["id"])
     assert first.status_code == 201
     add(client, job["id"], fee_type="department", description="RTO", amount="300.5")
-    response = add(client, job["id"], fee_type="service", amount="99.99")
+    response = add(client, job["id"], fee_type="expense", amount="99.99")
 
     body = response.json()
-    assert body["fee_type"] == "service"
+    assert body["fee_type"] == "expense"
     assert body["amount"] == "99.99"
     assert body["created_by"]["id"] == admin_user.id
     totals = client.get(fees_url(job["id"])).json()["totals"]
     assert totals == {
-        "service": "99.99",
-        "third_party": "50.00",
+        "expense": "149.99",
         "department": "300.50",
         "total": "450.49",
     }
@@ -142,7 +140,7 @@ def test_admin_adds_fees_and_totals(client, admin_user, job, db_session):
     )
     assert json.loads(entry.details) == {
         "fee_id": first.json()["id"],
-        "fee_type": "third_party",
+        "fee_type": "expense",
         "amount": "50.00",
     }
     assert entry.user_id == admin_user.id
@@ -157,6 +155,9 @@ def test_admin_adds_fees_and_totals(client, admin_user, job, db_session):
         {"amount": "10000000000.00"},
         {"amount": "abc"},
         {"fee_type": "tip"},
+        # The former fee types (merged into expense, 12 Dec 2026).
+        {"fee_type": "service"},
+        {"fee_type": "third_party"},
         {"description": ""},
         {"description": "x" * 501},
         {"created_by": 1},
@@ -234,7 +235,14 @@ def test_admin_edits_fee(client, admin_user, job, db_session):
 
 
 @pytest.mark.parametrize(
-    "body", [{"amount": None}, {"amount": "0"}, {"fee_type": "x"}, {"job_id": 1}]
+    "body",
+    [
+        {"amount": None},
+        {"amount": "0"},
+        {"fee_type": "x"},
+        {"fee_type": "service"},
+        {"job_id": 1},
+    ],
 )
 def test_edit_fee_validation(client, job, body):
     fee = add(client, job["id"]).json()
@@ -409,7 +417,7 @@ def test_employee_fee_waits_for_payment_being_recorded(test_engine, committed_jo
                         session,
                         job_id,
                         FeeCreate(
-                            fee_type=FeeType.THIRD_PARTY,
+                            fee_type=FeeType.EXPENSE,
                             description="Late",
                             amount=Decimal("5.00"),
                         ),
@@ -487,7 +495,7 @@ def test_automatic_fee_is_audited(
     details = json.loads(entry.details)
     assert details["reason"] == "service_default"
     assert details["amount"] == "100.00"
-    assert details["fee_type"] == "service"
+    assert details["fee_type"] == "expense"
     assert entry.user_id == admin_user.id
 
 
@@ -500,7 +508,7 @@ def test_fee_removal_is_audited(client, admin_user, job, db_session):
     assert entry.entity_id == job["id"]
     assert json.loads(entry.details) == {
         "fee_id": fee["id"],
-        "fee_type": "third_party",
+        "fee_type": "expense",
         "amount": "50.00",
     }
 

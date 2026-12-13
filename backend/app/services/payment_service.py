@@ -33,6 +33,7 @@ from app.models import Customer, Job, Payment, Receipt, User
 from app.repositories import fee_repository, job_repository
 from app.repositories import payment_repository as repo
 from app.repositories.document_repository import users_by_id
+from app.schemas.fee import FEE_TYPE_LABELS
 from app.schemas.job import AssigneeRef, JobStatus
 from app.schemas.payment import (
     PaymentCreate,
@@ -189,6 +190,9 @@ def _snapshot(
         "fees": [
             {
                 "fee_type": fee.fee_type,
+                # Frozen with the receipt, so a later relabel never changes
+                # what a reprint shows.
+                "label": FEE_TYPE_LABELS.get(fee.fee_type, fee.fee_type),
                 "description": fee.description,
                 "amount": _money(fee.amount),
             }

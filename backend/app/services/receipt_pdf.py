@@ -25,10 +25,14 @@ from app.schemas.receipt import ReceiptSnapshot
 
 log = logging.getLogger("app.receipts")
 
-FEE_LABELS = {
+# Labels of receipts issued before 13 Dec 2026, whose snapshot has no
+# label of its own: a reprint shows what the customer was first given.
+# Newer snapshots carry their label (app.schemas.fee.FEE_TYPE_LABELS).
+LEGACY_FEE_LABELS = {
     "service": "Service charge",
     "third_party": "Third-party fee",
     "department": "Department fee",
+    "expense": "Expense",
 }
 METHOD_LABELS = {
     "cash": "Cash",
@@ -205,7 +209,8 @@ def render(
     pdf.line(pdf.l_margin, pdf.get_y(), pdf.l_margin + width, pdf.get_y())
     pdf.ln(1)
     for fee in snapshot.fees:
-        label = f"{FEE_LABELS.get(fee.fee_type, fee.fee_type)}: {fee.description}"
+        type_label = fee.label or LEGACY_FEE_LABELS.get(fee.fee_type, fee.fee_type)
+        label = f"{type_label}: {fee.description}"
         pdf.row(label, _rs(fee.amount))
     pdf.line(pdf.l_margin, pdf.get_y(), pdf.l_margin + width, pdf.get_y())
     pdf.row("Total fees", _rs(snapshot.fees_total), bold=True)

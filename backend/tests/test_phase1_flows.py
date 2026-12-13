@@ -93,26 +93,32 @@ def test_job_from_creation_to_completion(
     assert job["status"] == "pending"
     assert job["created_by"] == emp["id"]
     assert job["assignees"] == [{"id": emp["id"], "name": "Priya"}]
-    assert job["allowed_next_statuses"] == ["in_progress"]
+    assert job["allowed_next_statuses"] == ["completed"]
 
     fees = employee.get(f"{API}/jobs/{job_id}/fees").json()
-    assert fees["totals"]["service"] == "100.00"
+    assert fees["totals"]["expense"] == "100.00"
 
-    # 3. Work happens: status moves and fees.
-    move(employee, job_id, "in_progress", reason="Customer documents received")
-    move(employee, job_id, "waiting_for_documents", reason="Need insurance copy")
+    # 3. Work happens: remarks with follow-ups, and fees. The job stays
+    # pending (three states since 12 Dec 2026).
+    for remark in ("Customer documents received", "Need insurance copy"):
+        update = employee.post(
+            f"{API}/jobs/{job_id}/updates",
+            json={"remark": remark, "outcome": "follow_up"},
+        )
+        assert update.status_code == 201, update.text
     for fee in (
         {"fee_type": "department", "description": "RTO fee", "amount": "450"},
-        {"fee_type": "third_party", "description": "Courier", "amount": "60.5"},
+        {"fee_type": "expense", "description": "Courier", "amount": "60.5"},
     ):
         assert employee.post(f"{API}/jobs/{job_id}/fees", json=fee).status_code == 201
-    move(employee, job_id, "in_progress")
     employee.patch(f"{API}/jobs/{job_id}", json={"description": "Insurance received"})
+    working = employee.get(f"{API}/jobs/{job_id}").json()
+    assert working["status"] == "pending"
+    assert working["latest_remark"] == "Need insurance copy"
 
     totals = employee.get(f"{API}/jobs/{job_id}/fees").json()["totals"]
     assert totals == {
-        "service": "100.00",
-        "third_party": "60.50",
+        "expense": "160.50",
         "department": "450.00",
         "total": "610.50",
     }
@@ -126,15 +132,15 @@ def test_job_from_creation_to_completion(
     assert paid.status_code == 201, paid.text
     late_fee = employee.post(
         f"{API}/jobs/{job_id}/fees",
-        json={"fee_type": "third_party", "description": "Late", "amount": "10"},
+        json={"fee_type": "expense", "description": "Late", "amount": "10"},
     )
     assert late_fee.status_code == 422
     assert "payment has been received" in late_fee.json()["detail"]
 
-    # 5. Submitted and completed; the job is now closed.
-    move(employee, job_id, "submitted")
+    # 5. Completed; the job is now closed (it could only be reopened).
     done = move(employee, job_id, "completed", reason="RC issued")
-    assert done["allowed_next_statuses"] == []
+    assert done["allowed_next_statuses"] == ["pending"]
+    assert done["follow_up_at"] is None
     assert (
         employee.patch(f"{API}/jobs/{job_id}", json={"title": "Too late"}).status_code
         == 422
@@ -151,11 +157,7 @@ def test_job_from_creation_to_completion(
     history = client.get(f"{API}/jobs/{job_id}/status-history").json()
     assert [(h["old_status"], h["new_status"]) for h in history] == [
         (None, "pending"),
-        ("pending", "in_progress"),
-        ("in_progress", "waiting_for_documents"),
-        ("waiting_for_documents", "in_progress"),
-        ("in_progress", "submitted"),
-        ("submitted", "completed"),
+        ("pending", "completed"),
     ]
     assert {h["changed_by"]["id"] for h in history} == {emp["id"]}
     assert history[-1]["reason"] == "RC issued"
@@ -164,14 +166,12 @@ def test_job_from_creation_to_completion(
         "job_created",
         "fee_added",  # automatic service fee
         "job_assigned",  # creator auto-assigned
-        "job_status_changed",
-        "job_status_changed",
+        "job_update_added",
+        "job_update_added",
         "fee_added",
         "fee_added",
-        "job_status_changed",
         "job_updated",
         "payment_recorded",
-        "job_status_changed",
         "job_status_changed",
     ]
     details = " ".join(
@@ -195,7 +195,6 @@ def test_cancelled_job(client, admin_user, make_client, customer, service, db_se
     assert employee.get(f"{API}/jobs").json()["total"] == 0
 
     client.post(f"{API}/jobs/{job_id}/assignments", json={"user_id": emp["id"]})
-    move(employee, job_id, "in_progress")
 
     # Employees can't cancel; the admin cancels with a reason.
     assert (
@@ -212,14 +211,14 @@ def test_cancelled_job(client, admin_user, make_client, customer, service, db_se
     assert employee.get(f"{API}/jobs/{job_id}").status_code == 200
     assert (
         employee.post(
-            f"{API}/jobs/{job_id}/status", json={"status": "submitted"}
+            f"{API}/jobs/{job_id}/status", json={"status": "completed"}
         ).status_code
         == 422
     )
     assert (
         employee.post(
             f"{API}/jobs/{job_id}/fees",
-            json={"fee_type": "service", "description": "x", "amount": "1"},
+            json={"fee_type": "expense", "description": "x", "amount": "1"},
         ).status_code
         == 422
     )
@@ -247,8 +246,7 @@ def test_employee_leaves(client, make_client, customer, service, db_session):
         ).json()["id"]
         for t in ("Open work", "Finished work")
     )
-    for status in ("in_progress", "submitted", "completed"):
-        move(employee, finished_job, status)
+    move(employee, finished_job, "completed")
 
     deactivated = client.post(f"{API}/users/{emp['id']}/deactivate")
     assert deactivated.json()["is_active"] is False
@@ -304,11 +302,11 @@ def test_employees_cannot_see_each_others_work(client, make_client, customer, se
     for path in ("", "/assignments", "/status-history", "/fees"):
         assert bob.get(job + path).status_code == 404, path
     assert bob.patch(job, json={"title": "x"}).status_code == 404
-    assert bob.post(f"{job}/status", json={"status": "in_progress"}).status_code == 404
+    assert bob.post(f"{job}/status", json={"status": "completed"}).status_code == 404
     assert (
         bob.post(
             f"{job}/fees",
-            json={"fee_type": "service", "description": "x", "amount": "1"},
+            json={"fee_type": "expense", "description": "x", "amount": "1"},
         ).status_code
         == 404
     )

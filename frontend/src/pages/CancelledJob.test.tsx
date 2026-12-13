@@ -50,6 +50,7 @@ function routes(me: object, job: Job, extra: Record<string, unknown> = {}) {
     'GET /api/v1/customers/7/documents': [],
     'GET /api/v1/jobs/21/fees': { items: [fee], totals: { service: '1000.00', third_party: '0.00', department: '0.00', total: '1000.00' } },
     'GET /api/v1/jobs/21/status-history': [],
+    'GET /api/v1/jobs/21/updates': [],
     'GET /api/v1/users': page([employeeUser, adminUser]),
     'GET /api/v1/jobs/21/payments': { items: [payment], summary },
     ...extra,
@@ -88,6 +89,9 @@ describe('cancelled job is read-only', () => {
       // Status and assignment
       expect(screen.queryByRole('button', { name: 'Cancel job' })).toBeNull()
       expect(screen.queryByRole('group', { name: 'Change status' })).toBeNull()
+      expect(screen.queryByRole('button', { name: 'End service' })).toBeNull()
+      expect(screen.queryByRole('button', { name: 'Follow-up needed' })).toBeNull()
+      expect(screen.queryByRole('button', { name: 'Reopen' })).toBeNull()
       expect(screen.queryByRole('button', { name: 'Assign' })).toBeNull()
       expect(screen.queryByRole('button', { name: /^Unassign/ })).toBeNull()
     })

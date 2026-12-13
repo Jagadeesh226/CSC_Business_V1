@@ -116,8 +116,18 @@ def test_record_payment_issues_a_receipt(client, admin_user, job, db_session):
             "service_name": "RC Renewal",
         },
         "fees": [
-            {"fee_type": "service", "description": "RC Renewal", "amount": "100.00"},
-            {"fee_type": "department", "description": "RTO fee", "amount": "50.00"},
+            {
+                "fee_type": "expense",
+                "label": "Expense",
+                "description": "RC Renewal",
+                "amount": "100.00",
+            },
+            {
+                "fee_type": "department",
+                "label": "Department",
+                "description": "RTO fee",
+                "amount": "50.00",
+            },
         ],
         "fees_total": "150.00",
         "paid_before": "0.00",
@@ -477,7 +487,7 @@ def test_voided_payment_no_longer_blocks_employee_fees(
 ):
     assign(client, job["id"], employee_user)
     payment = pay(employee_client, job["id"], "10.00").json()
-    fee = {"fee_type": "third_party", "description": "Courier", "amount": "20"}
+    fee = {"fee_type": "expense", "description": "Courier", "amount": "20"}
     assert (
         employee_client.post(f"{API}/jobs/{job['id']}/fees", json=fee).status_code
         == 422

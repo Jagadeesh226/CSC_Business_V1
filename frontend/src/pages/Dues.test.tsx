@@ -15,7 +15,7 @@ const dueJob = {
   job_number: 'JOB-0021',
   title: 'RC renewal',
   service_name: 'RC renewal',
-  status: 'in_progress',
+  status: 'pending',
   created_at: '2026-12-05T04:30:00Z',
   fees_total: '450.00',
   paid: '200.00',

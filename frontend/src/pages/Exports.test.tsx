@@ -58,12 +58,14 @@ describe('requesting an export', () => {
     await screen.findByText('You have not asked for any exports yet.')
     await user.selectOptions(screen.getByLabelText('Export'), 'jobs')
     expect(screen.queryByLabelText('Valid dates within (days)')).toBeNull()
-    await user.selectOptions(screen.getByLabelText('Status'), 'submitted')
+    await user.selectOptions(screen.getByLabelText('Status'), 'completed')
     await user.selectOptions(screen.getByLabelText('Payment'), 'due')
     await user.click(screen.getByRole('checkbox', { name: /nobody is assigned/ }))
+    await user.click(screen.getByRole('checkbox', { name: /follow-up due/ }))
+    expect(screen.queryByRole('option', { name: 'In progress' })).toBeNull()
     await user.click(screen.getByRole('button', { name: 'Request export' }))
     await screen.findByText(/Your jobs export is being made/)
-    expect(bodyOf(calls(fn, 'POST', '/api/v1/exports')[0])).toEqual({ kind: 'jobs', status: 'submitted', readiness: null, due: null, payment: 'due', unassigned: true })
+    expect(bodyOf(calls(fn, 'POST', '/api/v1/exports')[0])).toEqual({ kind: 'jobs', status: 'completed', readiness: null, due: null, payment: 'due', unassigned: true, follow_up_due: true })
   })
 
   it('rejects a bad number of days before asking', async () => {
