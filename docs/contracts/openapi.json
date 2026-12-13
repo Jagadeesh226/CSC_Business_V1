@@ -540,6 +540,36 @@
         "title": "Body_add_version_api_v1_documents__document_id__versions_post",
         "type": "object"
       },
+      "Body_set_category_logo_api_v1_service_categories__category_id__logo_put": {
+        "properties": {
+          "file": {
+            "contentMediaType": "application/octet-stream",
+            "description": "PNG, JPEG or WebP image, up to 2 MB",
+            "title": "File",
+            "type": "string"
+          }
+        },
+        "required": [
+          "file"
+        ],
+        "title": "Body_set_category_logo_api_v1_service_categories__category_id__logo_put",
+        "type": "object"
+      },
+      "Body_set_service_logo_api_v1_services__service_id__logo_put": {
+        "properties": {
+          "file": {
+            "contentMediaType": "application/octet-stream",
+            "description": "PNG, JPEG or WebP image, up to 2 MB",
+            "title": "File",
+            "type": "string"
+          }
+        },
+        "required": [
+          "file"
+        ],
+        "title": "Body_set_service_logo_api_v1_services__service_id__logo_put",
+        "type": "object"
+      },
       "Body_upload_document_api_v1_customers__customer_id__documents_post": {
         "properties": {
           "checklist_item_id": {
@@ -645,6 +675,14 @@
         "title": "CaptchaAnswer",
         "type": "object"
       },
+      "CatalogueSort": {
+        "enum": [
+          "default",
+          "popular"
+        ],
+        "title": "CatalogueSort",
+        "type": "string"
+      },
       "CategoryCreate": {
         "additionalProperties": false,
         "properties": {
@@ -676,6 +714,10 @@
             "minimum": 0.0,
             "title": "Sort Order",
             "type": "integer"
+          },
+          "tab": {
+            "$ref": "#/components/schemas/CategoryTab",
+            "default": "departments"
           }
         },
         "required": [
@@ -710,13 +752,33 @@
             "title": "Is Active",
             "type": "boolean"
           },
+          "logo_version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Changes on every logo upload; null when there is no logo. Load the picture from .../logo?v=<logo_version>.",
+            "title": "Logo Version"
+          },
           "name": {
             "title": "Name",
             "type": "string"
           },
+          "recent_job_count": {
+            "description": "Sum over the category's services. Jobs created in the last 90 days, cancelled jobs not counted; centre-wide (not limited to the viewer's jobs).",
+            "title": "Recent Job Count",
+            "type": "integer"
+          },
           "sort_order": {
             "title": "Sort Order",
             "type": "integer"
+          },
+          "tab": {
+            "$ref": "#/components/schemas/CategoryTab"
           }
         },
         "required": [
@@ -725,7 +787,10 @@
           "code",
           "description",
           "is_active",
-          "sort_order"
+          "sort_order",
+          "tab",
+          "logo_version",
+          "recent_job_count"
         ],
         "title": "CategoryRead",
         "type": "object"
@@ -743,15 +808,29 @@
           "name": {
             "title": "Name",
             "type": "string"
+          },
+          "tab": {
+            "$ref": "#/components/schemas/CategoryTab"
           }
         },
         "required": [
           "id",
           "name",
-          "code"
+          "code",
+          "tab"
         ],
         "title": "CategoryRef",
         "type": "object"
+      },
+      "CategoryTab": {
+        "description": "Which screen tab a category (department) appears on.",
+        "enum": [
+          "departments",
+          "rto_vahan",
+          "rto_sarthi"
+        ],
+        "title": "CategoryTab",
+        "type": "string"
       },
       "CategoryUpdate": {
         "additionalProperties": false,
@@ -804,6 +883,16 @@
               }
             ],
             "title": "Sort Order"
+          },
+          "tab": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CategoryTab"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "title": "CategoryUpdate",
@@ -6484,9 +6573,26 @@
             "title": "Is Active",
             "type": "boolean"
           },
+          "logo_version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Changes on every logo upload; null when there is no logo. Load the picture from .../logo?v=<logo_version>.",
+            "title": "Logo Version"
+          },
           "name": {
             "title": "Name",
             "type": "string"
+          },
+          "recent_job_count": {
+            "description": "Jobs created in the last 90 days, cancelled jobs not counted; centre-wide (not limited to the viewer's jobs).",
+            "title": "Recent Job Count",
+            "type": "integer"
           },
           "requires_vehicle": {
             "title": "Requires Vehicle",
@@ -6507,7 +6613,9 @@
           "default_service_fee",
           "requires_vehicle",
           "is_active",
-          "sort_order"
+          "sort_order",
+          "logo_version",
+          "recent_job_count"
         ],
         "title": "ServiceRead",
         "type": "object"
@@ -14358,6 +14466,35 @@
               "description": "true: only active; false: only inactive",
               "title": "Active"
             }
+          },
+          {
+            "description": "Only categories (or services of categories) on this tab",
+            "in": "query",
+            "name": "tab",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/CategoryTab"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only categories (or services of categories) on this tab",
+              "title": "Tab"
+            }
+          },
+          {
+            "description": "default: the admin's order. popular: most jobs in the last 90 days first (cancelled jobs not counted), then sort_order, name, id.",
+            "in": "query",
+            "name": "sort",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/CatalogueSort",
+              "default": "default",
+              "description": "default: the admin's order. popular: most jobs in the last 90 days first (cancelled jobs not counted), then sort_order, name, id."
+            }
           }
         ],
         "responses": {
@@ -14582,6 +14719,287 @@
         ]
       }
     },
+    "/api/v1/service-categories/{category_id}/logo": {
+      "delete": {
+        "operationId": "remove_category_logo_api_v1_service_categories__category_id__logo_delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "category_id",
+            "required": true,
+            "schema": {
+              "exclusiveMinimum": 0,
+              "maximum": 2147483647,
+              "title": "Category Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not signed in or session expired"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not allowed, or CSRF missing"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Remove Category Logo",
+        "tags": [
+          "catalogue"
+        ]
+      },
+      "get": {
+        "operationId": "get_category_logo_api_v1_service_categories__category_id__logo_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "category_id",
+            "required": true,
+            "schema": {
+              "exclusiveMinimum": 0,
+              "maximum": 2147483647,
+              "title": "Category Id",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "logo_version; ignored by the server",
+            "in": "query",
+            "name": "v",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "logo_version; ignored by the server",
+              "title": "V"
+            }
+          },
+          {
+            "in": "header",
+            "name": "if-none-match",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "If-None-Match"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "image/png": {}
+            },
+            "description": "The logo (PNG)"
+          },
+          "304": {
+            "description": "Not modified (If-None-Match matched the ETag)"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not signed in or session expired"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not allowed, or CSRF missing"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Category Logo",
+        "tags": [
+          "catalogue"
+        ]
+      },
+      "put": {
+        "operationId": "set_category_logo_api_v1_service_categories__category_id__logo_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "category_id",
+            "required": true,
+            "schema": {
+              "exclusiveMinimum": 0,
+              "maximum": 2147483647,
+              "title": "Category Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_set_category_logo_api_v1_service_categories__category_id__logo_put"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CategoryRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not signed in or session expired"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not allowed, or CSRF missing"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Changed at the same time"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "File too large"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/HTTPValidationError"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ErrorResponse"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Validation error, or a business rule (e.g. the job is closed)"
+          }
+        },
+        "summary": "Set Category Logo",
+        "tags": [
+          "catalogue"
+        ]
+      }
+    },
     "/api/v1/services": {
       "get": {
         "operationId": "list_services_api_v1_services_get",
@@ -14620,6 +15038,35 @@
                 }
               ],
               "title": "Category Id"
+            }
+          },
+          {
+            "description": "Only categories (or services of categories) on this tab",
+            "in": "query",
+            "name": "tab",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/CategoryTab"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only categories (or services of categories) on this tab",
+              "title": "Tab"
+            }
+          },
+          {
+            "description": "default: the admin's order. popular: most jobs in the last 90 days first (cancelled jobs not counted), then sort_order, name, id.",
+            "in": "query",
+            "name": "sort",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/CatalogueSort",
+              "default": "default",
+              "description": "default: the admin's order. popular: most jobs in the last 90 days first (cancelled jobs not counted), then sort_order, name, id."
             }
           }
         ],
@@ -15219,6 +15666,287 @@
           }
         },
         "summary": "Update Requirement",
+        "tags": [
+          "catalogue"
+        ]
+      }
+    },
+    "/api/v1/services/{service_id}/logo": {
+      "delete": {
+        "operationId": "remove_service_logo_api_v1_services__service_id__logo_delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "service_id",
+            "required": true,
+            "schema": {
+              "exclusiveMinimum": 0,
+              "maximum": 2147483647,
+              "title": "Service Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not signed in or session expired"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not allowed, or CSRF missing"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Remove Service Logo",
+        "tags": [
+          "catalogue"
+        ]
+      },
+      "get": {
+        "operationId": "get_service_logo_api_v1_services__service_id__logo_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "service_id",
+            "required": true,
+            "schema": {
+              "exclusiveMinimum": 0,
+              "maximum": 2147483647,
+              "title": "Service Id",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "logo_version; ignored by the server",
+            "in": "query",
+            "name": "v",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "logo_version; ignored by the server",
+              "title": "V"
+            }
+          },
+          {
+            "in": "header",
+            "name": "if-none-match",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "If-None-Match"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "image/png": {}
+            },
+            "description": "The logo (PNG)"
+          },
+          "304": {
+            "description": "Not modified (If-None-Match matched the ETag)"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not signed in or session expired"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not allowed, or CSRF missing"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Service Logo",
+        "tags": [
+          "catalogue"
+        ]
+      },
+      "put": {
+        "operationId": "set_service_logo_api_v1_services__service_id__logo_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "service_id",
+            "required": true,
+            "schema": {
+              "exclusiveMinimum": 0,
+              "maximum": 2147483647,
+              "title": "Service Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_set_service_logo_api_v1_services__service_id__logo_put"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not signed in or session expired"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not allowed, or CSRF missing"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Changed at the same time"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "File too large"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/HTTPValidationError"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ErrorResponse"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Validation error, or a business rule (e.g. the job is closed)"
+          }
+        },
+        "summary": "Set Service Logo",
         "tags": [
           "catalogue"
         ]
