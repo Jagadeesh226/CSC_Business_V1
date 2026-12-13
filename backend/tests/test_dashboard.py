@@ -76,26 +76,20 @@ def test_an_employee_sees_counts_for_her_jobs_only(
     job(
         db_session,
         customer,
-        status="in_progress",
+        status="pending",
         assignees=[employee_user],
         due=today - timedelta(days=1),
     )
-    job(
-        db_session, customer, status="in_progress", assignees=[employee_user], due=today
-    )
-    job(db_session, customer, status="waiting_for_documents", assignees=[other])
+    job(db_session, customer, status="pending", assignees=[employee_user], due=today)
+    job(db_session, customer, status="pending", assignees=[other])
     job(db_session, customer)  # nobody's
 
     body = get(employee_client)
     assert (body["as_of"], body["scope"]) == (today.isoformat(), "mine")
     jobs = body["jobs"]
     assert jobs["created_today"] == 3
-    assert jobs["open"] == {
-        "pending": 1,
-        "in_progress": 2,
-        "waiting_for_documents": 0,
-        "submitted": 0,
-    }
+    # Three states since 12 Dec 2026: pending is the only open one.
+    assert jobs["open"] == {"pending": 3}
     assert (jobs["overdue"], jobs["due_today"]) == (1, 1)
     # Admin-only parts are not there for her.
     assert body["workload"] is None and body["unassigned_open_jobs"] is None
@@ -109,8 +103,8 @@ def test_an_admin_sees_every_job_and_the_workload(
     sam = make_user("employee", name="Sam Desk")
     gone = make_user("employee", name="Gone Person", is_active=False)
     job(db_session, customer, assignees=[employee_user], due=today - timedelta(days=2))
-    job(db_session, customer, status="in_progress", assignees=[employee_user, sam])
-    done = job(db_session, customer, status="submitted", assignees=[sam])
+    job(db_session, customer, status="pending", assignees=[employee_user, sam])
+    done = job(db_session, customer, status="pending", assignees=[sam])
     changed(db_session, done, "completed")
     job(db_session, customer)  # unassigned and open
     job(db_session, customer, assignees=[gone])
@@ -145,7 +139,7 @@ def test_today_and_this_month_follow_the_centres_calendar(
     changed(db_session, old, "cancelled", days_ago=40)
     cancelled = job(db_session, customer)
     changed(db_session, cancelled, "cancelled")
-    finished = job(db_session, customer, status="submitted")
+    finished = job(db_session, customer, status="pending")
     changed(db_session, finished, "completed", days_ago=0)
     body = get(client)["jobs"]
     # This month: the 1st (unless today is the 1st), and the two made today.
@@ -160,12 +154,12 @@ def test_recent_jobs_by_latest_activity(client, make_customer, db_session):
     job(db_session, customer, days_old=5, title="Middle")
     for i in range(10):
         job(db_session, customer, days_old=20 + i, title=f"Ancient {i}")
-    changed(db_session, older, "in_progress", days_ago=0)
+    changed(db_session, older, "completed", days_ago=0)
     recent = get(client)["recent_jobs"]
     assert len(recent) == 10
     assert [r["title"] for r in recent[:2]] == ["Old but just updated", "Middle"]
     assert recent[0]["customer_name"] == "Asha"
-    assert recent[0]["status"] == "in_progress"
+    assert recent[0]["status"] == "completed"
 
 
 def test_the_dashboard_needs_sign_in(anon_client):
@@ -341,9 +335,9 @@ def test_an_employee_sees_only_her_completions_and_cancellations(
     """Review F1: closed-job counts follow her jobs too."""
     customer = make_customer()
     other = make_user("employee")
-    mine = job(db_session, customer, status="submitted", assignees=[employee_user])
+    mine = job(db_session, customer, status="pending", assignees=[employee_user])
     changed(db_session, mine, "completed")
-    theirs = job(db_session, customer, status="submitted", assignees=[other])
+    theirs = job(db_session, customer, status="pending", assignees=[other])
     changed(db_session, theirs, "completed")
     dropped = job(db_session, customer, assignees=[other])
     changed(db_session, dropped, "cancelled")
@@ -368,7 +362,7 @@ def test_workload_and_unassigned_count_open_jobs_only(
         due=today - timedelta(days=5),
     )
     # Alex was on it, then Sam took over and completed it.
-    handed = job(db_session, customer, status="submitted", assignees=[alex])
+    handed = job(db_session, customer, status="pending", assignees=[alex])
     db_session.execute(
         text("UPDATE job_assignments SET unassigned_at = now() WHERE job_id = :j"),
         {"j": handed.id},

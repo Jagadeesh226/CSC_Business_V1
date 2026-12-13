@@ -236,6 +236,7 @@ def build(db: Session, export: ReportExport, user: User) -> tuple[str, bytes, in
         due=request.due,
         payment=request.payment,
         unassigned=request.unassigned,
+        follow_up_due=request.follow_up_due,
     )
 
 

@@ -267,21 +267,19 @@ def test_readiness_filters(client, db_session, make_job):
     upload(client, reading, "AADHAAR", scan(GOOD_FIELDS))
     ready = make_job("ready")
     complete_documents(client, db_session, ready)
-    set_status(db_session, ready, "in_progress")
-    resume = make_job("resume")
-    complete_documents(client, db_session, resume)
-    set_status(db_session, resume, "waiting_for_documents")
-    not_started = make_job("complete but pending")
-    complete_documents(client, db_session, not_started)
-    submitted = make_job("submitted with missing documents (override)")
-    set_status(db_session, submitted, "submitted")
+    done = make_job("completed with complete documents")
+    complete_documents(client, db_session, done)
+    set_status(db_session, done, "completed")
+    finished = make_job("completed with missing documents")
+    set_status(db_session, finished, "completed")
     cancelled = make_job("cancelled")
     set_status(db_session, cancelled, "cancelled")
 
     def find(readiness):
         return set(ids(client.get(f"{API}/jobs", params={"readiness": readiness})))
 
-    # Closed or submitted jobs are never in a document queue.
+    # Closed jobs are never in a document queue (pending is the only open
+    # status since 12 Dec 2026).
     assert find("missing_documents") == {
         missing["id"],
         reviewing["id"],
@@ -290,7 +288,9 @@ def test_readiness_filters(client, db_session, make_job):
     assert find("needs_review") == {reviewing["id"]}
     assert find("processing") == {reading["id"]}
     assert find("ready_to_submit") == {ready["id"]}
-    assert find("ready_to_resume") == {resume["id"]}
+    # The former "ready_to_resume" (waiting for documents) is gone.
+    resume = client.get(f"{API}/jobs", params={"readiness": "ready_to_resume"})
+    assert resume.status_code == 422
     total = client.get(f"{API}/jobs", params={"readiness": "needs_review"}).json()
     assert total["total"] == 1
 
@@ -402,7 +402,6 @@ def test_work_queue_summary_for_admin(client, db_session, make_job, employee_use
     )
     ready = make_job("ready")
     complete_documents(client, db_session, ready)
-    set_status(db_session, ready, "in_progress")
     reading = make_job("reading")
     upload(client, reading, "AADHAAR", scan(GOOD_FIELDS))
     db_session.flush()
@@ -414,7 +413,7 @@ def test_work_queue_summary_for_admin(client, db_session, make_job, employee_use
         "jobs_missing_documents": 3,
         "jobs_processing": 1,
         "jobs_ready_to_submit": 1,
-        "jobs_ready_to_resume": 0,
+        "jobs_follow_up_due": 0,
         "jobs_overdue": 1,
         "jobs_due_today": 1,
         "vehicle_readings_to_check": 0,
@@ -608,7 +607,7 @@ def test_mixed_documents_on_one_item(client, db_session, make_job):
 def test_job_needing_no_documents_is_ready_to_submit(
     client, db_session, make_customer, make_service
 ):
-    """Consistent with the submit check: nothing to verify, nothing blocks it."""
+    """Consistent with the checklist: nothing to verify, so ready."""
     job = client.post(
         f"{API}/jobs",
         json={
@@ -617,7 +616,6 @@ def test_job_needing_no_documents_is_ready_to_submit(
             "title": "No documents",
         },
     ).json()
-    set_status(db_session, job, "in_progress")
     found = ids(client.get(f"{API}/jobs", params={"readiness": "ready_to_submit"}))
     assert found == [job["id"]]
     assert (

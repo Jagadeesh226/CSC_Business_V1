@@ -2,8 +2,8 @@
 
 A passport-size photo is kept, shown and replaceable, but never verified.
 Its type has ``needs_verification`` false: the checklist item is "received"
-once a document is uploaded, it counts as done for progress and the submit
-check, its documents cannot be verified or rejected, and they never wait in
+once a document is uploaded, it counts as done for progress (the checklist
+is informational since 12 Dec 2026), its documents cannot be verified or rejected, and they never wait in
 the review queue. Types that need checking are unchanged. All data is fake.
 """
 
@@ -469,7 +469,6 @@ def test_readiness_filters_treat_received_as_done(client, make_job):
     upload(client, ready, "PHOTO")
     aadhaar = upload(client, ready, "AADHAAR")
     ok(client.post(f"{API}/documents/{aadhaar['id']}/verify"))
-    ok(move(client, ready, "in_progress"))
     photo_only = make_job("photo only")
     upload(client, photo_only, "PHOTO")
 
@@ -483,7 +482,7 @@ def test_readiness_filters_treat_received_as_done(client, make_job):
     assert photo_only["id"] in find("missing_documents")  # the Aadhaar
 
 
-# ---------- submit check ----------
+# ---------- completing (no submit check since 12 Dec 2026) ----------
 
 
 def accepted_without_check(db_session, job):
@@ -501,20 +500,21 @@ def accepted_without_check(db_session, job):
     ]
 
 
-def test_submit_allowed_with_uploaded_photo(client, admin_user, job, db_session):
+def test_completing_with_uploaded_photo_records_it(client, admin_user, job, db_session):
+    """Review S-2, kept for completion (no submit step since 12 Dec 2026):
+    completing with required items only received says so."""
     upload(client, job, "PHOTO")
     aadhaar = upload(client, job, "AADHAAR")
     ok(client.post(f"{API}/documents/{aadhaar['id']}/verify"))
-    ok(move(client, job, "in_progress"))
     assert accepted_without_check(db_session, job) == []
-    assert ok(move(client, job, "submitted"))["status"] == "submitted"
-    # The photo was only received: the submit says so.
+    assert ok(move(client, job, "completed"))["status"] == "completed"
+    # The photo was only received: the completion says so.
     assert accepted_without_check(db_session, job) == [
         (admin_user.id, {"items": ["Passport-size photo"]})
     ]
 
 
-def test_submit_with_every_item_verified_records_no_unchecked_items(
+def test_completing_with_every_item_verified_records_no_unchecked_items(
     client, catalogue, make_job, db_session
 ):
     set_needs_verification(client, catalogue["photo"], True)
@@ -522,59 +522,42 @@ def test_submit_with_every_item_verified_records_no_unchecked_items(
     for code in ("PHOTO", "AADHAAR"):
         doc = upload(client, job, code)
         ok(client.post(f"{API}/documents/{doc['id']}/verify"))
-    ok(move(client, job, "in_progress"))
-    ok(move(client, job, "submitted"))
+    ok(move(client, job, "completed"))
     assert accepted_without_check(db_session, job) == []
 
 
-def test_override_submit_also_records_received_items(client, job, db_session):
+def test_completing_with_aadhaar_missing_still_records_received_items(
+    client, job, db_session
+):
     upload(client, job, "PHOTO")  # received; the Aadhaar is missing
-    ok(move(client, job, "in_progress"))
-    ok(
-        move(
-            client,
-            job,
-            "submitted",
-            override_document_check=True,
-            reason="Customer brings Aadhaar later",
-        )
-    )
+    ok(move(client, job, "completed"))
     assert [d for _, d in accepted_without_check(db_session, job)] == [
         {"items": ["Passport-size photo"]}
     ]
 
 
-def test_submit_refused_with_missing_photo(client, job):
+def test_missing_photo_does_not_block_completing(client, job):
     aadhaar = upload(client, job, "AADHAAR")
     ok(client.post(f"{API}/documents/{aadhaar['id']}/verify"))
-    ok(move(client, job, "in_progress"))
-    refused = move(client, job, "submitted")
-    assert refused.status_code == 422
-    assert refused.json()["detail"] == (
-        "Required documents are not ready yet: Passport-size photo."
-    )
+    assert progress(client, job)["missing"] == 1
+    assert ok(move(client, job, "completed"))["status"] == "completed"
 
 
-def test_unverified_aadhaar_still_blocks_submit(client, job):
+def test_unverified_aadhaar_is_not_ready_but_does_not_block(client, job):
     upload(client, job, "PHOTO")
     upload(client, job, "AADHAAR")  # uploaded, not verified
-    ok(move(client, job, "in_progress"))
-    refused = move(client, job, "submitted")
-    assert refused.status_code == 422
-    assert refused.json()["detail"] == (
-        "Required documents are not ready yet: Aadhaar card."
-    )
+    ready = ok(client.get(f"{API}/jobs", params={"readiness": "ready_to_submit"}))
+    assert job["id"] not in {j["id"] for j in ready["items"]}
+    assert ok(move(client, job, "completed"))["status"] == "completed"
 
 
-def test_admin_override_unchanged(client, job):
-    ok(move(client, job, "in_progress"))
-    response = move(
-        client, job, "submitted", override_document_check=True, reason="Rush"
-    )
+def test_override_flag_is_accepted_without_a_reason(client, job):
+    """Deprecated: it used to need a reason; now it changes nothing."""
+    response = move(client, job, "completed", override_document_check=True)
     assert response.status_code == 200
 
 
-def test_assigned_employee_submits_once_aadhaar_verified_and_photo_uploaded(
+def test_assigned_employee_completes_whatever_the_documents(
     client, make_client, make_user, job
 ):
     employee = make_user("employee", name="Desk Employee")
@@ -585,12 +568,9 @@ def test_assigned_employee_submits_once_aadhaar_verified_and_photo_uploaded(
         201,
     )
     desk = make_client(employee)
-    ok(move(desk, job, "in_progress"))
     upload(desk, job, "PHOTO")
-    aadhaar = upload(desk, job, "AADHAAR")
-    assert move(desk, job, "submitted").status_code == 422
-    ok(desk.post(f"{API}/documents/{aadhaar['id']}/verify"))
-    assert ok(move(desk, job, "submitted"))["status"] == "submitted"
+    upload(desk, job, "AADHAAR")  # not verified yet
+    assert ok(move(desk, job, "completed"))["status"] == "completed"
 
 
 # ---------- verify, reject, replace ----------
@@ -994,20 +974,20 @@ def test_turning_the_check_back_on_does_not_affect_existing_jobs(
 ):
     """Was pinned to the live setting (review S-3). Owner decision (7 Dec
     2026): the setting applies to new jobs only, so an existing job with a
-    reused unchecked photo stays ready and can be submitted."""
+    reused unchecked photo stays ready to submit."""
     photo = upload(client, job, "PHOTO")
     other = second_job(client, job, catalogue)
     ok(reuse(client, other, "PHOTO", photo["id"]), 201)
     aadhaar = upload(client, other, "AADHAAR")
     ok(client.post(f"{API}/documents/{aadhaar['id']}/verify"))
-    ok(move(client, other, "in_progress"))
 
     set_needs_verification(client, catalogue["photo"], True)
 
     assert item(client, other, "PHOTO")["state"] == "received"
     queue = ok(client.get(f"{API}/review-queue", params={"job_id": other["id"]}))
     assert queue["items"] == []
-    assert ok(move(client, other, "submitted"))["status"] == "submitted"
+    ready = ok(client.get(f"{API}/jobs", params={"readiness": "ready_to_submit"}))
+    assert other["id"] in {j["id"] for j in ready["items"]}
     # A job made after the change needs a checked photo: the unchecked one
     # cannot be reused there.
     newer = second_job(client, job, catalogue, title="newer")
@@ -1175,7 +1155,6 @@ def test_each_job_keeps_the_value_it_was_created_with(
         upload(client, job, "PHOTO")
         aadhaar = upload(client, job, "AADHAAR")
         ok(client.post(f"{API}/documents/{aadhaar['id']}/verify"))
-        ok(move(client, job, "in_progress"))
 
     # Checklist.
     old_photo, new_photo = item(client, old, "PHOTO"), item(client, new, "PHOTO")
@@ -1202,13 +1181,11 @@ def test_each_job_keeps_the_value_it_was_created_with(
     ready = {r["Title"]: r["Documents ready"] for r in rows}
     assert (ready["old"], ready["new"]) == (2, 1)
 
-    # Submit.
-    refused = move(client, new, "submitted")
-    assert refused.status_code == 422
-    assert refused.json()["detail"] == (
-        "Required documents are not ready yet: Passport-size photo."
-    )
-    ok(move(client, old, "submitted"))
+    # Completing: never blocked (12 Dec 2026); the old job's photo is
+    # recorded as accepted without a check, the new one's is not.
+    ok(move(client, new, "completed"))
+    assert accepted_without_check(db_session, new) == []
+    ok(move(client, old, "completed"))
     assert [d for _, d in accepted_without_check(db_session, old)] == [
         {"items": ["Passport-size photo"]}
     ]
@@ -1222,9 +1199,12 @@ def test_turning_the_check_off_later_does_not_free_an_old_job(
     upload(client, job, "PHOTO")
     aadhaar = upload(client, job, "AADHAAR")
     ok(client.post(f"{API}/documents/{aadhaar['id']}/verify"))
-    ok(move(client, job, "in_progress"))
     set_needs_verification(client, catalogue["photo"], False)
-    assert move(client, job, "submitted").status_code == 422
+    # Still needs its photo checked: not ready, and not "received".
+    assert item(client, job, "PHOTO")["state"] == "pending"
+    ready = ok(client.get(f"{API}/jobs", params={"readiness": "ready_to_submit"}))
+    assert job["id"] not in {j["id"] for j in ready["items"]}
+    ok(move(client, job, "completed"))
     assert accepted_without_check(db_session, job) == []
 
 

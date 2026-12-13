@@ -9,6 +9,7 @@ from sqlalchemy import (
     String,
     Text,
     func,
+    text,
 )
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -19,8 +20,7 @@ class Job(Base):
     __tablename__ = "jobs"
     __table_args__ = (
         CheckConstraint(
-            "status IN ('pending', 'in_progress', 'waiting_for_documents', "
-            "'submitted', 'completed', 'cancelled')",
+            "status IN ('pending', 'completed', 'cancelled')",
             name="ck_jobs_status",
         ),
         # The customer list's "regular customers first" order counts each
@@ -28,6 +28,12 @@ class Job(Base):
         Index("ix_jobs_customer_id_created_at", "customer_id", "created_at"),
         # "Most used first" in the catalogue counts each service's recent jobs.
         Index("ix_jobs_service_id_created_at", "service_id", "created_at"),
+        # Follow-up reminders look only at pending jobs with a time set.
+        Index(
+            "ix_jobs_follow_up_pending",
+            "follow_up_at",
+            postgresql_where=text("status = 'pending' AND follow_up_at IS NOT NULL"),
+        ),
     )
 
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -55,6 +61,9 @@ class Job(Base):
     vehicle_id: Mapped[int | None] = mapped_column(
         ForeignKey("vehicles.id", name="fk_jobs_vehicle_id"), index=True
     )
+    # When to follow up on this pending job (set by job updates); cleared
+    # when the job is completed or cancelled.
+    follow_up_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"))
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False

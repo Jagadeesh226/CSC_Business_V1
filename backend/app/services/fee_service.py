@@ -140,14 +140,15 @@ def add_default_service_fee(
     db: Session, job_id: int, service, actor_id: int | None
 ) -> None:
     """On job creation: a fixed-fee service starts the job with its default
-    service fee (caller commits). Variable-fee services add none."""
+    service fee as an expense line (caller commits). Variable-fee services
+    add none."""
     default = service.default_service_fee
     # A zero default means "no charge": fees are always positive amounts.
     if service.fee_type == "fixed" and default is not None and default > 0:
         _add(
             db,
             job_id,
-            FeeType.SERVICE,
+            FeeType.EXPENSE,
             service.name,
             default,
             actor_id,

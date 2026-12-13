@@ -168,14 +168,14 @@ def test_an_admin_export_has_every_job(client, desk, colleague, db_session):
 
 def test_jobs_filters(client, desk, db_session):
     first, _ = jobs_for(desk, "One", "Two")
-    ok(desk.move(first["id"], "in_progress"))
-    asked = ok(ask(client, kind="jobs", status="in_progress"), 202)
-    assert asked["filters"]["status"] == "in_progress"
+    ok(desk.move(first["id"], "completed"))
+    asked = ok(ask(client, kind="jobs", status="completed"), 202)
+    assert asked["filters"]["status"] == "completed"
     run_worker(db_session, expect=1)
     [row] = sheet(client.get(f"{EXPORTS}/{asked['id']}/file"))
     assert (row["Job no."].value, row["Status"].value) == (
         first["job_number"],
-        "In progress",
+        "Completed",
     )
 
 

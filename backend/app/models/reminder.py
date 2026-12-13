@@ -78,6 +78,10 @@ NOTIFICATION_KINDS = (
     # Phase 5.2: background exports.
     "export_ready",
     "export_failed",
+    # Daily birthday count.
+    "birthdays",
+    # Client Phase 4: a pending job's follow-up time has come.
+    "follow_up_due",
 )
 
 
@@ -95,7 +99,7 @@ class Notification(Base):
         CheckConstraint(
             "kind IN ('vehicle_expiry', 'job_assigned', 'ocr_failed', "
             "'lookup_captcha', 'task_failed', 'export_ready', 'export_failed', "
-            "'birthdays')",
+            "'birthdays', 'follow_up_due')",
             name="ck_notifications_kind",
         ),
         CheckConstraint("occurrences >= 1", name="ck_notifications_occurrences"),

@@ -110,8 +110,8 @@ def lock_for_write(db: Session, document_id: int, user: User):
     """Lock the document's jobs then the document; check read access.
 
     If the document gained or lost a job link between reading the links and
-    locking it, the caller is asked to retry, so the closed-job and submit
-    checks always see every job the document belongs to.
+    locking it, the caller is asked to retry, so the closed-job check
+    always sees every job the document belongs to.
     """
     document = get_accessible(db, document_id, user)
     job_ids = repo.linked_job_ids(db, document.id)
@@ -750,7 +750,7 @@ def archive(db: Session, document_id: int, reason: str, actor: User) -> Document
 # ---------- checklists ----------
 
 
-# Checklist states that count as done for ``complete`` and the submit check.
+# Checklist states that count as done for ``complete`` (informational).
 DONE_STATES = (ChecklistState.VERIFIED, ChecklistState.RECEIVED)
 
 

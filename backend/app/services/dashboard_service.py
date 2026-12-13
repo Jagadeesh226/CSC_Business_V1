@@ -9,7 +9,7 @@ to review), /vehicle-expiries (expiry buckets) and /reports/collections
 
 import json
 import math
-from datetime import date, datetime, time, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
 from sqlalchemy import func, select
@@ -41,7 +41,7 @@ def summary(db: Session, viewer: User) -> DashboardSummary:
     today = business_today(db)
     admin = job_service.is_admin(viewer)
     visible_to = None if admin else viewer.id
-    counts = repo.job_counts(db, today, visible_to)
+    counts = repo.job_counts(db, today, visible_to, datetime.now(UTC))
     workload = None
     unassigned = None
     if admin:
@@ -61,14 +61,10 @@ def summary(db: Session, viewer: User) -> DashboardSummary:
         jobs=JobCounts(
             created_today=counts["created_today"],
             created_this_month=counts["created_this_month"],
-            open=OpenJobCounts(
-                pending=counts["pending"],
-                in_progress=counts["in_progress"],
-                waiting_for_documents=counts["waiting_for_documents"],
-                submitted=counts["submitted"],
-            ),
+            open=OpenJobCounts(pending=counts["pending"]),
             overdue=counts["overdue"],
             due_today=counts["due_today"],
+            follow_ups_due=counts["follow_ups_due"],
             completed_today=counts["completed_today"],
             completed_this_month=counts["completed_this_month"],
             cancelled_this_month=counts["cancelled_this_month"],
