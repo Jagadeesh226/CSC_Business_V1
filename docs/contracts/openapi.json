@@ -4263,7 +4263,7 @@
       },
       "JobUpdateCreate": {
         "additionalProperties": false,
-        "description": "A remark on the job and what happens next.\n\n``follow_up``: the job is (or becomes again) pending, to be followed up\nat ``follow_up_at`` if given (it must be in the future), otherwise on\nthe job's due date (10:00 in the centre's time zone) if that is still\nahead, otherwise 24 hours from now. ``end_service``: the job is\ncompleted; ``follow_up_at`` must not be given.",
+        "description": "A remark on the job and what happens next.\n\n``follow_up``: the job is (or becomes again) pending, to be followed up\nat ``follow_up_at`` if given (in the future, at most a year ahead),\notherwise on the job's due date (10:00 in the centre's time zone) if\nthat is still ahead, otherwise 24 hours from now. ``end_service``: the job is\ncompleted; ``follow_up_at`` must not be given.",
         "properties": {
           "follow_up_at": {
             "anyOf": [
@@ -13309,7 +13309,7 @@
         ]
       },
       "post": {
-        "description": "Add a remark. ``end_service`` completes the job; ``follow_up`` keeps\nit pending (reopening a completed job) until ``follow_up_at``: the\ngiven time (must be in the future), else 10:00 IST on the job's due\ndate if still ahead, else 24 hours from now.",
+        "description": "Add a remark. ``end_service`` completes the job; ``follow_up`` keeps\nit pending (reopening a completed job) until ``follow_up_at``: the\ngiven time (in the future, at most a year ahead), else 10:00 IST on\nthe job's due date if still ahead, else 24 hours from now.",
         "operationId": "add_job_update_api_v1_jobs__job_id__updates_post",
         "parameters": [
           {
