@@ -256,8 +256,45 @@ def ocr_failed(
 
 
 def document_handled(db: Session, document_id: int) -> None:
-    """Reviewed, replaced or archived: the OCR failure needs nobody now."""
-    settle(db, kinds=("ocr_failed",), document_id=document_id)
+    """Reviewed, replaced or archived: the OCR failure (or a screenshot
+    that matched no vehicle) needs nobody now."""
+    settle(
+        db, kinds=("ocr_failed", "vehicle_reading_mismatch"), document_id=document_id
+    )
+
+
+def vehicle_reading_mismatch(
+    db: Session,
+    document: Document,
+    version: int,
+    uploaded_by: int | None,
+    message: str,
+) -> None:
+    """A vehicle status screenshot whose number matched no vehicle it may
+    change (review S-1): its uploader is told, if they can still open the
+    document. ``message`` says why, without another customer's details."""
+    uploader = _active(db, uploaded_by)
+    if uploader is None:
+        return
+    from app.services import document_service
+
+    if not document_service.can_access(db, document, uploader):
+        return
+    customer = db.get(Customer, document.customer_id)
+    _insert(
+        db,
+        uploader.id,
+        "vehicle_reading_mismatch",
+        f"vehicle_reading_mismatch:{document.id}:v{version}",
+        document_id=document.id,
+        title=f"Screenshot matches no vehicle: {customer.name}",
+        body=message,
+    )
+
+
+def vehicle_reading_matched(db: Session, document_id: int) -> None:
+    """The screenshot was matched to its vehicle or resolved."""
+    settle(db, kinds=("vehicle_reading_mismatch",), document_id=document_id)
 
 
 # ---------- background tasks (admins) ----------

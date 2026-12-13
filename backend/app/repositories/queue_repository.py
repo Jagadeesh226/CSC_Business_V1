@@ -175,30 +175,110 @@ def ocr_results(db: Session, documents: list[Document]) -> dict[int, OcrResult]:
     return {r.document_id: r for r in rows}
 
 
-def vehicle_readings_to_check(db: Session, *, employee_id: int | None) -> int:
-    conditions = [
-        VehicleIntake.status.in_(("needs_check", "conflict")),
-        # Only the reading of the current version of a live document.
-        exists().where(
-            Document.id == VehicleIntake.document_id,
-            Document.current_version == VehicleIntake.document_version,
-            Document.archived_at.is_(None),
+# ---------- vehicle readings waiting for a person ----------
+
+# Readings of RCs and vehicle status screenshots (client Phase 5, review
+# S-1): fields to confirm or changes to accept, a registration conflict,
+# or a screenshot whose number matched no vehicle.
+READING_STATUSES = ("needs_check", "conflict", "mismatch")
+
+
+def _reading_conditions(
+    employee_id: int | None, customer_id: int | None, job_id: int | None
+) -> list[ColumnElement[bool]]:
+    """One rule for the work queue's count and the review queue's list, so
+    they always agree. Only the reading of the current version of a live
+    document that someone can still act on (not rejected, not only used by
+    cancelled jobs). Employees: readings of documents they uploaded or whose
+    vehicle they are responsible for, of documents they may open
+    (``document_service.can_access``) and that no closed job uses (they
+    cannot change those)."""
+    conditions: list[ColumnElement[bool]] = [
+        VehicleIntake.status.in_(READING_STATUSES),
+        Document.archived_at.is_(None),
+        Document.status != "rejected",
+        or_(
+            ~exists().where(JobDocument.document_id == Document.id),
+            _linked_job(Job.status != "cancelled"),
         ),
     ]
     if employee_id is not None:
-        conditions.append(
+        conditions += [
             or_(
-                exists().where(
-                    Document.id == VehicleIntake.document_id,
-                    Document.uploaded_by == employee_id,
-                ),
+                Document.uploaded_by == employee_id,
                 exists().where(
                     Vehicle.id == VehicleIntake.vehicle_id,
                     Vehicle.assigned_to == employee_id,
                 ),
+            ),
+            or_(
+                _linked_job(_assigned(employee_id)),
+                exists().where(
+                    Job.customer_id == Document.customer_id,
+                    Job.status.not_in(FINAL_STATUSES),
+                    _assigned(employee_id),
+                ),
+            ),
+            ~_linked_job(Job.status.in_(FINAL_STATUSES)),
+        ]
+    if customer_id is not None:
+        conditions.append(Document.customer_id == customer_id)
+    if job_id is not None:
+        conditions.append(_linked_job(Job.id == job_id))
+    return conditions
+
+
+def _readings(select_stmt):
+    return _base(select_stmt).join(
+        VehicleIntake,
+        and_(
+            VehicleIntake.document_id == Document.id,
+            VehicleIntake.document_version == Document.current_version,
+        ),
+    )
+
+
+def vehicle_readings_to_check(
+    db: Session,
+    *,
+    employee_id: int | None,
+    customer_id: int | None = None,
+    job_id: int | None = None,
+) -> int:
+    return int(
+        db.scalar(
+            _readings(select(func.count())).where(
+                *_reading_conditions(employee_id, customer_id, job_id)
             )
         )
-    return int(
-        db.scalar(select(func.count()).select_from(VehicleIntake).where(*conditions))
         or 0
     )
+
+
+def readings_page(
+    db: Session,
+    *,
+    employee_id: int | None,
+    customer_id: int | None,
+    job_id: int | None,
+    offset: int,
+    limit: int,
+) -> list[tuple[Document, datetime, Customer, DocumentType | None, VehicleIntake]]:
+    """Oldest first (by when the document's current version was uploaded),
+    as the document queue."""
+    rows = db.execute(
+        _readings(
+            select(
+                Document,
+                DocumentVersion.uploaded_at,
+                Customer,
+                DocumentType,
+                VehicleIntake,
+            )
+        )
+        .where(*_reading_conditions(employee_id, customer_id, job_id))
+        .order_by(DocumentVersion.uploaded_at, Document.id)
+        .offset(offset)
+        .limit(limit)
+    ).all()
+    return [tuple(r) for r in rows]

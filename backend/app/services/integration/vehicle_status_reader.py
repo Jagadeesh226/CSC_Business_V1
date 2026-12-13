@@ -110,9 +110,61 @@ LABELS: dict[str, tuple[str, ...]] = {
         "nationalpermitupto",
         "nationalpermitvalidtill",
     ),
+    # Rows these screenshots also show that are not wanted (review S-2):
+    # they are labels so that they never pass for a wanted one (a close
+    # match) and their values never go to a neighbouring label.
+    "other": (
+        "rcvalidupto",
+        "rcvalidity",
+        "rcvalidtill",
+        "registrationvalidupto",
+        "registrationvalidity",
+        "regnvalidupto",
+        "nationalpermitno",
+        "nationalpermitnumber",
+        "nationalpermitvalidfrom",
+        "nationalpermitissuedby",
+        "permitno",
+        "permitnumber",
+        "permitvalidfrom",
+        "permittype",
+        "permitissuedby",
+        "insurancecompany",
+        "insurancecompanyname",
+        "insurer",
+        "insurancepolicyno",
+        "insurancepolicynumber",
+        "policyno",
+        "policynumber",
+        "insurancevalidfrom",
+        "fitnessvalidfrom",
+        "taxvalidfrom",
+        "puccno",
+        "puccnumber",
+        "puccvalidfrom",
+        "chassisno",
+        "chassisnumber",
+        "engineno",
+        "enginenumber",
+        "makermodel",
+        "model",
+        "seatcapacity",
+        "color",
+        "colour",
+    ),
 }
-# Read but never returned (starred owner name) or not used (vehicle age).
-IGNORED = ("owner_name", "vehicle_age")
+# Read but never returned (starred owner name), not used (vehicle age) or
+# not wanted (other rows).
+IGNORED = ("owner_name", "vehicle_age", "other")
+# Spellings of unwanted rows beyond the list above: "... Valid From",
+# "... Permit No", "RC Valid ...", "... Company".
+_UNWANTED = re.compile(
+    r"(validfrom|from)$"
+    r"|(permit|policy|pucc|puc|insurance|fitness|certificate|chassis|engine)"
+    r"(no|number)$"
+    r"|^(rc|registration|regn)valid"
+    r"|company$"
+)
 DATE_KEYS = (
     "registration_date",
     "fitness_valid_until",
@@ -154,6 +206,8 @@ def match_label(text: str) -> tuple[str, bool] | None:
     for key, spellings in LABELS.items():
         if n in spellings:
             return key, True
+    if _UNWANTED.search(n):
+        return "other", True
     if len(n) < FUZZY_MIN_LENGTH:
         return None
     best: tuple[float, str] | None = None
@@ -389,18 +443,27 @@ def _value_row(label: _Label, boxes: list[_Box]) -> tuple[str, float] | None:
 
 
 def label_values(lines: list[Line]) -> dict[str, tuple[str, float, bool]]:
-    """Label key -> (raw value, confidence, label matched exactly). The
-    first occurrence of a label wins."""
+    """Label key -> (raw value, confidence, label matched exactly).
+
+    When a key is found more than once (review S-2), an exactly matched
+    label beats a close one whatever their order, then a value that cleans
+    (a date field only takes a date) beats one that does not, then the
+    first one wins."""
     labels, values = _find_labels(_boxes(lines))
     assigned = _assign(labels, values)
-    out: dict[str, tuple[str, float, bool]] = {}
+    best: dict[str, tuple[tuple[bool, bool], tuple[str, float, bool]]] = {}
     for index, label in enumerate(labels):
-        if label.key in out:
-            continue
         found = _value_row(label, assigned.get(index, []))
-        if found is not None:
-            out[label.key] = (found[0], found[1], label.exact)
-    return out
+        if found is None:
+            continue
+        cleans = (
+            label.key not in IGNORED
+            and _clean(label.key, found[0], found[1], label.exact) != NOT_FOUND
+        )
+        rank = (label.exact, cleans)
+        if label.key not in best or rank > best[label.key][0]:
+            best[label.key] = (rank, (found[0], found[1], label.exact))
+    return {key: value for key, (_rank, value) in best.items()}
 
 
 def yes_no(text: str | None) -> str | None:
@@ -461,3 +524,37 @@ def read_vehicle_status(lines: list[Line], specs, qr=None) -> dict[str, Found]:
         raw, confidence, exact = found[key]
         out[key] = _clean(key, raw, confidence, exact)
     return out
+
+
+NOT_STORED = "[not stored]"
+
+
+def redact_raw_text(raw_text: str) -> str:
+    """The screenshot's OCR text without the (starred) owner name (review
+    N-2): a line holding a starred value, the owner name's value line and
+    the value in an "Owner Name: ..." box become "[not stored]"."""
+    out: list[str] = []
+    after_owner = False
+    for line in raw_text.split("\n"):
+        if not line.strip():
+            out.append(line)
+            continue
+        label = match_label(line)
+        inline = split_label(line)
+        if "*" in line:
+            out.append(NOT_STORED)
+            after_owner = False
+        elif label is not None:
+            out.append(line)
+            after_owner = label[0] == "owner_name"
+        elif inline is not None and inline[0] == "owner_name":
+            cut = line.rfind(inline[2])
+            out.append(f"{line[:cut].rstrip()} {NOT_STORED}")
+            after_owner = False
+        elif after_owner and inline is None and not is_label_start(line):
+            out.append(NOT_STORED)
+            after_owner = False
+        else:
+            out.append(line)
+            after_owner = False
+    return "\n".join(out)

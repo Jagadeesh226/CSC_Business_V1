@@ -31,6 +31,17 @@ Client Phase 5 (owner decisions, 12 Dec 2026):
   nothing can be applied from it. Its owner name is never read. Dates go
   through ``vehicle_service.record_expiry``: history kept, reminders
   follow, audited, exactly like a date typed by hand.
+
+Review fixes (owner decisions, 13 Dec 2026):
+
+- A ``mismatch`` is never a silent dead end (S-1): the uploader is
+  notified, it counts in the work queue's readings and is listed in the
+  review queue, and its message tells "no vehicle with this number yet"
+  apart from "the number belongs to a different vehicle". When the reading
+  is opened or resolved and a matching vehicle now exists (e.g. its RC was
+  read after the screenshot), it is matched again: ``needs_check``.
+- Free text that equals the vehicle's value (spaces and case aside) is no
+  change and is not flagged (N-3).
 """
 
 import json
@@ -45,7 +56,7 @@ from app.core.storage import seal, unseal
 from app.core.vehicle_numbers import normalize
 from app.models import Document, Job, JobDocument, User, Vehicle, VehicleIntake
 from app.repositories import vehicle_repository
-from app.schemas.job import AssigneeRef
+from app.schemas.job import AssigneeRef, JobStatus
 from app.schemas.vehicle import (
     VehicleCategory,
     clean_identifier,
@@ -60,7 +71,12 @@ from app.schemas.vehicle_intake import (
     IntakeStatus,
     IntakeVehicleRef,
 )
-from app.services import audit_service, document_service, job_service
+from app.services import (
+    audit_service,
+    document_service,
+    job_service,
+    notification_service,
+)
 from app.services import vehicle_service as vehicles
 from app.services.errors import (
     BusinessRuleError,
@@ -253,6 +269,14 @@ def _current(vehicle: Vehicle, field: str) -> str | None:
     return value
 
 
+def _same(field: str, current: str | None, new: str | None) -> bool:
+    """Free text is the same value whatever its spacing and case (review
+    N-3); everything else (numbers, dates, yes/no) must be equal."""
+    if current is None or new is None or field not in TEXT_LIMITS:
+        return current == new
+    return " ".join(current.split()).casefold() == " ".join(new.split()).casefold()
+
+
 def _set(vehicle: Vehicle, field: str, value: str | None) -> None:
     """Vehicle columns only (dates go through ``_apply_screenshot``)."""
     if field in IDENTIFIERS:
@@ -413,7 +437,9 @@ def process(
     if existing is not None:
         return existing
     if kind == SCREENSHOT:
-        return _process_screenshot(db, document, version, values, confidences)
+        return _process_screenshot(
+            db, document, version, values, confidences, uploaded_by
+        )
     clean, checks = assess(values, confidences)
     proposal = {
         "read": {k: " ".join(str(values[k]).split()) for k in FIELDS if values.get(k)},
@@ -514,12 +540,40 @@ def _offered(vehicle: Vehicle, clean: dict[str, str]) -> list[str]:
         for field in SCREENSHOT_FIELDS
         if field != "registration_number"
         and field in clean
-        and _current(vehicle, field) != clean[field]
+        and not _same(field, _current(vehicle, field), clean[field])
     ]
 
 
+def _match(intake: VehicleIntake, vehicle: Vehicle, stored: dict) -> None:
+    """Compare the reading with its vehicle: what differs is offered; a
+    doubtful free-text reading that equals the vehicle's value is no longer
+    a question (review N-3)."""
+    read = stored["read"]
+    intake.vehicle_id = vehicle.id
+    intake.check_fields = [
+        c
+        for c in intake.check_fields
+        if not (
+            c["key"] in TEXT_LIMITS
+            and read.get(c["key"])
+            and _same(c["key"], _current(vehicle, c["key"]), read[c["key"]])
+        )
+    ]
+    intake.pending_changes = _offered(vehicle, stored["clean"])
+    intake.status = (
+        IntakeStatus.NEEDS_CHECK
+        if intake.pending_changes or intake.check_fields
+        else IntakeStatus.NO_CHANGES
+    ).value
+
+
 def _process_screenshot(
-    db: Session, document: Document, version: int, values: dict, confidences: dict
+    db: Session,
+    document: Document,
+    version: int,
+    values: dict,
+    confidences: dict,
+    uploaded_by: int | None,
 ) -> VehicleIntake:
     """Propose only: nothing is applied without a person. The owner name is
     not among the fields, so it is never read into the proposal."""
@@ -555,20 +609,86 @@ def _process_screenshot(
         if vehicle is None:
             intake.status = IntakeStatus.MISMATCH.value
         else:
-            intake.vehicle_id = vehicle.id
-            intake.pending_changes = _offered(vehicle, clean)
-            if not intake.pending_changes and not checks:
-                intake.status = IntakeStatus.NO_CHANGES.value
-    return _save(db, document, version, intake)
+            _match(intake, vehicle, proposal)
+    intake = _save(db, document, version, intake)
+    if intake.status == IntakeStatus.MISMATCH:
+        notification_service.vehicle_reading_mismatch(
+            db,
+            document,
+            version,
+            uploaded_by,
+            _mismatch(db, document, registration),
+        )
+    return intake
 
 
-def _mismatch(registration: str | None) -> str:
+def _mismatch(db: Session, document: Document, registration: str | None) -> str:
+    """Why nothing can be applied (review S-1): no vehicle with this number
+    yet (it may still come, e.g. from its RC), or the number belongs to a
+    different vehicle than the one for this work. Nothing about another
+    customer's vehicle is told."""
     shown = registration or "unknown"
-    return (
-        f"The vehicle number on this screenshot ({shown}) is not the number "
-        "of this customer's vehicle for this work. Nothing was applied; upload "
-        "the screenshot of the right vehicle."
+    taken = registration is not None and db.scalar(
+        select(
+            select(Vehicle.id)
+            .where(Vehicle.registration_key == normalize(registration))
+            .exists()
+        )
     )
+    if taken or _job_vehicle_ids(db, document):
+        return (
+            f"The vehicle number on this screenshot ({shown}) belongs to a "
+            "different vehicle, not this customer's vehicle for this work. "
+            "Nothing was applied; upload the screenshot of the right vehicle."
+        )
+    return (
+        f"No vehicle with the number on this screenshot ({shown}) has been "
+        "added for this customer yet. Nothing was applied. Add the vehicle "
+        "(for example by uploading its RC); this reading is matched to it "
+        "when it is next opened."
+    )
+
+
+def _only_cancelled(db: Session, document: Document) -> bool:
+    statuses = list(
+        db.scalars(
+            select(Job.status)
+            .join(JobDocument, JobDocument.job_id == Job.id)
+            .where(JobDocument.document_id == document.id)
+        )
+    )
+    return bool(statuses) and all(s == JobStatus.CANCELLED.value for s in statuses)
+
+
+def _rematch(
+    db: Session, document: Document, intake: VehicleIntake, actor_id: int | None
+) -> Vehicle | None:
+    """A ``mismatch`` screenshot whose vehicle now exists (e.g. its RC was
+    read later) is matched to it (review S-1). The number must still be the
+    vehicle's number: nothing is overridden. The caller holds the lock on
+    the reading and commits."""
+    if intake.kind != SCREENSHOT or intake.status != IntakeStatus.MISMATCH:
+        return None
+    stored = _proposal(intake)
+    registration = stored["clean"].get("registration_number")
+    if registration is None:
+        return None
+    vehicle = _screenshot_vehicle(db, document, registration)
+    if vehicle is None:
+        return None
+    _match(intake, vehicle, stored)
+    notification_service.vehicle_reading_matched(db, document.id)
+    _audit(
+        db,
+        "vehicle_intake_rematched",
+        "document",
+        document.id,
+        actor_id,
+        version=intake.document_version,
+        status=intake.status,
+        vehicle_id=vehicle.id,
+    )
+    return vehicle
 
 
 # ---------- the person's side ----------
@@ -619,7 +739,12 @@ def _read(
         document_version=intake.document_version,
         kind=intake.kind,
         status=intake.status,
-        message=_mismatch(proposal.get("registration_number"))
+        message=_mismatch(
+            db,
+            db.get(Document, intake.document_id),
+            stored["clean"].get("registration_number")
+            or proposal.get("registration_number"),
+        )
         if intake.status == IntakeStatus.MISMATCH
         else None,
         vehicle=IntakeVehicleRef(
@@ -660,6 +785,17 @@ def get_intake(
 ) -> IntakeRead:
     document = document_service.get_accessible(db, document_id, viewer)
     intake = _latest(db, document)
+    if (
+        intake.kind == SCREENSHOT
+        and intake.status == IntakeStatus.MISMATCH
+        and document.archived_at is None
+        and document.status != "rejected"
+        and not _only_cancelled(db, document)
+    ):
+        # Its vehicle may exist by now (review S-1).
+        intake = _latest(db, document, lock=True)
+        if _rematch(db, document, intake, viewer.id) is not None:
+            db.commit()
     vehicle = db.get(Vehicle, intake.vehicle_id) if intake.vehicle_id else None
     # ``reveal`` is kept for older clients: values are always shown in full
     # (owner decision, 12 Dec 2026), so it needs no right and no audit entry.
@@ -713,6 +849,13 @@ def resolve(
     intake = _latest(db, document, lock=True)
     document_service.ensure_version(document, data.document_version)
     if intake.kind == SCREENSHOT:
+        if _rematch(db, document, intake, actor.id) is not None:
+            # Matched only now: the person has not seen what it offers.
+            db.commit()
+            raise ConflictError(
+                "This reading now matches the customer's vehicle. Open it "
+                "again and check what it offers."
+            )
         return _resolve_screenshot(db, document, intake, data, actor)
     if intake.status not in (IntakeStatus.NEEDS_CHECK, IntakeStatus.CONFLICT):
         raise BusinessRuleError("Nothing in this reading waits for a person.")
@@ -722,6 +865,7 @@ def resolve(
         allowed.add("registration_number")
     given = _confirmed(data, allowed)
     accepted = _accepted(data, intake)
+    _require_values(data, intake, given)
     clean: dict[str, str] = dict(_proposal(intake)["clean"])  # confident reads
 
     vehicle = (
@@ -838,6 +982,18 @@ def _accepted(data: IntakeResolve, intake: VehicleIntake) -> set[str]:
     return listed
 
 
+def _require_values(data: IntakeResolve, intake: VehicleIntake, given: dict) -> None:
+    """A doubtful field listed in ``accept_fields`` needs the person's value
+    in ``values`` (review N-4): an uncertain reading is never taken with a
+    click."""
+    checks = {c["key"] for c in intake.check_fields}
+    missing = sorted(({str(f) for f in data.accept_fields} & checks) - set(given))
+    if missing:
+        raise BusinessRuleError(
+            "Give the value in values for these fields: " + ", ".join(missing) + "."
+        )
+
+
 def _resolve_screenshot(
     db: Session,
     document: Document,
@@ -849,23 +1005,33 @@ def _resolve_screenshot(
     The screenshot's number must still be the vehicle's number."""
     clean: dict[str, str] = dict(_proposal(intake)["clean"])
     if intake.status == IntakeStatus.MISMATCH:
-        raise BusinessRuleError(_mismatch(clean.get("registration_number")))
+        raise BusinessRuleError(
+            _mismatch(db, document, clean.get("registration_number"))
+        )
     if intake.status != IntakeStatus.NEEDS_CHECK:
         raise BusinessRuleError("Nothing in this reading waits for a person.")
     given = _confirmed(data, {c["key"] for c in intake.check_fields})
     accepted = _accepted(data, intake)
+    _require_values(data, intake, given)
     registration = given.pop("registration_number", None) or clean.get(
         "registration_number"
     )
     if not registration:
         raise BusinessRuleError("Confirm the vehicle number on the screenshot first.")
-    vehicle = _screenshot_vehicle(db, document, registration, lock=True)
-    if vehicle is None or (
-        intake.vehicle_id is not None and vehicle.id != intake.vehicle_id
+    # Visibility before the number match (review N-7): the matched vehicle
+    # must be one the person may see, and a vehicle they may not see is
+    # never told apart from no vehicle at all.
+    if intake.vehicle_id is not None and not _sees_vehicle(
+        db, db.get(Vehicle, intake.vehicle_id), actor
     ):
-        raise BusinessRuleError(_mismatch(registration))
-    if not _sees_vehicle(db, vehicle, actor):
         raise PermissionDeniedError("You cannot change this vehicle.")
+    vehicle = _screenshot_vehicle(db, document, registration, lock=True)
+    if (
+        vehicle is None
+        or not _sees_vehicle(db, vehicle, actor)
+        or (intake.vehicle_id is not None and vehicle.id != intake.vehicle_id)
+    ):
+        raise BusinessRuleError(_mismatch(db, document, registration))
 
     changes: dict[str, str] = {}
     for field in intake.pending_changes:
@@ -873,13 +1039,17 @@ def _resolve_screenshot(
             changes[field] = clean[field]
     for field, value in given.items():
         current = _current(vehicle, field)
-        if current is not None and current != value and field not in accepted:
+        if (
+            current is not None
+            and not _same(field, current, value)
+            and field not in accepted
+        ):
             raise BusinessRuleError(
                 f"{field} already has a value on the vehicle; send "
                 "accept_changes (or the field in accept_fields) to replace it."
             )
         changes[field] = value
-    changed = [f for f, v in changes.items() if _current(vehicle, f) != v]
+    changed = [f for f, v in changes.items() if not _same(f, _current(vehicle, f), v)]
     details = [f for f in changed if f not in EXPIRY_FIELDS]
     for field in details:
         _set(vehicle, field, changes[field])
@@ -901,6 +1071,7 @@ def _resolve_screenshot(
     intake.status = IntakeStatus.RESOLVED.value
     intake.resolved_by = actor.id
     intake.resolved_at = db.scalar(select(func.clock_timestamp()))
+    notification_service.vehicle_reading_matched(db, document.id)
     _audit(
         db,
         "vehicle_intake_resolved",

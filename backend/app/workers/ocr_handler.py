@@ -181,15 +181,22 @@ def run_document_ocr(db: Session, info: TaskInfo) -> dict:
     result.provider_version = output.provider_version
     result.field_specs = _spec_rows(specs)
     result.confidences = confidences
+    doc_type = db.get(DocumentType, document.document_type_id)
+    raw_text = output.raw_text
+    if doc_type is not None and doc_type.vehicle_role == "vehicle_status_screenshot":
+        # The starred owner name is never stored, not even in the raw text
+        # (review N-2).
+        from app.services.integration.vehicle_status_reader import redact_raw_text
+
+        raw_text = redact_raw_text(raw_text or "")
     result.extraction_sealed = seal(
-        json.dumps({"fields": values, "raw_text": output.raw_text}).encode(),
+        json.dumps({"fields": values, "raw_text": raw_text}).encode(),
         sealed_context(document_id, version, "extraction"),
     )
     result.failure_reason = None
     db.add(result)
     document.status = _read_status(db, document)
 
-    doc_type = db.get(DocumentType, document.document_type_id)
     if doc_type is not None and doc_type.vehicle_role and not only_cancelled:
         # Phase 4.1: create or fill the customer's vehicle from this RC; a
         # vehicle status screenshot only proposes (client Phase 5).

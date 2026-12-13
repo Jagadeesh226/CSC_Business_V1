@@ -24,7 +24,12 @@ from flow_helpers import (
 )
 from sqlalchemy import select
 
-from app.models import AuditLog, Document, VehicleExpiry, VehicleIntake
+from app.models import (
+    AuditLog,
+    Document,
+    VehicleExpiry,
+    VehicleIntake,
+)
 from app.repositories.readiness_repository import business_today
 from app.services import vehicle_intake
 from app.services.integration import ocr_local
@@ -32,7 +37,9 @@ from app.services.integration.ocr import FieldSpec
 from app.services.integration.ocr_fields import NOT_FOUND, Line, read_fields
 from app.services.integration.vehicle_status_reader import (
     label_values,
+    match_label,
     read_vehicle_status,
+    redact_raw_text,
 )
 
 API = "/api/v1"
@@ -259,7 +266,9 @@ def test_local_engine_finds_nothing_usable_on_a_blurry_screenshot(engine):
 # ---------- the API ----------
 
 
-def fake_shot(registration=CAR, confidence=0.97, **fields) -> bytes:
+def fake_shot(
+    registration=CAR, confidence=0.97, raw_text="Vehicle Details", **fields
+) -> bytes:
     """A fake screenshot for the fake OCR provider: each field is (value,
     confidence); the starred owner name is always on it."""
     script_fields = {
@@ -269,7 +278,7 @@ def fake_shot(registration=CAR, confidence=0.97, **fields) -> bytes:
     script_fields.update({k: list(v) for k, v in fields.items()})
     script = {
         "fields": script_fields,
-        "raw_text": "Vehicle Details",
+        "raw_text": raw_text,
         "n": next(_unique),
     }
     return PNG + b"FAKEOCR:" + json.dumps(script).encode()
@@ -414,6 +423,18 @@ def test_the_migration_defines_the_same_type():
     assert tuple(f["key"] for f in module.SCREENSHOT_FIELDS) == (
         vehicle_intake.SCREENSHOT_FIELDS
     )
+    # The review fix migration (N-8) makes the same type.
+    spec = importlib.util.spec_from_file_location(
+        "phase5_fix_migration",
+        s.__file__.replace(
+            "tests/ocr_samples.py",
+            "migrations/versions/a6b7c8d9e0f1_vehicle_reading_mismatch.py",
+        ),
+    )
+    fix = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(fix)
+    assert fix.SCREENSHOT_FIELDS == module.SCREENSHOT_FIELDS
+    assert fix.SCREENSHOT_CODE == module.SCREENSHOT_CODE
 
 
 def test_only_png_or_jpeg_screenshots(desk, customer, job, shot_type, client):
@@ -618,7 +639,20 @@ def test_another_vehicles_screenshot_is_refused(
     seen = reading(desk, document)
     assert (seen["status"], seen["vehicle"]) == ("mismatch", None)
     assert "KA03EF9012" in seen["message"]
-    assert desk.get(f"{API}/work-queue").json()["vehicle_readings_to_check"] == 0
+    # No vehicle has this number (review S-1 b): it may still come.
+    assert seen["message"].startswith("No vehicle with the number")
+    # Not a silent dead end (review S-1): counted, listed, and the uploader
+    # is told.
+    assert desk.get(f"{API}/work-queue").json()["vehicle_readings_to_check"] == 1
+    listed = desk.get(f"{API}/review-queue?vehicle_readings=true").json()
+    assert [
+        (i["document_id"], i["review_kind"], i["reading_kind"], i["reading_status"])
+        for i in listed["items"]
+    ] == [(document["id"], "vehicle_reading", "vehicle_status_screenshot", "mismatch")]
+    told = desk.get(f"{API}/notifications").json()["items"]
+    assert [(n["kind"], n["document_id"], n["body"]) for n in told] == [
+        ("vehicle_reading_mismatch", document["id"], seen["message"])
+    ]
     for body in ({"accept_changes": True}, {"values": {"registration_number": CAR}}):
         refused = resolve(desk, document, **body)
         assert refused.status_code == 422
@@ -656,7 +690,11 @@ def test_the_jobs_vehicle_decides(
         job,
     )
     run_worker(db_session, expect=1)
-    assert reading(desk, wrong)["status"] == "mismatch"
+    seen = reading(desk, wrong)
+    assert seen["status"] == "mismatch"
+    # The car exists: its number belongs to a different vehicle than the
+    # job's (review S-1 b).
+    assert "belongs to a different vehicle" in seen["message"]
     right = uploaded(
         desk,
         customer.id,
@@ -956,3 +994,409 @@ def test_staff_can_correct_the_details_by_hand(desk, car):
     )
     cleared = desk.patch(f"{API}/vehicles/{car['id']}", json={"fuel_type": None})
     assert cleared.json()["fuel_type"] is None
+
+
+# ---------- review fixes (13 Dec 2026) ----------
+
+
+def test_rows_that_are_not_wanted_never_pass_for_wanted_ones():
+    """Review S-2: the reviewer's screen."""
+    lines = rows(
+        ("Vehicle Number", "KA01AB1234"),
+        ("RC Valid UpTo", "11-Jan-2034"),
+        ("PUCC Valid UpTo", "20-Aug-2026"),
+        ("National Permit No", "NP/KA/2022/0001"),
+        ("National Permit Valid UpTo", "31-May-2027"),
+    )
+    found = read_vehicle_status(lines, SPECS)
+    assert found["pucc_valid_until"] == ("2026-08-20", 0.97)
+    assert found["national_permit_valid_until"] == ("2027-05-31", 0.97)
+    assert found["registration_date"] == NOT_FOUND
+    assert found["fitness_valid_until"] == NOT_FOUND
+
+
+def test_more_rows_that_are_not_wanted():
+    lines = rows(
+        ("Insurance Company", "SAMPLE GENERAL INSURANCE"),
+        ("Insurance Policy No", "POL-0001-TEST"),
+        ("Insurance Valid UpTo", "29-Jul-2028"),
+        ("National Permit Valid From", "01-Jun-2022"),
+        ("Permit No", "KA/PERMIT/0001"),
+        ("Permit Valid From", "01-Jul-2024"),
+        ("Permit Valid UpTo", "30-Jun-2029"),
+        ("Registration Valid UpTo", "09-Jan-2035"),
+    )
+    found = read_vehicle_status(lines, SPECS)
+    assert found["insurance_valid_until"] == ("2028-07-29", 0.97)
+    assert found["permit_valid_until"] == ("2029-06-30", 0.97)
+    for key in (
+        "national_permit_valid_until",
+        "pucc_valid_until",
+        "fitness_valid_until",
+        "tax_valid_until",
+        "registration_date",
+    ):
+        assert found[key] == NOT_FOUND, key
+    for text in (
+        "RC Valid UpTo",
+        "RC Va1id UpTo",  # OCR noise: still not the PUCC date
+        "Registration Valid UpTo",
+        "National Permit No",
+        "Nationa1 Permit No",
+        "National Permit Number",
+        "National Permit Valid From",
+        "Fitness Valid From",
+        "Permit No",
+        "Insurance Company",
+        "Insurance Policy Number",
+        "PUCC No",
+    ):
+        assert match_label(text)[0] == "other", text
+
+
+@pytest.mark.parametrize("close_first", [True, False])
+def test_an_exact_label_beats_a_close_one_in_any_order(close_first):
+    pairs = [("PUCC VaIid UpTo", "11-Jan-2034"), ("PUCC Valid UpTo", "20-Aug-2026")]
+    if not close_first:
+        pairs.reverse()
+    found = read_vehicle_status(rows(*pairs), SPECS)
+    assert found["pucc_valid_until"] == ("2026-08-20", 0.97)
+
+
+def test_a_date_field_takes_only_a_date():
+    found = read_vehicle_status(
+        rows(("Tax Valid UpTo", "LIFETIME"), ("Tax Valid UpTo", "09-Jan-2035")),
+        SPECS,
+    )
+    assert found["tax_valid_until"] == ("2035-01-09", 0.97)
+    only_text = read_vehicle_status(rows(("Tax Valid UpTo", "LIFETIME")), SPECS)
+    assert only_text["tax_valid_until"] == NOT_FOUND
+
+
+def test_the_owner_name_is_not_kept_in_the_raw_text():
+    """Review N-2: starred values, the owner name's value line and an
+    inline value are dropped; everything else stays."""
+    shown = (
+        "Vehicle Details",
+        "Owner Name",
+        STARRED,
+        "Owner Name",
+        "RAVI KUMAR",
+        "Owner Name: RAVI KUMAR",
+        "Vehicle Number",
+        "KA01AB1234",
+    )
+    raw = "\n".join(shown)
+    assert redact_raw_text(raw).split("\n") == [
+        "Vehicle Details",
+        "Owner Name",
+        "[not stored]",
+        "Owner Name",
+        "[not stored]",
+        "Owner Name: [not stored]",
+        "Vehicle Number",
+        "KA01AB1234",
+    ]
+
+
+def test_the_owner_name_is_not_stored_or_returned(
+    client, desk, customer, job, car, shot_type, db_session
+):
+    raw = f"Vehicle Number\nKA01AB1234\nOwner Name\n{STARRED}\nFuel Type\nPETROL"
+    document = uploaded(desk, customer.id, shot_type, fake_shot(raw_text=raw), job)
+    run_worker(db_session, expect=1)
+    ocr = client.get(f"{API}/documents/{document['id']}/ocr")
+    assert ocr.status_code == 200, ocr.text
+    text = ocr.json()["raw_text"]
+    assert STARRED not in text and "V****L" not in text
+    assert "[not stored]" in text and "KA01AB1234" in text
+
+
+def test_a_free_text_value_like_the_vehicles_is_no_question(
+    desk, customer, job, car, shot_type, db_session
+):
+    """Review N-3: spacing and case aside, the same value is no change."""
+    desk.patch(
+        f"{API}/vehicles/{car['id']}",
+        json={"fuel_type": "Petrol", "vehicle_class": "Motor Car(LMV)"},
+    )
+    document = uploaded(
+        desk,
+        customer.id,
+        shot_type,
+        fake_shot(
+            fuel_type=("PETROL", 0.79),
+            vehicle_class=("MOTOR  CAR(LMV)", 0.79),
+        ),
+        job,
+    )
+    run_worker(db_session, expect=1)
+    seen = reading(desk, document)
+    assert (seen["status"], seen["check_fields"], seen["pending_changes"]) == (
+        "no_changes",
+        [],
+        [],
+    )
+    assert desk.get(f"{API}/work-queue").json()["vehicle_readings_to_check"] == 0
+    # A different value is still a question.
+    other = uploaded(
+        desk, customer.id, shot_type, fake_shot(fuel_type=("DIESEL", 0.79)), job
+    )
+    run_worker(db_session, expect=1)
+    assert [c["key"] for c in reading(desk, other)["check_fields"]] == ["fuel_type"]
+    # Confirming the same value (another case) changes nothing.
+    done = resolve(desk, other, values={"fuel_type": "petrol"})
+    assert done.status_code == 200, done.text
+    assert desk.get(f"{API}/vehicles/{car['id']}").json()["fuel_type"] == "Petrol"
+
+
+def test_a_doubtful_field_needs_a_value_to_be_accepted(
+    desk, customer, job, car, shot_type, db_session
+):
+    """Review N-4: never an uncertain reading with one click."""
+    document = uploaded(
+        desk, customer.id, shot_type, fake_shot(fuel_type=("PETROL", 0.79)), job
+    )
+    run_worker(db_session, expect=1)
+    refused = resolve(desk, document, accept_fields=["fuel_type"])
+    assert refused.status_code == 422
+    assert refused.json()["detail"] == (
+        "Give the value in values for these fields: fuel_type."
+    )
+    assert desk.get(f"{API}/vehicles/{car['id']}").json()["fuel_type"] is None
+    done = resolve(
+        desk, document, values={"fuel_type": "PETROL"}, accept_fields=["fuel_type"]
+    )
+    assert done.status_code == 200, done.text
+    assert desk.get(f"{API}/vehicles/{car['id']}").json()["fuel_type"] == "PETROL"
+
+
+def test_the_screenshot_role_needs_a_type_without_other_files(client, customer):
+    """Review N-5: files that are not images are never read as screenshots."""
+    fields = [{"key": "registration_number", "label": "Vehicle Number"}]
+
+    def new_type(code):
+        response = client.post(
+            f"{API}/document-types",
+            json={"code": code, "name": code.title(), "needs_verification": False},
+        )
+        assert response.status_code == 201, response.text
+        return response.json()
+
+    def give_role(doc_type):
+        return client.patch(
+            f"{API}/document-types/{doc_type['id']}",
+            json={"vehicle_role": "vehicle_status_screenshot", "ocr_fields": fields},
+        )
+
+    with_pdf = new_type("VEHICLE_PAPERS")
+    pdf = s.pdf([s.status_screenshot(s.SHOT_CAR)])
+    assert upload(client, customer.id, with_pdf, pdf, name="p.pdf").status_code == 201
+    refused = give_role(with_pdf)
+    assert refused.status_code == 422
+    assert "not PNG or JPEG" in refused.json()["detail"]
+    assert client.get(f"{API}/document-types").json()  # still listed
+    with_images = new_type("VEHICLE_SHOTS")
+    assert upload(client, customer.id, with_images, fake_shot()).status_code == 201
+    assert give_role(with_images).status_code == 200
+    assert give_role(new_type("EMPTY_SHOTS")).status_code == 200
+
+
+@pytest.fixture
+def rc_type(client):
+    response = client.post(
+        f"{API}/document-types",
+        json={
+            "code": "RC",
+            "name": "Registration certificate",
+            "vehicle_role": "registration_certificate",
+            "ocr_fields": [
+                {"key": "registration_number", "label": "Registration no."},
+                {"key": "vehicle_class", "label": "Vehicle class"},
+            ],
+        },
+    )
+    assert response.status_code == 201, response.text
+    return response.json()
+
+
+def fake_rc(registration="KA 01 AB 1234", confidence=0.98) -> bytes:
+    script = {
+        "fields": {
+            "registration_number": [registration, confidence],
+            "vehicle_class": ["MOTOR CAR (LMV)", 0.9],
+        },
+        "n": next(_unique),
+    }
+    return PNG + b"FAKEOCR:" + json.dumps(script).encode()
+
+
+def unread(client, kind="vehicle_reading_mismatch"):
+    items = client.get(f"{API}/notifications?unread=true").json()["items"]
+    return [n["document_id"] for n in items if n["kind"] == kind]
+
+
+def test_the_rc_read_after_the_screenshot_matches_it_again(
+    desk, customer, job, shot_type, rc_type, today, db_session
+):
+    """Review S-1, the reviewer's upload order: the screenshot is read
+    before the customer's vehicle exists (its RC comes later)."""
+    shot = uploaded(
+        desk,
+        customer.id,
+        shot_type,
+        fake_shot(insurance_valid_until=(day(today, 30), 0.95)),
+        job,
+    )
+    run_worker(db_session, expect=1)
+    seen = reading(desk, shot)
+    assert seen["status"] == "mismatch"
+    assert seen["message"].startswith("No vehicle with the number on this screenshot")
+    assert unread(desk) == [shot["id"]]
+    assert desk.get(f"{API}/work-queue").json()["vehicle_readings_to_check"] == 1
+
+    rc = uploaded(desk, customer.id, rc_type, fake_rc(), job)
+    run_worker(db_session, expect=1)
+    vehicle_id = reading(desk, rc)["vehicle"]["id"]
+
+    # Opened again: matched to the new vehicle, waiting for a person.
+    seen = reading(desk, shot)
+    assert (seen["status"], seen["vehicle"]["id"], seen["message"]) == (
+        "needs_check",
+        vehicle_id,
+        None,
+    )
+    assert [c["key"] for c in seen["pending_changes"]] == ["insurance_valid_until"]
+    assert unread(desk) == []
+    assert db_session.scalar(
+        select(AuditLog).where(AuditLog.action == "vehicle_intake_rematched")
+    )
+    done = resolve(desk, shot, accept_changes=True)
+    assert done.status_code == 200, done.text
+    assert set(expiries(desk, vehicle_id)) == {"insurance"}
+    assert desk.get(f"{API}/work-queue").json()["vehicle_readings_to_check"] == 0
+
+
+def test_resolving_a_reading_that_now_matches_asks_to_look_first(
+    desk, customer, job, shot_type, today, db_session
+):
+    shot = uploaded(
+        desk,
+        customer.id,
+        shot_type,
+        fake_shot(tax_valid_until=(day(today, 60), 0.95)),
+        job,
+    )
+    run_worker(db_session, expect=1)
+    assert reading(desk, shot)["status"] == "mismatch"
+    car = desk.post(
+        f"{API}/vehicles",
+        json={
+            "customer_id": customer.id,
+            "registration_number": CAR,
+            "category": "private_four_wheeler",
+        },
+    ).json()
+    # Nothing is applied that the person has not seen.
+    first = resolve(desk, shot, accept_changes=True)
+    assert first.status_code == 409
+    assert expiries(desk, car["id"]) == {}
+    seen = reading(desk, shot)
+    assert (seen["status"], seen["vehicle"]["id"]) == ("needs_check", car["id"])
+    assert resolve(desk, shot, accept_changes=True).status_code == 200
+    assert set(expiries(desk, car["id"])) == {"tax"}
+
+
+def test_the_readings_list_agrees_with_the_count(
+    client,
+    desk,
+    customer,
+    job,
+    car,
+    shot_type,
+    rc_type,
+    make_user,
+    make_client,
+    make_customer,
+    today,
+    db_session,
+):
+    """The work queue's figure and GET /review-queue?vehicle_readings=true
+    follow one rule, with record-level access."""
+    waiting = uploaded(
+        desk,
+        customer.id,
+        shot_type,
+        fake_shot(insurance_valid_until=(day(today, 10), 0.95)),
+        job,
+    )
+    stray = uploaded(desk, customer.id, shot_type, fake_shot("KA09ZZ0001"), job)
+    # An RC whose number the engine was unsure of.
+    unsure_rc = uploaded(desk, customer.id, rc_type, fake_rc(CAR, 0.5), job)
+    nothing = uploaded(desk, customer.id, shot_type, fake_shot(), job)
+    run_worker(db_session, expect=4)
+    assert reading(desk, nothing)["status"] == "no_changes"
+
+    def listed(c, **params):
+        body = c.get(
+            f"{API}/review-queue", params={"vehicle_readings": "true", **params}
+        ).json()
+        return body["total"], [
+            (i["document_id"], i["reading_kind"], i["reading_status"])
+            for i in body["items"]
+        ]
+
+    expected = [
+        (waiting["id"], "vehicle_status_screenshot", "needs_check"),
+        (stray["id"], "vehicle_status_screenshot", "mismatch"),
+        (unsure_rc["id"], "registration_certificate", "needs_check"),
+    ]
+    for viewer in (desk, client):
+        count = viewer.get(f"{API}/work-queue").json()["vehicle_readings_to_check"]
+        total, items = listed(viewer)
+        assert (count, total, sorted(items)) == (3, 3, sorted(expected))
+    item = desk.get(f"{API}/review-queue?vehicle_readings=true").json()["items"][0]
+    assert item["review_kind"] == "vehicle_reading"
+    assert item["jobs"][0]["id"] == job["id"]
+    # Page by page, same total.
+    total, items = listed(desk, page_size=2, page=2)
+    assert (total, len(items)) == (3, 1)
+    # Another customer's filter: none.
+    assert listed(client, customer_id=make_customer(name="Asha Test").id) == (0, [])
+    assert listed(client, job_id=job["id"])[0] == 3
+    # The document queue is another list: these documents need no check
+    # there (the RC waits for its review, not counted here).
+    queue = desk.get(f"{API}/review-queue").json()
+    assert {i["review_kind"] for i in queue["items"]} <= {"ocr_check", "manual"}
+
+    # Another employee, not on the job: nothing, in both.
+    other = make_client(make_user("employee", name="Other Desk"))
+    assert other.get(f"{API}/work-queue").json()["vehicle_readings_to_check"] == 0
+    assert listed(other) == (0, [])
+
+    # Archived or rejected documents leave both.
+    archived = client.post(
+        f"{API}/documents/{stray['id']}/archive", json={"reason": "Wrong vehicle"}
+    )
+    assert archived.status_code == 200, archived.text
+    assert listed(desk)[0] == 2
+    assert desk.get(f"{API}/work-queue").json()["vehicle_readings_to_check"] == 2
+
+
+def test_an_employees_queue_with_several_extra_files(
+    client, desk, customer, job, db_session
+):
+    """Found while adding the readings list: an employee's queue counted a
+    job's extra files (no checklist item) with a subquery that was not tied
+    to the document, and failed once there were two documents."""
+    doc_type = client.post(
+        f"{API}/document-types",
+        json={"code": "LETTER_TEST", "name": "Letter", "needs_verification": True},
+    ).json()
+    for _ in range(2):
+        uploaded(desk, customer.id, doc_type, PNG + b"letter", job)
+    response = desk.get(f"{API}/work-queue")
+    assert response.status_code == 200, response.text
+    assert response.json()["documents_to_review"] == 2
+    queue = desk.get(f"{API}/review-queue", params={"job_id": job["id"]}).json()
+    assert queue["total"] == 2

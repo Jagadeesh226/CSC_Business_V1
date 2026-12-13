@@ -109,7 +109,9 @@ class NotificationRead(BaseModel):
 
     id: int
     # vehicle_expiry, job_assigned, ocr_failed, task_failed,
-    # export_ready, export_failed
+    # export_ready, export_failed, birthdays, follow_up_due,
+    # vehicle_reading_mismatch (a vehicle status screenshot matched no
+    # vehicle; document_id links it)
     kind: str
     reminder_id: int | None
     # Phase 5.1: what it is about, for a link (unset ones are null).
