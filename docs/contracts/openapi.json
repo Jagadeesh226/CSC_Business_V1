@@ -3479,12 +3479,8 @@
             "title": "Department",
             "type": "string"
           },
-          "service": {
-            "title": "Service",
-            "type": "string"
-          },
-          "third_party": {
-            "title": "Third Party",
+          "expense": {
+            "title": "Expense",
             "type": "string"
           },
           "total": {
@@ -3493,8 +3489,7 @@
           }
         },
         "required": [
-          "service",
-          "third_party",
+          "expense",
           "department",
           "total"
         ],
@@ -3502,10 +3497,9 @@
         "type": "object"
       },
       "FeeType": {
-        "description": "Matches the ck_job_fees_fee_type database constraint.",
+        "description": "Matches the ck_job_fees_fee_type database constraint (client Phase 4,\nowner decision 12 Dec 2026; the former service and third_party types\nbecame expense).",
         "enum": [
-          "service",
-          "third_party",
+          "expense",
           "department"
         ],
         "title": "FeeType",
@@ -3889,6 +3883,10 @@
             "title": "Due Today",
             "type": "integer"
           },
+          "follow_ups_due": {
+            "title": "Follow Ups Due",
+            "type": "integer"
+          },
           "open": {
             "$ref": "#/components/schemas/OpenJobCounts"
           },
@@ -3903,6 +3901,7 @@
           "open",
           "overdue",
           "due_today",
+          "follow_ups_due",
           "completed_today",
           "completed_this_month",
           "cancelled_this_month"
@@ -3976,6 +3975,19 @@
         ],
         "title": "JobCreate",
         "type": "object"
+      },
+      "JobHistoryStatus": {
+        "description": "Statuses that can appear in a job's status history. History is a\nrecord and is never rewritten: entries made before 13 Dec 2026 may name\nthe former statuses (in_progress, waiting_for_documents, submitted).",
+        "enum": [
+          "pending",
+          "completed",
+          "cancelled",
+          "in_progress",
+          "waiting_for_documents",
+          "submitted"
+        ],
+        "title": "JobHistoryStatus",
+        "type": "string"
       },
       "JobListResponse": {
         "properties": {
@@ -4081,6 +4093,23 @@
             ],
             "title": "Due Date"
           },
+          "follow_up_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Follow Up At"
+          },
+          "follow_up_due": {
+            "default": false,
+            "title": "Follow Up Due",
+            "type": "boolean"
+          },
           "id": {
             "title": "Id",
             "type": "integer"
@@ -4088,6 +4117,17 @@
           "job_number": {
             "title": "Job Number",
             "type": "string"
+          },
+          "latest_remark": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Latest Remark"
           },
           "payment_summary": {
             "anyOf": [
@@ -4154,12 +4194,9 @@
         "type": "string"
       },
       "JobStatus": {
-        "description": "Job statuses approved in docs/contracts/decisions.md section 7.",
+        "description": "Job statuses (client Phase 4, owner decision 12 Dec 2026): three\nonly. The former in_progress, waiting_for_documents and submitted were\nmerged into pending.",
         "enum": [
           "pending",
-          "in_progress",
-          "waiting_for_documents",
-          "submitted",
           "completed",
           "cancelled"
         ],
@@ -4224,6 +4261,104 @@
         "title": "JobUpdate",
         "type": "object"
       },
+      "JobUpdateCreate": {
+        "additionalProperties": false,
+        "description": "A remark on the job and what happens next.\n\n``follow_up``: the job is (or becomes again) pending, to be followed up\nat ``follow_up_at`` if given (it must be in the future), otherwise on\nthe job's due date (10:00 in the centre's time zone) if that is still\nahead, otherwise 24 hours from now. ``end_service``: the job is\ncompleted; ``follow_up_at`` must not be given.",
+        "properties": {
+          "follow_up_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Follow Up At"
+          },
+          "outcome": {
+            "$ref": "#/components/schemas/JobUpdateOutcome"
+          },
+          "remark": {
+            "maxLength": 2000,
+            "minLength": 1,
+            "title": "Remark",
+            "type": "string"
+          }
+        },
+        "required": [
+          "remark",
+          "outcome"
+        ],
+        "title": "JobUpdateCreate",
+        "type": "object"
+      },
+      "JobUpdateOutcome": {
+        "enum": [
+          "follow_up",
+          "end_service"
+        ],
+        "title": "JobUpdateOutcome",
+        "type": "string"
+      },
+      "JobUpdateRead": {
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "created_by": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AssigneeRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "follow_up_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Follow Up At"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "job_id": {
+            "title": "Job Id",
+            "type": "integer"
+          },
+          "outcome": {
+            "$ref": "#/components/schemas/JobUpdateOutcome"
+          },
+          "remark": {
+            "title": "Remark",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "job_id",
+          "remark",
+          "outcome",
+          "follow_up_at",
+          "created_by",
+          "created_at"
+        ],
+        "title": "JobUpdateRead",
+        "type": "object"
+      },
       "JobVehicleRef": {
         "properties": {
           "id": {
@@ -4281,6 +4416,11 @@
                 "type": "null"
               }
             ]
+          },
+          "follow_up_due": {
+            "default": false,
+            "title": "Follow Up Due",
+            "type": "boolean"
           },
           "kind": {
             "const": "jobs",
@@ -4862,29 +5002,15 @@
         "type": "string"
       },
       "OpenJobCounts": {
+        "description": "Open jobs by status. Since 12 Dec 2026 pending is the only open\nstatus (in_progress, waiting_for_documents and submitted were merged\ninto it).",
         "properties": {
-          "in_progress": {
-            "title": "In Progress",
-            "type": "integer"
-          },
           "pending": {
             "title": "Pending",
-            "type": "integer"
-          },
-          "submitted": {
-            "title": "Submitted",
-            "type": "integer"
-          },
-          "waiting_for_documents": {
-            "title": "Waiting For Documents",
             "type": "integer"
           }
         },
         "required": [
-          "pending",
-          "in_progress",
-          "waiting_for_documents",
-          "submitted"
+          "pending"
         ],
         "title": "OpenJobCounts",
         "type": "object"
@@ -5522,13 +5648,12 @@
         "type": "object"
       },
       "Readiness": {
-        "description": "Job list filter by document progress. Only jobs still gathering\ndocuments (pending, in progress, waiting for documents) match.",
+        "description": "Job list filter by document progress. Only pending jobs match. The\ndocument checklist is informational: it never blocks completing a job.",
         "enum": [
           "missing_documents",
           "needs_review",
           "processing",
-          "ready_to_submit",
-          "ready_to_resume"
+          "ready_to_submit"
         ],
         "title": "Readiness",
         "type": "string"
@@ -6791,6 +6916,17 @@
           "fee_type": {
             "title": "Fee Type",
             "type": "string"
+          },
+          "label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Label"
           }
         },
         "required": [
@@ -6841,6 +6977,7 @@
         "properties": {
           "override_document_check": {
             "default": false,
+            "deprecated": true,
             "title": "Override Document Check",
             "type": "boolean"
           },
@@ -6889,12 +7026,12 @@
             "type": "integer"
           },
           "new_status": {
-            "$ref": "#/components/schemas/JobStatus"
+            "$ref": "#/components/schemas/JobHistoryStatus"
           },
           "old_status": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/JobStatus"
+                "$ref": "#/components/schemas/JobHistoryStatus"
               },
               {
                 "type": "null"
@@ -8075,6 +8212,10 @@
             "title": "Jobs Due Today",
             "type": "integer"
           },
+          "jobs_follow_up_due": {
+            "title": "Jobs Follow Up Due",
+            "type": "integer"
+          },
           "jobs_missing_documents": {
             "title": "Jobs Missing Documents",
             "type": "integer"
@@ -8096,10 +8237,6 @@
           },
           "jobs_processing": {
             "title": "Jobs Processing",
-            "type": "integer"
-          },
-          "jobs_ready_to_resume": {
-            "title": "Jobs Ready To Resume",
             "type": "integer"
           },
           "jobs_ready_to_submit": {
@@ -8144,7 +8281,7 @@
           "jobs_missing_documents",
           "jobs_processing",
           "jobs_ready_to_submit",
-          "jobs_ready_to_resume",
+          "jobs_follow_up_due",
           "jobs_overdue",
           "jobs_due_today",
           "vehicle_readings_to_check",
@@ -11531,6 +11668,18 @@
               "description": "Money: due, fully paid or overpaid (not cancelled)",
               "title": "Payment"
             }
+          },
+          {
+            "description": "Pending jobs whose follow-up time has come",
+            "in": "query",
+            "name": "follow_up_due",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "Pending jobs whose follow-up time has come",
+              "title": "Follow Up Due",
+              "type": "boolean"
+            }
           }
         ],
         "responses": {
@@ -13076,6 +13225,185 @@
           }
         },
         "summary": "List Status History",
+        "tags": [
+          "jobs"
+        ]
+      }
+    },
+    "/api/v1/jobs/{job_id}/updates": {
+      "get": {
+        "description": "The job's remarks, newest first.",
+        "operationId": "list_job_updates_api_v1_jobs__job_id__updates_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "job_id",
+            "required": true,
+            "schema": {
+              "exclusiveMinimum": 0,
+              "maximum": 2147483647,
+              "title": "Job Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/JobUpdateRead"
+                  },
+                  "title": "Response List Job Updates Api V1 Jobs  Job Id  Updates Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not signed in or session expired"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not allowed, or CSRF missing"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Job not found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Job Updates",
+        "tags": [
+          "jobs"
+        ]
+      },
+      "post": {
+        "description": "Add a remark. ``end_service`` completes the job; ``follow_up`` keeps\nit pending (reopening a completed job) until ``follow_up_at``: the\ngiven time (must be in the future), else 10:00 IST on the job's due\ndate if still ahead, else 24 hours from now.",
+        "operationId": "add_job_update_api_v1_jobs__job_id__updates_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "job_id",
+            "required": true,
+            "schema": {
+              "exclusiveMinimum": 0,
+              "maximum": 2147483647,
+              "title": "Job Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/JobUpdateCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobUpdateRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not signed in or session expired"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not allowed, or CSRF missing"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Job not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The job is cancelled"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/HTTPValidationError"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ErrorResponse"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Validation error, or a business rule (e.g. the job is closed)"
+          }
+        },
+        "summary": "Add Job Update",
         "tags": [
           "jobs"
         ]
