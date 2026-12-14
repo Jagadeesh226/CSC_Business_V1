@@ -11,6 +11,7 @@ import { Field } from '../components/Field'
 import { JsonDetails } from '../components/JsonDetails'
 import { Pagination } from '../components/Pagination'
 import { Empty, ErrorNotice, Loading } from '../components/Status'
+import { TableWrap } from '../components/TableWrap'
 
 type TaskQuery = NonNullable<GetQuery<'/api/v1/tasks'>>
 const PAGE_SIZE = 20
@@ -91,7 +92,7 @@ export function BackgroundPage() {
             {o.workers.length === 0 ? (
               <Empty>No worker has reported yet.</Empty>
             ) : (
-              <div className="table-wrap">
+              <TableWrap>
                 <table>
                   <caption className="visually-hidden">Workers</caption>
                   <thead>
@@ -117,11 +118,11 @@ export function BackgroundPage() {
                     ))}
                   </tbody>
                 </table>
-              </div>
+              </TableWrap>
             )}
 
             <h3>Queue</h3>
-            <div className="table-wrap">
+            <TableWrap layout="scroll">
               <table>
                 <caption className="visually-hidden">Queue by kind of work</caption>
                 <thead>
@@ -149,10 +150,10 @@ export function BackgroundPage() {
                   ))}
                 </tbody>
               </table>
-            </div>
+            </TableWrap>
 
             <h3>Daily jobs</h3>
-            <div className="table-wrap">
+            <TableWrap>
               <table>
                 <caption className="visually-hidden">Daily jobs</caption>
                 <thead>
@@ -174,7 +175,7 @@ export function BackgroundPage() {
                   ))}
                 </tbody>
               </table>
-            </div>
+            </TableWrap>
           </>
         )}
       </section>
@@ -224,7 +225,7 @@ export function BackgroundPage() {
         {tasks.isError && <ErrorNotice error={tasks.error} onRetry={() => void tasks.refetch()} />}
         {tasks.data && items.length === 0 && <Empty>{filtered ? 'No tasks match these filters.' : 'No background tasks yet.'}</Empty>}
         {items.length > 0 && (
-          <div className="table-wrap">
+          <TableWrap>
             <table>
               <caption className="visually-hidden">Background tasks, newest first</caption>
               <thead>
@@ -270,7 +271,7 @@ export function BackgroundPage() {
                 ))}
               </tbody>
             </table>
-          </div>
+          </TableWrap>
         )}
         {tasks.data && (
           <Pagination page={tasks.data.page} totalPages={tasks.data.total_pages} total={tasks.data.total} onPage={(p) => update({ page: String(p) })} label="Task pages" />

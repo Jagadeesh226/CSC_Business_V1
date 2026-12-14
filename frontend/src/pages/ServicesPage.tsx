@@ -13,6 +13,7 @@ import { StatusBadge } from '../components/StatusBadge'
 import { Tabs } from '../components/Tabs'
 import { activeTone } from '../lib/statusTone'
 import { ClickableRow } from '../components/ClickableRow'
+import { TableWrap } from '../components/TableWrap'
 
 type TabKey = 'services' | 'categories' | 'document-types'
 const TABS: { key: TabKey; label: string }[] = [
@@ -187,7 +188,7 @@ export function ServicesPage() {
               <Empty>{services.data.length === 0 ? 'No services yet. Use "Add service" to add the first one.' : 'No services match these filters.'}</Empty>
             )}
             {visibleServices.length > 0 && (
-              <div className="table-wrap">
+              <TableWrap>
                 <table>
                   <caption className="visually-hidden">Services</caption>
                   <thead>
@@ -227,7 +228,7 @@ export function ServicesPage() {
                     ))}
                   </tbody>
                 </table>
-              </div>
+              </TableWrap>
             )}
           </>
         )}
@@ -239,7 +240,7 @@ export function ServicesPage() {
               <Empty>{categories.data.length === 0 ? 'No categories yet. Use "Add category" to add the first one.' : 'No categories match these filters.'}</Empty>
             )}
             {visibleCategories.length > 0 && (
-              <div className="table-wrap">
+              <TableWrap>
                 <table>
                   <caption className="visually-hidden">Service categories</caption>
                   <thead>
@@ -275,7 +276,7 @@ export function ServicesPage() {
                     ))}
                   </tbody>
                 </table>
-              </div>
+              </TableWrap>
             )}
           </>
         )}
@@ -287,7 +288,7 @@ export function ServicesPage() {
               <Empty>{docTypes.data.length === 0 ? 'No document types yet. Use "Add document type" to add the first one.' : 'No document types match these filters.'}</Empty>
             )}
             {visibleTypes.length > 0 && (
-              <div className="table-wrap">
+              <TableWrap>
                 <table>
                   <caption className="visually-hidden">Document types</caption>
                   <thead>
@@ -327,7 +328,7 @@ export function ServicesPage() {
                     ))}
                   </tbody>
                 </table>
-              </div>
+              </TableWrap>
             )}
           </>
         )}

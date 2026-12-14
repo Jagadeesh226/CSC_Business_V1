@@ -14,6 +14,7 @@ import { WhatsAppLink } from '../components/WhatsAppLink'
 import { whatsAppUrlFor } from '../lib/whatsapp'
 import { PendingPayments } from '../components/PendingPayments'
 import { Empty, ErrorNotice, Loading } from '../components/Status'
+import { TableWrap } from '../components/TableWrap'
 
 const PAGE_SIZE = 20
 const SORTS = [
@@ -119,7 +120,7 @@ export function CustomersPage() {
       )}
       {list.data && list.data.items.length > 0 && (
         <>
-          <div className="table-wrap">
+          <TableWrap>
             <table>
               <caption className="visually-hidden">Customers</caption>
               <thead>
@@ -189,7 +190,7 @@ export function CustomersPage() {
                 })}
               </tbody>
             </table>
-          </div>
+          </TableWrap>
           <Pagination page={list.data.page} totalPages={list.data.total_pages} total={list.data.total} onPage={setPage} label="Customer pages" />
         </>
       )}

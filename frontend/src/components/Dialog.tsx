@@ -1,4 +1,4 @@
-import { useEffect, useRef, type KeyboardEvent, type ReactNode } from 'react'
+import { useEffect, useRef, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 
 const FOCUSABLE = 'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
@@ -13,6 +13,8 @@ export function Dialog({
   children,
   alert = false,
   describedBy,
+  className,
+  dismissOnBackdrop = false,
 }: {
   title: string
   onClose: () => void
@@ -21,6 +23,10 @@ export function Dialog({
   alert?: boolean
   /** Id of the text that explains the dialog (read when it opens). */
   describedBy?: string
+  /** Extra classes for the dialog box (for example a bottom sheet). */
+  className?: string
+  /** Close when the dimmed area around the dialog is tapped. */
+  dismissOnBackdrop?: boolean
 }) {
   const ref = useRef<HTMLDivElement>(null)
 
@@ -36,6 +42,11 @@ export function Dialog({
       if (opener?.isConnected) opener.focus()
     }
   }, [])
+
+  // Only sheets close on a tap outside; other dialogs may hold typed work.
+  const onBackdrop = (e: MouseEvent<HTMLDivElement>) => {
+    if (dismissOnBackdrop && e.target === e.currentTarget) onClose()
+  }
 
   const onKeyDown = (e: KeyboardEvent) => {
     if (e.key === 'Escape') {
@@ -59,14 +70,14 @@ export function Dialog({
   }
 
   return createPortal(
-    <div className="dialog-backdrop">
+    <div className="dialog-backdrop" onMouseDown={onBackdrop}>
       <div
         ref={ref}
         role={alert ? 'alertdialog' : 'dialog'}
         aria-modal="true"
         aria-label={title}
         aria-describedby={describedBy}
-        className="dialog card"
+        className={className ? `dialog card ${className}` : 'dialog card'}
         onKeyDown={onKeyDown}
       >
         <h2>{title}</h2>

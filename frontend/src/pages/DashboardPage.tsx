@@ -13,6 +13,7 @@ import { jobStatusTone } from '../lib/statusTone'
 import { useCountUp } from '../lib/countUp'
 import { greetingFor, longDateInIndia } from '../lib/dayGreeting'
 import { useMe } from '../auth/useAuth'
+import { TableWrap } from '../components/TableWrap'
 
 type DashboardData = components['schemas']['DashboardSummary']
 
@@ -169,7 +170,7 @@ function JobsSection({ data }: { data: DashboardData }) {
       {data.recent_jobs.length === 0 ? (
         <Empty>No jobs yet.</Empty>
       ) : (
-        <div className="table-wrap">
+        <TableWrap>
           <table>
             <caption className="visually-hidden">Recent jobs</caption>
             <thead>
@@ -197,7 +198,7 @@ function JobsSection({ data }: { data: DashboardData }) {
               ))}
             </tbody>
           </table>
-        </div>
+        </TableWrap>
       )}
 
       {data.workload && (
@@ -206,7 +207,7 @@ function JobsSection({ data }: { data: DashboardData }) {
           {data.workload.length === 0 ? (
             <Empty>No staff to show.</Empty>
           ) : (
-            <div className="table-wrap">
+            <TableWrap layout="scroll">
               <table>
                 <caption className="visually-hidden">Team workload</caption>
                 <thead>
@@ -228,7 +229,7 @@ function JobsSection({ data }: { data: DashboardData }) {
                   ))}
                 </tbody>
               </table>
-            </div>
+            </TableWrap>
           )}
         </>
       )}

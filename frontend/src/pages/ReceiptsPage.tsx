@@ -7,6 +7,7 @@ import { ClickableRow } from '../components/ClickableRow'
 import { Field } from '../components/Field'
 import { Pagination } from '../components/Pagination'
 import { Empty, ErrorNotice, Loading } from '../components/Status'
+import { TableWrap } from '../components/TableWrap'
 
 type ReceiptQuery = NonNullable<GetQuery<'/api/v1/receipts'>>
 
@@ -129,7 +130,7 @@ export function ReceiptsPage() {
       )}
       {!rangeError && list.data && list.data.items.length > 0 && (
         <>
-          <div className="table-wrap">
+          <TableWrap>
             <table>
               <caption className="visually-hidden">Payments</caption>
               <thead>
@@ -165,7 +166,7 @@ export function ReceiptsPage() {
                 ))}
               </tbody>
             </table>
-          </div>
+          </TableWrap>
           <Pagination
             page={list.data.page}
             totalPages={list.data.total_pages}

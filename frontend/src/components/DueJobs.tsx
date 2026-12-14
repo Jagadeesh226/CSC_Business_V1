@@ -5,6 +5,7 @@ import { formatDate, formatMoney } from '../lib/format'
 import type { DueJob } from '../lib/types'
 import { ErrorNotice, Loading } from './Status'
 import { ClickableRow } from './ClickableRow'
+import { TableWrap } from './TableWrap'
 
 /** An eye drawn inline (no icon library). Decorative: the button carries the label. */
 export function EyeIcon() {
@@ -19,7 +20,7 @@ export function EyeIcon() {
 /** The jobs that still owe money: job (linked), service, date, fees, paid and balance. */
 export function DueJobsTable({ jobs, caption }: { jobs: DueJob[]; caption: string }) {
   return (
-    <div className="table-wrap">
+    <TableWrap>
       <table>
         <caption className="visually-hidden">{caption}</caption>
         <thead>
@@ -53,7 +54,7 @@ export function DueJobsTable({ jobs, caption }: { jobs: DueJob[]; caption: strin
           ))}
         </tbody>
       </table>
-    </div>
+    </TableWrap>
   )
 }
 

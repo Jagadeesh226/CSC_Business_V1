@@ -6,6 +6,7 @@ import { formatMoney } from '../lib/format'
 import type { FeeRead, FeeType } from '../lib/types'
 import { Field } from './Field'
 import { Empty, ErrorNotice, Loading } from './Status'
+import { TableWrap } from './TableWrap'
 
 const FEE_TYPE_LABELS: Record<FeeType, string> = {
   expense: 'Expense',
@@ -116,7 +117,7 @@ export function FeesPanel({ jobId, isAdmin, canAdd: canAddProp, addBlockedReason
       {fees.data.items.length === 0 ? (
         <Empty>No fees added yet.</Empty>
       ) : (
-        <div className="table-wrap">
+        <TableWrap layout="scroll">
           <table>
             <caption className="visually-hidden">Fees</caption>
             <thead>
@@ -212,7 +213,7 @@ export function FeesPanel({ jobId, isAdmin, canAdd: canAddProp, addBlockedReason
               </tr>
             </tfoot>
           </table>
-        </div>
+        </TableWrap>
       )}
       {remove.isError && (
         <p role="alert" className="field-error">

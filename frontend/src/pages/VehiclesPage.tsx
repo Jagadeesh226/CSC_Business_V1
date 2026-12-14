@@ -16,6 +16,7 @@ import { RtoServicePanels } from '../components/RtoServicePanels'
 import { VehicleFormDialog } from '../components/VehicleFormDialog'
 import { WhatsAppLink } from '../components/WhatsAppLink'
 import { ClickableRow } from '../components/ClickableRow'
+import { TableWrap } from '../components/TableWrap'
 
 type View = 'vehicles' | 'expiries'
 type VehicleQuery = NonNullable<GetQuery<'/api/v1/vehicles'>>
@@ -223,7 +224,7 @@ function VehiclesView() {
       {list.data && items.length === 0 && <Empty>{filtered ? 'No vehicles match these filters.' : 'No vehicles yet. Use "Add vehicle" to add one.'}</Empty>}
       {items.length > 0 && (
         <>
-          <div className="table-wrap">
+          <TableWrap>
             <table>
               <caption className="visually-hidden">Vehicles</caption>
               <thead>
@@ -269,7 +270,7 @@ function VehiclesView() {
                 ))}
               </tbody>
             </table>
-          </div>
+          </TableWrap>
           <Pagination
             page={list.data?.page ?? 1}
             totalPages={list.data?.total_pages ?? 1}
@@ -348,7 +349,7 @@ function ExpiriesView() {
       {d && d.items.length === 0 && <Empty>{filtered ? 'No validity dates match these filters.' : 'No validity dates have been recorded yet.'}</Empty>}
       {d && d.items.length > 0 && (
         <>
-          <div className="table-wrap">
+          <TableWrap>
             <table>
               <caption className="visually-hidden">Validity dates, soonest first</caption>
               <thead>
@@ -383,7 +384,7 @@ function ExpiriesView() {
                 ))}
               </tbody>
             </table>
-          </div>
+          </TableWrap>
           <Pagination page={d.page} totalPages={d.total_pages} total={d.total} onPage={(p) => update({ page: String(p) })} label="Expiry pages" />
         </>
       )}

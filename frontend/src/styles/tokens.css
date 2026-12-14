@@ -99,4 +99,5 @@
   /* Interaction */
   --focus-ring: 0 0 0 3px #ffffff, 0 0 0 5px #1f4fb4;
   --target-size: 2.75rem; /* minimum click target: 44px */
+  --bottom-bar-h: 3.75rem; /* phone bottom navigation, before the iPhone home-indicator inset */
 }

@@ -2,10 +2,13 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom'
 import { useLogout, useMe } from '../auth/useAuth'
 import { CENTRE_NAME } from '../config'
-import { MORE_ITEMS, NEW_JOB_ITEM, PRIMARY_TABS, areaFor, type NavItem } from '../nav'
+import { MORE_ITEMS, NEW_JOB_ITEM, PRIMARY_TABS, areaFor, isWithin, type NavItem } from '../nav'
+import { useIsPhone } from '../lib/useMediaQuery'
+import { useOverflowHint } from '../lib/useOverflowHint'
 import { Icon } from './Icon'
 import { CommandPalette } from './CommandPalette'
 import { NotificationBell } from './NotificationBell'
+import { PhoneNav } from './PhoneNav'
 
 const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform)
 
@@ -13,22 +16,22 @@ export function AppShell() {
   const me = useMe()
   const logout = useLogout()
   const location = useLocation()
+  const isPhone = useIsPhone()
   // Menus are tied to the page they were opened on, so they close on navigation.
-  const [navOpenAt, setNavOpenAt] = useState<string | null>(null)
   const [moreOpenAt, setMoreOpenAt] = useState<string | null>(null)
   const moreOpen = moreOpenAt === location.pathname
   const moreRef = useRef<HTMLLIElement>(null)
   const moreToggleRef = useRef<HTMLButtonElement>(null)
   const [menuOpenAt, setMenuOpenAt] = useState<string | null>(null)
-  const navOpen = navOpenAt === location.pathname
   const menuOpen = menuOpenAt === location.pathname
-  const setNavOpen = (fn: (v: boolean) => boolean) => setNavOpenAt(fn(navOpen) ? location.pathname : null)
   const setMenuOpen = (open: boolean | ((v: boolean) => boolean)) =>
     setMenuOpenAt((typeof open === 'function' ? open(menuOpen) : open) ? location.pathname : null)
   const [paletteOpen, setPaletteOpen] = useState(false)
   const menuRef = useRef<HTMLDivElement>(null)
   const toggleRef = useRef<HTMLButtonElement>(null)
   const searchRef = useRef<HTMLButtonElement>(null)
+  const [tabsEl, setTabsEl] = useState<HTMLDivElement | null>(null)
+  const tabsHint = useOverflowHint(tabsEl)
   const openerRef = useRef<HTMLElement | null>(null)
   const restoreRef = useRef(false)
 
@@ -102,7 +105,7 @@ export function AppShell() {
 
   const user = me.data
   if (!user) return null
-  const onMorePage = MORE_ITEMS.some((i) => location.pathname === i.to || location.pathname.startsWith(`${i.to}/`))
+  const onMorePage = isWithin(MORE_ITEMS, location.pathname)
   const isAdmin = user.role === 'admin'
   const roleLabel = isAdmin ? 'Admin' : 'Employee'
   const initials =
@@ -127,22 +130,13 @@ export function AppShell() {
         Skip to main content
       </a>
       <header className="header">
-        <button
-          type="button"
-          className="btn nav-toggle"
-          aria-expanded={navOpen}
-          aria-controls="main-nav"
-          onClick={() => setNavOpen((v) => !v)}
-        >
-          Menu
-        </button>
         <Link to="/" className="centre-name">
           {CENTRE_NAME}
         </Link>
-        <button type="button" className="btn" ref={searchRef}
+        <button type="button" className="btn header-search" ref={searchRef}
           onClick={openPalette}>
           <Icon name="search" />
-          Search<span className="visually-hidden"> customers, jobs and vehicles</span>
+          <span className="header-btn-text">Search</span>{' '}<span className="visually-hidden">customers, jobs and vehicles</span>
           <small className="shortcut-hint" aria-hidden="true">{isMac ? '⌘K' : 'Ctrl+K'}</small>
         </button>
         <NotificationBell />
@@ -176,41 +170,53 @@ export function AppShell() {
           )}
         </div>
       </header>
-      <nav id="main-nav" className="nav" aria-label="Main" data-open={navOpen}>
-        <ul className="nav-tabs">
-          {PRIMARY_TABS.map((i) => (
-            <li key={i.to}>{renderLink(i)}</li>
-          ))}
-          <li
-            className="nav-more"
-            ref={moreRef}
-            onBlur={(e) => {
-              // Keyboard focus moved out of the menu: close it, leaving focus where it went.
-              if (moreOpen && !e.currentTarget.contains(e.relatedTarget as Node | null)) setMoreOpenAt(null)
-            }}
+      {!isPhone && (
+        <nav id="main-nav" className="nav" aria-label="Main">
+          {/* The tabs scroll sideways when they do not fit (tablets); a fade shows there are more. */}
+          <div
+            className="nav-scroll"
+            ref={setTabsEl}
+            data-more-left={tabsHint.left || undefined}
+            data-more-right={tabsHint.right || undefined}
           >
-            <button
-              type="button"
-              className="nav-more-toggle"
-              data-current={onMorePage || undefined}
-              aria-expanded={moreOpen}
-              aria-controls="more-menu"
-              ref={moreToggleRef}
-              onClick={() => setMoreOpenAt(moreOpen ? null : location.pathname)}
+            <ul className="nav-tabs">
+              {PRIMARY_TABS.map((i) => (
+                <li key={i.to}>{renderLink(i)}</li>
+              ))}
+            </ul>
+          </div>
+          <ul className="nav-end">
+            <li
+              className="nav-more"
+              ref={moreRef}
+              onBlur={(e) => {
+                // Keyboard focus moved out of the menu: close it, leaving focus where it went.
+                if (moreOpen && !e.currentTarget.contains(e.relatedTarget as Node | null)) setMoreOpenAt(null)
+              }}
             >
-              More
-            </button>
-            {moreOpen && (
-              <ul className="nav-more-list" id="more-menu">
-                {MORE_ITEMS.filter((i) => !i.adminOnly || isAdmin).map((i) => (
-                  <li key={i.to}>{renderLink(i)}</li>
-                ))}
-              </ul>
-            )}
-          </li>
-          <li className="nav-new-job">{renderLink(NEW_JOB_ITEM, 'nav-new-job-link')}</li>
-        </ul>
-      </nav>
+              <button
+                type="button"
+                className="nav-more-toggle"
+                data-current={onMorePage || undefined}
+                aria-expanded={moreOpen}
+                aria-controls="more-menu"
+                ref={moreToggleRef}
+                onClick={() => setMoreOpenAt(moreOpen ? null : location.pathname)}
+              >
+                More
+              </button>
+              {moreOpen && (
+                <ul className="nav-more-list" id="more-menu">
+                  {MORE_ITEMS.filter((i) => !i.adminOnly || isAdmin).map((i) => (
+                    <li key={i.to}>{renderLink(i)}</li>
+                  ))}
+                </ul>
+              )}
+            </li>
+            <li className="nav-new-job">{renderLink(NEW_JOB_ITEM, 'nav-new-job-link')}</li>
+          </ul>
+        </nav>
+      )}
       <div className="shell-body">
         <main id="main" className="content" tabIndex={-1}>
           {/* A new key on each route change, so the page fades in every time (CSS: .page). */}
@@ -219,6 +225,7 @@ export function AppShell() {
           </div>
         </main>
       </div>
+      {isPhone && <PhoneNav isAdmin={isAdmin} />}
     </div>
     {paletteOpen && <CommandPalette onClose={closePalette} />}
     </>

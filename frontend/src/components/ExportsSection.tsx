@@ -7,6 +7,7 @@ import { errorText, toMillis, useNow } from '../lib/vehicles'
 import { Field } from './Field'
 import { Pagination } from './Pagination'
 import { Empty, ErrorNotice, Loading } from './Status'
+import { TableWrap } from './TableWrap'
 
 /** How often exports that are still being made are checked. */
 export const EXPORT_POLL_MS = 5_000
@@ -93,7 +94,7 @@ export function ExportsSection() {
       {list.isError && <ErrorNotice error={list.error} onRetry={() => void list.refetch()} />}
       {list.data && items.length === 0 && <Empty>You have not asked for any exports yet.</Empty>}
       {items.length > 0 && (
-        <div className="table-wrap">
+        <TableWrap>
           <table>
             <caption className="visually-hidden">Your exports, newest first</caption>
             <thead>
@@ -114,7 +115,7 @@ export function ExportsSection() {
               ))}
             </tbody>
           </table>
-        </div>
+        </TableWrap>
       )}
       {list.data && <Pagination page={list.data.page} totalPages={list.data.total_pages} total={list.data.total} onPage={setPage} label="Export pages" />}
     </section>

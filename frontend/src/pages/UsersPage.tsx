@@ -13,6 +13,7 @@ import { Empty, ErrorNotice, Loading } from '../components/Status'
 import { StatusBadge } from '../components/StatusBadge'
 import { activeTone } from '../lib/statusTone'
 import { ResetPasswordDialog, UserFormDialog } from '../components/UserDialogs'
+import { TableWrap } from '../components/TableWrap'
 
 type UserQuery = NonNullable<GetQuery<'/api/v1/users'>>
 type Acting = { kind: 'add' } | { kind: 'edit' | 'deactivate' | 'reactivate' | 'reset'; user: UserRead }
@@ -147,7 +148,7 @@ export function UsersPage() {
       {list.isError && <ErrorNotice error={list.error} onRetry={() => void list.refetch()} />}
       {list.data && items.length === 0 && <Empty>{filtered ? 'No users match these filters.' : 'No users yet.'}</Empty>}
       {items.length > 0 && (
-        <div className="table-wrap">
+        <TableWrap>
           <table>
             <caption className="visually-hidden">Users</caption>
             <thead>
@@ -210,7 +211,7 @@ export function UsersPage() {
               })}
             </tbody>
           </table>
-        </div>
+        </TableWrap>
       )}
       {list.data && (
         <Pagination page={list.data.page} totalPages={list.data.total_pages} total={list.data.total} onPage={(p) => update({ page: String(p) })} label="User pages" />

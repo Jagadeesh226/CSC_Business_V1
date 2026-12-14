@@ -38,6 +38,20 @@ export const MORE_ITEMS: NavItem[] = [
   { to: '/settings', label: 'Settings', icon: 'settings', adminOnly: true },
 ]
 
+/** Phones: the bottom bar holds the most used areas; New Job sits in its middle. */
+export const BOTTOM_TABS: NavItem[] = PRIMARY_TABS.filter((i) => ['/', '/customers', '/jobs', '/vehicles'].includes(i.to))
+
+/** Phones: everything not in the bottom bar, shown in the More sheet (admin items for admins only). */
+export function phoneMoreItems(isAdmin: boolean): NavItem[] {
+  const bottom = new Set(BOTTOM_TABS.map((i) => i.to))
+  return [...PRIMARY_TABS.filter((i) => !bottom.has(i.to)), ...MORE_ITEMS].filter((i) => !i.adminOnly || isAdmin)
+}
+
+/** True when the page at `pathname` is one of `items` (or below one of them). */
+export function isWithin(items: NavItem[], pathname: string): boolean {
+  return items.some((i) => (i.to === '/' ? pathname === '/' : pathname === i.to || pathname.startsWith(`${i.to}/`)))
+}
+
 /** The colour family of a part of the app: used on page headings and the active tab. */
 export type Area = 'home' | 'customers' | 'jobs' | 'departments' | 'documents' | 'vehicles' | 'payments' | 'other'
 
