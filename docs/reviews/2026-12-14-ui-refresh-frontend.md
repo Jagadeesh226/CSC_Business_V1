@@ -239,3 +239,22 @@ All required checks passed.   (exit 0)
 Not run: e2e (the owner runs it), and in-browser checks at 1366×768 and 768 px (reviewed statically
 only). The contrast ratios came from a small script (sRGB relative luminance, with alpha and
 `color-mix` tints flattened over white or the stated base).
+
+## Resolution (14 Dec 2026)
+
+Fixed in ea6beec on `feat/frontend-ui-refresh`:
+
+| Finding | Outcome |
+|---|---|
+| S-1 | `Loading` has a visible-label option, used for the OCR wait and the other progress messages; also fixed the first skeleton bar's height. |
+| S-2 | Focus-ring swap inside `@supports selector(:has(a))`; tints are plain hex tokens (no `color-mix()` with `var()`). |
+| S-3 | All new colours are custom properties in `tokens.css`; TypeScript uses classes only. |
+| N-1 | Count-up once per browser session. |
+| N-2 | Contrast comments corrected. |
+| N-3 | Categories ordered by sort_order then id for the panel header. |
+| N-5 | Customer Activity rows about a document open it. |
+| N-6 | Unused code removed. |
+| N-7 | Page fade keyed on the path. |
+| N-4 | Left as is (owner informed: document row clicks record a view, like the links). |
+
+Also from the owner's trial-site check: service logos on white rounded squares, the uploaded category logo in the RTO panel headers, and the stray table border fixed. Checks: frontend 718 tests; e2e passed on the combined build; trial site rebuilt and checked at 1366×768.
