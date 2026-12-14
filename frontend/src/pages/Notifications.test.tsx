@@ -136,7 +136,6 @@ describe('notifications page', () => {
     makeNotification({ id: 3, kind: 'vehicle_expiry', job_id: null, reminder_id: 81, title: 'Expiry note' }),
     makeNotification({ id: 4, kind: 'export_ready', job_id: null, report_export_id: 41, title: 'Export note' }),
     makeNotification({ id: 5, kind: 'task_failed', job_id: null, task_type: 'document_ocr', title: 'Task note', occurrences: 3 }),
-    makeNotification({ id: 6, kind: 'lookup_captcha', job_id: null, vehicle_lookup_id: 91, title: 'Lookup note' }),
     makeNotification({ id: 8, kind: 'follow_up_due', job_id: 14, title: 'Follow-up note' }),
     makeNotification({ id: 7, kind: 'something_new', job_id: null, title: 'Mystery note', body: 'A future kind.' }),
   ]
@@ -157,7 +156,6 @@ describe('notifications page', () => {
     expect(within(await item('Export note')).getByRole('link', { name: /Open exports/ }).getAttribute('href')).toBe('/reports')
     expect(within(await item('Task note')).getByRole('link', { name: /Open background work/ }).getAttribute('href')).toBe('/background')
     expect(within(await item('Task note')).getByText(/3 times/)).toBeTruthy()
-    expect(within(await item('Lookup note')).getByRole('button', { name: /Open vehicle lookup/ })).toBeTruthy()
     const mystery = await item('Mystery note')
     expect(within(mystery).getByText('A future kind.')).toBeTruthy()
     expect(within(mystery).queryByRole('link')).toBeNull()
@@ -252,31 +250,5 @@ describe('notifications page', () => {
     await waitFor(() => expect(router.state.location.pathname).toBe('/jobs/12'))
     expect(screen.queryByRole('button', { name: /^Mark as read/ })).toBeNull()
     expect(fn.mock.calls.some(([, i]) => i?.method === 'POST')).toBe(false)
-  })
-
-  it('opens the vehicle of a lookup notification and marks it read', async () => {
-    const fn = stubFetch({
-      ...base,
-      'GET /api/v1/notifications': notificationList([makeNotification({ id: 6, kind: 'lookup_captcha', job_id: null, vehicle_lookup_id: 91, title: 'Lookup note' })], 1),
-      'GET /api/v1/vehicle-lookups/91': { id: 91, vehicle_id: 5 },
-      'POST /api/v1/notifications/6/read': { marked: 1 },
-      'GET /api/v1/vehicles/5': () => jsonResponse(404, { detail: 'gone' }),
-    })
-    const { router } = renderApp('/notifications')
-    await user.click(await screen.findByRole('button', { name: /Open vehicle lookup/ }))
-    await waitFor(() => expect(router.state.location.pathname).toBe('/vehicles/5'))
-    expect(fn.mock.calls.some(([u, i]) => String(u).endsWith('/notifications/6/read') && i?.method === 'POST')).toBe(true)
-  })
-
-  it('keeps the person on the page with the server message when a lookup cannot be found', async () => {
-    stubFetch({
-      ...base,
-      'GET /api/v1/notifications': notificationList([makeNotification({ id: 6, kind: 'lookup_captcha', job_id: null, vehicle_lookup_id: 91, title: 'Lookup note' })], 1),
-      'GET /api/v1/vehicle-lookups/91': jsonResponse(404, { detail: 'Lookup not found.' }),
-    })
-    const { router } = renderApp('/notifications')
-    await user.click(await screen.findByRole('button', { name: /Open vehicle lookup/ }))
-    expect(await screen.findByText('Lookup not found.')).toBeTruthy()
-    expect(router.state.location.pathname).toBe('/notifications')
   })
 })

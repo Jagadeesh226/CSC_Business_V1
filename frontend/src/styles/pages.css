@@ -168,6 +168,9 @@ td .wa-cell a, td a.btn-whatsapp { white-space: nowrap; }
 .dept-card:hover { border-color: var(--color-primary); }
 .dept-card .dept-name { font-weight: 700; overflow-wrap: anywhere; }
 .dept-card .dept-meta { color: var(--color-text-muted); font-size: var(--font-size-sm); }
+.rto-panels { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr)); gap: var(--space-4); margin-bottom: var(--space-5); }
+.rto-panel h2 { margin-top: 0; }
+.rto-grid { grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr)); margin-bottom: 0; }
 .dept-head { display: flex; align-items: center; gap: var(--space-3); margin-bottom: var(--space-4); }
 .dept-head h1 { margin: 0; }
 .logo-picker { display: flex; align-items: center; gap: var(--space-3); flex-wrap: wrap; margin-bottom: var(--space-4); }

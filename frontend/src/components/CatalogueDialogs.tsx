@@ -542,7 +542,7 @@ export function DocumentTypeDialog({ docType, onClose, onSaved }: { docType?: Do
     description: description.trim() || null,
     sensitivity,
     needs_verification: readByOcr || needsVerification,
-    vehicle_role: (vehicleRole || null) as 'registration_certificate' | null,
+    vehicle_role: (vehicleRole || null) as DocumentType['vehicle_role'],
     sort_order: Number(sort),
     ocr_fields: fields.map((f) => ({ key: f.key.trim(), label: f.label.trim(), sensitive: f.sensitive })),
   })
@@ -566,7 +566,7 @@ export function DocumentTypeDialog({ docType, onClose, onSaved }: { docType?: Do
       keys.add(key)
       if (!f.label.trim()) next[`label-${f.row}`] = 'Enter a label.'
     }
-    if (vehicleRole && !keys.has('registration_number')) next.vehicle_role = 'A registration certificate needs a field with the key registration_number.'
+    if (vehicleRole === 'registration_certificate' && !keys.has('registration_number')) next.vehicle_role = 'A registration certificate needs a field with the key registration_number.'
     setErrors(next)
     if (Object.keys(next).length === 0) save.mutate()
   }
@@ -609,11 +609,12 @@ export function DocumentTypeDialog({ docType, onClose, onSaved }: { docType?: Do
         </label>
         <span id={`${id}-checking-hint`} className="hint">{readByOcr ? 'Types that OCR reads always need checking.' : `Untick for photos or signatures: they count as done once uploaded.${docType ? ' Changes apply to new jobs only.' : ''}`}</span>
       </div>
-      <Field label="Vehicle role" hint="A registration certificate creates or fills the customer's vehicle from its OCR fields." error={errors.vehicle_role}>
+      <Field label="Vehicle role" hint="A registration certificate creates or fills the customer's vehicle from its OCR fields. A vehicle status screenshot (PNG or JPEG) updates the expiry dates." error={errors.vehicle_role}>
         {(p) => (
-          <select {...p} value={vehicleRole} onChange={(e) => setVehicleRole(e.target.value as '' | 'registration_certificate')}>
+          <select {...p} value={vehicleRole} onChange={(e) => setVehicleRole(e.target.value as NonNullable<DocumentType['vehicle_role']> | '')}>
             <option value="">None</option>
             <option value="registration_certificate">Registration certificate</option>
+            <option value="vehicle_status_screenshot">Vehicle status screenshot</option>
           </select>
         )}
       </Field>

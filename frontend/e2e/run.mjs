@@ -390,7 +390,6 @@ async function main() {
     DOCUMENT_STORAGE_DIR: storageDir,
     COOKIE_SECURE: 'false',
     OCR_PROVIDER: 'fake',
-    VEHICLE_LOOKUP_PROVIDER: 'fake',
     APP_ENV: 'test',
     LOG_LEVEL: 'WARNING',
     WORKER_POLL_SECONDS: '1',

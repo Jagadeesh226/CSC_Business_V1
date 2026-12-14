@@ -340,9 +340,10 @@ describe('job detail', () => {
       }))
       renderApp('/jobs/21')
       await user.type(await screen.findByLabelText('Remark'), 'Call back')
-      fireEvent.change(screen.getByLabelText(/Ask me again on/), { target: { value: inAMonth() } })
+      const picked = inAMonth()
+      fireEvent.change(screen.getByLabelText(/Ask me again on/), { target: { value: picked } })
       await user.click(screen.getByRole('button', { name: 'Follow-up needed' }))
-      await waitFor(() => expect(body).toEqual({ remark: 'Call back', outcome: 'follow_up', follow_up_at: `${inAMonth()}:00+05:30` }))
+      await waitFor(() => expect(body).toEqual({ remark: 'Call back', outcome: 'follow_up', follow_up_at: `${picked}:00+05:30` }))
     })
 
     it('refuses a follow-up time that is not in the future', async () => {
@@ -422,10 +423,11 @@ describe('job detail', () => {
         'POST /api/v1/jobs/21/updates': (_u: URL, init: RequestInit) => { body = JSON.parse(String(init.body)); return jsonResponse(201, upd()) },
       }))
       renderApp('/jobs/21')
+      const picked = inAMonth()
       await user.type(await screen.findByLabelText('Remark'), 'Needs a fix')
-      fireEvent.change(screen.getByLabelText(/Ask me again on/), { target: { value: inAMonth() } })
+      fireEvent.change(screen.getByLabelText(/Ask me again on/), { target: { value: picked } })
       await user.click(screen.getByRole('button', { name: 'Reopen' }))
-      await waitFor(() => expect(body).toEqual({ remark: 'Needs a fix', outcome: 'follow_up', follow_up_at: `${inAMonth()}:00+05:30` }))
+      await waitFor(() => expect(body).toEqual({ remark: 'Needs a fix', outcome: 'follow_up', follow_up_at: `${picked}:00+05:30` }))
     })
 
     it('sends one request for a double click', async () => {
