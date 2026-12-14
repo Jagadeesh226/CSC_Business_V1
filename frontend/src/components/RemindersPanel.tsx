@@ -11,6 +11,7 @@ import { Pagination } from './Pagination'
 import { ReasonDialog } from './ReasonDialog'
 import { Empty, ErrorNotice, Loading } from './Status'
 import { WhatsAppLink } from './WhatsAppLink'
+import { ClickableRow } from './ClickableRow'
 
 const isOpen = (r: ReminderRead) => r.status === 'pending' || r.status === 'ready_to_send'
 
@@ -101,7 +102,7 @@ export function RemindersPanel({
             </thead>
             <tbody>
               {items.map((r) => (
-                <tr key={r.id}>
+                <ClickableRow key={r.id} to={vehicleId === undefined ? `/vehicles/${r.vehicle.id}` : undefined}>
                   {vehicleId === undefined && (
                     <td>
                       <Link to={`/vehicles/${r.vehicle.id}`}>{r.vehicle.registration_number}</Link>
@@ -144,7 +145,7 @@ export function RemindersPanel({
                       '-'
                     )}
                   </td>
-                </tr>
+                </ClickableRow>
               ))}
             </tbody>
           </table>

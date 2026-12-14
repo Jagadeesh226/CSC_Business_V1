@@ -4,6 +4,8 @@ import { api } from '../lib/api'
 import { positiveId } from '../lib/admin'
 import { formatMoney } from '../lib/format'
 import { Logo } from '../components/Logo'
+import { ServiceTile } from '../components/ServiceTile'
+import { accentClass } from '../lib/accent'
 import { Empty, ErrorNotice, Loading } from '../components/Status'
 import { NotFoundPage } from './NotFoundPage'
 
@@ -29,7 +31,7 @@ export function DepartmentPage() {
   if (!dept) return <NotFoundPage />
 
   return (
-    <div>
+    <div className={accentClass(dept.id)}>
       <p>
         <Link to="/departments">Back to Departments</Link>
       </p>
@@ -42,14 +44,12 @@ export function DepartmentPage() {
       {services.isError && <ErrorNotice error={services.error} onRetry={() => void services.refetch()} />}
       {services.data && services.data.length === 0 && <Empty>No services in this department yet.</Empty>}
       {services.data && services.data.length > 0 && (
-        <ul className="dept-grid">
+        <ul className="dept-grid dept-grid-compact">
           {services.data.map((s) => (
             <li key={s.id}>
-              <Link to={`/jobs/new?service_id=${s.id}`} className="dept-card">
-                <Logo kind="service" id={s.id} version={s.logo_version} name={s.name} size="lg" />
-                <span className="dept-name">{s.name}</span>
-                {s.fee_type === 'fixed' && s.default_service_fee && <span className="dept-meta">{formatMoney(s.default_service_fee)}</span>}
-              </Link>
+              <ServiceTile id={s.id} name={s.name} logoVersion={s.logo_version} subtitle={s.description} to={`/jobs/new?service_id=${s.id}`}>
+                {s.fee_type === 'fixed' && s.default_service_fee && <span className="dept-count">{formatMoney(s.default_service_fee)}</span>}
+              </ServiceTile>
             </li>
           ))}
         </ul>

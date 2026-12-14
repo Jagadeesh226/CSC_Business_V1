@@ -23,6 +23,7 @@ import { VehicleFormDialog } from '../components/VehicleFormDialog'
 import { Empty, ErrorNotice, Loading } from '../components/Status'
 import { StatusBadge } from '../components/StatusBadge'
 import { documentStatusTone } from '../lib/statusTone'
+import { ClickableRow } from '../components/ClickableRow'
 
 type TabKey = 'overview' | 'jobs' | 'documents' | 'vehicles' | 'receipts' | 'activity'
 const TABS: { key: TabKey; label: string; adminOnly?: boolean }[] = [
@@ -274,7 +275,7 @@ function CustomerDocuments({ customerId }: { customerId: number }) {
             </thead>
             <tbody>
               {docs.data.map((d) => (
-                <tr key={d.id}>
+                <ClickableRow key={d.id} to={reviewPath(d.id)}>
                   <td>{d.document_type?.name ?? 'Not set'}</td>
                   <td>{d.filename}</td>
                   <td>{formatDate(d.created_at)}</td>
@@ -303,7 +304,7 @@ function CustomerDocuments({ customerId }: { customerId: number }) {
                     </Link>{' '}
                     <CustomerDocActions doc={d} isAdmin={isAdmin} />
                   </td>
-                </tr>
+                </ClickableRow>
               ))}
             </tbody>
           </table>
@@ -434,7 +435,7 @@ function CustomerVehicles({ customer }: { customer: { id: number; name: string }
             </thead>
             <tbody>
               {vehicles.data.items.map((v) => (
-                <tr key={v.id}>
+                <ClickableRow key={v.id} to={`/vehicles/${v.id}`}>
                   <td>
                     <Link to={`/vehicles/${v.id}`}>{v.registration_number}</Link>
                   </td>
@@ -447,7 +448,7 @@ function CustomerVehicles({ customer }: { customer: { id: number; name: string }
                           .map((e) => `${expiryLabel(e.expiry_type)}: ${formatDate(e.valid_until)}`)
                           .join(', ')}
                   </td>
-                </tr>
+                </ClickableRow>
               ))}
             </tbody>
           </table>
@@ -496,7 +497,7 @@ function CustomerReceipts({ customerId }: { customerId: number }) {
           </thead>
           <tbody>
             {receipts.data.items.map((r) => (
-              <tr key={r.id}>
+              <ClickableRow key={r.id} to={`/receipts/${r.id}`}>
                 <td>
                   <Link to={`/receipts/${r.id}`}>{r.receipt_number}</Link>
                 </td>
@@ -506,7 +507,7 @@ function CustomerReceipts({ customerId }: { customerId: number }) {
                 </td>
                 <td className="num">{formatMoney(r.amount)}</td>
                 <td>{r.status === 'cancelled' ? <span className="status-cancelled">Cancelled</span> : 'Issued'}</td>
-              </tr>
+              </ClickableRow>
             ))}
           </tbody>
         </table>
@@ -548,14 +549,28 @@ function CustomerActivity({ customerId }: { customerId: number }) {
             </tr>
           </thead>
           <tbody>
-            {log.data.items.map((e) => (
-              <tr key={e.id}>
-                <td>{formatDateTime(e.created_at)}</td>
-                <td>{e.action.replace(/_/g, ' ')}</td>
-                <td>{e.user?.name ?? 'System'}</td>
-                <td>{describe(e.details)}</td>
-              </tr>
-            ))}
+            {log.data.items.map((e) => {
+              // Changes read from a document name it: the row then opens that document.
+              const docId = typeof e.details?.document_id === 'number' ? e.details.document_id : undefined
+              return (
+                <ClickableRow key={e.id} to={docId !== undefined ? reviewPath(docId) : undefined}>
+                  <td>{formatDateTime(e.created_at)}</td>
+                  <td>{e.action.replace(/_/g, ' ')}</td>
+                  <td>{e.user?.name ?? 'System'}</td>
+                  <td>
+                    {describe(e.details)}
+                    {docId !== undefined && (
+                      <>
+                        {' '}
+                        <Link to={reviewPath(docId)}>
+                          Open document<span className="visually-hidden"> {docId}</span>
+                        </Link>
+                      </>
+                    )}
+                  </td>
+                </ClickableRow>
+              )
+            })}
           </tbody>
         </table>
       </div>

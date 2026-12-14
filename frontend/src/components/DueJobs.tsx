@@ -4,6 +4,7 @@ import { api } from '../lib/api'
 import { formatDate, formatMoney } from '../lib/format'
 import type { DueJob } from '../lib/types'
 import { ErrorNotice, Loading } from './Status'
+import { ClickableRow } from './ClickableRow'
 
 /** An eye drawn inline (no icon library). Decorative: the button carries the label. */
 export function EyeIcon() {
@@ -39,7 +40,7 @@ export function DueJobsTable({ jobs, caption }: { jobs: DueJob[]; caption: strin
         </thead>
         <tbody>
           {jobs.map((j) => (
-            <tr key={j.id}>
+            <ClickableRow key={j.id} to={`/jobs/${j.id}`}>
               <td>
                 <Link to={`/jobs/${j.id}`}>{j.job_number}</Link>
               </td>
@@ -48,7 +49,7 @@ export function DueJobsTable({ jobs, caption }: { jobs: DueJob[]; caption: strin
               <td className="num">{formatMoney(j.fees_total)}</td>
               <td className="num">{formatMoney(j.paid)}</td>
               <td className="num">{formatMoney(j.balance)}</td>
-            </tr>
+            </ClickableRow>
           ))}
         </tbody>
       </table>

@@ -35,7 +35,7 @@ export function Logo({
   const [failed, setFailed] = useState<number | null>(null)
   const show = version !== null && failed !== version
   return (
-    <span className={`logo logo-${size}`} data-testid="logo">
+    <span className={`logo logo-${size} logo-${kind}${show ? ' logo-has-img' : ''}`} data-testid="logo">
       {show ? (
         <img src={logoPath(kind, id, version)} alt="" onError={() => setFailed(version)} />
       ) : (

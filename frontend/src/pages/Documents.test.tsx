@@ -300,6 +300,8 @@ describe('review page', () => {
     await user.click(screen.getByRole('button', { name: 'Retry OCR' }))
     await waitFor(() => expect(retried).toBe(1))
     expect(await screen.findByText(/Reading the document/)).toBeTruthy()
+    // A progress message staff must see: shown as text, not only to screen readers.
+    expect(screen.getByText(/Reading the document/).closest('.visually-hidden')).toBeNull()
   })
 
   it('offers plain verify and reject for a document without OCR fields', async () => {

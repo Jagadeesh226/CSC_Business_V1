@@ -8,7 +8,11 @@ import { Icon, type IconName } from '../components/Icon'
 import { Empty, ErrorNotice, Loading } from '../components/Status'
 import { WhatsAppLink } from '../components/WhatsAppLink'
 import { StatusBadge } from '../components/StatusBadge'
+import { ClickableRow } from '../components/ClickableRow'
 import { jobStatusTone } from '../lib/statusTone'
+import { useCountUp } from '../lib/countUp'
+import { greetingFor, longDateInIndia } from '../lib/dayGreeting'
+import { useMe } from '../auth/useAuth'
 
 type DashboardData = components['schemas']['DashboardSummary']
 
@@ -17,34 +21,73 @@ interface TileData {
   value: number
   icon: IconName
   attention?: boolean
-  /** Finished work is shown with a green edge. */
+  /** Finished work is shown in green. */
   done?: boolean
   /** The list this number counts, using a filter that list already supports. */
   to?: string
+}
+
+/** A soft colour for each kind of tile, picked by its icon. */
+const TONES: Partial<Record<IconName, string>> = {
+  jobs: 'teal',
+  reminders: 'indigo',
+  documents: 'sky',
+  bell: 'violet',
+  receipts: 'green',
+  vehicle: 'cyan',
+  users: 'blue',
+  plus: 'blue',
+}
+
+function Tile({ t }: { t: TileData }) {
+  const { shown, counting } = useCountUp(t.value)
+  const attention = t.attention && t.value > 0
+  const tone = attention ? 'attention' : t.done ? 'green' : (TONES[t.icon] ?? 'blue')
+  return (
+    <li className={attention ? 'tile tile-attention' : t.done ? 'tile tile-done' : 'tile tile-work'} data-tone={tone}>
+      <span className="value" aria-hidden={counting || undefined}>
+        {shown}
+      </span>
+      {counting && <span className="visually-hidden">{t.value}</span>}
+      <span className="tile-icon">
+        <Icon name={t.icon} />
+      </span>
+      <span className="label">
+        {t.to ? (
+          <Link to={t.to} aria-label={`${t.label}: ${t.value}${attention ? ', needs attention' : ''}`}>
+            {t.label}
+          </Link>
+        ) : (
+          t.label
+        )}
+      </span>
+      {attention && <span className="label"> (needs attention)</span>}
+    </li>
+  )
 }
 
 function Tiles({ tiles }: { tiles: TileData[] }) {
   return (
     <ul className="tiles">
       {tiles.map((t) => (
-        <li key={t.label} className={t.attention && t.value > 0 ? 'tile tile-attention' : t.done ? 'tile tile-done' : 'tile tile-work'}>
-          <span className="value">{t.value}</span>
-          <span className="tile-icon">
-            <Icon name={t.icon} />
-          </span>
-          <span className="label">
-            {t.to ? (
-              <Link to={t.to} aria-label={`${t.label}: ${t.value}${t.attention && t.value > 0 ? ', needs attention' : ''}`}>
-                {t.label}
-              </Link>
-            ) : (
-              t.label
-            )}
-          </span>
-          {t.attention && t.value > 0 && <span className="label"> (needs attention)</span>}
-        </li>
+        <Tile key={t.label} t={t} />
       ))}
     </ul>
+  )
+}
+
+/** "Good morning, Asha" and today's date, both by the time in India. */
+function Greeting() {
+  const name = useMe().data?.name
+  const now = new Date()
+  return (
+    <div className="home-hero">
+      <h1 className="home-title">Dashboard</h1>
+      <p className="greeting">{greetingFor(name, now)}</p>
+      <p className="today">
+        <time dateTime={todayInIndia(now)}>{longDateInIndia(now)}</time>
+      </p>
+    </div>
   )
 }
 
@@ -60,12 +103,7 @@ export function DashboardPage() {
 
   return (
     <div>
-      <div className="page-head">
-        <h1>Dashboard</h1>
-        <Link className="btn btn-primary" to="/jobs/new">
-          New job
-        </Link>
-      </div>
+      <Greeting />
 
       <BirthdaysCard />
 
@@ -145,7 +183,7 @@ function JobsSection({ data }: { data: DashboardData }) {
             </thead>
             <tbody>
               {data.recent_jobs.map((j) => (
-                <tr key={j.id}>
+                <ClickableRow key={j.id} to={`/jobs/${j.id}`}>
                   <td>
                     <Link to={`/jobs/${j.id}`}>{j.job_number}</Link>
                   </td>
@@ -155,7 +193,7 @@ function JobsSection({ data }: { data: DashboardData }) {
                     <StatusBadge tone={jobStatusTone(j.status)}>{statusLabel(j.status)}</StatusBadge>
                   </td>
                   <td>{formatDateTime(j.last_activity_at)}</td>
-                </tr>
+                </ClickableRow>
               ))}
             </tbody>
           </table>

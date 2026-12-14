@@ -9,6 +9,7 @@ import type { NotificationRead } from '../lib/types'
 import { errorText } from '../lib/vehicles'
 import { Pagination } from '../components/Pagination'
 import { Empty, ErrorNotice, Loading } from '../components/Status'
+import { isPlainRowClick } from '../lib/rowClick'
 
 export function NotificationsPage() {
   const [params, setParams] = useSearchParams()
@@ -113,7 +114,16 @@ export function NotificationsPage() {
             const target = notificationTarget(n)
             const unreadItem = !n.read_at
             return (
-              <li key={n.id} data-unread={unreadItem}>
+              <li
+                key={n.id}
+                data-unread={unreadItem}
+                className={target?.type === 'link' ? 'row-link' : undefined}
+                // A click anywhere on the card follows its link (and marks it read), like a table row.
+                onClick={(e) => {
+                  if (target?.type !== 'link' || !isPlainRowClick(e)) return
+                  e.currentTarget.querySelector<HTMLAnchorElement>('a[data-row-link]')?.click()
+                }}
+              >
                 <h2>
                   {n.title}
                   {unreadItem && <span className="hint"> (unread)</span>}
@@ -127,7 +137,7 @@ export function NotificationsPage() {
                 </p>
                 <div className="actions">
                   {target?.type === 'link' && (
-                    <Link className="btn" to={target.to} onClick={() => followed(n)}>
+                    <Link className="btn" to={target.to} onClick={() => followed(n)} data-row-link="">
                       {target.label}
                       <span className="visually-hidden">: {n.title}</span>
                     </Link>

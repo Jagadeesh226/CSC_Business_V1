@@ -107,3 +107,15 @@ describe('More menu focus and highlight', () => {
     expect(within(nav).getByRole('button', { name: 'More' }).hasAttribute('data-current')).toBe(true)
   })
 })
+
+describe('area colours', () => {
+  it('marks the page and each tab with its area, so headings and the active tab take that colour', async () => {
+    stubFetch({ 'GET /api/v1/auth/me': employeeUser, 'GET /api/v1/dashboard': emptyDashboard, 'GET /api/v1/work-queue': emptyQueue })
+    renderApp('/')
+    const nav = within(await screen.findByRole('navigation', { name: 'Main' }))
+    expect(document.querySelector('.shell')?.getAttribute('data-area')).toBe('home')
+    expect(nav.getByRole('link', { name: 'Customers' }).getAttribute('data-area')).toBe('customers')
+    expect(nav.getByRole('link', { name: 'Payments' }).getAttribute('data-area')).toBe('payments')
+    expect(nav.getByRole('link', { name: 'Vehicles' }).getAttribute('data-area')).toBe('vehicles')
+  })
+})

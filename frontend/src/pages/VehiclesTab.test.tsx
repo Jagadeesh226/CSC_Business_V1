@@ -17,10 +17,11 @@ const vahanService = { ...service, id: 51, name: 'Vehicle transfer', category: {
 const vahanService2 = { ...vahanService, id: 52, name: 'Hypothecation removal', logo_version: null }
 const sarthiService = { ...service, id: 61, name: 'Licence renewal', category: { id: 6, name: 'Sarthi', code: 'SR', tab: 'rto_sarthi' as const }, logo_version: null }
 
-function panelsSetup(me: object, perTab: Record<string, unknown[]>) {
+function panelsSetup(me: object, perTab: Record<string, unknown[]>, categoriesPerTab: Record<string, unknown[]> = {}) {
   return stubFetch({
     'GET /api/v1/auth/me': me,
     'GET /api/v1/services': (url: URL) => jsonResponse(200, perTab[url.searchParams.get('tab') ?? ''] ?? []),
+    'GET /api/v1/service-categories': (url: URL) => jsonResponse(200, categoriesPerTab[url.searchParams.get('tab') ?? ''] ?? []),
     'GET /api/v1/vehicles': page([makeVehicle()]),
   })
 }
@@ -43,6 +44,52 @@ describe('Vehicles tab: RTO panels', () => {
       expect(u.searchParams.get('sort')).toBe('popular')
     }
     expect(screen.queryByText(/KYC/)).toBeNull()
+  })
+
+  it('shows the default subtitles, or the category description, and each service description under its name', async () => {
+    const described = { ...vahanService, description: 'Certificate', name: 'Fitness' }
+    panelsSetup(
+      employeeUser,
+      { rto_vahan: [described, vahanService2], rto_sarthi: [sarthiService] },
+      { rto_sarthi: [{ id: 6, name: 'Sarthi', code: 'SR', tab: 'rto_sarthi', description: 'Licences for Goa', is_active: true, sort_order: 1, logo_version: null, recent_job_count: 0 }] },
+    )
+    renderApp('/vehicles')
+    const vahan = await screen.findByRole('region', { name: 'RTO Vahan' })
+    const sarthi = screen.getByRole('region', { name: 'RTO Sarthi' })
+    expect(within(vahan).getByText('Vehicle registration & transport services')).toBeTruthy()
+    expect(await within(sarthi).findByText('Licences for Goa')).toBeTruthy()
+    expect(within(sarthi).queryByText('Driving licence & learning services')).toBeNull()
+    const fitness = await within(vahan).findByRole('link', { name: /Fitness/ })
+    expect(within(fitness).getByText('Certificate')).toBeTruthy()
+    // No description: just the name, no empty subtitle.
+    expect(within(vahan).getByRole('link', { name: /Hypothecation removal/ }).querySelector('.dept-meta')).toBeNull()
+  })
+
+  it('shows the category logo in the panel header when there is one, else the built-in icon; service logos sit on a white square', async () => {
+    const cat = (id: number, tab: string, logo: number | null, sort: number) => ({ id, name: `Cat ${id}`, code: `C${id}`, tab, description: null, is_active: true, sort_order: sort, logo_version: logo, recent_job_count: 0 })
+    panelsSetup(
+      employeeUser,
+      { rto_vahan: [vahanService, vahanService2], rto_sarthi: [sarthiService] },
+      // Two Vahan categories: the logo comes from the first one in the admin's order that has a logo.
+      { rto_vahan: [cat(8, 'rto_vahan', 2, 2), cat(9, 'rto_vahan', 7, 1)], rto_sarthi: [cat(6, 'rto_sarthi', null, 1)] },
+    )
+    renderApp('/vehicles')
+    const vahan = await screen.findByRole('region', { name: 'RTO Vahan' })
+    const sarthi = screen.getByRole('region', { name: 'RTO Sarthi' })
+    await waitFor(() => expect(vahan.querySelector('.rto-panel-head img')?.getAttribute('src')).toBe('/api/v1/service-categories/9/logo?v=7'))
+    expect(sarthi.querySelector('.rto-panel-head img')).toBeNull()
+    expect(sarthi.querySelector('.rto-panel-head [data-icon="licence"]')).not.toBeNull()
+    const withLogo = (await within(vahan).findByRole('link', { name: /Vehicle transfer/ })).querySelector('.logo') as HTMLElement
+    expect(withLogo.className).toContain('logo-has-img')
+    const initials = within(vahan).getByRole('link', { name: /Hypothecation removal/ }).querySelector('.logo') as HTMLElement
+    expect(initials.className).not.toContain('logo-has-img')
+  })
+
+  it('falls back to the Sarthi default subtitle when the category has no description', async () => {
+    panelsSetup(employeeUser, { rto_vahan: [], rto_sarthi: [sarthiService] })
+    renderApp('/vehicles')
+    const sarthi = await screen.findByRole('region', { name: 'RTO Sarthi' })
+    expect(within(sarthi).getByText('Driving licence & learning services')).toBeTruthy()
   })
 
   it('keeps the vehicle list below the panels', async () => {

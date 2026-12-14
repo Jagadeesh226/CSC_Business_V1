@@ -318,6 +318,7 @@ describe('document review page while jobs load', () => {
     stubFetch(reviewRoutes(adminUser, { 'GET /api/v1/jobs/21': () => slow }))
     renderApp('/documents/90')
     await screen.findByText(/Checking the jobs this document belongs to/)
+    expect(screen.getByText(/Checking the jobs this document belongs to/).closest('.visually-hidden')).toBeNull()
     expect(screen.queryByRole('button', { name: 'Verify document' })).toBeNull()
     expect(screen.queryByRole('button', { name: /^Replace/ })).toBeNull()
     expect(screen.queryByRole('button', { name: /^Archive/ })).toBeNull()

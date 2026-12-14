@@ -75,12 +75,23 @@ describe('dashboard links', () => {
     expect(screen.queryByText('Unassigned open jobs')).toBeNull()
   })
 
-  it('has a New job button next to the title', async () => {
+  it('has one New Job button, in the header, and no second one on the page', async () => {
     stubFetch({ 'GET /api/v1/auth/me': employeeUser, 'GET /api/v1/dashboard': emptyDashboard, 'GET /api/v1/work-queue': emptyQueue })
     renderApp('/')
-    const button = await screen.findByRole('link', { name: 'New job' })
+    const button = await screen.findByRole('link', { name: 'New Job' })
     expect(button.getAttribute('href')).toBe('/jobs/new')
-    expect(button.className).toContain('btn-primary')
+    expect(within(screen.getByRole('navigation')).getByRole('link', { name: 'New Job' })).toBe(button)
+    await screen.findByText('Pending')
+    expect(within(screen.getByRole('main')).queryByRole('link', { name: /^New job$/i })).toBeNull()
+  })
+
+  it('has no second New job button on the Jobs page either', async () => {
+    stubFetch({ 'GET /api/v1/auth/me': employeeUser, 'GET /api/v1/users': page([employeeUser]), 'GET /api/v1/jobs': page([]) })
+    renderApp('/jobs')
+    await screen.findByRole('heading', { name: 'Jobs' })
+    expect(await screen.findByText(/No jobs yet/)).toBeTruthy()
+    expect(within(screen.getByRole('main')).queryByRole('link', { name: /^New job$/i })).toBeNull()
+    expect(screen.getAllByRole('link', { name: /^New job$/i })).toHaveLength(1)
   })
 
   it('opens the Jobs list with the filter a tile links to', async () => {
