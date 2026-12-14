@@ -627,7 +627,8 @@
       "Body_upload_document_read_api_v1_document_reads_post": {
         "properties": {
           "document_type": {
-            "$ref": "#/components/schemas/DocumentReadType"
+            "$ref": "#/components/schemas/DocumentReadType",
+            "default": "auto"
           },
           "file": {
             "contentMediaType": "application/octet-stream",
@@ -637,8 +638,7 @@
           }
         },
         "required": [
-          "file",
-          "document_type"
+          "file"
         ],
         "title": "Body_upload_document_read_api_v1_document_reads_post",
         "type": "object"
@@ -2328,6 +2328,16 @@
           },
           "status": {
             "$ref": "#/components/schemas/DocumentReadStatus"
+          },
+          "vehicle_fields": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/VehicleReadFields"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [
@@ -2349,9 +2359,21 @@
         "type": "string"
       },
       "DocumentReadType": {
+        "description": "What to read (upload) and what was read (result).\n\nCustomer forms: ``auto`` (the default) recognises the document and\nreads it; ``aadhaar`` and ``pan`` read that card exactly as before;\n``driving_licence`` and ``other`` fix the kind (``other``: any document,\nread with the generic reader). Vehicle forms: ``vehicle`` recognises a\nvehicle document; ``rc``, ``insurance``, ``puc``, ``permit``,\n``fitness``, ``tax_receipt`` and ``vehicle_status_screenshot`` fix it.\n\nIn a result, ``document_type`` is the kind recognised (``other`` when\nnone); while a recognising read is still pending (or failed) it is the\ntype asked for (``auto`` or ``vehicle``).",
         "enum": [
           "aadhaar",
-          "pan"
+          "pan",
+          "auto",
+          "driving_licence",
+          "other",
+          "vehicle",
+          "rc",
+          "insurance",
+          "puc",
+          "permit",
+          "fitness",
+          "tax_receipt",
+          "vehicle_status_screenshot"
         ],
         "title": "DocumentReadType",
         "type": "string"
@@ -3651,7 +3673,12 @@
         "description": "What was read: the document type's vehicle role.",
         "enum": [
           "registration_certificate",
-          "vehicle_status_screenshot"
+          "vehicle_status_screenshot",
+          "insurance",
+          "puc",
+          "permit",
+          "fitness",
+          "tax_receipt"
         ],
         "title": "IntakeKind",
         "type": "string"
@@ -5612,7 +5639,7 @@
         "type": "object"
       },
       "ReadFields": {
-        "description": "null: not found (or not on this kind of document: PAN cards have no\naddress or gender). date_of_birth is YYYY-MM-DD when a full date was\nread; gender is male, female or other.",
+        "description": "null: not found (or not on this kind of document: PAN cards have no\naddress or gender). date_of_birth is YYYY-MM-DD when a full date was\nread (a year alone is returned as read); gender is male, female or\nother. mobile is the 10-digit Indian mobile number, email lower case;\nboth are left out of the response when not found.",
         "properties": {
           "address": {
             "anyOf": [
@@ -5634,7 +5661,27 @@
               }
             ]
           },
+          "email": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReadField"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "gender": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReadField"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "mobile": {
             "anyOf": [
               {
                 "$ref": "#/components/schemas/ReadField"
@@ -7595,6 +7642,19 @@
             "title": "Customer Id",
             "type": "integer"
           },
+          "document_read_id": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "maximum": 2147483647.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Document Read Id"
+          },
           "emission_norm": {
             "anyOf": [
               {
@@ -7619,6 +7679,24 @@
               }
             ],
             "title": "Engine Number"
+          },
+          "expiries": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "format": "date",
+                  "type": "string"
+                },
+                "propertyNames": {
+                  "$ref": "#/components/schemas/ExpiryType"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expiries"
           },
           "fuel_type": {
             "anyOf": [
@@ -7978,6 +8056,183 @@
           "expiries"
         ],
         "title": "VehicleRead",
+        "type": "object"
+      },
+      "VehicleReadFields": {
+        "description": "What a vehicle document gave for the add-vehicle form; null: not\non it or not found. Dates YYYY-MM-DD; hypothecated \"yes\"/\"no\". The\nowner name is never read from a vehicle status screenshot (it is\nstarred there) and no phone number is ever read.",
+        "properties": {
+          "chassis_number": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReadField"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "emission_norm": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReadField"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "engine_number": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReadField"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "fitness_valid_until": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReadField"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "fuel_type": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReadField"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "hypothecated": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReadField"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "insurance_valid_until": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReadField"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "national_permit_valid_until": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReadField"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "owner_name": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReadField"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "permit_valid_until": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReadField"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "pucc_valid_until": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReadField"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "registering_authority": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReadField"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "registration_date": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReadField"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "registration_number": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReadField"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "tax_valid_until": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReadField"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "vehicle_class": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReadField"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "vehicle_status": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReadField"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "title": "VehicleReadFields",
         "type": "object"
       },
       "VehicleRole": {
@@ -9524,7 +9779,7 @@
     },
     "/api/v1/document-reads": {
       "post": {
-        "description": "Read an Aadhaar or PAN before the customer exists, to fill the\nnew-customer form. Poll GET /document-reads/{id}; pass the id as\n``document_read_id`` when creating the customer. Unused reads are\ndeleted after 24 hours.",
+        "description": "Read a document before its customer or vehicle exists, to fill a\nform. Poll GET /document-reads/{id}.\n\nCustomer form: any document (``auto``, the default, recognises Aadhaar,\nPAN and driving licence and reads anything else with the generic\nreader; ``aadhaar``/``pan`` read that card as before). Pass the id as\n``document_read_id`` when creating the customer.\n\nAdd-vehicle form: ``vehicle`` recognises an RC, insurance, PUC, permit,\nfitness certificate, tax receipt or vehicle status screenshot (or name\nthe kind). Pass the id as ``document_read_id`` to POST /vehicles.\n\nUnused reads are deleted after 24 hours.",
         "operationId": "upload_document_read_api_v1_document_reads_post",
         "requestBody": {
           "content": {
@@ -17724,6 +17979,7 @@
         ]
       },
       "post": {
+        "description": "``document_read_id``: a vehicle document read with POST\n/document-reads; it becomes the customer's document, linked to the\nvehicle. 409 when the read was already used for something else (the\nsame request sent again returns the vehicle it made); 422 when it is\nnot a vehicle document's read. ``expiries`` are recorded with the\nvehicle (source 'document' when the date is the one read).",
         "operationId": "create_vehicle_api_v1_vehicles_post",
         "requestBody": {
           "content": {
@@ -17774,7 +18030,7 @@
                 }
               }
             },
-            "description": "Customer not found"
+            "description": "Customer not found, or document_read_id not found (or not yours)"
           },
           "409": {
             "content": {
