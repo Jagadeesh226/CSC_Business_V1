@@ -15,6 +15,7 @@ import { whatsAppUrlFor } from '../lib/whatsapp'
 import { PendingPayments } from '../components/PendingPayments'
 import { Empty, ErrorNotice, Loading } from '../components/Status'
 import { TableWrap } from '../components/TableWrap'
+import { MoreFilters } from '../components/MoreFilters'
 
 const PAGE_SIZE = 20
 const SORTS = [
@@ -100,17 +101,19 @@ export function CustomersPage() {
             <input {...p} type="search" value={text} onChange={(e) => onSearch(e.target.value)} autoComplete="off" />
           )}
         </Field>
-        <Field label="Sort">
-          {(p) => (
-            <select {...p} value={sort} onChange={(e) => setSort(e.target.value)}>
-              {SORTS.map(([k, label]) => (
-                <option key={k} value={k}>
-                  {label}
-                </option>
-              ))}
-            </select>
-          )}
-        </Field>
+        <MoreFilters label="Sort">
+          <Field label="Sort">
+            {(p) => (
+              <select {...p} value={sort} onChange={(e) => setSort(e.target.value)}>
+                {SORTS.map(([k, label]) => (
+                  <option key={k} value={k}>
+                    {label}
+                  </option>
+                ))}
+              </select>
+            )}
+          </Field>
+        </MoreFilters>
       </div>
 
       {list.isPending && <Loading label="Loading customers..." />}

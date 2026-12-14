@@ -12,6 +12,8 @@ import { JsonDetails } from '../components/JsonDetails'
 import { Pagination } from '../components/Pagination'
 import { Empty, ErrorNotice, Loading } from '../components/Status'
 import { TableWrap } from '../components/TableWrap'
+import { MoreFilters } from '../components/MoreFilters'
+import { activeFilterCount } from '../lib/filters'
 
 type TaskQuery = NonNullable<GetQuery<'/api/v1/tasks'>>
 const PAGE_SIZE = 20
@@ -183,6 +185,10 @@ export function BackgroundPage() {
       <section className="section" aria-labelledby="bg-tasks">
         <h2 id="bg-tasks">Tasks</h2>
         <form className="filters card section" aria-label="Filter tasks" onSubmit={(e) => e.preventDefault()}>
+          <MoreFilters
+            activeCount={activeFilterCount(params, ['status', 'type'])}
+            onClear={filtered ? () => setParams({}, { replace: true }) : undefined}
+          >
           <Field label="Status">
             {(p) => (
               <select {...p} value={status} onChange={(e) => update({ status: e.target.value })}>
@@ -207,13 +213,7 @@ export function BackgroundPage() {
               </select>
             )}
           </Field>
-          {filtered && (
-            <div className="field">
-              <button type="button" className="btn" onClick={() => setParams({}, { replace: true })}>
-                Clear filters
-              </button>
-            </div>
-          )}
+          </MoreFilters>
         </form>
 
         {notice && (

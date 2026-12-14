@@ -65,6 +65,18 @@
   .btn:hover { box-shadow: none; }
 }
 
+/* Phones: list filters folded behind a "Filters" button (components/MoreFilters.tsx). */
+.filter-more { display: contents; }
+.filter-more[hidden] { display: none; }
+.filter-toggle .btn { width: 100%; justify-content: space-between; }
+.filter-count {
+  display: inline-grid; place-items: center; min-width: 1.5rem; height: 1.5rem; padding: 0 0.375rem;
+  border-radius: 999px; font-size: var(--font-size-sm); font-weight: 700;
+  color: var(--color-primary-text); background: var(--color-primary);
+}
+.filter-actions { display: flex; gap: var(--space-2); }
+.filter-actions .btn { flex: 1 1 0; }
+
 /* ---------- Tablets ---------- */
 
 @media (min-width: 768px) and (max-width: 1023.98px) {

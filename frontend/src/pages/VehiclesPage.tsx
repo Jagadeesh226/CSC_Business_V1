@@ -17,6 +17,8 @@ import { VehicleFormDialog } from '../components/VehicleFormDialog'
 import { WhatsAppLink } from '../components/WhatsAppLink'
 import { ClickableRow } from '../components/ClickableRow'
 import { TableWrap } from '../components/TableWrap'
+import { MoreFilters } from '../components/MoreFilters'
+import { activeFilterCount } from '../lib/filters'
 
 type View = 'vehicles' | 'expiries'
 type VehicleQuery = NonNullable<GetQuery<'/api/v1/vehicles'>>
@@ -170,6 +172,17 @@ function VehiclesView() {
             />
           )}
         </Field>
+        <MoreFilters
+          activeCount={activeFilterCount(params, ['category', 'assigned_to', 'inactive'])}
+          onClear={
+            filtered
+              ? () => {
+                  setText('')
+                  setParams({}, { replace: true })
+                }
+              : undefined
+          }
+        >
         <Field label="Category">
           {(p) => (
             <select {...p} value={get('category')} onChange={(e) => update({ category: e.target.value })}>
@@ -203,20 +216,7 @@ function VehiclesView() {
             Show inactive vehicles instead
           </label>
         </div>
-        {filtered && (
-          <div className="field">
-            <button
-              type="button"
-              className="btn"
-              onClick={() => {
-                setText('')
-                setParams({}, { replace: true })
-              }}
-            >
-              Clear filters
-            </button>
-          </div>
-        )}
+        </MoreFilters>
       </form>
 
       {list.isPending && <Loading label="Loading vehicles..." />}
@@ -285,7 +285,7 @@ function VehiclesView() {
 }
 
 function ExpiriesView() {
-  const { get, update, page } = useFilters()
+  const { params, get, update, page } = useFilters()
   const query: ExpiryQuery = {
     page,
     page_size: PAGE_SIZE,
@@ -305,6 +305,11 @@ function ExpiriesView() {
         Employees are reminded about dates within the next 30 days. Dates that have already passed are listed as expired and do not send a new reminder.
       </p>
       <form className="filters card section" aria-label="Filter expiries" onSubmit={(e) => e.preventDefault()}>
+        <MoreFilters
+          activeCount={activeFilterCount(params, ['bucket', 'type'])}
+          onClear={filtered ? () => update({ bucket: '', type: '' }) : undefined}
+          clearOnWideScreens={false}
+        >
         <Field label="Time left">
           {(p) => (
             <select {...p} value={get('bucket')} onChange={(e) => update({ bucket: e.target.value })}>
@@ -330,6 +335,7 @@ function ExpiriesView() {
             </select>
           )}
         </Field>
+        </MoreFilters>
       </form>
       {d && (
         <>

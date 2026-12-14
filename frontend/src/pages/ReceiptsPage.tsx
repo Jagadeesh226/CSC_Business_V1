@@ -8,6 +8,8 @@ import { Field } from '../components/Field'
 import { Pagination } from '../components/Pagination'
 import { Empty, ErrorNotice, Loading } from '../components/Status'
 import { TableWrap } from '../components/TableWrap'
+import { MoreFilters } from '../components/MoreFilters'
+import { activeFilterCount } from '../lib/filters'
 
 type ReceiptQuery = NonNullable<GetQuery<'/api/v1/receipts'>>
 
@@ -99,6 +101,17 @@ export function ReceiptsPage() {
             />
           )}
         </Field>
+        <MoreFilters
+          activeCount={activeFilterCount(params, ['method', 'status', 'date_from', 'date_to'])}
+          onClear={
+            filtered
+              ? () => {
+                  setText('')
+                  setParams({}, { replace: true })
+                }
+              : undefined
+          }
+        >
         {select('method', method, 'Type', PAYMENT_METHODS.map((m) => [m, paymentMethodLabel(m)]))}
         {select('status', status, 'Status', STATUSES)}
         <Field label="Issued from">
@@ -107,20 +120,7 @@ export function ReceiptsPage() {
         <Field label="Issued to" error={rangeError || undefined}>
           {(p) => <input {...p} type="date" value={dateTo} onChange={(e) => update({ date_to: e.target.value })} />}
         </Field>
-        {filtered && (
-          <div className="field">
-            <button
-              type="button"
-              className="btn"
-              onClick={() => {
-                setText('')
-                setParams({}, { replace: true })
-              }}
-            >
-              Clear filters
-            </button>
-          </div>
-        )}
+        </MoreFilters>
       </form>
 
       {!rangeError && list.isPending && <Loading label="Loading receipts..." />}

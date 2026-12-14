@@ -9,6 +9,8 @@ import { Field } from '../components/Field'
 import { JobsTable } from '../components/JobsTable'
 import { Pagination } from '../components/Pagination'
 import { Empty, ErrorNotice, Loading } from '../components/Status'
+import { MoreFilters } from '../components/MoreFilters'
+import { activeFilterCount } from '../lib/filters'
 
 type JobQuery = NonNullable<GetQuery<'/api/v1/jobs'>>
 
@@ -115,6 +117,17 @@ export function JobsPage() {
               if (params.has('page')) update({})
             }} autoComplete="off" />}
         </Field>
+        <MoreFilters
+          activeCount={activeFilterCount(params, ['status', 'due', 'readiness', 'payment', 'assigned_to', 'unassigned', 'follow_up_due'])}
+          onClear={
+            filtered
+              ? () => {
+                  setText('')
+                  setParams({}, { replace: true })
+                }
+              : undefined
+          }
+        >
         {select('status', 'Status', STATUSES.map((s) => [s, statusLabel(s)]))}
         {select('due', 'Due date', DUE)}
         {select('readiness', 'Documents', READINESS)}
@@ -157,20 +170,7 @@ export function JobsPage() {
           </label>
         </div>
         {select('sort', 'Sort by', SORT)}
-        {filtered && (
-          <div className="field">
-            <button
-              type="button"
-              className="btn"
-              onClick={() => {
-                setText('')
-                setParams({}, { replace: true })
-              }}
-            >
-              Clear filters
-            </button>
-          </div>
-        )}
+        </MoreFilters>
       </form>
 
       {list.isPending && <Loading label="Loading jobs..." />}

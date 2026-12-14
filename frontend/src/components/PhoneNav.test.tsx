@@ -1,28 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { act, screen, within } from '@testing-library/react'
+import { screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { PHONE_QUERY } from '../lib/useMediaQuery'
-import { adminUser, emptyDashboard, emptyQueue, employeeUser, renderApp, stubFetch } from '../test/utils'
-
-/** A matchMedia that answers the phone query with `phone`, and can be flipped like a rotation. */
-function stubViewport(phone: boolean) {
-  let matches = phone
-  const listeners = new Set<() => void>()
-  vi.stubGlobal('matchMedia', (query: string) => ({
-    get matches() {
-      return query === PHONE_QUERY ? matches : false
-    },
-    media: query,
-    addEventListener: (_: string, fn: () => void) => listeners.add(fn),
-    removeEventListener: (_: string, fn: () => void) => listeners.delete(fn),
-  }))
-  return {
-    set(next: boolean) {
-      matches = next
-      act(() => listeners.forEach((fn) => fn()))
-    },
-  }
-}
+import { adminUser, emptyDashboard, emptyQueue, employeeUser, renderApp, stubFetch, stubViewport } from '../test/utils'
 
 afterEach(() => vi.unstubAllGlobals())
 

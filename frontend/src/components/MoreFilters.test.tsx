@@ -1,0 +1,93 @@
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { render, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { MoreFilters } from './MoreFilters'
+import { adminUser, jsonResponse, renderApp, stubFetch, stubViewport } from '../test/utils'
+import { page } from '../test/fixtures'
+
+afterEach(() => vi.unstubAllGlobals())
+
+function Filters({ onClear, count = 2 }: { onClear?: () => void; count?: number }) {
+  return (
+    <form aria-label="Filter things">
+      <label>
+        Search
+        <input type="search" />
+      </label>
+      <MoreFilters activeCount={count} onClear={onClear}>
+        <label>
+          Status
+          <select>
+            <option>Any</option>
+          </select>
+        </label>
+      </MoreFilters>
+    </form>
+  )
+}
+
+describe('MoreFilters', () => {
+  it('on wider screens shows the filters and Clear filters as before, with no Filters button', () => {
+    stubViewport(false)
+    render(<Filters onClear={() => {}} />)
+    expect(screen.getByLabelText('Status')).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Clear filters' })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: /^Filters/ })).toBeNull()
+  })
+
+  it('on phones folds the filters behind a button that counts those in use; the search stays', async () => {
+    stubViewport(true)
+    const onClear = vi.fn()
+    render(<Filters onClear={onClear} />)
+    expect(screen.getByRole('searchbox', { name: 'Search' })).toBeTruthy()
+    const toggle = screen.getByRole('button', { name: 'Filters, 2 in use' })
+    expect(toggle.textContent).toBe('Filters2')
+    expect(toggle.getAttribute('aria-expanded')).toBe('false')
+    const panel = document.getElementById(toggle.getAttribute('aria-controls') as string) as HTMLElement
+    expect(panel.hidden).toBe(true)
+    expect(screen.queryByRole('combobox', { name: 'Status' })).toBeNull() // hidden from everyone
+
+    await userEvent.click(toggle)
+    expect(toggle.getAttribute('aria-expanded')).toBe('true')
+    expect(panel.hidden).toBe(false)
+    expect(screen.getByRole('combobox', { name: 'Status' })).toBeTruthy()
+    await userEvent.click(screen.getByRole('button', { name: 'Clear filters' }))
+    expect(onClear).toHaveBeenCalledTimes(1)
+
+    await userEvent.click(screen.getByRole('button', { name: 'Apply' }))
+    expect(panel.hidden).toBe(true)
+    expect(document.activeElement).toBe(toggle)
+  })
+
+  it('closes with Escape, and shows no count or Clear when nothing is filtered', async () => {
+    stubViewport(true)
+    render(<Filters count={0} />)
+    const toggle = screen.getByRole('button', { name: 'Filters' })
+    expect(toggle.querySelector('.filter-count')).toBeNull()
+    await userEvent.click(toggle)
+    expect(screen.queryByRole('button', { name: 'Clear filters' })).toBeNull()
+    await userEvent.click(screen.getByRole('combobox', { name: 'Status' }))
+    await userEvent.keyboard('{Escape}')
+    expect(toggle.getAttribute('aria-expanded')).toBe('false')
+    expect(document.activeElement).toBe(toggle)
+  })
+})
+
+describe('Jobs filters on a phone', () => {
+  it('counts the filters in the address, and Clear removes them', async () => {
+    stubViewport(true)
+    stubFetch({
+      'GET /api/v1/auth/me': adminUser,
+      'GET /api/v1/users': page([adminUser]),
+      'GET /api/v1/jobs': () => jsonResponse(200, page([])),
+      'GET /api/v1/notifications': page([]),
+    })
+    const { router } = renderApp('/jobs?status=pending&payment=unpaid&sort=due')
+    const toggle = await screen.findByRole('button', { name: 'Filters, 2 in use' })
+    expect(screen.getByRole('searchbox', { name: 'Search jobs' })).toBeTruthy()
+    await userEvent.click(toggle)
+    await userEvent.click(screen.getByRole('button', { name: 'Clear filters' }))
+    expect(router.state.location.search).toBe('')
+    expect(await screen.findByRole('button', { name: 'Filters' })).toBeTruthy()
+  })
+})

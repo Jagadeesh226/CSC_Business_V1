@@ -14,6 +14,8 @@ import { StatusBadge } from '../components/StatusBadge'
 import { activeTone } from '../lib/statusTone'
 import { ResetPasswordDialog, UserFormDialog } from '../components/UserDialogs'
 import { TableWrap } from '../components/TableWrap'
+import { MoreFilters } from '../components/MoreFilters'
+import { activeFilterCount } from '../lib/filters'
 
 type UserQuery = NonNullable<GetQuery<'/api/v1/users'>>
 type Acting = { kind: 'add' } | { kind: 'edit' | 'deactivate' | 'reactivate' | 'reset'; user: UserRead }
@@ -112,6 +114,11 @@ export function UsersPage() {
             />
           )}
         </Field>
+        <MoreFilters
+          activeCount={activeFilterCount(params, ['role', 'active'])}
+          onClear={role || active ? () => update({ role: '', active: '' }) : undefined}
+          clearOnWideScreens={false}
+        >
         <Field label="Role">
           {(p) => (
             <select {...p} value={role} onChange={(e) => update({ role: e.target.value })}>
@@ -136,6 +143,7 @@ export function UsersPage() {
             </select>
           )}
         </Field>
+        </MoreFilters>
       </form>
 
       {notice && (

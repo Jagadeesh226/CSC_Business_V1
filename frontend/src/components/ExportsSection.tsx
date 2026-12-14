@@ -8,6 +8,7 @@ import { Field } from './Field'
 import { Pagination } from './Pagination'
 import { Empty, ErrorNotice, Loading } from './Status'
 import { TableWrap } from './TableWrap'
+import { MoreFilters } from './MoreFilters'
 
 /** How often exports that are still being made are checked. */
 export const EXPORT_POLL_MS = 5_000
@@ -134,6 +135,21 @@ function RequestForm({ onRequested }: { onRequested: (e: ExportRead) => void }) 
   const [unassigned, setUnassigned] = useState(false)
   const [followUpDue, setFollowUpDue] = useState(false)
   const [touched, setTouched] = useState(false)
+  // Phones fold the options away behind a button that counts the ones in use.
+  const optionCount = (
+    kind === 'vehicles' ? [days.trim(), inactive, whatsapp] : [status, readiness, due, payment, unassigned, followUpDue]
+  ).filter(Boolean).length
+  const clearOptions = () => {
+    setDays('')
+    setInactive(false)
+    setWhatsapp(false)
+    setStatus('')
+    setReadiness('')
+    setDue('')
+    setPayment('')
+    setUnassigned(false)
+    setFollowUpDue(false)
+  }
 
   const daysNumber = days.trim() === '' ? null : Number(days)
   const daysError =
@@ -189,6 +205,12 @@ function RequestForm({ onRequested }: { onRequested: (e: ExportRead) => void }) 
           </select>
         )}
       </Field>
+      <MoreFilters
+        label="Options"
+        activeCount={optionCount}
+        onClear={optionCount > 0 ? clearOptions : undefined}
+        clearOnWideScreens={false}
+      >
       {kind === 'vehicles' ? (
         <>
           <Field label="Valid dates within (days)" hint="Leave empty for all vehicles." error={touched ? daysError : undefined}>
@@ -226,6 +248,7 @@ function RequestForm({ onRequested }: { onRequested: (e: ExportRead) => void }) 
           </div>
         </>
       )}
+      </MoreFilters>
       <div className="field">
         <button type="submit" className="btn btn-primary" disabled={request.isPending}>
           {request.isPending ? 'Asking...' : 'Request export'}

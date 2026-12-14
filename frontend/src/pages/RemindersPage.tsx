@@ -3,6 +3,8 @@ import { KEEP_INPUT } from '../lib/hooks'
 import { EXPIRY_TYPES, REMINDER_STATUSES, expiryLabel } from '../lib/vehicles'
 import { Field } from '../components/Field'
 import { RemindersPanel } from '../components/RemindersPanel'
+import { MoreFilters } from '../components/MoreFilters'
+import { activeFilterCount } from '../lib/filters'
 
 export function RemindersPage() {
   const [params, setParams] = useSearchParams()
@@ -35,6 +37,11 @@ export function RemindersPage() {
         WhatsApp), then mark the reminder done. Dates that have already passed are on the Expiries list of Vehicles.
       </p>
       <form className="filters card section" aria-label="Filter reminders" onSubmit={(e) => e.preventDefault()}>
+        <MoreFilters
+          activeCount={activeFilterCount(params, ['status', 'type'])}
+          onClear={params.get('status') || params.get('type') ? () => update({ status: '', type: '' }) : undefined}
+          clearOnWideScreens={false}
+        >
         <Field label="Status">
           {(p) => (
             <select {...p} value={status} onChange={(e) => update({ status: e.target.value === 'open' ? '' : e.target.value })}>
@@ -58,6 +65,7 @@ export function RemindersPage() {
             </select>
           )}
         </Field>
+        </MoreFilters>
       </form>
       <RemindersPanel status={status} expiryType={type || undefined} page={page} onPage={(p) => update({ page: String(p) })} />
     </div>
