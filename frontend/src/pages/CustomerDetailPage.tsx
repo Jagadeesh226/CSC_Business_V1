@@ -549,14 +549,28 @@ function CustomerActivity({ customerId }: { customerId: number }) {
             </tr>
           </thead>
           <tbody>
-            {log.data.items.map((e) => (
-              <tr key={e.id}>
-                <td>{formatDateTime(e.created_at)}</td>
-                <td>{e.action.replace(/_/g, ' ')}</td>
-                <td>{e.user?.name ?? 'System'}</td>
-                <td>{describe(e.details)}</td>
-              </tr>
-            ))}
+            {log.data.items.map((e) => {
+              // Changes read from a document name it: the row then opens that document.
+              const docId = typeof e.details?.document_id === 'number' ? e.details.document_id : undefined
+              return (
+                <ClickableRow key={e.id} to={docId !== undefined ? reviewPath(docId) : undefined}>
+                  <td>{formatDateTime(e.created_at)}</td>
+                  <td>{e.action.replace(/_/g, ' ')}</td>
+                  <td>{e.user?.name ?? 'System'}</td>
+                  <td>
+                    {describe(e.details)}
+                    {docId !== undefined && (
+                      <>
+                        {' '}
+                        <Link to={reviewPath(docId)}>
+                          Open document<span className="visually-hidden"> {docId}</span>
+                        </Link>
+                      </>
+                    )}
+                  </td>
+                </ClickableRow>
+              )
+            })}
           </tbody>
         </table>
       </div>

@@ -213,7 +213,10 @@ export function AppShell() {
       </nav>
       <div className="shell-body">
         <main id="main" className="content" tabIndex={-1}>
-          <Outlet />
+          {/* A new key on each route change, so the page fades in every time (CSS: .page). */}
+          <div className="page" key={location.pathname}>
+            <Outlet />
+          </div>
         </main>
       </div>
     </div>

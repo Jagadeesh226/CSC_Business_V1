@@ -171,14 +171,20 @@ td .wa-cell a, td a.btn-whatsapp { white-space: nowrap; }
 .dept-card .dept-meta { color: var(--color-text-muted); font-size: var(--font-size-sm); }
 .rto-panels { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 25rem), 1fr)); gap: var(--space-4); margin-bottom: var(--space-5); }
 
-/* RTO panels: a bold gradient header (white text: every stop is at least 4.5:1 against white). */
+/* RTO panels: a bold gradient header (colours in tokens.css; white text on every stop is 5.1:1 or more). */
 .rto-panel { padding: 0; overflow: hidden; }
 .rto-panel-head { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-3) var(--space-4); color: #ffffff; background: var(--accent); }
-.rto-panel-rto_vahan .rto-panel-head { background: linear-gradient(135deg, #0f766e 0%, #1d4ed8 100%); }
-.rto-panel-rto_sarthi .rto-panel-head { background: linear-gradient(135deg, #c2410c 0%, #b91c1c 100%); }
+.rto-panel-rto_vahan { --accent: var(--accent-2); --accent-bg: var(--accent-2-bg); --accent-border: var(--accent-2-border); }
+.rto-panel-rto_sarthi { --accent: var(--accent-4); --accent-bg: var(--accent-4-bg); --accent-border: var(--accent-4-border); }
+.rto-panel-rto_vahan .rto-panel-head { background: var(--gradient-rto-vahan); }
+.rto-panel-rto_sarthi .rto-panel-head { background: var(--gradient-rto-sarthi); }
 .rto-panel-head h2 { margin: 0; font-size: var(--font-size-lg); line-height: 1.3; color: inherit; }
 .rto-panel-sub { margin: 0; font-size: var(--font-size-sm); color: inherit; }
-.rto-panel-icon { display: inline-grid; place-items: center; flex: none; width: 2.5rem; height: 2.5rem; border-radius: 50%; background: rgba(255, 255, 255, 0.2); }
+.rto-panel-icon { display: inline-grid; place-items: center; flex: none; width: 2.75rem; height: 2.75rem; border-radius: 50%; background: rgba(255, 255, 255, 0.2); }
+/* An uploaded category logo sits on a white rounded square. */
+.rto-panel-icon-logo { border-radius: var(--radius-md); background: #ffffff; box-shadow: 0 2px 6px rgba(23, 32, 51, 0.25); overflow: hidden; }
+.rto-panel-icon-logo .logo { width: 100%; height: 100%; border-radius: 0; background: #ffffff; }
+.rto-panel-icon-logo .logo img { object-fit: contain; padding: 3px; }
 .rto-panel-body { padding: var(--space-4); }
 .rto-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-2); margin-bottom: 0; }
 @media (max-width: 420px) { .rto-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
@@ -187,12 +193,27 @@ td .wa-cell a, td a.btn-whatsapp { white-space: nowrap; }
 .dept-grid-compact { grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr)); }
 .dept-card.tile-compact {
   min-height: 0; height: 100%; gap: var(--space-1); padding: var(--space-3) var(--space-2);
-  background: color-mix(in srgb, var(--accent, var(--color-primary)) 7%, #ffffff);
-  border-color: color-mix(in srgb, var(--accent, var(--color-primary)) 28%, #ffffff);
+  background: var(--accent-bg, var(--color-info-bg));
+  border-color: var(--accent-border, var(--color-border-soft));
   box-shadow: none;
 }
 .dept-card.tile-compact:hover { border-color: var(--accent, var(--color-primary)); }
+/* Initials (no logo): a circle in the accent colour. */
 .tile-compact .logo { background: var(--accent, var(--color-primary)); color: #ffffff; box-shadow: 0 0 0 3px #ffffff; margin-bottom: var(--space-1); }
+/* An uploaded service logo: a white rounded square with a soft shadow, like the client's app. */
+.tile-compact .logo-has-img { background: #ffffff; border-radius: var(--radius-md); box-shadow: 0 2px 8px rgba(23, 32, 51, 0.14); }
+.tile-compact .logo-has-img img { object-fit: contain; padding: 4px; }
+/* Department logos are round photos: keep them round, on a white ring. */
+.tile-compact .logo-category.logo-has-img { border-radius: 50%; box-shadow: 0 0 0 3px #ffffff, 0 2px 8px rgba(23, 32, 51, 0.18); }
+.tile-compact .logo-category.logo-has-img img { object-fit: cover; padding: 0; }
+.accent-1 { --accent: var(--accent-1); --accent-bg: var(--accent-1-bg); --accent-border: var(--accent-1-border); }
+.accent-2 { --accent: var(--accent-2); --accent-bg: var(--accent-2-bg); --accent-border: var(--accent-2-border); }
+.accent-3 { --accent: var(--accent-3); --accent-bg: var(--accent-3-bg); --accent-border: var(--accent-3-border); }
+.accent-4 { --accent: var(--accent-4); --accent-bg: var(--accent-4-bg); --accent-border: var(--accent-4-border); }
+.accent-5 { --accent: var(--accent-5); --accent-bg: var(--accent-5-bg); --accent-border: var(--accent-5-border); }
+.accent-6 { --accent: var(--accent-6); --accent-bg: var(--accent-6-bg); --accent-border: var(--accent-6-border); }
+.accent-7 { --accent: var(--accent-7); --accent-bg: var(--accent-7-bg); --accent-border: var(--accent-7-border); }
+.accent-8 { --accent: var(--accent-8); --accent-bg: var(--accent-8-bg); --accent-border: var(--accent-8-border); }
 .tile-compact .dept-name { font-size: 0.9375rem; line-height: 1.25; overflow-wrap: break-word; hyphens: auto; }
 .tile-compact .dept-meta { font-size: 0.8125rem; line-height: 1.3; overflow-wrap: anywhere; }
 .dept-count { color: var(--color-text-muted); font-size: 0.75rem; font-weight: 600; }

@@ -74,10 +74,14 @@ describe('Departments grid', () => {
     expect(within(taxCard).getByText('Returns and PAN')).toBeTruthy()
     const bankCard = screen.getByRole('link', { name: /Banking/ })
     expect(bankCard.querySelector('.dept-meta')).toBeNull()
-    const accent = (el: HTMLElement) => el.style.getPropertyValue('--accent')
-    expect(accent(taxCard)).toMatch(/^#[0-9a-f]{6}$/)
-    expect(accent(bankCard)).toMatch(/^#[0-9a-f]{6}$/)
+    // The colour comes from a class (accent-1 ... accent-8) whose values live in tokens.css.
+    const accent = (el: HTMLElement) => Array.from(el.classList).find((c) => /^accent-[1-8]$/.test(c))
+    expect(accent(taxCard)).toBeDefined()
+    expect(accent(bankCard)).toBeDefined()
     expect(accent(taxCard)).not.toBe(accent(bankCard))
+    // A department logo is drawn as a round picture; departments without one show initials.
+    expect(taxCard.querySelector('.logo')?.className).toContain('logo-has-img')
+    expect(bankCard.querySelector('.logo')?.className).not.toContain('logo-has-img')
   })
 
   it('only asks for the departments tab, so vehicle categories are never listed', async () => {

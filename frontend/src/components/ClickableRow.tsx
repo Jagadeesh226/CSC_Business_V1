@@ -8,14 +8,14 @@ import { isPlainRowClick } from '../lib/rowClick'
  * middle-click users use. Clicks on inner links, buttons and fields are left
  * alone, and so is a click that ends a text selection.
  */
-export function ClickableRow({ to, children, id }: { to?: string; children: ReactNode; id?: string }) {
+export function ClickableRow({ to, children }: { to?: string; children: ReactNode }) {
   const navigate = useNavigate()
   const onClick = (e: MouseEvent<HTMLTableRowElement>) => {
     if (!to || !isPlainRowClick(e)) return
     navigate(to)
   }
   return (
-    <tr id={id} className={to ? 'row-link' : undefined} onClick={onClick}>
+    <tr className={to ? 'row-link' : undefined} onClick={onClick}>
       {children}
     </tr>
   )

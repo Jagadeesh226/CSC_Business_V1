@@ -2,14 +2,16 @@ import type { ReactNode } from 'react'
 import { ApiError } from '../lib/api'
 
 /**
- * A shimmering placeholder while something loads. The label is read out (and
- * found by tests) but not shown: the grey bars say "loading" to the eye.
+ * A shimmering placeholder while something loads. By default the label is
+ * only for screen readers (and tests): the grey bars say "loading" to the eye.
+ * Pass `visible` when the label is a progress message staff need to read,
+ * such as "Reading the document. This updates by itself."
  * Spans only, so it fits anywhere text can go.
  */
-export function Loading({ label = 'Loading...' }: { label?: string }) {
+export function Loading({ label = 'Loading...', visible = false }: { label?: string; visible?: boolean }) {
   return (
     <span role="status" className="skeleton">
-      <span className="visually-hidden">{label}</span>
+      <span className={visible ? 'hint skeleton-label' : 'visually-hidden'}>{label}</span>
       <span className="skeleton-line" aria-hidden="true" />
       <span className="skeleton-line" aria-hidden="true" />
       <span className="skeleton-line skeleton-line-short" aria-hidden="true" />

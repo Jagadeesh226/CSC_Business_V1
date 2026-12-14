@@ -17,10 +17,6 @@ export type IconName =
   | 'search'
   | 'check'
   | 'licence'
-  | 'home'
-  | 'rupee'
-  | 'calendar'
-  | 'inbox'
 
 /** Simple 24x24 stroke paths. Decorative: the text next to an icon always says the same thing. */
 const PATHS: Record<IconName, string[]> = {
@@ -41,10 +37,6 @@ const PATHS: Record<IconName, string[]> = {
   settings: ['M4 21v-7', 'M4 10V3', 'M12 21v-9', 'M12 8V3', 'M20 21v-5', 'M20 12V3', 'M1 14h6', 'M9 8h6', 'M17 16h6'],
   check: ['M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z', 'M8 12.5l3 3 5-6'],
   licence: ['M3 6a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z', 'M9 12a2 2 0 1 0 0-4 2 2 0 0 0 0 4z', 'M5.5 16a3.5 3.5 0 0 1 7 0', 'M15 9h3', 'M15 13h3'],
-  home: ['M3 11l9-7 9 7', 'M5 10v10h14V10', 'M10 20v-6h4v6'],
-  rupee: ['M6 4h12', 'M6 9h12', 'M14 4a5 5 0 0 1 0 10H6l8 7'],
-  calendar: ['M4 6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v13a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z', 'M4 10h16', 'M8 2v4', 'M16 2v4'],
-  inbox: ['M22 12h-6l-2 3h-4l-2-3H2', 'M5.5 5h13L22 12v6a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-6z'],
   search: ['M11 19a8 8 0 1 0 0-16 8 8 0 0 0 0 16z', 'M21 21l-4.3-4.3'],
 }
 

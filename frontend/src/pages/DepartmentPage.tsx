@@ -1,4 +1,3 @@
-import type { CSSProperties } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { api } from '../lib/api'
@@ -6,7 +5,7 @@ import { positiveId } from '../lib/admin'
 import { formatMoney } from '../lib/format'
 import { Logo } from '../components/Logo'
 import { ServiceTile } from '../components/ServiceTile'
-import { accentFor } from '../lib/accent'
+import { accentClass } from '../lib/accent'
 import { Empty, ErrorNotice, Loading } from '../components/Status'
 import { NotFoundPage } from './NotFoundPage'
 
@@ -32,7 +31,7 @@ export function DepartmentPage() {
   if (!dept) return <NotFoundPage />
 
   return (
-    <div style={{ '--accent': accentFor(dept.id) } as CSSProperties}>
+    <div className={accentClass(dept.id)}>
       <p>
         <Link to="/departments">Back to Departments</Link>
       </p>

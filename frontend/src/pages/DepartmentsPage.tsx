@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { api } from '../lib/api'
 import { ServiceTile } from '../components/ServiceTile'
-import { accentFor } from '../lib/accent'
+import { accentClass } from '../lib/accent'
 import { Empty, ErrorNotice, Loading } from '../components/Status'
 
 /** Active departments (not the vehicle tabs), most used first, each a large link. */
@@ -34,7 +34,7 @@ export function DepartmentsPage() {
             const n = counts.get(d.id)
             return (
               <li key={d.id}>
-                <ServiceTile kind="category" id={d.id} name={d.name} logoVersion={d.logo_version} subtitle={d.description} to={`/departments/${d.id}`} accent={accentFor(d.id)}>
+                <ServiceTile kind="category" id={d.id} name={d.name} logoVersion={d.logo_version} subtitle={d.description} to={`/departments/${d.id}`} accentClass={accentClass(d.id)}>
                   <span className="dept-count">{n === undefined ? (services.isSuccess ? '0 services' : '') : n === 1 ? '1 service' : `${n} services`}</span>
                 </ServiceTile>
               </li>

@@ -43,7 +43,7 @@ export function RequireAuth({ allowForcedChange = false }: { allowForcedChange?:
   const me = useMe()
   const location = useLocation()
 
-  if (me.isPending) return <Loading label="Checking your sign-in..." />
+  if (me.isPending) return <Loading label="Checking your sign-in..." visible />
   if (me.isError) {
     return (
       <div className="centered-page">

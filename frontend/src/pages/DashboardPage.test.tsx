@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { screen, waitFor } from '@testing-library/react'
 import { adminUser, emptyDashboard, emptyQueue, renderApp, stubFetch } from '../test/utils'
+import { COUNT_UP_KEY } from '../lib/countUp'
 
 afterEach(() => vi.unstubAllGlobals())
 
@@ -102,6 +103,7 @@ describe('dashboard look', () => {
   })
 
   it('counts the numbers up once, giving screen readers the real number meanwhile', async () => {
+    sessionStorage.clear()
     reduceMotion(false)
     setup()
     renderApp('/')
@@ -111,6 +113,18 @@ describe('dashboard look', () => {
     await waitFor(() => expect(tile.querySelector('.value')?.textContent).toBe('5'))
     await waitFor(() => expect(tile.querySelector('.visually-hidden')).toBeNull())
     expect(tile.querySelector('.value')?.getAttribute('aria-hidden')).toBeNull()
+  })
+
+  it('does not count up again when Home is opened later in the same browser session', async () => {
+    sessionStorage.setItem(COUNT_UP_KEY, String(Date.now() - 60_000))
+    reduceMotion(false)
+    setup()
+    renderApp('/')
+    await screen.findByText('Documents to review')
+    const tile = screen.getByText('Documents to review').closest('li') as HTMLElement
+    expect(tile.querySelector('.value')?.textContent).toBe('5')
+    expect(tile.querySelector('.visually-hidden')).toBeNull()
+    sessionStorage.clear()
   })
 
   it('shows the numbers at once when the user asks for less motion', async () => {

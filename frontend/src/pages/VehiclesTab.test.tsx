@@ -65,6 +65,26 @@ describe('Vehicles tab: RTO panels', () => {
     expect(within(vahan).getByRole('link', { name: /Hypothecation removal/ }).querySelector('.dept-meta')).toBeNull()
   })
 
+  it('shows the category logo in the panel header when there is one, else the built-in icon; service logos sit on a white square', async () => {
+    const cat = (id: number, tab: string, logo: number | null, sort: number) => ({ id, name: `Cat ${id}`, code: `C${id}`, tab, description: null, is_active: true, sort_order: sort, logo_version: logo, recent_job_count: 0 })
+    panelsSetup(
+      employeeUser,
+      { rto_vahan: [vahanService, vahanService2], rto_sarthi: [sarthiService] },
+      // Two Vahan categories: the logo comes from the first one in the admin's order that has a logo.
+      { rto_vahan: [cat(8, 'rto_vahan', 2, 2), cat(9, 'rto_vahan', 7, 1)], rto_sarthi: [cat(6, 'rto_sarthi', null, 1)] },
+    )
+    renderApp('/vehicles')
+    const vahan = await screen.findByRole('region', { name: 'RTO Vahan' })
+    const sarthi = screen.getByRole('region', { name: 'RTO Sarthi' })
+    await waitFor(() => expect(vahan.querySelector('.rto-panel-head img')?.getAttribute('src')).toBe('/api/v1/service-categories/9/logo?v=7'))
+    expect(sarthi.querySelector('.rto-panel-head img')).toBeNull()
+    expect(sarthi.querySelector('.rto-panel-head [data-icon="licence"]')).not.toBeNull()
+    const withLogo = (await within(vahan).findByRole('link', { name: /Vehicle transfer/ })).querySelector('.logo') as HTMLElement
+    expect(withLogo.className).toContain('logo-has-img')
+    const initials = within(vahan).getByRole('link', { name: /Hypothecation removal/ }).querySelector('.logo') as HTMLElement
+    expect(initials.className).not.toContain('logo-has-img')
+  })
+
   it('falls back to the Sarthi default subtitle when the category has no description', async () => {
     panelsSetup(employeeUser, { rto_vahan: [], rto_sarthi: [sarthiService] })
     renderApp('/vehicles')

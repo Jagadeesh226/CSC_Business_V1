@@ -1,11 +1,11 @@
 /**
- * Accent colours for department and service tiles. There is no colour in the
- * catalogue, so each department gets one from this list by its id: the same
- * department always has the same colour. Every colour has at least 4.5:1
- * contrast against white, so white text or icons on it stay readable.
+ * Accent colours for department tiles. The catalogue has no colour field, so
+ * each department gets one of the eight accents in tokens.css (--accent-1 to
+ * --accent-8) by its id: the same department always has the same colour.
+ * Returns a class name (accent-1 ... accent-8) defined in pages.css.
  */
-export const ACCENTS = ['#1d4ed8', '#0f766e', '#7c3aed', '#c2410c', '#be123c', '#15803d', '#0369a1', '#a16207'] as const
+export const ACCENT_COUNT = 8
 
-export function accentFor(id: number): string {
-  return ACCENTS[Math.abs(Math.trunc(id)) % ACCENTS.length]
+export function accentClass(id: number): string {
+  return `accent-${(Math.abs(Math.trunc(id)) % ACCENT_COUNT) + 1}`
 }
