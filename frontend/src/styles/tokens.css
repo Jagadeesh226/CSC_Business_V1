@@ -1,10 +1,11 @@
 /* Design tokens: the only place colours, spacing, radii and type sizes are defined. */
 :root {
   /* Colour (all text pairs meet WCAG AA contrast) */
-  --color-bg: #f5f7fa;
+  --color-bg: #f4f6fb;
   --color-surface: #ffffff;
   --color-surface-muted: #eef2f7;
   --color-border: #c9d2de;
+  --color-border-soft: #dde3ec; /* decorative card edges only, never for controls */
   --color-text: #172033;
   --color-text-muted: #4a5568;
   --color-primary: #1f4fb4;
@@ -34,10 +35,32 @@
   /* Shape */
   --radius-sm: 4px;
   --radius-md: 8px;
-  --radius-lg: 12px;
-  --shadow-card: 0 1px 2px rgba(23, 32, 51, 0.06), 0 1px 3px rgba(23, 32, 51, 0.04);
-  --shadow-hover: 0 2px 6px rgba(23, 32, 51, 0.14);
-  --shadow-md: 0 8px 24px rgba(23, 32, 51, 0.18);
+  --radius-lg: 14px;
+  --radius-xl: 18px;
+  --shadow-card: 0 1px 2px rgba(23, 32, 51, 0.05), 0 2px 8px rgba(23, 32, 51, 0.05);
+  --shadow-hover: 0 8px 20px rgba(23, 32, 51, 0.12), 0 2px 4px rgba(23, 32, 51, 0.06);
+  --shadow-md: 0 12px 32px rgba(23, 32, 51, 0.18);
+
+  /* Gradients (white text on every stop is at least 7:1) */
+  --gradient-header: linear-gradient(100deg, #173c8c 0%, #1f4fb4 55%, #4338ca 100%);
+  --gradient-primary: linear-gradient(180deg, #2557c7 0%, #1f4fb4 100%);
+  --gradient-strip: linear-gradient(90deg, #f59e0b, #c2410c, #6d28d9, #1f4fb4, #0e7490, #15803d);
+  --gradient-hero: linear-gradient(120deg, #e8effc 0%, #f3e8ff 55%, #e0f2f1 100%);
+
+  /* Area accents: --area is the fill (white on it >= 5:1), --area-ink is text on the tint (>= 5.9:1). */
+  --area-home: #1f4fb4;        --area-home-ink: #173c8c;
+  --area-customers: #6d28d9;   --area-customers-ink: #5b21b6;
+  --area-jobs: #0f766e;        --area-jobs-ink: #115e59;
+  --area-departments: #c2410c; --area-departments-ink: #9a3412;
+  --area-documents: #0369a1;   --area-documents-ink: #075985;
+  --area-vehicles: #0e7490;    --area-vehicles-ink: #155e75;
+  --area-payments: #15803d;    --area-payments-ink: #166534;
+
+  /* Motion: short and calm; all of it is switched off under prefers-reduced-motion. */
+  --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+  --dur-fast: 150ms;
+  --dur: 200ms;
+  --dur-slow: 250ms;
 
   /* Type */
   --font-family: Inter, system-ui, -apple-system, 'Segoe UI', sans-serif;
@@ -45,7 +68,7 @@
   --font-size-md: 1rem;
   --font-size-lg: 1.25rem;
   --font-size-xl: 1.5rem;
-  --font-size-stat: 2rem;
+  --font-size-stat: 2.25rem;
 
   /* Interaction */
   --focus-ring: 0 0 0 3px #ffffff, 0 0 0 5px #1f4fb4;

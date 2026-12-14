@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { screen } from '@testing-library/react'
+import { screen, waitFor } from '@testing-library/react'
 import { adminUser, emptyDashboard, emptyQueue, renderApp, stubFetch } from '../test/utils'
 
 afterEach(() => vi.unstubAllGlobals())
@@ -73,5 +73,62 @@ describe('dashboard', () => {
     for (const old of ['In progress', 'Waiting for documents', 'Submitted', 'Jobs ready to resume', 'Open jobs by status']) {
       expect(screen.queryByText(old)).toBeNull()
     }
+  })
+})
+
+describe('dashboard look', () => {
+  const setup = () =>
+    stubFetch({
+      'GET /api/v1/auth/me': adminUser,
+      'GET /api/v1/dashboard': emptyDashboard,
+      'GET /api/v1/work-queue': emptyQueue,
+    })
+  const reduceMotion = (reduce: boolean) =>
+    vi.stubGlobal('matchMedia', (q: string) => ({ matches: reduce && q.includes('reduce'), media: q, addEventListener() {}, removeEventListener() {} }))
+
+  it('greets the user by first name with the time of day in India, and shows today', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-12-14T03:00:00Z')) // 08:30 in India
+    try {
+      setup()
+      renderApp('/')
+      expect(await screen.findByText('Good morning, Asha')).toBeTruthy()
+      const today = screen.getByText('Monday, 14 December 2026')
+      expect(today.getAttribute('datetime')).toBe('2026-12-14')
+      expect(screen.getByRole('heading', { level: 1, name: 'Dashboard' })).toBeTruthy()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('counts the numbers up once, giving screen readers the real number meanwhile', async () => {
+    reduceMotion(false)
+    setup()
+    renderApp('/')
+    await screen.findByText('Documents to review')
+    const tile = screen.getByText('Documents to review').closest('li') as HTMLElement
+    expect(tile.querySelector('.visually-hidden')?.textContent).toBe('5')
+    await waitFor(() => expect(tile.querySelector('.value')?.textContent).toBe('5'))
+    await waitFor(() => expect(tile.querySelector('.visually-hidden')).toBeNull())
+    expect(tile.querySelector('.value')?.getAttribute('aria-hidden')).toBeNull()
+  })
+
+  it('shows the numbers at once when the user asks for less motion', async () => {
+    reduceMotion(true)
+    setup()
+    renderApp('/')
+    await screen.findByText('Documents to review')
+    const tile = screen.getByText('Documents to review').closest('li') as HTMLElement
+    expect(tile.querySelector('.value')?.textContent).toBe('5')
+    expect(tile.querySelector('.visually-hidden')).toBeNull()
+  })
+
+  it('gives each tile a soft colour and keeps attention tiles amber', async () => {
+    setup()
+    renderApp('/')
+    await screen.findByText('Documents to review')
+    expect(tile('Documents to review').getAttribute('data-tone')).toBe('sky')
+    expect(tile('Overdue').getAttribute('data-tone')).toBe('attention')
+    expect(tile('Completed today').getAttribute('data-tone')).toBe('green')
   })
 })
