@@ -73,3 +73,39 @@ export function useNow(ms = 1000): number {
 export function toMillis(value: string): number {
   return Date.parse(/(Z|[+-]\d{2}:?\d{2})$/.test(value) ? value : `${value}Z`)
 }
+
+/** The vehicle documents that can be uploaded on a vehicle's page, in the order offered (RC first). */
+export type UploadKind = 'registration_certificate' | 'vehicle_status_screenshot' | 'insurance' | 'puc' | 'permit' | 'fitness' | 'tax_receipt'
+export const UPLOAD_KINDS: { kind: UploadKind; label: string; codes: string[] }[] = [
+  { kind: 'registration_certificate', label: 'RC', codes: [] },
+  { kind: 'vehicle_status_screenshot', label: 'Vehicle status screenshot', codes: [] },
+  { kind: 'insurance', label: 'Insurance', codes: ['INSURANCE_POLICY', 'INSURANCE', 'VEHICLE_INSURANCE', 'MOTOR_INSURANCE', 'INSURANCE_CERTIFICATE', 'POLICY'] },
+  { kind: 'puc', label: 'PUC', codes: ['PUC', 'PUCC', 'PUC_CERTIFICATE', 'POLLUTION_CERTIFICATE', 'POLLUTION'] },
+  { kind: 'permit', label: 'Permit', codes: ['PERMIT', 'VEHICLE_PERMIT', 'PERMIT_CERTIFICATE', 'NATIONAL_PERMIT', 'TOURIST_PERMIT', 'GOODS_PERMIT'] },
+  { kind: 'fitness', label: 'Fitness', codes: ['FITNESS', 'FITNESS_CERTIFICATE', 'CERTIFICATE_OF_FITNESS', 'VEHICLE_FITNESS', 'FC'] },
+  { kind: 'tax_receipt', label: 'Tax receipt', codes: ['TAX', 'TAX_RECEIPT', 'ROAD_TAX', 'VEHICLE_TAX', 'MV_TAX', 'TAX_TOKEN'] },
+]
+const normalCode = (code: string) => code.trim().toUpperCase().replace(/[\s\-.]+/g, '_')
+
+/**
+ * The active document type for a kind: the one with that vehicle role (RC, status
+ * screenshot), else the first whose code means it (the server reads codes the same way).
+ */
+export function typeForKind<T extends { id: number; code: string; vehicle_role?: string | null }>(types: T[] | undefined, kind: UploadKind): T | undefined {
+  if (!types) return undefined
+  if (kind === 'registration_certificate' || kind === 'vehicle_status_screenshot') return types.find((t) => t.vehicle_role === kind)
+  const codes = UPLOAD_KINDS.find((k) => k.kind === kind)?.codes ?? []
+  return types.find((t) => !t.vehicle_role && codes.includes(normalCode(t.code)))
+}
+
+/** Every kind of vehicle reading, as people name it (the readings queue and the vehicle page). */
+export const READING_KIND_LABEL: Record<string, string> = {
+  registration_certificate: 'Registration certificate',
+  vehicle_status_screenshot: 'Status screenshot',
+  insurance: 'Insurance policy',
+  puc: 'PUC certificate',
+  permit: 'Permit',
+  fitness: 'Fitness certificate',
+  tax_receipt: 'Tax receipt',
+}
+export const readingKindLabel = (kind: string | null | undefined): string => (kind ? (READING_KIND_LABEL[kind] ?? kind) : '')

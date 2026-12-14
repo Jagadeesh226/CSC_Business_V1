@@ -1,20 +1,24 @@
 import { useEffect, useRef, useState } from 'react'
-import { CARD_LABEL, isLowConfidence, useDocumentRead, type CardType, type ReadFields } from '../lib/documentRead'
+import { isLowConfidence, readKindLabel, useDocumentRead, type ReadResult } from '../lib/documentRead'
 
 const ACCEPT_PHOTO_OR_PDF = 'image/*,application/pdf'
 
 /**
- * "Upload Aadhaar / PAN to fill": the card is read and `onRead` receives what was
- * found. Nothing is written to the form here. The card is kept as the new
- * customer's document when the customer is saved with the returned id.
+ * "Fill from a document": any document (photo or PDF) is read and `onRead`
+ * receives what was found and what kind of document it was. Nothing is written
+ * to the form here. The document is kept as the new customer's document when the
+ * customer is saved with the returned id.
  */
 export function FillFromDocument({
+  mode = 'person',
   onRead,
   onDiscard,
   onStart,
   onBusyChange,
 }: {
-  onRead: (read: { id: number; type: CardType; fields: ReadFields }) => void
+  /** `person`: a new customer's form (any document). `vehicle`: the add-vehicle form (a vehicle document). */
+  mode?: 'person' | 'vehicle'
+  onRead: (read: ReadResult) => void
   /** The person chose not to keep the card. */
   onDiscard: () => void
   /** A new upload is starting: whatever card was read before is no longer the one on screen. */
@@ -22,11 +26,13 @@ export function FillFromDocument({
   /** True while a card is being sent or read. */
   onBusyChange?: (busy: boolean) => void
 }) {
-  const [type, setType] = useState<CardType>('aadhaar')
+  const vehicle = mode === 'vehicle'
+  const noun = vehicle ? 'vehicle document' : 'document'
   const [needCheck, setNeedCheck] = useState(0)
   const { state, start, reset } = useDocumentRead((read) => {
     const f = read.fields
-    setNeedCheck([f.name, f.address, f.date_of_birth, f.gender].filter((x) => x && x.value.trim() && isLowConfidence(x.confidence)).length)
+    const values = vehicle ? Object.values(read.vehicleFields ?? {}) : [f.name, f.address, f.date_of_birth, f.gender, f.mobile, f.email]
+    setNeedCheck(values.filter((x) => x && x.value.trim() && isLowConfidence(x.confidence)).length)
     onRead(read)
   })
   const pick = useRef<HTMLInputElement>(null)
@@ -41,28 +47,24 @@ export function FillFromDocument({
     input.value = ''
     if (file) {
       onStart?.()
-      void start(file, type)
+      void start(file, vehicle ? 'vehicle' : undefined)
     }
   }
 
   return (
     <fieldset className="fill-box">
-      <legend>Fill from a card (optional)</legend>
-      <p className="hint">Upload the customer&apos;s Aadhaar or PAN card and the name, address, date of birth and gender are filled in for you.</p>
-      <div className="radio-group" role="radiogroup" aria-label="Which card">
-        {(['aadhaar', 'pan'] as const).map((t) => (
-          <label key={t} className="radio-big">
-            <input type="radio" name="card-type" value={t} checked={type === t} disabled={busy} onChange={() => setType(t)} />
-            {CARD_LABEL[t]} card
-          </label>
-        ))}
-      </div>
+      <legend>{vehicle ? 'Fill from a vehicle document (RC recommended)' : 'Fill from a document (Aadhaar or PAN recommended)'}</legend>
+      <p className="hint">
+        {vehicle
+          ? 'Upload the RC, insurance, PUC, permit, fitness certificate, tax receipt or a vehicle status screenshot (a photo or a PDF). The vehicle details and expiry dates found on it are filled in for you.'
+          : 'Upload any document of the customer (a photo or a PDF) and the name, mobile number, address, email, gender and date of birth are filled in for you when they are found on it.'}
+      </p>
       <div className="actions">
         <button type="button" className="btn btn-primary" disabled={busy} onClick={() => pick.current?.click()}>
-          Upload Aadhaar / PAN to fill
+          {vehicle ? 'Upload a vehicle document to fill' : 'Upload a document to fill'}
         </button>
         <button type="button" className="btn" disabled={busy} onClick={() => camera.current?.click()}>
-          Take a photo of the card
+          Take a photo of the {noun}
         </button>
       </div>
       <input
@@ -71,7 +73,7 @@ export function FillFromDocument({
         className="visually-hidden"
         tabIndex={-1}
         accept={ACCEPT_PHOTO_OR_PDF}
-        aria-label="Choose the card file"
+        aria-label={`Choose the ${noun} file`}
         onChange={(e) => chosen(e.target.files?.[0], e.target)}
       />
       <input
@@ -81,23 +83,23 @@ export function FillFromDocument({
         tabIndex={-1}
         accept={ACCEPT_PHOTO_OR_PDF}
         capture="environment"
-        aria-label="Take a photo of the card"
+        aria-label={`Take a photo of the ${noun}`}
         onChange={(e) => chosen(e.target.files?.[0], e.target)}
       />
       <div role="status" aria-live="polite">
         {state.phase === 'uploading' && (
           <p>
-            <progress aria-label="Sending the card" /> Sending the card...
+            <progress aria-label="Sending the document" /> Sending the document...
           </p>
         )}
         {state.phase === 'reading' && (
           <p>
-            <progress aria-label="Reading the card" /> Reading the card... this can take about 10 seconds.
+            <progress aria-label="Reading the document" /> Reading the document... this can take about 10 seconds.
           </p>
         )}
         {state.phase === 'done' && (
           <p>
-            {CARD_LABEL[state.type]} card read. Please check the details below.{needCheck > 0 ? ` ${needCheck} ${needCheck === 1 ? 'value needs' : 'values need'} checking.` : ''} The card will be saved with this customer.{' '}
+            Read as: {readKindLabel(state.type)}. Please check the details below.{needCheck > 0 ? ` ${needCheck} ${needCheck === 1 ? 'value needs' : 'values need'} checking.` : ''} The document will be saved with this {vehicle ? 'vehicle' : 'customer'}.{' '}
             <button
               type="button"
               className="btn btn-quiet"
@@ -106,11 +108,11 @@ export function FillFromDocument({
                 onDiscard()
               }}
             >
-              Do not keep the card
+              Do not keep the document
             </button>
           </p>
         )}
-        {state.phase === 'failed' && <p className="field-error">The card could not be read. Please type the details yourself, or try another photo.</p>}
+        {state.phase === 'failed' && <p className="field-error">The document could not be read. Please type the details yourself, or try another photo.</p>}
         {state.phase === 'timeout' && (
           <p className="field-error">Reading is taking too long. Please type the details yourself, or try again in a moment.</p>
         )}

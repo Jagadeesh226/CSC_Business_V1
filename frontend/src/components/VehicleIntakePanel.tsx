@@ -5,7 +5,7 @@ import { ApiError, api } from '../lib/api'
 import { invalidateDocument } from '../lib/documents'
 import { formatDate } from '../lib/format'
 import type { DocumentDetail, IntakeField, IntakeRead } from '../lib/types'
-import { expiryLabel } from '../lib/vehicles'
+import { expiryLabel, readingKindLabel } from '../lib/vehicles'
 import { useMe } from '../auth/useAuth'
 import { ErrorNotice, Loading } from './Status'
 import { VehicleFormDialog } from './VehicleFormDialog'
@@ -63,14 +63,17 @@ const STATUS_TEXT: Record<string, string> = {
   conflict: "This registration belongs to another customer's vehicle. An admin can move the vehicle to this customer first.",
   resolved: 'A person checked these vehicle details.',
 }
-const SCREENSHOT_STATUS_TEXT: Record<string, string> = {
-  applied: 'The dates and details were saved from the screenshot.',
-  no_changes: 'The screenshot matches what is already saved. Nothing changed.',
+const screenshotStatusText = (noun: string): Record<string, string> => ({
+  applied: `The dates and details were saved from the ${noun}.`,
+  no_changes: `The ${noun} matches what is already saved. Nothing changed.`,
   needs_check: 'Tick the values that are right, then press Save selected.',
   conflict: "This registration belongs to another customer's vehicle. An admin can move the vehicle to this customer first.",
   resolved: 'These details were checked and saved.',
-  mismatch: 'This screenshot is for a different vehicle.',
-}
+  mismatch: `This ${noun} is for a different vehicle.`,
+})
+
+const PROPOSAL_KINDS = new Set<string>(['vehicle_status_screenshot', 'insurance', 'puc', 'permit', 'fitness', 'tax_receipt'])
+const nounOf = (kind: string) => (kind === 'vehicle_status_screenshot' ? 'screenshot' : 'document')
 
 /** What OCR read for the vehicle on a registration certificate or a status screenshot, and what still needs a person. */
 const NOT_ADDED = /^No vehicle with the number/
@@ -137,7 +140,9 @@ export function VehicleIntakePanel({ doc, enabled, vehicleId }: { doc: DocumentD
   if (!intake.data) return null
 
   const shown = intake.data
-  const screenshot = shown.kind === 'vehicle_status_screenshot'
+  // Everything but a registration certificate is a document that proposes dates and details to tick.
+  const screenshot = PROPOSAL_KINDS.has(shown.kind)
+  const noun = nounOf(shown.kind)
   // A rejected or archived document must not change the vehicle.
   const unusable = !!doc.archived_at || doc.status === 'rejected'
   const canResolve = !doc.archived_at && (doc.status === 'needs_review' || doc.status === 'verified')
@@ -145,11 +150,11 @@ export function VehicleIntakePanel({ doc, enabled, vehicleId }: { doc: DocumentD
   const canSaveScreenshot = !doc.archived_at && doc.status !== 'rejected' && shown.status === 'needs_check'
   const statusText = unusable
     ? `This document was ${doc.archived_at ? 'archived' : 'rejected'}, so its vehicle details are not used.`
-    : ((screenshot ? SCREENSHOT_STATUS_TEXT : STATUS_TEXT)[shown.status] ?? shown.status)
+    : ((screenshot ? screenshotStatusText(noun) : STATUS_TEXT)[shown.status] ?? shown.status)
   const mismatch = shown.status === 'mismatch'
   return (
     <section className="section" aria-labelledby={`intake-${doc.id}`}>
-      <h2 id={`intake-${doc.id}`}>{screenshot ? 'Read from the status screenshot' : 'Vehicle from this document'}</h2>
+      <h2 id={`intake-${doc.id}`}>{screenshot ? (noun === 'screenshot' ? 'Read from the status screenshot' : `Read from the document (${readingKindLabel(shown.kind)})`) : 'Vehicle from this document'}</h2>
       {reloaded && !mismatch && (
         <p role="status" className="notice">
           {reloaded}
@@ -158,7 +163,7 @@ export function VehicleIntakePanel({ doc, enabled, vehicleId }: { doc: DocumentD
       {mismatch ? (
         <>
           <div role="alert" className="notice notice-error">
-            <strong>{shown.message || 'This screenshot is for a different vehicle. Upload the right screenshot.'}</strong>
+            <strong>{shown.message || `This ${noun} is for a different vehicle. Upload the right ${noun}.`}</strong>
           </div>
           {screenshot && !unusable && NOT_ADDED.test(shown.message ?? '') && <AddMissingVehicle doc={doc} message={shown.message ?? ''} />}
         </>
@@ -225,6 +230,7 @@ const toForm = (key: string, value: string | null) => (key === 'hypothecated' ? 
 /** The values read from a status screenshot: expiry dates and details, each with a tick box. */
 function ScreenshotReview({ doc, intake, canSave, vehicleId, onReloaded }: { doc: DocumentDetail; intake: IntakeRead; canSave: boolean; vehicleId?: number; onReloaded: (m: string) => void }) {
   const id = useId()
+  const noun = nounOf(intake.kind)
   const changes = new Map(intake.pending_changes.map((p) => [p.key, p]))
   const doubtful = new Map(intake.check_fields.filter((c) => c.key !== 'registration_number').map((c) => [c.key, c]))
   const numberCheck = intake.check_fields.find((c) => c.key === 'registration_number')
@@ -257,7 +263,7 @@ function ScreenshotReview({ doc, intake, canSave, vehicleId, onReloaded }: { doc
     e.preventDefault()
     if (save.isPending) return
     if (numberCheck && !typed.registration_number.trim()) {
-      setNumberError('Type the vehicle number shown on the screenshot.')
+      setNumberError(`Type the vehicle number shown on the ${noun}.`)
       return
     }
     setNumberError('')
@@ -266,7 +272,7 @@ function ScreenshotReview({ doc, intake, canSave, vehicleId, onReloaded }: { doc
 
   const vehicleLine = intake.vehicle ? (
     <p>
-      {otherVehicle ? 'This screenshot is for ' : 'Screenshot is for vehicle '}
+      {otherVehicle ? `This ${noun} is for ` : `${noun === 'screenshot' ? 'Screenshot' : 'Document'} is for vehicle `}
       <Link to={`/vehicles/${intake.vehicle.id}`}>{intake.vehicle.registration_number}</Link>.
     </p>
   ) : null
@@ -275,9 +281,9 @@ function ScreenshotReview({ doc, intake, canSave, vehicleId, onReloaded }: { doc
       <div role="alert" className="notice notice-error">
         <p>
           <strong>
-            This screenshot is for <Link to={`/vehicles/${intake.vehicle!.id}`}>{intake.vehicle!.registration_number}</Link>.
+            This {noun} is for <Link to={`/vehicles/${intake.vehicle!.id}`}>{intake.vehicle!.registration_number}</Link>.
           </strong>{' '}
-          It cannot be saved on this vehicle. Open that vehicle to save it, or upload the right screenshot.
+          It cannot be saved on this vehicle. Open that vehicle to save it, or upload the right {noun}.
         </p>
       </div>
     )
@@ -288,11 +294,11 @@ function ScreenshotReview({ doc, intake, canSave, vehicleId, onReloaded }: { doc
     ['Details', DETAIL_KEYS],
   ]
   return (
-    <form onSubmit={onSubmit} noValidate aria-label="Values read from the screenshot">
+    <form onSubmit={onSubmit} noValidate aria-label={`Values read from the ${noun}`}>
       {vehicleLine}
       {numberCheck && canSave && (
         <div className="field field-flagged">
-          <label htmlFor={`${id}-number`}>Vehicle number on the screenshot</label>
+          <label htmlFor={`${id}-number`}>Vehicle number on the {noun}</label>
           <input
             id={`${id}-number`}
             type="text"
@@ -306,7 +312,7 @@ function ScreenshotReview({ doc, intake, canSave, vehicleId, onReloaded }: { doc
           />
           <span id={`${id}-number-hint`} className="flag-text">
             <span aria-hidden="true">⚠ </span>
-            <strong>Please check</strong>: the number could not be read with confidence. Type it as shown on the screenshot.
+            <strong>Please check</strong>: the number could not be read with confidence. Type it as shown on the {noun}.
           </span>
           {numberError && (
             <span role="alert" className="field-error">
@@ -327,7 +333,7 @@ function ScreenshotReview({ doc, intake, canSave, vehicleId, onReloaded }: { doc
                   <tr>
                     <th scope="col">{canSave ? 'Save' : 'Field'}</th>
                     <th scope="col">Now</th>
-                    <th scope="col">Read from screenshot</th>
+                    <th scope="col">Read from {noun}</th>
                   </tr>
                 </thead>
                 <tbody>

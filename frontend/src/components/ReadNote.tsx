@@ -1,7 +1,7 @@
 import { isLowConfidence } from '../lib/documentRead'
 
 export interface ReadValue {
-  /** Exactly what was read from the card. */
+  /** Exactly what was read from the document. */
   value: string
   confidence: number | null
   /** True once the value was put in the field. */
@@ -9,7 +9,7 @@ export interface ReadValue {
 }
 
 /**
- * Under a field that the card filled in (or could have): says so, marks values
+ * Under a field that the document filled in (or could have): says so, marks values
  * read with low confidence as "Please check", and offers "Use this" when the
  * person had already typed something different.
  */
@@ -33,10 +33,10 @@ export function ReadNote({
   if (same) {
     return low ? (
       <p className="read-note read-note-check">
-        <span aria-hidden="true">⚠ </span>Please check: {label} was read from the card but may be wrong.
+        <span aria-hidden="true">⚠ </span>Please check: {label} was read from the document but may be wrong.
       </p>
     ) : (
-      <p className="read-note hint">{label} filled in from the card.</p>
+      <p className="read-note hint">{label} filled in from the document.</p>
     )
   }
   if (read.applied) return null // typed over after it was filled in
@@ -47,10 +47,10 @@ export function ReadNote({
           <span aria-hidden="true">⚠ </span>Please check:{' '}
         </>
       )}
-      The card says {label}: <strong>{display}</strong>{' '}
+      The document says {label}: <strong>{display}</strong>{' '}
       <button type="button" className="btn btn-quiet" onClick={onUse}>
         Use this{' '}
-        <span className="visually-hidden">{label} from the card</span>
+        <span className="visually-hidden">{label} from the document</span>
       </button>
     </p>
   )

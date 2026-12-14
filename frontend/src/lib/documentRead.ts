@@ -4,7 +4,9 @@ import { validateUpload } from './files'
 import type { components } from '../api/schema'
 
 export type ReadFields = components['schemas']['ReadFields']
-export type ReadFieldKey = 'name' | 'address' | 'date_of_birth' | 'gender'
+export type ReadFieldKey = 'name' | 'address' | 'date_of_birth' | 'gender' | 'mobile' | 'email'
+export type VehicleReadFields = components['schemas']['VehicleReadFields']
+/** What can be asked for (upload) and what was recognised (result). */
 export type CardType = components['schemas']['DocumentReadType']
 
 /** How often the answer is asked for, and how long to wait for it before giving up. */
@@ -12,7 +14,32 @@ export const readPollConfig = { ms: 1500, limitMs: 60_000 }
 /** Values read with less confidence than this need a person's check. */
 export const CONFIDENCE_OK = 0.8
 
-export const CARD_LABEL: Record<CardType, string> = { aadhaar: 'Aadhaar', pan: 'PAN' }
+/** Names shown after "Read as:" for every kind a document can be recognised as. */
+export const READ_KIND_LABEL: Record<CardType, string> = {
+  auto: 'Document',
+  aadhaar: 'Aadhaar card',
+  pan: 'PAN card',
+  driving_licence: 'Driving licence',
+  other: 'Other document',
+  vehicle: 'Vehicle document',
+  rc: 'RC',
+  insurance: 'Insurance policy',
+  puc: 'PUC certificate',
+  permit: 'Permit',
+  fitness: 'Fitness certificate',
+  tax_receipt: 'Tax receipt',
+  vehicle_status_screenshot: 'Vehicle status screenshot',
+}
+export const readKindLabel = (type: string | null | undefined): string => READ_KIND_LABEL[type as CardType] ?? 'Other document'
+
+/** What a finished reading gives to the form. */
+export interface ReadResult {
+  id: number
+  /** The kind the server recognised. */
+  type: CardType
+  fields: ReadFields
+  vehicleFields: VehicleReadFields | null
+}
 
 export const isLowConfidence = (confidence: number | null | undefined): boolean => confidence == null || confidence < CONFIDENCE_OK
 
@@ -29,7 +56,7 @@ export type ReadState =
  * Sends a card to be read and waits for the answer (asked again every 1.5 s, for
  * at most 60 s). Nothing keeps running after the component is gone.
  */
-export function useDocumentRead(onDone: (read: { id: number; type: CardType; fields: ReadFields }) => void) {
+export function useDocumentRead(onDone: (read: ReadResult) => void) {
   const [state, setState] = useState<ReadState>({ phase: 'idle' })
   const ticket = useRef(0)
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
@@ -45,7 +72,7 @@ export function useDocumentRead(onDone: (read: { id: number; type: CardType; fie
   useEffect(() => stop, [stop])
 
   const start = useCallback(
-    async (file: File, type: CardType) => {
+    async (file: File, type?: CardType) => {
       stop()
       const mine = ticket.current
       const problem = validateUpload(file)
@@ -56,7 +83,7 @@ export function useDocumentRead(onDone: (read: { id: number; type: CardType; fie
       setState({ phase: 'uploading' })
       const form = new FormData()
       form.append('file', file)
-      form.append('document_type', type)
+      if (type && type !== 'auto') form.append('document_type', type)
       let id: number
       try {
         id = (await api.postForm('/api/v1/document-reads', { form })).id
@@ -75,8 +102,9 @@ export function useDocumentRead(onDone: (read: { id: number; type: CardType; fie
           const read = await api.get('/api/v1/document-reads/{read_id}', { params: { read_id: id } })
           if (ticket.current !== mine) return
           if (read.status === 'done') {
-            setState({ phase: 'done', id, type })
-            latest.current({ id, type, fields: read.fields })
+            const kind = read.document_type ?? type ?? 'other'
+            setState({ phase: 'done', id, type: kind })
+            latest.current({ id, type: kind, fields: read.fields ?? {}, vehicleFields: read.vehicle_fields ?? null })
             return
           }
           if (read.status === 'failed') {
