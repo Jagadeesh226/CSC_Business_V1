@@ -1,4 +1,4 @@
-import { Link, useSearchParams } from 'react-router-dom'
+import { useSearchParams } from 'react-router-dom'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { useMe } from '../auth/useAuth'
 import { api, type GetQuery } from '../lib/api'
@@ -105,9 +105,6 @@ export function JobsPage() {
     <div>
       <div className="page-head">
         <h1>Jobs</h1>
-        <Link className="btn btn-primary" to="/jobs/new">
-          New job
-        </Link>
       </div>
 
       <form className="filters card section" aria-label="Filter jobs" onSubmit={(e) => e.preventDefault()}>
@@ -179,7 +176,7 @@ export function JobsPage() {
       {list.isPending && <Loading label="Loading jobs..." />}
       {list.isError && <ErrorNotice error={list.error} onRetry={() => void list.refetch()} />}
       {list.data && list.data.items.length === 0 && (
-        <Empty>{filtered ? 'No jobs match these filters.' : 'No jobs yet. Use "New job" to start one.'}</Empty>
+        <Empty>{filtered ? 'No jobs match these filters.' : 'No jobs yet. Use "New Job" at the top to start one.'}</Empty>
       )}
       {list.data && list.data.items.length > 0 && (
         <>

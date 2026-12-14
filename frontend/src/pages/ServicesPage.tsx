@@ -12,6 +12,7 @@ import { Empty, ErrorNotice, Loading } from '../components/Status'
 import { StatusBadge } from '../components/StatusBadge'
 import { Tabs } from '../components/Tabs'
 import { activeTone } from '../lib/statusTone'
+import { ClickableRow } from '../components/ClickableRow'
 
 type TabKey = 'services' | 'categories' | 'document-types'
 const TABS: { key: TabKey; label: string }[] = [
@@ -202,7 +203,7 @@ export function ServicesPage() {
                   </thead>
                   <tbody>
                     {visibleServices.map((s) => (
-                      <tr key={s.id}>
+                      <ClickableRow key={s.id} to={`/services/${s.id}`}>
                         <td>
                           <Link to={`/services/${s.id}`}>{s.name}</Link>
                         </td>
@@ -222,7 +223,7 @@ export function ServicesPage() {
                             () => activate.mutate({ kind: 'service', item: s }),
                           )}
                         </td>
-                      </tr>
+                      </ClickableRow>
                     ))}
                   </tbody>
                 </table>

@@ -9,6 +9,7 @@ import { Field } from '../components/Field'
 import { JsonDetails } from '../components/JsonDetails'
 import { Pagination } from '../components/Pagination'
 import { Empty, ErrorNotice, Loading } from '../components/Status'
+import { ClickableRow } from '../components/ClickableRow'
 
 type AuditQuery = NonNullable<GetQuery<'/api/v1/audit-logs'>>
 
@@ -168,7 +169,7 @@ export function AuditLogPage() {
             </thead>
             <tbody>
               {items.map((e) => (
-                <tr key={e.id}>
+                <ClickableRow key={e.id} to={e.entity_id !== null ? recordPath(e.entity_type, e.entity_id) : undefined}>
                   <td>{formatDateTime(e.created_at)}</td>
                   <td>{e.user ? e.user.name : <span className="hint">System</span>}</td>
                   <td>{e.action}</td>
@@ -185,7 +186,7 @@ export function AuditLogPage() {
                       <JsonDetails data={e.details} />
                     </details>
                   </td>
-                </tr>
+                </ClickableRow>
               ))}
             </tbody>
           </table>
@@ -199,6 +200,10 @@ export function AuditLogPage() {
 }
 
 const LINKS: Record<string, string> = { customer: 'customers', job: 'jobs', vehicle: 'vehicles', receipt: 'receipts', document: 'documents', service: 'services' }
+function recordPath(type: string, id: number): string | undefined {
+  const base = LINKS[type]
+  return base ? `/${base}/${id}` : undefined
+}
 function recordLink(type: string, id: number) {
   const base = LINKS[type]
   if (!base) return null

@@ -210,6 +210,27 @@ describe('customer profile', () => {
     expect(fetchMock.mock.calls.some(([, init]) => (init as RequestInit | undefined)?.method === 'PATCH')).toBe(false)
   })
 
+  it('opens the document an Activity row is about, and leaves other rows alone', async () => {
+    stubFetch({
+      ...base,
+      'GET /api/v1/audit-logs': page([
+        { id: 5, action: 'customer_updated', entity_type: 'customer', entity_id: 7, user: { id: 1, name: 'Asha Admin' }, details: { fields: ['name'] }, created_at: '2026-11-28T05:00:00Z' },
+        { id: 6, action: 'ocr_applied', entity_type: 'customer', entity_id: 7, user: { id: 1, name: 'Asha Admin' }, details: { fields: ['name'], document_id: 90 }, created_at: '2026-11-28T06:00:00Z' },
+      ]),
+      'GET /api/v1/documents/90': () => jsonResponse(404, { detail: 'Not found' }),
+    })
+    const { router } = renderApp('/customers/7')
+    await userEvent.click(await screen.findByRole('tab', { name: 'Activity' }))
+    const plain = (await screen.findByText('customer updated')).closest('tr') as HTMLElement
+    expect(within(plain).queryByRole('link')).toBeNull()
+    await userEvent.click(within(plain).getByText('customer updated'))
+    expect(router.state.location.pathname).toBe('/customers/7')
+    const fromDoc = screen.getByText('ocr applied').closest('tr') as HTMLElement
+    expect(within(fromDoc).getByRole('link', { name: /Open document/ }).getAttribute('href')).toBe('/documents/90')
+    await userEvent.click(within(fromDoc).getByText('ocr applied'))
+    await waitFor(() => expect(router.state.location.pathname).toBe('/documents/90'))
+  })
+
   it('shows the Activity tab to admins only', async () => {
     stubFetch({ ...base, 'GET /api/v1/audit-logs': page([]) })
     renderApp('/customers/7')

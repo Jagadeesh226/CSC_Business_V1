@@ -1,7 +1,7 @@
-import { Link } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { api } from '../lib/api'
-import { Logo } from '../components/Logo'
+import { ServiceTile } from '../components/ServiceTile'
+import { accentClass } from '../lib/accent'
 import { Empty, ErrorNotice, Loading } from '../components/Status'
 
 /** Active departments (not the vehicle tabs), most used first, each a large link. */
@@ -29,16 +29,14 @@ export function DepartmentsPage() {
       {services.isError && <ErrorNotice error={services.error} onRetry={() => void services.refetch()} />}
       {departments.data && departments.data.length === 0 && <Empty>No departments yet.</Empty>}
       {departments.data && departments.data.length > 0 && (
-        <ul className="dept-grid">
+        <ul className="dept-grid dept-grid-compact">
           {departments.data.map((d) => {
             const n = counts.get(d.id)
             return (
               <li key={d.id}>
-                <Link to={`/departments/${d.id}`} className="dept-card">
-                  <Logo kind="category" id={d.id} version={d.logo_version} name={d.name} size="lg" />
-                  <span className="dept-name">{d.name}</span>
-                  <span className="dept-meta">{n === undefined ? (services.isSuccess ? '0 services' : '') : n === 1 ? '1 service' : `${n} services`}</span>
-                </Link>
+                <ServiceTile kind="category" id={d.id} name={d.name} logoVersion={d.logo_version} subtitle={d.description} to={`/departments/${d.id}`} accentClass={accentClass(d.id)}>
+                  <span className="dept-count">{n === undefined ? (services.isSuccess ? '0 services' : '') : n === 1 ? '1 service' : `${n} services`}</span>
+                </ServiceTile>
               </li>
             )
           })}

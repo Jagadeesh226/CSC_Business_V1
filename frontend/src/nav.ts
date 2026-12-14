@@ -37,3 +37,25 @@ export const MORE_ITEMS: NavItem[] = [
   { to: '/background', label: 'Background work', icon: 'background', adminOnly: true },
   { to: '/settings', label: 'Settings', icon: 'settings', adminOnly: true },
 ]
+
+/** The colour family of a part of the app: used on page headings and the active tab. */
+export type Area = 'home' | 'customers' | 'jobs' | 'departments' | 'documents' | 'vehicles' | 'payments' | 'other'
+
+const AREA_PREFIXES: [string, Area][] = [
+  ['/customers', 'customers'],
+  ['/jobs', 'jobs'],
+  ['/departments', 'departments'],
+  ['/services', 'departments'],
+  ['/documents', 'documents'],
+  ['/vehicles', 'vehicles'],
+  ['/reminders', 'vehicles'],
+  ['/receipts', 'payments'],
+]
+
+export function areaFor(pathname: string): Area {
+  if (pathname === '/') return 'home'
+  for (const [prefix, area] of AREA_PREFIXES) {
+    if (pathname === prefix || pathname.startsWith(`${prefix}/`)) return area
+  }
+  return 'other'
+}

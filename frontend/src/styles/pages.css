@@ -61,6 +61,7 @@ td input[aria-invalid='true'] { border-color: var(--color-danger); }
 }
 .tabs [role='tab'][aria-selected='true'] { color: var(--color-primary); border-bottom-color: var(--color-primary); }
 .tabs [role='tab']:hover { background: var(--color-surface-muted); }
+.tabs [role='tab'] { border-radius: var(--radius-md) var(--radius-md) 0 0; transition: background-color var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease), border-color var(--dur-fast) var(--ease); }
 .tabpanel { padding: var(--space-4) 0; }
 
 .checklist-item { padding: var(--space-3) 0; border-bottom: 1px solid var(--color-border); }
@@ -110,7 +111,7 @@ label.check input { width: 1.25rem; height: 1.25rem; }
 
 .bell-count { font-weight: 700; }
 .notification-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-3); }
-.notification-list li { border: 1px solid var(--color-border); border-radius: 6px; padding: var(--space-3); background: var(--color-surface); }
+.notification-list li { border: 1px solid var(--color-border-soft); border-radius: var(--radius-lg); padding: var(--space-3) var(--space-4); background: var(--color-surface); box-shadow: var(--shadow-card); }
 .notification-list li[data-unread='true'] { border-left: 4px solid var(--color-primary); }
 .notification-list h2 { font-size: var(--font-size-base, 1rem); margin: 0 0 var(--space-1); }
 
@@ -147,7 +148,7 @@ label.check input { width: 1.25rem; height: 1.25rem; }
 .btn-whatsapp { background: var(--color-success); border-color: var(--color-success); color: #fff; text-decoration: none; }
 .btn-whatsapp:hover { background: #115224; color: #fff; }
 .birthday-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-3); }
-.birthday-list li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-3); padding: var(--space-3); border: 1px solid var(--color-border); border-radius: var(--radius-md); background: var(--color-surface); }
+.birthday-list li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-3); padding: var(--space-3); border: 1px solid var(--color-border-soft); border-radius: var(--radius-lg); background: var(--color-surface); }
 .preview-box { padding: var(--space-3); border: 1px solid var(--color-border); border-radius: var(--radius-md); background: var(--color-surface-muted); white-space: pre-wrap; overflow-wrap: anywhere; }
 td .wa-cell a, td a.btn-whatsapp { white-space: nowrap; }
 
@@ -168,9 +169,54 @@ td .wa-cell a, td a.btn-whatsapp { white-space: nowrap; }
 .dept-card:hover { border-color: var(--color-primary); }
 .dept-card .dept-name { font-weight: 700; overflow-wrap: anywhere; }
 .dept-card .dept-meta { color: var(--color-text-muted); font-size: var(--font-size-sm); }
-.rto-panels { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr)); gap: var(--space-4); margin-bottom: var(--space-5); }
-.rto-panel h2 { margin-top: 0; }
-.rto-grid { grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr)); margin-bottom: 0; }
+.rto-panels { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 25rem), 1fr)); gap: var(--space-4); margin-bottom: var(--space-5); }
+
+/* RTO panels: a bold gradient header (colours in tokens.css; white text on every stop is 5.1:1 or more). */
+.rto-panel { padding: 0; overflow: hidden; }
+.rto-panel-head { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-3) var(--space-4); color: #ffffff; background: var(--accent); }
+.rto-panel-rto_vahan { --accent: var(--accent-2); --accent-bg: var(--accent-2-bg); --accent-border: var(--accent-2-border); }
+.rto-panel-rto_sarthi { --accent: var(--accent-4); --accent-bg: var(--accent-4-bg); --accent-border: var(--accent-4-border); }
+.rto-panel-rto_vahan .rto-panel-head { background: var(--gradient-rto-vahan); }
+.rto-panel-rto_sarthi .rto-panel-head { background: var(--gradient-rto-sarthi); }
+.rto-panel-head h2 { margin: 0; font-size: var(--font-size-lg); line-height: 1.3; color: inherit; }
+.rto-panel-sub { margin: 0; font-size: var(--font-size-sm); color: inherit; }
+.rto-panel-icon { display: inline-grid; place-items: center; flex: none; width: 2.75rem; height: 2.75rem; border-radius: 50%; background: rgba(255, 255, 255, 0.2); }
+/* An uploaded category logo sits on a white rounded square. */
+.rto-panel-icon-logo { border-radius: var(--radius-md); background: #ffffff; box-shadow: 0 2px 6px rgba(23, 32, 51, 0.25); overflow: hidden; }
+.rto-panel-icon-logo .logo { width: 100%; height: 100%; border-radius: 0; background: #ffffff; }
+.rto-panel-icon-logo .logo img { object-fit: contain; padding: 3px; }
+.rto-panel-body { padding: var(--space-4); }
+.rto-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-2); margin-bottom: 0; }
+@media (max-width: 420px) { .rto-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+/* Compact catalogue tiles (RTO panels, Departments, one department): light tint of the accent. */
+.dept-grid-compact { grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr)); }
+.dept-card.tile-compact {
+  min-height: 0; height: 100%; gap: var(--space-1); padding: var(--space-3) var(--space-2);
+  background: var(--accent-bg, var(--color-info-bg));
+  border-color: var(--accent-border, var(--color-border-soft));
+  box-shadow: none;
+}
+.dept-card.tile-compact:hover { border-color: var(--accent, var(--color-primary)); }
+/* Initials (no logo): a circle in the accent colour. */
+.tile-compact .logo { background: var(--accent, var(--color-primary)); color: #ffffff; box-shadow: 0 0 0 3px #ffffff; margin-bottom: var(--space-1); }
+/* An uploaded service logo: a white rounded square with a soft shadow, like the client's app. */
+.tile-compact .logo-has-img { background: #ffffff; border-radius: var(--radius-md); box-shadow: 0 2px 8px rgba(23, 32, 51, 0.14); }
+.tile-compact .logo-has-img img { object-fit: contain; padding: 4px; }
+/* Department logos are round photos: keep them round, on a white ring. */
+.tile-compact .logo-category.logo-has-img { border-radius: 50%; box-shadow: 0 0 0 3px #ffffff, 0 2px 8px rgba(23, 32, 51, 0.18); }
+.tile-compact .logo-category.logo-has-img img { object-fit: cover; padding: 0; }
+.accent-1 { --accent: var(--accent-1); --accent-bg: var(--accent-1-bg); --accent-border: var(--accent-1-border); }
+.accent-2 { --accent: var(--accent-2); --accent-bg: var(--accent-2-bg); --accent-border: var(--accent-2-border); }
+.accent-3 { --accent: var(--accent-3); --accent-bg: var(--accent-3-bg); --accent-border: var(--accent-3-border); }
+.accent-4 { --accent: var(--accent-4); --accent-bg: var(--accent-4-bg); --accent-border: var(--accent-4-border); }
+.accent-5 { --accent: var(--accent-5); --accent-bg: var(--accent-5-bg); --accent-border: var(--accent-5-border); }
+.accent-6 { --accent: var(--accent-6); --accent-bg: var(--accent-6-bg); --accent-border: var(--accent-6-border); }
+.accent-7 { --accent: var(--accent-7); --accent-bg: var(--accent-7-bg); --accent-border: var(--accent-7-border); }
+.accent-8 { --accent: var(--accent-8); --accent-bg: var(--accent-8-bg); --accent-border: var(--accent-8-border); }
+.tile-compact .dept-name { font-size: 0.9375rem; line-height: 1.25; overflow-wrap: break-word; hyphens: auto; }
+.tile-compact .dept-meta { font-size: 0.8125rem; line-height: 1.3; overflow-wrap: anywhere; }
+.dept-count { color: var(--color-text-muted); font-size: 0.75rem; font-weight: 600; }
 .dept-head { display: flex; align-items: center; gap: var(--space-3); margin-bottom: var(--space-4); }
 .dept-head h1 { margin: 0; }
 .logo-picker { display: flex; align-items: center; gap: var(--space-3); flex-wrap: wrap; margin-bottom: var(--space-4); }

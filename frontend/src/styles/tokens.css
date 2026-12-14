@@ -1,10 +1,11 @@
 /* Design tokens: the only place colours, spacing, radii and type sizes are defined. */
 :root {
   /* Colour (all text pairs meet WCAG AA contrast) */
-  --color-bg: #f5f7fa;
+  --color-bg: #f4f6fb;
   --color-surface: #ffffff;
   --color-surface-muted: #eef2f7;
   --color-border: #c9d2de;
+  --color-border-soft: #dde3ec; /* decorative card edges only, never for controls */
   --color-text: #172033;
   --color-text-muted: #4a5568;
   --color-primary: #1f4fb4;
@@ -34,10 +35,58 @@
   /* Shape */
   --radius-sm: 4px;
   --radius-md: 8px;
-  --radius-lg: 12px;
-  --shadow-card: 0 1px 2px rgba(23, 32, 51, 0.06), 0 1px 3px rgba(23, 32, 51, 0.04);
-  --shadow-hover: 0 2px 6px rgba(23, 32, 51, 0.14);
-  --shadow-md: 0 8px 24px rgba(23, 32, 51, 0.18);
+  --radius-lg: 14px;
+  --radius-xl: 18px;
+  --shadow-card: 0 1px 2px rgba(23, 32, 51, 0.05), 0 2px 8px rgba(23, 32, 51, 0.05);
+  --shadow-hover: 0 8px 20px rgba(23, 32, 51, 0.12), 0 2px 4px rgba(23, 32, 51, 0.06);
+  --shadow-md: 0 12px 32px rgba(23, 32, 51, 0.18);
+
+  /* Gradients. White text: header stops 7.4:1 or more, primary button 6.4:1 or more, RTO stops 5.1:1 or more. */
+  --gradient-header: linear-gradient(100deg, #173c8c 0%, #1f4fb4 55%, #4338ca 100%);
+  --gradient-primary: linear-gradient(180deg, #2557c7 0%, #1f4fb4 100%);
+  --gradient-strip: linear-gradient(90deg, #f59e0b, #c2410c, #6d28d9, #1f4fb4, #0e7490, #15803d);
+  --gradient-hero: linear-gradient(120deg, #e8effc 0%, #f3e8ff 55%, #e0f2f1 100%);
+  --gradient-rto-vahan: linear-gradient(135deg, #0f766e 0%, #1d4ed8 100%);
+  --gradient-rto-sarthi: linear-gradient(135deg, #c2410c 0%, #b91c1c 100%);
+
+  /* Surfaces added by the refresh */
+  --color-table-head: #f1f4f9;   /* muted text on it: 6.8:1 */
+  --color-skeleton: #e3e8f0;
+  --color-skeleton-shine: #f4f6fa;
+
+  /*
+   * Area accents. --area-X is the fill (white on it 5.0:1 or more), --area-X-ink is text on
+   * the tint (5.9:1 or more), --area-X-bg is an 8% tint, --area-X-border a 22% tint.
+   * Tints are plain hex (no color-mix) so older browsers show them too.
+   */
+  --area-home: #1f4fb4;        --area-home-ink: #173c8c;        --area-home-bg: #edf1f9;        --area-home-border: #ced8ee;
+  --area-customers: #6d28d9;   --area-customers-ink: #5b21b6;   --area-customers-bg: #f3eefc;   --area-customers-border: #dfd0f7;
+  --area-jobs: #0f766e;        --area-jobs-ink: #115e59;        --area-jobs-bg: #ecf4f3;        --area-jobs-border: #cae1df;
+  --area-departments: #c2410c; --area-departments-ink: #9a3412; --area-departments-bg: #faf0ec; --area-departments-border: #f2d5ca;
+  --area-documents: #0369a1;   --area-documents-ink: #075985;   --area-documents-bg: #ebf3f7;   --area-documents-border: #c8deea;
+  --area-vehicles: #0e7490;    --area-vehicles-ink: #155e75;    --area-vehicles-bg: #ecf4f6;    --area-vehicles-border: #cae0e7;
+  --area-payments: #15803d;    --area-payments-ink: #166534;    --area-payments-bg: #ecf5ef;    --area-payments-border: #cce3d4;
+  /* One extra tile tone (reminders); the others reuse the area colours. */
+  --tone-indigo: #4338ca;      --tone-indigo-ink: #3730a3;      --tone-indigo-bg: #f0effb;      --tone-indigo-border: #d6d3f3;
+
+  /*
+   * Catalogue tile accents (departments by id, RTO panels): fill, 7% tint, 28% tint.
+   * White on each fill is 4.9:1 or more (#a16207 is the lowest, 4.92:1; keep any new one above 4.5:1).
+   */
+  --accent-1: #1d4ed8; --accent-1-bg: #eff3fc; --accent-1-border: #c0cdf4;
+  --accent-2: #0f766e; --accent-2-bg: #eef5f5; --accent-2-border: #bcd9d6;
+  --accent-3: #7c3aed; --accent-3-bg: #f6f1fe; --accent-3-border: #dac8fa;
+  --accent-4: #c2410c; --accent-4-bg: #fbf2ee; --accent-4-border: #eecabb;
+  --accent-5: #be123c; --accent-5-bg: #faeef1; --accent-5-border: #edbdc8;
+  --accent-6: #15803d; --accent-6-bg: #eff6f1; --accent-6-border: #bddbc9;
+  --accent-7: #0369a1; --accent-7-bg: #edf4f8; --accent-7-border: #b8d5e5;
+  --accent-8: #a16207; --accent-8-bg: #f8f4ee; --accent-8-border: #e5d3ba;
+
+  /* Motion: short and calm; all of it is switched off under prefers-reduced-motion. */
+  --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+  --dur-fast: 150ms;
+  --dur: 200ms;
+  --dur-slow: 250ms;
 
   /* Type */
   --font-family: Inter, system-ui, -apple-system, 'Segoe UI', sans-serif;
@@ -45,7 +94,7 @@
   --font-size-md: 1rem;
   --font-size-lg: 1.25rem;
   --font-size-xl: 1.5rem;
-  --font-size-stat: 2rem;
+  --font-size-stat: 2.25rem;
 
   /* Interaction */
   --focus-ring: 0 0 0 3px #ffffff, 0 0 0 5px #1f4fb4;

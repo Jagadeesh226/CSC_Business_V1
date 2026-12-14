@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom'
 import { useLogout, useMe } from '../auth/useAuth'
 import { CENTRE_NAME } from '../config'
-import { MORE_ITEMS, NEW_JOB_ITEM, PRIMARY_TABS, type NavItem } from '../nav'
+import { MORE_ITEMS, NEW_JOB_ITEM, PRIMARY_TABS, areaFor, type NavItem } from '../nav'
 import { Icon } from './Icon'
 import { CommandPalette } from './CommandPalette'
 import { NotificationBell } from './NotificationBell'
@@ -114,7 +114,7 @@ export function AppShell() {
       .join('') || '?'
 
   const renderLink = (i: NavItem, className?: string) => (
-    <NavLink to={i.to} end className={className}>
+    <NavLink to={i.to} end className={className} data-area={areaFor(i.to)}>
       <Icon name={i.icon} />
       <span>{!isAdmin && i.employeeLabel ? i.employeeLabel : i.label}</span>
     </NavLink>
@@ -122,7 +122,7 @@ export function AppShell() {
 
   return (
     <>
-    <div className="shell" inert={paletteOpen}>
+    <div className="shell" inert={paletteOpen} data-area={areaFor(location.pathname)}>
       <a href="#main" className="skip-link">
         Skip to main content
       </a>
@@ -213,7 +213,10 @@ export function AppShell() {
       </nav>
       <div className="shell-body">
         <main id="main" className="content" tabIndex={-1}>
-          <Outlet />
+          {/* A new key on each route change, so the page fades in every time (CSS: .page). */}
+          <div className="page" key={location.pathname}>
+            <Outlet />
+          </div>
         </main>
       </div>
     </div>

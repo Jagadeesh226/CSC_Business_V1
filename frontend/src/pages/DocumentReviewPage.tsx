@@ -254,7 +254,7 @@ export function DocumentReviewPage() {
               )}
             </section>
           )}
-          {!stale && jobsLoading && <Loading label="Checking the jobs this document belongs to..." />}
+          {!stale && jobsLoading && <Loading label="Checking the jobs this document belongs to..." visible />}
           {!stale && !jobsLoading && !allJobsCancelled && noCheck && (
             <section className="section">
               <h2>Review</h2>
@@ -349,9 +349,9 @@ function ReviewPanel({
   const o = ocr.data
 
   if (doc.archived_at) return null
-  if (o.document_version !== doc.current_version) return <Loading label="Loading the new version..." />
+  if (o.document_version !== doc.current_version) return <Loading label="Loading the new version..." visible />
   if (isProcessing(doc.status) || o.ocr_status === 'pending') {
-    return <Loading label="Reading the document. This updates by itself." />
+    return <Loading label="Reading the document. This updates by itself." visible />
   }
   const canDecide = doc.status === 'needs_review' || doc.status === 'uploaded'
   if (!canDecide) {
