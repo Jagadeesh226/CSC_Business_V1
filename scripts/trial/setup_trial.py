@@ -128,7 +128,6 @@ CUSTOMERS = [
      {"insurance": 60, "fitness": 6, "tax": 20, "permit": 200})),
     ("Joseph Fernandes", "0000000106", ("GA02T1006", "two_wheeler", "Joseph Fernandes",
      "MA1TRIAL000000106", "ENG0000106", {"insurance": 200, "pucc": 150})),
-    # Vehicle lookup on this one asks for a CAPTCHA (test answer: ABCD).
     ("Meena Parab", "0000000107", ("GA07CAP1007", "private_four_wheeler", "Meena Parab",
      "MA1TRIAL000000107", "ENG0000107", {"insurance": 28})),
     ("Vinod Sawant", "0000000108", None),
@@ -339,7 +338,7 @@ def ensure_customers(api: Api, services: dict, employees: list[dict], whatsapp: 
                      {"assigned_to": responsible["id"]})
             report.append(f"vehicle   {registration} now -> {responsible['name']}")
         vehicle_ids[customer["id"]] = made["id"]
-        # Only dates not recorded yet: never overwrite a lookup or a staff entry.
+        # Only dates not recorded yet: never overwrite a document reading or a staff entry.
         have = {e["expiry_type"] for e in made.get("expiries") or [] if e.get("valid_until")}
         missing = [kind for kind in expiries if kind not in have]
         for kind in missing:
