@@ -31,7 +31,8 @@ class DocumentType(Base):
             name="ck_document_types_sensitivity",
         ),
         CheckConstraint(
-            "vehicle_role IS NULL OR vehicle_role IN ('registration_certificate')",
+            "vehicle_role IS NULL OR vehicle_role IN ('registration_certificate', "
+            "'vehicle_status_screenshot')",
             name="ck_document_types_vehicle_role",
         ),
     )
@@ -50,6 +51,8 @@ class DocumentType(Base):
     )
     # 'registration_certificate': once OCR reads a document of this type, the
     # customer's vehicle is created or filled automatically (Phase 4.1).
+    # 'vehicle_status_screenshot': its reading proposes details and validity
+    # dates for one of the customer's vehicles (client Phase 5).
     vehicle_role: Mapped[str | None] = mapped_column(String(40))
     # Owner rule (7 Dec 2026): False for documents that are kept and shown
     # but never checked (a passport-size photo). Such a checklist item counts

@@ -1,7 +1,7 @@
 """Vehicle expiry reminders and notifications (Phase 4.2).
 
 Owner decisions:
-- Insurance, PUCC, fitness, tax or permit expiring from today up to 30
+- Insurance, PUCC, fitness, tax, permit or national permit expiring from today up to 30
   days ahead gets one reminder, and the responsible employee one
   notification. Already-expired dates are shown in the "expired" bucket
   but get no new reminder.

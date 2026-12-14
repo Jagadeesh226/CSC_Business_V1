@@ -96,7 +96,13 @@ def test_export_rows(client, customer, today):
         "Engine no.",
         "Responsible",
     ]
-    assert headers[-3:] == ["Challan status", "Active", "WhatsApp"]
+    assert headers[-4:] == [
+        "National permit valid until",
+        "National permit days left",
+        "Active",
+        "WhatsApp",
+    ]
+    assert "Challan status" not in headers  # removed with the VAHAN lookup
     assert row["Registration no."].value == "GA 07 AB 1234"
     assert row["Category"].value == "Private four-wheeler"
     assert row["Customer name"].value == "Ravi Kumar"
@@ -108,7 +114,6 @@ def test_export_rows(client, customer, today):
     assert row["Insurance days left"].value == 20
     assert row["PUCC days left"].value == -3
     assert row["Fitness valid until"].value is None
-    assert row["Challan status"].value == "Not checked"
 
     wa = row["WhatsApp"]
     assert wa.value == "Open WhatsApp"

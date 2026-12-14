@@ -413,6 +413,29 @@ describe('vehicle intake on the review page', () => {
     expect(resolved).toEqual([{ values: { chassis_number: 'MA1TEST0000001234' }, accept_changes: true, document_version: 1 }])
   })
 
+  it('shows the class, fuel and registration date read from a registration certificate like the other fields', async () => {
+    setup({
+      doc: makeDoc({ document_type: { id: 13, code: 'rc', name: 'Registration certificate', sensitivity: 'sensitive' } }),
+      extra: {
+        'GET /api/v1/documents/90/vehicle-intake': {
+          ...intake,
+          kind: 'registration_certificate',
+          check_fields: [{ key: 'registration_date', reason: 'invalid', read_value: '2020-01-15' }],
+          pending_changes: [
+            { key: 'vehicle_class', current: null, proposed: 'Motor cycle' },
+            { key: 'fuel_type', current: 'Petrol', proposed: 'Diesel' },
+          ],
+        },
+      },
+    })
+    renderApp('/documents/90')
+    expect(((await screen.findByLabelText('Registration date')) as HTMLInputElement).value).toBe('2020-01-15')
+    const list = screen.getByRole('group', { name: 'Different from the vehicle on file' })
+    expect(within(list).getByText('Vehicle class')).toBeTruthy()
+    expect(within(list).getByText(/Motor cycle/)).toBeTruthy()
+    expect(within(list).getByText('Fuel type').parentElement?.textContent).toContain('Petrol')
+  })
+
   it('sends accept_changes false unless it was ticked', async () => {
     const resolved: { accept_changes: boolean }[] = []
     setup({

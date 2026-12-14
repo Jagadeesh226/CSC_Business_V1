@@ -1459,44 +1459,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/vehicle-lookups/{lookup_id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Get Lookup */
-        get: operations["get_lookup_api_v1_vehicle_lookups__lookup_id__get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/vehicle-lookups/{lookup_id}/captcha": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Captcha Image */
-        get: operations["captcha_image_api_v1_vehicle_lookups__lookup_id__captcha_get"];
-        put?: never;
-        /**
-         * Answer Captcha
-         * @description The person's answer to the CAPTCHA; the lookup continues.
-         */
-        post: operations["answer_captcha_api_v1_vehicle_lookups__lookup_id__captcha_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v1/vehicles": {
         parameters: {
             query?: never;
@@ -1565,28 +1527,6 @@ export interface paths {
         get: operations["expiry_history_api_v1_vehicles__vehicle_id__expiries__expiry_type__history_get"];
         put?: never;
         post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/vehicles/{vehicle_id}/lookups": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** List Lookups */
-        get: operations["list_lookups_api_v1_vehicles__vehicle_id__lookups_get"];
-        put?: never;
-        /**
-         * Request Lookup
-         * @description Look up the vehicle's validity dates and pending challans from the
-         *     configured source (in the background).
-         */
-        post: operations["request_lookup_api_v1_vehicles__vehicle_id__lookups_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1873,11 +1813,6 @@ export interface components {
             /** Reason */
             reason: string;
         };
-        /** CaptchaAnswer */
-        CaptchaAnswer: {
-            /** Answer */
-            answer: string;
-        };
         /**
          * CatalogueSort
          * @enum {string}
@@ -1953,11 +1888,6 @@ export interface components {
             sort_order?: number | null;
             tab?: components["schemas"]["CategoryTab"] | null;
         };
-        /**
-         * ChallanStatus
-         * @enum {string}
-         */
-        ChallanStatus: "unknown" | "none" | "pending";
         /** ChangePasswordRequest */
         ChangePasswordRequest: {
             /** Current Password */
@@ -2688,7 +2618,7 @@ export interface components {
          * ExpiryType
          * @enum {string}
          */
-        ExpiryType: "insurance" | "pucc" | "fitness" | "tax" | "permit";
+        ExpiryType: "insurance" | "pucc" | "fitness" | "tax" | "permit" | "national_permit";
         /**
          * ExportKind
          * @enum {string}
@@ -2846,7 +2776,13 @@ export interface components {
          * IntakeField
          * @enum {string}
          */
-        IntakeField: "registration_number" | "owner_name" | "chassis_number" | "engine_number";
+        IntakeField: "registration_number" | "owner_name" | "chassis_number" | "engine_number" | "vehicle_class" | "fuel_type" | "registration_date" | "registering_authority" | "emission_norm" | "hypothecated" | "vehicle_status" | "fitness_valid_until" | "tax_valid_until" | "insurance_valid_until" | "pucc_valid_until" | "permit_valid_until" | "national_permit_valid_until";
+        /**
+         * IntakeKind
+         * @description What was read: the document type's vehicle role.
+         * @enum {string}
+         */
+        IntakeKind: "registration_certificate" | "vehicle_status_screenshot";
         /** IntakePendingChange */
         IntakePendingChange: {
             /** Current */
@@ -2869,6 +2805,10 @@ export interface components {
             document_id: number;
             /** Document Version */
             document_version: number;
+            /** @default registration_certificate */
+            kind: components["schemas"]["IntakeKind"];
+            /** Message */
+            message?: string | null;
             /** Pending Changes */
             pending_changes: components["schemas"]["IntakePendingChange"][];
             /** Resolved At */
@@ -2891,6 +2831,8 @@ export interface components {
              * @default false
              */
             accept_changes: boolean;
+            /** Accept Fields */
+            accept_fields?: components["schemas"]["IntakeField"][];
             /** Document Version */
             document_version?: number | null;
             /** Values */
@@ -2902,7 +2844,7 @@ export interface components {
          * IntakeStatus
          * @enum {string}
          */
-        IntakeStatus: "applied" | "no_changes" | "needs_check" | "conflict" | "resolved";
+        IntakeStatus: "applied" | "no_changes" | "needs_check" | "conflict" | "resolved" | "mismatch";
         /** IntakeVehicleRef */
         IntakeVehicleRef: {
             /** Customer Id */
@@ -3191,8 +3133,6 @@ export interface components {
             task_type?: string | null;
             /** Title */
             title: string;
-            /** Vehicle Lookup Id */
-            vehicle_lookup_id?: number | null;
         };
         /** OcrField */
         OcrField: {
@@ -3737,7 +3677,7 @@ export interface components {
          * ReviewKind
          * @enum {string}
          */
-        ReviewKind: "ocr_check" | "ocr_failed" | "manual";
+        ReviewKind: "ocr_check" | "ocr_failed" | "manual" | "vehicle_reading";
         /** ReviewQueueItem */
         ReviewQueueItem: {
             /** Current Version */
@@ -3752,6 +3692,8 @@ export interface components {
             flagged_fields: number | null;
             /** Jobs */
             jobs: components["schemas"]["ReviewJobRef"][];
+            reading_kind?: components["schemas"]["IntakeKind"] | null;
+            reading_status?: components["schemas"]["IntakeStatus"] | null;
             review_kind: components["schemas"]["ReviewKind"];
             status: components["schemas"]["DocumentStatus"];
             /**
@@ -3990,7 +3932,7 @@ export interface components {
          * TaskType
          * @enum {string}
          */
-        TaskType: "document_ocr" | "vehicle_expiry_lookup" | "vehicle_mobile_lookup" | "report_export" | "document_read_ocr";
+        TaskType: "document_ocr" | "report_export" | "document_read_ocr";
         /** TaskTypeCounts */
         TaskTypeCounts: {
             /** Due */
@@ -4105,12 +4047,26 @@ export interface components {
             contact_phone?: string | null;
             /** Customer Id */
             customer_id: number;
+            /** Emission Norm */
+            emission_norm?: string | null;
             /** Engine Number */
             engine_number?: string | null;
+            /** Fuel Type */
+            fuel_type?: string | null;
+            /** Hypothecated */
+            hypothecated?: boolean | null;
             /** Owner Name */
             owner_name?: string | null;
+            /** Registering Authority */
+            registering_authority?: string | null;
+            /** Registration Date */
+            registration_date?: string | null;
             /** Registration Number */
             registration_number: string;
+            /** Vehicle Class */
+            vehicle_class?: string | null;
+            /** Vehicle Status */
+            vehicle_status?: string | null;
         };
         /** VehicleCustomerRef */
         VehicleCustomerRef: {
@@ -4132,61 +4088,10 @@ export interface components {
             /** Total Pages */
             total_pages: number;
         };
-        /** VehicleLookupList */
-        VehicleLookupList: {
-            /** Items */
-            items: components["schemas"]["VehicleLookupRead"][];
-        };
-        /** VehicleLookupRead */
-        VehicleLookupRead: {
-            /** Captcha Expires At */
-            captcha_expires_at: string | null;
-            /**
-             * Created At
-             * Format: date-time
-             */
-            created_at: string;
-            /** Failure Reason */
-            failure_reason: string | null;
-            /** Finished At */
-            finished_at: string | null;
-            /** Id */
-            id: number;
-            /** Provider */
-            provider: string | null;
-            requested_by: components["schemas"]["AssigneeRef"] | null;
-            result: components["schemas"]["VehicleLookupResult"] | null;
-            status: components["schemas"]["VehicleLookupStatus"];
-            /** Vehicle Id */
-            vehicle_id: number;
-        };
-        /** VehicleLookupResult */
-        VehicleLookupResult: {
-            /** Applied */
-            applied: string[];
-            /** Challan Count */
-            challan_count: number | null;
-            /** Challan Status */
-            challan_status: string | null;
-            /** Expiries */
-            expiries: {
-                [key: string]: string;
-            };
-            /** Not Applied */
-            not_applied: string[];
-        };
-        /**
-         * VehicleLookupStatus
-         * @enum {string}
-         */
-        VehicleLookupStatus: "queued" | "waiting_for_captcha" | "completed" | "failed" | "expired";
         /** VehicleRead */
         VehicleRead: {
             assigned_to: components["schemas"]["AssigneeRef"] | null;
             category: components["schemas"]["VehicleCategory"];
-            /** Challan Checked At */
-            challan_checked_at: string | null;
-            challan_status: components["schemas"]["ChallanStatus"];
             /** Chassis Number */
             chassis_number: string | null;
             /** Contact Phone */
@@ -4198,10 +4103,16 @@ export interface components {
              */
             created_at: string;
             customer: components["schemas"]["VehicleCustomerRef"];
+            /** Emission Norm */
+            emission_norm?: string | null;
             /** Engine Number */
             engine_number: string | null;
             /** Expiries */
             expiries: components["schemas"]["ExpiryRead"][];
+            /** Fuel Type */
+            fuel_type?: string | null;
+            /** Hypothecated */
+            hypothecated?: boolean | null;
             /** Id */
             id: number;
             /** Identifiers Masked */
@@ -4210,6 +4121,10 @@ export interface components {
             is_active: boolean;
             /** Owner Name */
             owner_name: string | null;
+            /** Registering Authority */
+            registering_authority?: string | null;
+            /** Registration Date */
+            registration_date?: string | null;
             /** Registration Number */
             registration_number: string;
             /**
@@ -4217,16 +4132,20 @@ export interface components {
              * Format: date-time
              */
             updated_at: string;
+            /** Vehicle Class */
+            vehicle_class?: string | null;
+            /** Vehicle Status */
+            vehicle_status?: string | null;
         };
         /**
          * VehicleRole
          * @enum {string}
          */
-        VehicleRole: "registration_certificate";
+        VehicleRole: "registration_certificate" | "vehicle_status_screenshot";
         /**
          * VehicleUpdate
-         * @description Partial update. Owner name, chassis, engine and contact phone can be
-         *     cleared with null. Admins only: customer_id (ownership transfer),
+         * @description Partial update. Owner name, chassis, engine, contact phone and the
+         *     registration details can be cleared with null. Admins only: customer_id (ownership transfer),
          *     assigned_to and is_active.
          */
         VehicleUpdate: {
@@ -4239,14 +4158,28 @@ export interface components {
             contact_phone?: string | null;
             /** Customer Id */
             customer_id?: number | null;
+            /** Emission Norm */
+            emission_norm?: string | null;
             /** Engine Number */
             engine_number?: string | null;
+            /** Fuel Type */
+            fuel_type?: string | null;
+            /** Hypothecated */
+            hypothecated?: boolean | null;
             /** Is Active */
             is_active?: boolean | null;
             /** Owner Name */
             owner_name?: string | null;
+            /** Registering Authority */
+            registering_authority?: string | null;
+            /** Registration Date */
+            registration_date?: string | null;
             /** Registration Number */
             registration_number?: string | null;
+            /** Vehicle Class */
+            vehicle_class?: string | null;
+            /** Vehicle Status */
+            vehicle_status?: string | null;
         };
         /**
          * VehiclesExportRequest
@@ -4315,8 +4248,6 @@ export interface components {
             jobs_ready_to_submit: number;
             /** Jobs With Balance Due */
             jobs_with_balance_due: number;
-            /** Lookups Waiting For Captcha */
-            lookups_waiting_for_captcha: number;
             /** Reminders To Send */
             reminders_to_send: number;
             /** Unassigned Jobs */
@@ -8533,6 +8464,8 @@ export interface operations {
                 page_size?: number;
                 customer_id?: number | null;
                 job_id?: number | null;
+                /** @description List vehicle readings (RCs and vehicle status screenshots) waiting for a person instead of documents to review; the total equals the work queue's vehicle_readings_to_check. */
+                vehicle_readings?: boolean;
             };
             header?: never;
             path?: never;
@@ -10448,184 +10381,6 @@ export interface operations {
             };
         };
     };
-    get_lookup_api_v1_vehicle_lookups__lookup_id__get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                lookup_id: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["VehicleLookupRead"];
-                };
-            };
-            /** @description Not signed in or session expired */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Not allowed, or CSRF missing */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Not found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    captcha_image_api_v1_vehicle_lookups__lookup_id__captcha_get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                lookup_id: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description The CAPTCHA to read */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "image/png": string;
-                };
-            };
-            /** @description Not signed in or session expired */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Not allowed, or CSRF missing */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Not found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    answer_captcha_api_v1_vehicle_lookups__lookup_id__captcha_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                lookup_id: number;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["CaptchaAnswer"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            202: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["VehicleLookupRead"];
-                };
-            };
-            /** @description Not signed in or session expired */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Not allowed, or CSRF missing */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Not found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
     list_vehicles_api_v1_vehicles_get: {
         parameters: {
             query?: {
@@ -10988,131 +10743,6 @@ export interface operations {
             };
             /** @description Vehicle not found */
             404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    list_lookups_api_v1_vehicles__vehicle_id__lookups_get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                vehicle_id: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["VehicleLookupList"];
-                };
-            };
-            /** @description Not signed in or session expired */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Not allowed, or CSRF missing */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Not found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    request_lookup_api_v1_vehicles__vehicle_id__lookups_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                vehicle_id: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            202: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["VehicleLookupRead"];
-                };
-            };
-            /** @description Not signed in or session expired */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Not allowed, or CSRF missing */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Not found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description A lookup is already running */
-            409: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -16,15 +16,23 @@ interface Values {
   chassis: string
   engine: string
   phone: string
+  vehicleClass: string
+  fuelType: string
+  registrationDate: string
+  registeringAuthority: string
+  emissionNorm: string
+  hypothecated: '' | 'yes' | 'no'
+  vehicleStatus: string
   assignedTo: string
   active: boolean
 }
 
 export type VehicleFormMode =
-  | { kind: 'create'; customer: { id: number; name: string } }
+  | { kind: 'create'; customer: { id: number; name: string }; /** filled in when the number is already known */ registration?: string }
   | { kind: 'edit'; vehicle: Vehicle; /** may change chassis/engine (admin or responsible employee) */ canEditNumbers: boolean }
 
 const blankToNull = (v: string) => (v.trim() === '' ? null : v.trim())
+const hypothecatedValue = (v: '' | 'yes' | 'no') => (v === '' ? null : v === 'yes')
 
 /**
  * Add a vehicle, or edit one. Chassis and engine numbers are shown in full.
@@ -44,12 +52,19 @@ export function VehicleFormDialog({
 }) {
   const editing = mode.kind === 'edit' ? mode.vehicle : null
   const initial: Values = {
-    registration: editing?.registration_number ?? '',
+    registration: editing?.registration_number ?? (mode.kind === 'create' ? (mode.registration ?? '') : ''),
     category: editing?.category ?? '',
     owner: editing?.owner_name ?? '',
     chassis: editing?.chassis_number ?? '',
     engine: editing?.engine_number ?? '',
     phone: editing?.contact_phone ?? '',
+    vehicleClass: editing?.vehicle_class ?? '',
+    fuelType: editing?.fuel_type ?? '',
+    registrationDate: editing?.registration_date ?? '',
+    registeringAuthority: editing?.registering_authority ?? '',
+    emissionNorm: editing?.emission_norm ?? '',
+    hypothecated: editing?.hypothecated == null ? '' : editing.hypothecated ? 'yes' : 'no',
+    vehicleStatus: editing?.vehicle_status ?? '',
     assignedTo: editing ? String(editing.assigned_to?.id ?? '') : meId ? String(meId) : '',
     active: editing?.is_active ?? true,
   }
@@ -77,6 +92,13 @@ export function VehicleFormDialog({
         if (v.chassis.trim()) body.chassis_number = v.chassis.trim()
         if (v.engine.trim()) body.engine_number = v.engine.trim()
         if (v.phone.trim()) body.contact_phone = v.phone.trim()
+        if (v.vehicleClass.trim()) body.vehicle_class = v.vehicleClass.trim()
+        if (v.fuelType.trim()) body.fuel_type = v.fuelType.trim()
+        if (v.registrationDate) body.registration_date = v.registrationDate
+        if (v.registeringAuthority.trim()) body.registering_authority = v.registeringAuthority.trim()
+        if (v.emissionNorm.trim()) body.emission_norm = v.emissionNorm.trim()
+        if (v.hypothecated) body.hypothecated = v.hypothecated === 'yes'
+        if (v.vehicleStatus.trim()) body.vehicle_status = v.vehicleStatus.trim()
         if (isAdmin && v.assignedTo) body.assigned_to = Number(v.assignedTo)
         return api.post('/api/v1/vehicles', { body })
       }
@@ -86,6 +108,13 @@ export function VehicleFormDialog({
       if (v.category && v.category !== was.category) body.category = v.category
       if (v.owner.trim() !== (was.owner_name ?? '')) body.owner_name = blankToNull(v.owner)
       if (v.phone.trim() !== (was.contact_phone ?? '')) body.contact_phone = blankToNull(v.phone)
+      if (v.vehicleClass.trim() !== (was.vehicle_class ?? '')) body.vehicle_class = blankToNull(v.vehicleClass)
+      if (v.fuelType.trim() !== (was.fuel_type ?? '')) body.fuel_type = blankToNull(v.fuelType)
+      if (v.registrationDate !== (was.registration_date ?? '')) body.registration_date = v.registrationDate || null
+      if (v.registeringAuthority.trim() !== (was.registering_authority ?? '')) body.registering_authority = blankToNull(v.registeringAuthority)
+      if (v.emissionNorm.trim() !== (was.emission_norm ?? '')) body.emission_norm = blankToNull(v.emissionNorm)
+      if (v.hypothecated !== initial.hypothecated) body.hypothecated = hypothecatedValue(v.hypothecated)
+      if (v.vehicleStatus.trim() !== (was.vehicle_status ?? '')) body.vehicle_status = blankToNull(v.vehicleStatus)
       if (mode.canEditNumbers) {
         if (v.chassis.trim() && v.chassis.trim() !== (was.chassis_number ?? '')) body.chassis_number = v.chassis.trim()
         if (v.engine.trim() && v.engine.trim() !== (was.engine_number ?? '')) body.engine_number = v.engine.trim()
@@ -152,6 +181,33 @@ export function VehicleFormDialog({
           error={errors.contact_phone}
         >
           {(p) => <input {...p} type="tel" inputMode="tel" autoComplete="off" value={v.phone} onChange={(e) => set('phone', e.target.value)} />}
+        </Field>
+        <Field label="Vehicle class (optional)" error={errors.vehicle_class}>
+          {(p) => <input {...p} value={v.vehicleClass} maxLength={100} autoComplete="off" onChange={(e) => set('vehicleClass', e.target.value)} />}
+        </Field>
+        <Field label="Fuel type (optional)" error={errors.fuel_type}>
+          {(p) => <input {...p} value={v.fuelType} maxLength={50} autoComplete="off" onChange={(e) => set('fuelType', e.target.value)} />}
+        </Field>
+        <Field label="Registration date (optional)" error={errors.registration_date}>
+          {(p) => <input {...p} type="date" value={v.registrationDate} onChange={(e) => set('registrationDate', e.target.value)} />}
+        </Field>
+        <Field label="Registering authority (optional)" error={errors.registering_authority}>
+          {(p) => <input {...p} value={v.registeringAuthority} maxLength={150} autoComplete="off" onChange={(e) => set('registeringAuthority', e.target.value)} />}
+        </Field>
+        <Field label="Emission norm (optional)" error={errors.emission_norm}>
+          {(p) => <input {...p} value={v.emissionNorm} maxLength={50} autoComplete="off" onChange={(e) => set('emissionNorm', e.target.value)} />}
+        </Field>
+        <Field label="Hypothecated (optional)" error={errors.hypothecated}>
+          {(p) => (
+            <select {...p} value={v.hypothecated} onChange={(e) => set('hypothecated', e.target.value as '' | 'yes' | 'no')}>
+              <option value="">Not known</option>
+              <option value="yes">Yes</option>
+              <option value="no">No</option>
+            </select>
+          )}
+        </Field>
+        <Field label="Vehicle status (optional)" error={errors.vehicle_status}>
+          {(p) => <input {...p} value={v.vehicleStatus} maxLength={50} autoComplete="off" onChange={(e) => set('vehicleStatus', e.target.value)} />}
         </Field>
         {canNumbers && (
           <>

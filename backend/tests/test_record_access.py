@@ -296,8 +296,6 @@ def test_other_employees_vehicle_is_404_everywhere(e2, world):
         == 404
     )
     assert c.get(f"{API}/vehicles/{v1}/expiries/insurance/history").status_code == 404
-    assert c.get(f"{API}/vehicles/{v1}/lookups").status_code == 404
-    assert c.post(f"{API}/vehicles/{v1}/lookups").status_code == 404
     for params in (
         {"customer_id": world["c1"]["id"]},
         {"search": "GA07PR1001"},

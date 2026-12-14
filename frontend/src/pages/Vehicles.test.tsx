@@ -214,7 +214,6 @@ describe('add a vehicle from the customer page', () => {
       'POST /api/v1/vehicles': jsonResponse(201, created),
       'GET /api/v1/vehicles/9': created,
       'GET /api/v1/reminders': page([]),
-      'GET /api/v1/vehicles/9/lookups': { items: [] },
     })
     renderApp('/customers/7?tab=vehicles')
     expect((await screen.findByRole('link', { name: 'KA01AB1234' })).getAttribute('href')).toBe('/vehicles/5')

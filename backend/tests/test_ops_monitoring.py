@@ -21,7 +21,7 @@ from app.workers.worker import Worker
 
 READY = "/api/v1/health/ready"
 OVERVIEW = "/api/v1/tasks/overview"
-TASK = "vehicle_expiry_lookup"
+TASK = "report_export"
 
 
 def ago(minutes: float):
@@ -50,7 +50,7 @@ def add_task(db, status="queued", *, due_minutes=0.0, finished_minutes=None, **k
     row = BackgroundTask(
         task_type=kw.pop("task_type", TASK),
         idempotency_key=f"ops-test:{next(_keys)}",
-        payload=kw.pop("payload", {"lookup_id": 1}),
+        payload=kw.pop("payload", {"export_id": 1}),
         status=status,
         attempts=1,
         max_attempts=3,
@@ -290,24 +290,22 @@ def test_queue_counts_by_type(client, db_session, ran_today):
     queue = {q["task_type"]: q for q in body["queue"]}
     assert set(queue) == {
         "document_ocr",
-        "vehicle_expiry_lookup",
-        "vehicle_mobile_lookup",
         "report_export",
         "document_read_ocr",
     }
-    lookup = queue["vehicle_expiry_lookup"]
-    assert {k: v for k, v in lookup.items() if k != "oldest_due_seconds"} == {
-        "task_type": "vehicle_expiry_lookup",
+    exports = queue["report_export"]
+    assert {k: v for k, v in exports.items() if k != "oldest_due_seconds"} == {
+        "task_type": "report_export",
         "queued": 3,
         "due": 2,
         "running": 1,
         "failed_last_day": 1,
         "succeeded_last_day": 1,
     }
-    assert 170 <= lookup["oldest_due_seconds"] <= 190
+    assert 170 <= exports["oldest_due_seconds"] <= 190
     assert queue["document_ocr"]["succeeded_last_day"] == 1
-    assert queue["vehicle_mobile_lookup"] == {
-        "task_type": "vehicle_mobile_lookup",
+    assert queue["document_read_ocr"] == {
+        "task_type": "document_read_ocr",
         "queued": 0,
         "due": 0,
         "running": 0,
@@ -454,8 +452,8 @@ def test_a_running_worker_reports_and_says_when_it_stops(factory, quick_task):
     from app.services import task_queue
 
     with factory() as db:
-        task_queue.enqueue(db, TASK, "ops:hb:1", {"lookup_id": 1})
-        task_queue.enqueue(db, TASK, "ops:hb:2", {"lookup_id": 2})
+        task_queue.enqueue(db, TASK, "ops:hb:1", {"export_id": 1})
+        task_queue.enqueue(db, TASK, "ops:hb:2", {"export_id": 2})
         db.commit()
     worker = Worker(
         factory, worker_id="hb-test:1", poll_interval=0.01, heartbeat_interval=0.05

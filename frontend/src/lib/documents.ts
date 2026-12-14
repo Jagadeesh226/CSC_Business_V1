@@ -71,6 +71,7 @@ const REVIEW_KIND: Record<string, string> = {
   ocr_check: 'OCR check',
   ocr_failed: 'OCR failed',
   manual: 'Manual check',
+  vehicle_reading: 'Vehicle reading',
 }
 export function reviewKindLabel(kind: string): string {
   return REVIEW_KIND[kind] ?? kind

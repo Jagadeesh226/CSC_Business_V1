@@ -145,8 +145,6 @@ export function makeVehicle(over: Record<string, unknown> = {}) {
     assigned_to: { id: 2, name: 'Ravi Employee' },
     contact_phone: null,
     contact_phone_source: null,
-    challan_status: 'unknown',
-    challan_checked_at: null,
     is_active: true,
     created_at: '2026-11-01T00:00:00Z',
     updated_at: '2026-11-01T00:00:00Z',
@@ -172,22 +170,6 @@ export function makeReminder(over: Record<string, unknown> = {}) {
   }
 }
 
-export function makeLookup(over: Record<string, unknown> = {}) {
-  return {
-    id: 91,
-    vehicle_id: 5,
-    status: 'queued',
-    provider: 'fake',
-    requested_by: { id: 2, name: 'Ravi Employee' },
-    created_at: '2026-11-29T05:00:00Z',
-    finished_at: null,
-    failure_reason: null,
-    result: null,
-    captcha_expires_at: null,
-    ...over,
-  }
-}
-
 export function makeNotification(over: Record<string, unknown> = {}) {
   return {
     id: 301,
@@ -195,7 +177,6 @@ export function makeNotification(over: Record<string, unknown> = {}) {
     reminder_id: null,
     job_id: 12,
     document_id: null,
-    vehicle_lookup_id: null,
     report_export_id: null,
     task_type: null,
     occurrences: 1,

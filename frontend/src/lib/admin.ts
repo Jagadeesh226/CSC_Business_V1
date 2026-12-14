@@ -29,8 +29,7 @@ export const OCR_KEY_PATTERN = /^[a-z][a-z0-9_]{0,49}$/
 
 export const TASK_TYPES: [TaskType, string][] = [
   ['document_ocr', 'Reading a document (OCR)'],
-  ['vehicle_expiry_lookup', 'Vehicle expiry lookup'],
-  ['vehicle_mobile_lookup', 'Vehicle mobile number lookup'],
+  ['document_read_ocr', 'Reading a document for the checklist (OCR)'],
   ['report_export', 'Report export'],
 ]
 export const taskTypeLabel = (t: string) => TASK_TYPES.find(([v]) => v === t)?.[1] ?? t

@@ -1,9 +1,12 @@
+from sqlalchemy import exists, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.models import (
     CatalogueImage,
+    Document,
     DocumentType,
+    DocumentVersion,
     Service,
     ServiceCategory,
     ServiceDocumentRequirement,
@@ -311,6 +314,26 @@ def create_document_type(
     return DocumentTypeRead.model_validate(doc_type)
 
 
+SCREENSHOT_ROLE = "vehicle_status_screenshot"
+IMAGE_TYPES = ("image/png", "image/jpeg")
+
+
+def _has_non_images(db: Session, type_id: int) -> bool:
+    """Any version of any document of this type (archived ones too) that is
+    not a PNG or JPEG image."""
+    return bool(
+        db.scalar(
+            select(
+                exists().where(
+                    Document.document_type_id == type_id,
+                    DocumentVersion.document_id == Document.id,
+                    DocumentVersion.content_type.not_in(IMAGE_TYPES),
+                )
+            )
+        )
+    )
+
+
 def update_document_type(
     db: Session, type_id: int, data: DocumentTypeUpdate, actor: User
 ) -> DocumentTypeRead:
@@ -329,6 +352,17 @@ def update_document_type(
         )
     except ValueError as exc:
         raise BusinessRuleError(str(exc)) from None
+    if (
+        role == SCREENSHOT_ROLE
+        and doc_type.vehicle_role != SCREENSHOT_ROLE
+        and _has_non_images(db, doc_type.id)
+    ):
+        # Its files would be read as phone screenshots (review N-5).
+        raise BusinessRuleError(
+            "This document type already holds files that are not PNG or JPEG "
+            "images, so it cannot be the vehicle status screenshot type. "
+            "Create a new document type for screenshots."
+        )
     old_needs_verification = doc_type.needs_verification
     changed = _apply(doc_type, changes)
     if changed:

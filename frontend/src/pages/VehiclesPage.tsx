@@ -12,6 +12,7 @@ import { Field } from '../components/Field'
 import { Pagination } from '../components/Pagination'
 import { Empty, ErrorNotice, Loading } from '../components/Status'
 import { Tabs } from '../components/Tabs'
+import { RtoServicePanels } from '../components/RtoServicePanels'
 import { VehicleFormDialog } from '../components/VehicleFormDialog'
 import { WhatsAppLink } from '../components/WhatsAppLink'
 
@@ -34,6 +35,7 @@ export function VehiclesPage() {
           Add vehicle
         </button>
       </div>
+      <RtoServicePanels />
       <p>
         <Link to="/reminders">Reminders to send</Link>
       </p>

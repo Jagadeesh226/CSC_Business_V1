@@ -178,9 +178,15 @@ def test_document_type_create(client, employee_client, aadhaar):
         "sensitive": True,
     }
     assert aadhaar["ocr_fields"][0]["sensitive"] is False
-    assert [t["id"] for t in employee_client.get(f"{API}/document-types").json()] == [
-        aadhaar["id"]
-    ]
+    listed = employee_client.get(f"{API}/document-types").json()
+    # Besides the one made here, at most the type the migration adds (client
+    # Phase 5: the vehicle status screenshot; tests that empty the catalogue
+    # remove it).
+    assert [t["code"] for t in listed if t["id"] != aadhaar["id"]] in (
+        [],
+        ["VEHICLE_STATUS_SCREENSHOT"],
+    )
+    assert aadhaar["id"] in [t["id"] for t in listed]
 
 
 @pytest.mark.parametrize(
