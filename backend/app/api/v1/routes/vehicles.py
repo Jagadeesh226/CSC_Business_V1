@@ -71,12 +71,22 @@ def list_vehicles(
     status_code=status.HTTP_201_CREATED,
     responses={
         **WRITE,
-        404: {"model": ErrorResponse, "description": "Customer not found"},
+        404: {
+            "model": ErrorResponse,
+            "description": "Customer not found, or document_read_id not found "
+            "(or not yours)",
+        },
     },
 )
 def create_vehicle(
     payload: VehicleCreate, user: CurrentUser, db: DbSession
 ) -> VehicleRead:
+    """``document_read_id``: a vehicle document read with POST
+    /document-reads; it becomes the customer's document, linked to the
+    vehicle. 409 when the read was already used for something else (the
+    same request sent again returns the vehicle it made); 422 when it is
+    not a vehicle document's read. ``expiries`` are recorded with the
+    vehicle (source 'document' when the date is the one read)."""
     return vehicle_service.create_vehicle(db, payload, user)
 
 

@@ -134,6 +134,81 @@ SCREENSHOT_FIELDS = (
 )
 RC = IntakeKind.REGISTRATION_CERTIFICATE.value
 SCREENSHOT = IntakeKind.VEHICLE_STATUS_SCREENSHOT.value
+# Readings that only propose (nothing applied without a person), with the
+# fields each offers.
+PROPOSAL_FIELDS: dict[str, tuple[str, ...]] = {
+    SCREENSHOT: SCREENSHOT_FIELDS,
+    IntakeKind.INSURANCE.value: ("registration_number", "insurance_valid_until"),
+    IntakeKind.PUC.value: ("registration_number", "pucc_valid_until"),
+    IntakeKind.PERMIT.value: (
+        "registration_number",
+        "permit_valid_until",
+        "national_permit_valid_until",
+    ),
+    IntakeKind.FITNESS.value: ("registration_number", "fitness_valid_until"),
+    IntakeKind.TAX_RECEIPT.value: ("registration_number", "tax_valid_until"),
+}
+# Catalogue type codes (canonical) -> reading kind, for types without a
+# vehicle role.
+CODE_KINDS = {
+    "INSURANCE_POLICY": IntakeKind.INSURANCE.value,
+    "PUC": IntakeKind.PUC.value,
+    "PERMIT": IntakeKind.PERMIT.value,
+    "FITNESS": IntakeKind.FITNESS.value,
+    "TAX": IntakeKind.TAX_RECEIPT.value,
+}
+# What the document's reader is asked for besides the type's own fields,
+# and where the validity date is found: the readers give these documents'
+# date as "valid_until" (a permit's as its own keys).
+EXTRA_SPECS: dict[str, tuple[tuple[str, str], ...]] = {
+    kind: (("registration_number", "Registration number"),)
+    + (
+        (
+            ("permit_valid_until", "Permit valid until"),
+            ("national_permit_valid_until", "National permit valid until"),
+        )
+        if kind == IntakeKind.PERMIT.value
+        else (("valid_until", "Valid until"),)
+    )
+    for kind in CODE_KINDS.values()
+}
+
+
+def noun(kind: str) -> str:
+    return "screenshot" if kind == SCREENSHOT else "document"
+
+
+def kind_for_type(doc_type) -> str | None:
+    """The vehicle reading a document of this type gets: its vehicle role,
+    else the kind its code means (insurance, PUC, ...), else none."""
+    if doc_type is None:
+        return None
+    if doc_type.vehicle_role:
+        return doc_type.vehicle_role
+    from app.services.integration.ocr_fields import canonical_type
+
+    return CODE_KINDS.get(canonical_type(doc_type.code) or "")
+
+
+def extra_specs(kind: str | None) -> tuple[tuple[str, str], ...]:
+    return EXTRA_SPECS.get(kind or "", ())
+
+
+def _proposal_values(kind: str, values: dict, confidences: dict):
+    """The reading under the reading's own keys: a document's
+    "valid_until" is its kind's validity date."""
+    values, confidences = dict(values), dict(confidences)
+    for field in PROPOSAL_FIELDS[kind]:
+        if (
+            field in EXPIRY_FIELDS
+            and not values.get(field)
+            and values.get("valid_until")
+        ):
+            values[field] = values["valid_until"]
+            confidences[field] = confidences.get("valid_until")
+    return values, confidences
+
+
 CATEGORY_WORDS = (
     (VehicleCategory.TWO_WHEELER, ("CYCLE", "SCOOTER", "MOPED", "2W", "TWO WHEELER")),
     (
@@ -436,9 +511,9 @@ def process(
     )
     if existing is not None:
         return existing
-    if kind == SCREENSHOT:
+    if kind in PROPOSAL_FIELDS:
         return _process_screenshot(
-            db, document, version, values, confidences, uploaded_by
+            db, document, version, values, confidences, uploaded_by, kind
         )
     clean, checks = assess(values, confidences)
     proposal = {
@@ -532,12 +607,14 @@ def _screenshot_vehicle(
     return db.scalar(stmt)
 
 
-def _offered(vehicle: Vehicle, clean: dict[str, str]) -> list[str]:
+def _offered(
+    vehicle: Vehicle, clean: dict[str, str], fields: tuple[str, ...]
+) -> list[str]:
     """Fields whose reading differs from the vehicle (empty ones too), in
     the order shown."""
     return [
         field
-        for field in SCREENSHOT_FIELDS
+        for field in fields
         if field != "registration_number"
         and field in clean
         and not _same(field, _current(vehicle, field), clean[field])
@@ -559,7 +636,9 @@ def _match(intake: VehicleIntake, vehicle: Vehicle, stored: dict) -> None:
             and _same(c["key"], _current(vehicle, c["key"]), read[c["key"]])
         )
     ]
-    intake.pending_changes = _offered(vehicle, stored["clean"])
+    intake.pending_changes = _offered(
+        vehicle, stored["clean"], PROPOSAL_FIELDS[intake.kind]
+    )
     intake.status = (
         IntakeStatus.NEEDS_CHECK
         if intake.pending_changes or intake.check_fields
@@ -574,22 +653,22 @@ def _process_screenshot(
     values: dict,
     confidences: dict,
     uploaded_by: int | None,
+    kind: str = SCREENSHOT,
 ) -> VehicleIntake:
     """Propose only: nothing is applied without a person. The owner name is
-    not among the fields, so it is never read into the proposal."""
-    clean, checks = assess(values, confidences, SCREENSHOT_FIELDS)
+    not among the fields, so it is never read into the proposal. Other
+    vehicle documents (``kind``) propose their validity date the same way."""
+    fields = PROPOSAL_FIELDS[kind]
+    values, confidences = _proposal_values(kind, values, confidences)
+    clean, checks = assess(values, confidences, fields)
     proposal = {
-        "read": {
-            k: " ".join(str(values[k]).split())
-            for k in SCREENSHOT_FIELDS
-            if values.get(k)
-        },
+        "read": {k: " ".join(str(values[k]).split()) for k in fields if values.get(k)},
         "clean": clean,
     }
     intake = VehicleIntake(
         document_id=document.id,
         document_version=version,
-        kind=SCREENSHOT,
+        kind=kind,
         check_fields=checks,
         pending_changes=[],
         proposal_sealed=seal(
@@ -602,7 +681,7 @@ def _process_screenshot(
         # The number waits for a person; what was read confidently is
         # offered meanwhile (compared with the vehicle once it is known).
         intake.pending_changes = [
-            f for f in SCREENSHOT_FIELDS if f in clean and f != "registration_number"
+            f for f in fields if f in clean and f != "registration_number"
         ]
     else:
         vehicle = _screenshot_vehicle(db, document, registration)
@@ -617,12 +696,15 @@ def _process_screenshot(
             document,
             version,
             uploaded_by,
-            _mismatch(db, document, registration),
+            _mismatch(db, document, registration, kind),
+            noun=noun(kind).capitalize(),
         )
     return intake
 
 
-def _mismatch(db: Session, document: Document, registration: str | None) -> str:
+def _mismatch(
+    db: Session, document: Document, registration: str | None, kind: str = SCREENSHOT
+) -> str:
     """Why nothing can be applied (review S-1): no vehicle with this number
     yet (it may still come, e.g. from its RC), or the number belongs to a
     different vehicle than the one for this work. Nothing about another
@@ -635,14 +717,15 @@ def _mismatch(db: Session, document: Document, registration: str | None) -> str:
             .exists()
         )
     )
+    what = noun(kind)
     if taken or _job_vehicle_ids(db, document):
         return (
-            f"The vehicle number on this screenshot ({shown}) belongs to a "
+            f"The vehicle number on this {what} ({shown}) belongs to a "
             "different vehicle, not this customer's vehicle for this work. "
-            "Nothing was applied; upload the screenshot of the right vehicle."
+            f"Nothing was applied; upload the {what} of the right vehicle."
         )
     return (
-        f"No vehicle with the number on this screenshot ({shown}) has been "
+        f"No vehicle with the number on this {what} ({shown}) has been "
         "added for this customer yet. Nothing was applied. Add the vehicle "
         "(for example by uploading its RC); this reading is matched to it "
         "when it is next opened."
@@ -667,7 +750,7 @@ def _rematch(
     read later) is matched to it (review S-1). The number must still be the
     vehicle's number: nothing is overridden. The caller holds the lock on
     the reading and commits."""
-    if intake.kind != SCREENSHOT or intake.status != IntakeStatus.MISMATCH:
+    if intake.kind not in PROPOSAL_FIELDS or intake.status != IntakeStatus.MISMATCH:
         return None
     stored = _proposal(intake)
     registration = stored["clean"].get("registration_number")
@@ -729,7 +812,7 @@ def _read(
     stored = _proposal(intake)
     proposal = stored["read"]
     # A screenshot proposes its cleaned values (dates as YYYY-MM-DD).
-    proposed = stored["clean"] if intake.kind == SCREENSHOT else proposal
+    proposed = stored["clean"] if intake.kind in PROPOSAL_FIELDS else proposal
     # Another customer's vehicle (a conflict), or one the viewer may not
     # see, is never described to them.
     visible = vehicle if _sees_vehicle(db, vehicle, viewer) else None
@@ -744,6 +827,7 @@ def _read(
             db.get(Document, intake.document_id),
             stored["clean"].get("registration_number")
             or proposal.get("registration_number"),
+            intake.kind,
         )
         if intake.status == IntakeStatus.MISMATCH
         else None,
@@ -786,7 +870,7 @@ def get_intake(
     document = document_service.get_accessible(db, document_id, viewer)
     intake = _latest(db, document)
     if (
-        intake.kind == SCREENSHOT
+        intake.kind in PROPOSAL_FIELDS
         and intake.status == IntakeStatus.MISMATCH
         and document.archived_at is None
         and document.status != "rejected"
@@ -848,7 +932,7 @@ def resolve(
         raise BusinessRuleError("The document was rejected.")
     intake = _latest(db, document, lock=True)
     document_service.ensure_version(document, data.document_version)
-    if intake.kind == SCREENSHOT:
+    if intake.kind in PROPOSAL_FIELDS:
         if _rematch(db, document, intake, actor.id) is not None:
             # Matched only now: the person has not seen what it offers.
             db.commit()
@@ -1006,7 +1090,7 @@ def _resolve_screenshot(
     clean: dict[str, str] = dict(_proposal(intake)["clean"])
     if intake.status == IntakeStatus.MISMATCH:
         raise BusinessRuleError(
-            _mismatch(db, document, clean.get("registration_number"))
+            _mismatch(db, document, clean.get("registration_number"), intake.kind)
         )
     if intake.status != IntakeStatus.NEEDS_CHECK:
         raise BusinessRuleError("Nothing in this reading waits for a person.")
@@ -1017,7 +1101,9 @@ def _resolve_screenshot(
         "registration_number"
     )
     if not registration:
-        raise BusinessRuleError("Confirm the vehicle number on the screenshot first.")
+        raise BusinessRuleError(
+            f"Confirm the vehicle number on the {noun(intake.kind)} first."
+        )
     # Visibility before the number match (review N-7): the matched vehicle
     # must be one the person may see, and a vehicle they may not see is
     # never told apart from no vehicle at all.
@@ -1031,7 +1117,7 @@ def _resolve_screenshot(
         or not _sees_vehicle(db, vehicle, actor)
         or (intake.vehicle_id is not None and vehicle.id != intake.vehicle_id)
     ):
-        raise BusinessRuleError(_mismatch(db, document, registration))
+        raise BusinessRuleError(_mismatch(db, document, registration, intake.kind))
 
     changes: dict[str, str] = {}
     for field in intake.pending_changes:
@@ -1079,9 +1165,62 @@ def _resolve_screenshot(
         document.id,
         actor.id,
         vehicle_id=vehicle.id,
-        kind=SCREENSHOT,
+        kind=intake.kind,
         accepted_changes=data.accept_changes,
         fields=sorted(changed) or None,
     )
     db.commit()
     return _read(db, intake, vehicle, actor, reveal=False)
+
+
+# ---------- a vehicle added from a document read ----------
+
+
+def record_from_form(
+    db: Session,
+    document: Document,
+    kind: str,
+    values: dict,
+    vehicle: Vehicle,
+    actor: User,
+) -> VehicleIntake:
+    """A vehicle document read before the vehicle existed (POST /vehicles
+    with ``document_read_id``): the person filled the form from it, so its
+    reading is recorded as finished (``resolved``) and links the document
+    to the vehicle. Nothing is applied here: the vehicle has exactly what
+    the person sent. The caller commits."""
+    fields = PROPOSAL_FIELDS.get(kind, FIELDS)
+    if kind in PROPOSAL_FIELDS:
+        values, _ = _proposal_values(kind, values, {})
+    proposal = {
+        "read": {k: " ".join(str(values[k]).split()) for k in fields if values.get(k)},
+        "clean": {},
+    }
+    intake = VehicleIntake(
+        document_id=document.id,
+        document_version=document.current_version,
+        kind=kind,
+        vehicle_id=vehicle.id,
+        status=IntakeStatus.RESOLVED.value,
+        check_fields=[],
+        pending_changes=[],
+        proposal_sealed=seal(
+            json.dumps(proposal).encode(),
+            _context(document.id, document.current_version),
+        ),
+        resolved_by=actor.id,
+        resolved_at=db.scalar(select(func.clock_timestamp())),
+    )
+    db.add(intake)
+    db.flush()
+    _audit(
+        db,
+        "vehicle_intake_resolved",
+        "document",
+        document.id,
+        actor.id,
+        vehicle_id=vehicle.id,
+        kind=kind,
+        source="document_read",
+    )
+    return intake

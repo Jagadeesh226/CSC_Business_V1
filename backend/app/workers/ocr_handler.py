@@ -73,10 +73,14 @@ def wants_ocr(db: Session, document: Document) -> bool:
     if not (ocr_provider.configured() and field_specs(db, document)):
         return False
     doc_type = db.get(DocumentType, document.document_type_id)
-    if doc_type.vehicle_role is not None:
-        # Registration certificates and vehicle status screenshots are
-        # always read: the reading fills or proposes the vehicle's details,
-        # checked in the vehicle readings queue.
+    from app.services import vehicle_intake
+
+    if vehicle_intake.kind_for_type(doc_type) is not None:
+        # Registration certificates, vehicle status screenshots and the
+        # vehicle documents with a validity date (insurance, PUC, permit,
+        # fitness, tax receipt) are always read: the reading fills or
+        # proposes the vehicle's details, checked in the vehicle readings
+        # queue.
         return True
     # A document that needs no check (owner decisions, 7 Dec 2026: decided
     # by the frozen values of the jobs using it, see
@@ -94,6 +98,9 @@ def _read_status(db: Session, document: Document) -> str:
     if document_repository.needs_check_for(db, [document.id])[document.id]:
         return "needs_review"
     return "uploaded"
+
+
+read_status = _read_status  # for attaching a document read
 
 
 def _is_current(document: Document | None, version: int) -> bool:
@@ -132,12 +139,23 @@ def run_document_ocr(db: Session, info: TaskInfo) -> dict:
     if stored is None:
         raise PermanentTaskError("The document version no longer exists.")
     specs = field_specs(db, document)
+    doc_type = db.get(DocumentType, document.document_type_id)
+    from app.services import vehicle_intake
+
+    intake_kind = vehicle_intake.kind_for_type(doc_type)
+    # A vehicle document is also read for its number and validity date,
+    # for the vehicle reading (not stored in its OCR result).
+    read_specs = specs + [
+        ocr_provider.FieldSpec(key, label)
+        for key, label in vehicle_intake.extra_specs(intake_kind)
+        if key not in {s.key for s in specs}
+    ]
     data = get_storage().load(stored.storage_key)
     try:
         output = ocr_provider.get_provider().extract(
             data,
             stored.content_type,
-            specs,
+            read_specs,
             # Leave time to save the result within the task's limit.
             timeout_seconds=max(info.timeout_seconds - 10, 5),
             document_type_code=type_code(db, document),
@@ -181,7 +199,6 @@ def run_document_ocr(db: Session, info: TaskInfo) -> dict:
     result.provider_version = output.provider_version
     result.field_specs = _spec_rows(specs)
     result.confidences = confidences
-    doc_type = db.get(DocumentType, document.document_type_id)
     raw_text = output.raw_text
     if doc_type is not None and doc_type.vehicle_role == "vehicle_status_screenshot":
         # The starred owner name is never stored, not even in the raw text
@@ -197,19 +214,27 @@ def run_document_ocr(db: Session, info: TaskInfo) -> dict:
     db.add(result)
     document.status = _read_status(db, document)
 
-    if doc_type is not None and doc_type.vehicle_role and not only_cancelled:
+    if intake_kind is not None and not only_cancelled:
         # Phase 4.1: create or fill the customer's vehicle from this RC; a
-        # vehicle status screenshot only proposes (client Phase 5).
-        from app.services import vehicle_intake
-
+        # vehicle status screenshot (client Phase 5) or another vehicle
+        # document with a validity date only proposes.
+        read_values = {
+            s.key: output.fields[s.key].value
+            for s in read_specs
+            if s.key in output.fields
+        }
+        read_confidences = {
+            s.key: (output.fields[s.key].confidence if s.key in output.fields else None)
+            for s in read_specs
+        }
         vehicle_intake.process(
             db,
             document,
             version,
-            values,
-            confidences,
+            read_values,
+            read_confidences,
             stored.uploaded_by,
-            kind=doc_type.vehicle_role,
+            kind=intake_kind,
         )
 
     missing = sorted(k for k, c in confidences.items() if c is None)

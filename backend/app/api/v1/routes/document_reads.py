@@ -15,8 +15,8 @@ from app.schemas.job import MAX_DB_INT
 from app.services import document_read_service as svc
 from app.services.file_validation import check_upload
 
-# Any signed-in user may read a card for a new customer; only the uploader
-# (or an admin) sees or uses the reading.
+# Any signed-in user may read a document for a new customer or vehicle;
+# only the uploader (or an admin) sees or uses the reading.
 router = APIRouter(
     prefix="/document-reads", tags=["document reads"], responses=AUTH_RESPONSES
 )
@@ -34,12 +34,21 @@ async def upload_document_read(
     user: CurrentUser,
     db: DbSession,
     file: Annotated[UploadFile, File(description="PDF, PNG or JPEG, up to 10 MB")],
-    document_type: Annotated[DocumentReadType, Form()],
+    document_type: Annotated[DocumentReadType, Form()] = DocumentReadType.AUTO,
 ) -> DocumentReadCreated:
-    """Read an Aadhaar or PAN before the customer exists, to fill the
-    new-customer form. Poll GET /document-reads/{id}; pass the id as
-    ``document_read_id`` when creating the customer. Unused reads are
-    deleted after 24 hours."""
+    """Read a document before its customer or vehicle exists, to fill a
+    form. Poll GET /document-reads/{id}.
+
+    Customer form: any document (``auto``, the default, recognises Aadhaar,
+    PAN and driving licence and reads anything else with the generic
+    reader; ``aadhaar``/``pan`` read that card as before). Pass the id as
+    ``document_read_id`` when creating the customer.
+
+    Add-vehicle form: ``vehicle`` recognises an RC, insurance, PUC, permit,
+    fitness certificate, tax receipt or vehicle status screenshot (or name
+    the kind). Pass the id as ``document_read_id`` to POST /vehicles.
+
+    Unused reads are deleted after 24 hours."""
     data = await _read_limited(file)
     checked = await run_in_threadpool(check_upload, data, file.filename)
     return await run_in_threadpool(svc.upload, db, checked, document_type, user)

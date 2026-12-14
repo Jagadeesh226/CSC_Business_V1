@@ -764,7 +764,8 @@ def read_insurance(lines, specs, qr) -> dict[str, Found]:
             found = date_after(lines, _VALID, latest=True)
             out[key] = found if found != NOT_FOUND else latest_date(lines)
         else:
-            out[key] = generic(lines, key, label)
+            # The vehicle's numbers by their own labels and formats.
+            out[key] = _vehicle_common(lines, key, label)
     return out
 
 
@@ -881,6 +882,262 @@ def read_generic(lines, specs, qr) -> dict[str, Found]:
     return out
 
 
+# --- any document: contact details and the person's fields ---------------
+
+# An Indian mobile number: 10 digits starting 6-9, optionally after +91 /
+# 0091 / 91 or a leading 0, digits grouped by single spaces or dashes.
+_MOBILE = re.compile(
+    r"(?<![\dA-Za-z+])(?:(?:\+|00)?91[\s-]?|0)?([6-9](?:[\s-]?\d){9})(?![\s-]?\d)"
+)
+_MOBILE_LABEL = _label_regex(
+    "Mobile No",
+    "Mobile Number",
+    "Mobile",
+    "Mob No",
+    "Mob",
+    "Phone No",
+    "Phone Number",
+    "Phone",
+    "Ph No",
+    "Ph",
+    "Contact No",
+    "Contact Number",
+    "Contact",
+    "Cell",
+    "Tel",
+)
+# Lines whose numbers are never a mobile number: identity, account, policy
+# and vehicle numbers, bank codes.
+_NOT_MOBILE = re.compile(
+    r"(?i)aadh?aa?r|\bVID\b|\bUID\b|enrol|account|\bA/?C\b|IFSC|MICR|CIF|"
+    r"policy|chassis|engine|consumer|\bK\s*No\b|meter|receipt|invoice|"
+    r"\bbill\s*no|\bref|transaction|\bTXN|\bPAN\b|licen[cs]e|\bDL\b|EPIC|"
+    r"passport|ration|card\s*no|serial|\bfax\b|\btoll\s*free|helpline|1947"
+)
+_EMAIL = re.compile(
+    r"(?<![A-Za-z0-9._%+-])[A-Za-z0-9][A-Za-z0-9._%+-]{0,63}@"
+    r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,62}[A-Za-z0-9])?"
+    r"(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,62}[A-Za-z0-9])?)*\.[A-Za-z]{2,24}"
+    r"(?![A-Za-z0-9-])"
+)
+_EMAIL_LABEL = _label_regex("E-mail ID", "Email ID", "E-mail", "Email", "Mail ID")
+# Addresses printed by the issuer (help desks), never the person's.
+_ISSUER_EMAIL = re.compile(r"(?i)@(?:[a-z0-9-]+\.)*(?:gov\.in|nic\.in|uidai)")
+
+
+def _mobile_in(text: str) -> str | None:
+    """The 10 digits of the mobile number in ``text``, if it has one. A
+    landline with an STD code ("080 2345 6789") is not taken for one: the
+    first group of a mobile number has at least 3 digits."""
+    for m in _MOBILE.finditer(text):
+        core = m.group(1)
+        groups = re.split(r"[\s-]", core)
+        if len(groups[0]) < 3 or any(len(g) < 2 for g in groups):
+            continue
+        return re.sub(r"\D", "", core)
+    return None
+
+
+def mobile_number(lines: list[Line]) -> Found:
+    """An Indian mobile number: after a Mobile/Phone label first, else
+    anywhere on a line that is not about another kind of number. A
+    labelled single number keeps the engine's confidence (its format was
+    checked); otherwise it is flagged for checking."""
+    labelled: dict[str, float] = {}
+    loose: dict[str, float] = {}
+    for i, ln in enumerate(lines):
+        m = _MOBILE_LABEL.search(ln.text)
+        if m:
+            number, conf = _mobile_in(ln.text[m.end() :]), ln.confidence
+            if (
+                number is None
+                and i + 1 < len(lines)
+                and not _NOT_MOBILE.search(lines[i + 1].text)
+            ):
+                number, conf = _mobile_in(lines[i + 1].text), lines[i + 1].confidence
+            if number:
+                labelled[number] = max(labelled.get(number, 0), conf)
+                continue
+        if _NOT_MOBILE.search(ln.text):
+            continue
+        number = _mobile_in(ln.text)
+        if number:
+            loose[number] = max(loose.get(number, 0), ln.confidence)
+    if len(labelled) == 1:
+        return formatted(*next(iter(labelled.items())))
+    found = labelled or loose
+    if not found:
+        return NOT_FOUND
+    return uncertain(*max(found.items(), key=lambda kv: kv[1]))
+
+
+def email_address(lines: list[Line]) -> Found:
+    """An e-mail address (lower case). Issuer help-desk addresses (e.g.
+    on Aadhaar cards) are skipped. Labelled and alone: the engine's
+    confidence; otherwise flagged."""
+    labelled: dict[str, float] = {}
+    loose: dict[str, float] = {}
+    for ln in lines:
+        for m in _EMAIL.finditer(ln.text):
+            email = m.group(0).lower()
+            if _ISSUER_EMAIL.search(email):
+                continue
+            target = labelled if _EMAIL_LABEL.search(ln.text) else loose
+            target[email] = max(target.get(email, 0), ln.confidence)
+    if len(labelled) == 1 and not loose:
+        return formatted(*next(iter(labelled.items())))
+    found = labelled or loose
+    if not found:
+        return NOT_FOUND
+    return uncertain(*max(found.items(), key=lambda kv: kv[1]))
+
+
+_GENDER_LABEL = _label_regex("Gender", "Sex")
+
+
+def person_gender(lines: list[Line]) -> Found:
+    """'Gender: F' / 'Sex: M' first, else a printed gender word."""
+    found = after_label(
+        lines,
+        _GENDER_LABEL,
+        accept=lambda s: (
+            normalize_gender(s.split()[0] if s.split() else "") is not None
+        ),
+        lookahead=1,
+    )
+    if found:
+        return uncertain(normalize_gender(found[0].split()[0]), found[1])
+    return gender_in(lines)
+
+
+def person_field(lines: list[Line], key: str) -> Found:
+    """The new-customer form's fields from any document: name after a
+    "Name" label, date of birth after DOB / Date of Birth / Year of Birth,
+    a gender word, the address after "Address"/"Addr", a mobile number and
+    an e-mail address. Nothing is guessed: a value without its label (other
+    than gender, mobile and e-mail, which are recognised by their form) is
+    not found."""
+    if key == "name":
+        return _name_labelled(lines)
+    if key == "date_of_birth":
+        found = date_after(lines, _DOB)
+        if found == NOT_FOUND:
+            year = after_label(
+                lines,
+                _label_regex("Year of Birth", "YOB"),
+                accept=lambda s: re.match(r"^(19|20)\d{2}\b", s) is not None,
+                lookahead=1,
+            )
+            if year:
+                return uncertain(year[0][:4], year[1])
+        return found
+    if key == "gender":
+        return person_gender(lines)
+    if key == "address":
+        address, conf = multi_line_after(lines, _ADDRESS)
+        address = strip_care_of(address)
+        return (address, conf) if address else NOT_FOUND
+    if key == "mobile":
+        return mobile_number(lines)
+    if key == "email":
+        return email_address(lines)
+    return NOT_FOUND
+
+
+# --- more vehicle documents -----------------------------------------------
+
+_PERMIT_VALID = _label_regex(
+    "Permit Valid Upto",
+    "Permit Valid Up to",
+    "Permit Valid Till",
+    "Validity of Permit",
+    "Permit Validity",
+)
+_FITNESS_VALID = _label_regex(
+    "Fitness Valid Upto",
+    "Fitness Valid Up to",
+    "Fitness Valid Till",
+    "Fit Upto",
+    "Certificate Valid Upto",
+    "Certificate Valid Till",
+    "Valid Upto",
+    "Valid Till",
+)
+_TAX_VALID = _label_regex(
+    "Tax Paid Upto",
+    "Tax Paid Up to",
+    "Tax Valid Upto",
+    "Tax Valid Up to",
+    "Tax Upto",
+    "Tax Up to",
+    "Tax Valid Till",
+    "Paid Upto",
+    "Paid Up to",
+)
+
+
+def _valid_until(lines: list[Line], *labels: re.Pattern) -> Found:
+    """The validity date after the first label found, else after a
+    general "Valid Upto"-style label, else the latest date (flagged)."""
+    for label in (*labels, _VALID):
+        found = date_after(lines, label, latest=True)
+        if found != NOT_FOUND:
+            return found
+    return latest_date(lines)
+
+
+def _vehicle_common(lines: list[Line], key: str, label: str) -> Found:
+    if key == "registration_number":
+        return _token_search(lines, v.clean_registration, _REGN)
+    if key == "chassis_number":
+        return identifier_after(lines, _CHASSIS, vin=True)
+    if key == "engine_number":
+        return identifier_after(lines, _ENGINE, vin=False)
+    return generic(lines, key, label)
+
+
+def read_permit(lines, specs, qr) -> dict[str, Found]:
+    """A permit: its validity is the permit's (a national permit's when
+    the document says so)."""
+    national = any(re.search(r"(?i)national\s*permit", ln.text) for ln in lines)
+    out: dict[str, Found] = {}
+    for key, label in specs:
+        if key in ("valid_until", "permit_valid_until"):
+            out[key] = (
+                NOT_FOUND
+                if national and key == "permit_valid_until"
+                else _valid_until(lines, _PERMIT_VALID)
+            )
+        elif key == "national_permit_valid_until":
+            out[key] = _valid_until(lines, _PERMIT_VALID) if national else NOT_FOUND
+        else:
+            out[key] = _vehicle_common(lines, key, label)
+    return out
+
+
+def read_fitness(lines, specs, qr) -> dict[str, Found]:
+    out: dict[str, Found] = {}
+    for key, label in specs:
+        if key in ("valid_until", "fitness_valid_until"):
+            out[key] = _valid_until(lines, _FITNESS_VALID)
+        elif key == "vehicle_class":
+            found = after_label(lines, _CLASS)
+            out[key] = uncertain(found[0], found[1]) if found else NOT_FOUND
+        else:
+            out[key] = _vehicle_common(lines, key, label)
+    return out
+
+
+def read_tax(lines, specs, qr) -> dict[str, Found]:
+    out: dict[str, Found] = {}
+    for key, label in specs:
+        if key in ("valid_until", "tax_valid_until"):
+            out[key] = _valid_until(lines, _TAX_VALID)
+        else:
+            out[key] = _vehicle_common(lines, key, label)
+    return out
+
+
 READERS = {
     "AADHAAR": read_aadhaar,
     "PAN": read_pan,
@@ -890,6 +1147,9 @@ READERS = {
     "PUC": read_puc,
     "ADDRESS_PROOF": read_address_proof,
     "BILL": read_bill,
+    "PERMIT": read_permit,
+    "FITNESS": read_fitness,
+    "TAX": read_tax,
 }
 
 
@@ -938,6 +1198,20 @@ ALIASES = {
     "PUC": ("PUCC", "PUC_CERTIFICATE", "POLLUTION_CERTIFICATE", "POLLUTION"),
     "ADDRESS_PROOF": ("ADDRESS", "PROOF_OF_ADDRESS", "POA", "RESIDENCE_PROOF"),
     "BILL": ("ELECTRICITY_BILL", "UTILITY_BILL", "WATER_BILL", "GAS_BILL"),
+    "PERMIT": (
+        "VEHICLE_PERMIT",
+        "PERMIT_CERTIFICATE",
+        "NATIONAL_PERMIT",
+        "TOURIST_PERMIT",
+        "GOODS_PERMIT",
+    ),
+    "FITNESS": (
+        "FITNESS_CERTIFICATE",
+        "CERTIFICATE_OF_FITNESS",
+        "VEHICLE_FITNESS",
+        "FC",
+    ),
+    "TAX": ("TAX_RECEIPT", "ROAD_TAX", "VEHICLE_TAX", "MV_TAX", "TAX_TOKEN"),
 }
 _CANONICAL = {code: code for code in READERS} | {
     alias: code for code, aliases in ALIASES.items() for alias in aliases

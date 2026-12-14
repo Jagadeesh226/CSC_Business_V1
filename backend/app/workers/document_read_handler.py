@@ -1,5 +1,10 @@
-"""The ``document_read_ocr`` task: read an Aadhaar or PAN uploaded before
-its customer exists (POST /document-reads) and store the result.
+"""The ``document_read_ocr`` task: read a document uploaded before its
+customer or vehicle exists (POST /document-reads) and store the result.
+
+A read that recognises the document (``auto``, ``vehicle``) records the
+kind recognised and, when the catalogue has a type for it, takes that type
+(it stays 'Other document' otherwise). A vehicle status screenshot's
+starred owner name is never stored, not even in the raw text.
 
 Same engine, field readers and time limits as ``document_ocr``. The
 provider is called before any lock is taken; then, holding the read's
@@ -14,7 +19,7 @@ from sqlalchemy.orm import Session
 
 from app.core.storage import get_storage, seal
 from app.models import DocumentRead
-from app.schemas.document_read import DocumentReadStatus
+from app.schemas.document_read import DocumentReadStatus, DocumentReadType
 from app.services import audit_service
 from app.services import document_read_service as service
 from app.services.integration import ocr as ocr_provider
@@ -49,7 +54,7 @@ def run_document_read_ocr(db: Session, info: TaskInfo) -> dict:
             read.content_type,
             specs,
             timeout_seconds=max(info.timeout_seconds - 10, 5),
-            document_type_code=service.CODES[read.document_type],
+            document_type_code=service.provider_code(read),
         )
     except ocr_provider.OcrTemporaryError:
         raise TaskError(TEMPORARY_FAILURE) from None
@@ -72,12 +77,28 @@ def run_document_read_ocr(db: Session, info: TaskInfo) -> dict:
         s.key: (output.fields[s.key].confidence if s.key in output.fields else None)
         for s in specs
     }
+    raw_text = output.raw_text
+    if read.document_type not in service.LEGACY:
+        kind = service.detected_kind(read, output.detected_type)
+        read.detected_type = kind.value
+        doc_type = service.catalogue_type(db, service.KIND_CODES.get(kind))
+        if doc_type is not None:
+            read.document_type_id = doc_type.id
+        if kind == DocumentReadType.VEHICLE_STATUS_SCREENSHOT:
+            from app.services.integration.vehicle_status_reader import (
+                redact_raw_text,
+            )
+
+            raw_text = redact_raw_text(raw_text or "")
+            values.pop("owner_name", None)
+            if "owner_name" in confidences:
+                confidences["owner_name"] = None
     read.status = DocumentReadStatus.DONE.value
     read.provider = output.provider
     read.provider_version = output.provider_version
     read.confidences = confidences
     read.extraction_sealed = seal(
-        json.dumps({"fields": values, "raw_text": output.raw_text}).encode(),
+        json.dumps({"fields": values, "raw_text": raw_text}).encode(),
         service.sealed_context(read_id),
     )
     read.failure_reason = None
@@ -87,7 +108,8 @@ def run_document_read_ocr(db: Session, info: TaskInfo) -> dict:
         action="document_read_ocr_completed",
         entity_type="document_read",
         entity_id=read_id,
-        details={"missing": missing},
+        details={"missing": missing}
+        | ({"detected_type": read.detected_type} if read.detected_type else {}),
     )
     return {"document_read_id": read_id, "fields": len(confidences)}
 

@@ -269,10 +269,12 @@ def vehicle_reading_mismatch(
     version: int,
     uploaded_by: int | None,
     message: str,
+    noun: str = "Screenshot",
 ) -> None:
-    """A vehicle status screenshot whose number matched no vehicle it may
-    change (review S-1): its uploader is told, if they can still open the
-    document. ``message`` says why, without another customer's details."""
+    """A vehicle status screenshot (or another vehicle document, ``noun``)
+    whose number matched no vehicle it may change (review S-1): its
+    uploader is told, if they can still open the document. ``message`` says
+    why, without another customer's details."""
     uploader = _active(db, uploaded_by)
     if uploader is None:
         return
@@ -287,7 +289,7 @@ def vehicle_reading_mismatch(
         "vehicle_reading_mismatch",
         f"vehicle_reading_mismatch:{document.id}:v{version}",
         document_id=document.id,
-        title=f"Screenshot matches no vehicle: {customer.name}",
+        title=f"{noun} matches no vehicle: {customer.name}",
         body=message,
     )
 
