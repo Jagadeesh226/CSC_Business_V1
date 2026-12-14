@@ -28,18 +28,15 @@ class ExpiryType(StrEnum):
     FITNESS = "fitness"
     TAX = "tax"
     PERMIT = "permit"
+    NATIONAL_PERMIT = "national_permit"
 
 
 class ValueSource(StrEnum):
     MANUAL = "manual"  # typed by staff
     DOCUMENT = "document"  # read from a document (OCR, confirmed)
-    LOOKUP = "lookup"  # fetched from an authorised lookup
-
-
-class ChallanStatus(StrEnum):
-    UNKNOWN = "unknown"  # never checked
-    NONE = "none"  # checked: nothing pending
-    PENDING = "pending"  # checked: challans pending
+    # Recorded by the VAHAN lookup, removed on 12 Dec 2026 (owner
+    # decision): only older history rows carry it.
+    LOOKUP = "lookup"
 
 
 def clean_registration(value: str) -> str:
@@ -70,9 +67,33 @@ Identifier = Annotated[
 OwnerName = Annotated[
     str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)
 ]
+VehicleClass = Annotated[
+    str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)
+]
+Authority = Annotated[
+    str, StringConstraints(strip_whitespace=True, min_length=1, max_length=150)
+]
+ShortText = Annotated[
+    str, StringConstraints(strip_whitespace=True, min_length=1, max_length=50)
+]
 
 
-class VehicleCreate(BaseModel):
+class VehicleDetails(BaseModel):
+    """Registration details (all optional; null clears one on update)."""
+
+    vehicle_class: VehicleClass | None = None
+    fuel_type: ShortText | None = None
+    registration_date: date | None = None
+    registering_authority: Authority | None = None
+    emission_norm: ShortText | None = None
+    hypothecated: bool | None = None
+    vehicle_status: ShortText | None = None
+
+
+DETAIL_FIELDS = tuple(VehicleDetails.model_fields)
+
+
+class VehicleCreate(VehicleDetails):
     model_config = ConfigDict(extra="forbid")
 
     customer_id: ResourceId
@@ -87,9 +108,9 @@ class VehicleCreate(BaseModel):
     assigned_to: ResourceId | None = None
 
 
-class VehicleUpdate(BaseModel):
-    """Partial update. Owner name, chassis, engine and contact phone can be
-    cleared with null. Admins only: customer_id (ownership transfer),
+class VehicleUpdate(VehicleDetails):
+    """Partial update. Owner name, chassis, engine, contact phone and the
+    registration details can be cleared with null. Admins only: customer_id (ownership transfer),
     assigned_to and is_active."""
 
     model_config = ConfigDict(extra="forbid")
@@ -151,8 +172,15 @@ class VehicleRead(BaseModel):
     assigned_to: AssigneeRef | None
     contact_phone: str | None
     contact_phone_source: ValueSource | None
-    challan_status: ChallanStatus
-    challan_checked_at: datetime | None
+    # Registration details, read from the RC or a vehicle status
+    # screenshot (applied when a person accepts them); null when not known.
+    vehicle_class: str | None = None
+    fuel_type: str | None = None
+    registration_date: date | None = None
+    registering_authority: str | None = None
+    emission_norm: str | None = None
+    hypothecated: bool | None = None
+    vehicle_status: str | None = None
     is_active: bool
     created_at: datetime
     updated_at: datetime

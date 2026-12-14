@@ -142,6 +142,8 @@ def test_assess_keeps_only_safe_readings():
     assert clean == {
         "registration_number": "GA 07 AB 1234",
         "engine_number": "K12MN1234567",
+        # Client Phase 5: the class is kept too, and gives the category.
+        "vehicle_class": "M-CYCLE",
         "category": "two_wheeler",
     }
     assert checks == [

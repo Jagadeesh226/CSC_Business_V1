@@ -18,7 +18,16 @@ from sqlalchemy.orm import Mapped, mapped_column
 from app.db.base import Base
 
 VEHICLE_CATEGORIES = ("two_wheeler", "private_four_wheeler", "commercial", "other")
-EXPIRY_TYPES = ("insurance", "pucc", "fitness", "tax", "permit")
+EXPIRY_TYPES = (
+    "insurance",
+    "pucc",
+    "fitness",
+    "tax",
+    "permit",
+    "national_permit",
+)
+# "lookup": dates recorded by the VAHAN lookup, removed on 12 Dec 2026
+# (owner decision); kept so their history still reads.
 VALUE_SOURCES = ("manual", "document", "lookup")
 
 
@@ -31,8 +40,10 @@ class Vehicle(Base):
     stored encrypted, with only their last four characters in clear for
     masked display.
 
-    Contact phone, challan status and verification each record where the
-    value came from, so a later lookup can fill them without a redesign.
+    The contact phone records where it came from. Registration details
+    (class, fuel, registration date, authority, emission norm,
+    hypothecation, status) are optional: read from the RC or a vehicle
+    status screenshot and applied when a person accepts them, or typed.
     """
 
     __tablename__ = "vehicles"
@@ -42,10 +53,6 @@ class Vehicle(Base):
             "category IN ('two_wheeler', 'private_four_wheeler', 'commercial', "
             "'other')",
             name="ck_vehicles_category",
-        ),
-        CheckConstraint(
-            "challan_status IN ('unknown', 'none', 'pending')",
-            name="ck_vehicles_challan_status",
         ),
         CheckConstraint(
             "contact_phone_source IS NULL OR contact_phone_source IN "
@@ -71,10 +78,16 @@ class Vehicle(Base):
     # Number for reminders when it is not the customer's own phone.
     contact_phone: Mapped[str | None] = mapped_column(String(30))
     contact_phone_source: Mapped[str | None] = mapped_column(String(20))
-    challan_status: Mapped[str] = mapped_column(
-        String(20), nullable=False, server_default=text("'unknown'")
-    )
-    challan_checked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # As printed (e.g. "MOTOR CAR (LMV)", "PETROL", "BHARAT STAGE VI").
+    vehicle_class: Mapped[str | None] = mapped_column(String(100))
+    fuel_type: Mapped[str | None] = mapped_column(String(50))
+    registration_date: Mapped[date | None] = mapped_column(Date)
+    registering_authority: Mapped[str | None] = mapped_column(String(150))
+    emission_norm: Mapped[str | None] = mapped_column(String(50))
+    # Under a loan (hypothecation); None when not known.
+    hypothecated: Mapped[bool | None] = mapped_column(Boolean)
+    # The registration's status as shown (e.g. "ACTIVE").
+    vehicle_status: Mapped[str | None] = mapped_column(String(50))
     is_active: Mapped[bool] = mapped_column(
         Boolean, nullable=False, server_default=text("true")
     )
@@ -89,14 +102,15 @@ class Vehicle(Base):
 
 class VehicleExpiry(Base):
     """One validity date of a vehicle (insurance, PUCC, fitness, tax,
-    permit). Changing a date adds a new row and marks the old one as no
+    permit, national permit). Changing a date adds a new row and marks the old one as no
     longer current, so the history stays; at most one current row per type.
     A current row with no date means "not applicable / cleared"."""
 
     __tablename__ = "vehicle_expiries"
     __table_args__ = (
         CheckConstraint(
-            "expiry_type IN ('insurance', 'pucc', 'fitness', 'tax', 'permit')",
+            "expiry_type IN ('insurance', 'pucc', 'fitness', 'tax', 'permit', "
+            "'national_permit')",
             name="ck_vehicle_expiries_type",
         ),
         CheckConstraint(

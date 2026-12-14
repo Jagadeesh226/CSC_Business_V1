@@ -2,8 +2,9 @@
 
 Each test is one story driven through the HTTP API from the employee's
 side, with the real background worker: an RC upload that OCR turns into a
-vehicle, a lookup that stops for a CAPTCHA the employee types, the expiry
-reminder with its WhatsApp link, and the Excel export.
+vehicle, a vehicle status screenshot whose dates the employee accepts
+(client Phase 5: it replaced the VAHAN lookup), the expiry reminder with
+its WhatsApp link, and the Excel export.
 """
 
 import io
@@ -14,13 +15,12 @@ from datetime import timedelta
 from urllib.parse import parse_qs, urlparse
 
 import pytest
-from flow_helpers import API, Counter, ok, run_worker
+from flow_helpers import API, Counter, ok, run_worker, screenshot_type
 from openpyxl import load_workbook
 from sqlalchemy import select
 
-from app.models import AuditLog, Job, VehicleLookup, VehicleReminder
+from app.models import AuditLog, Job, VehicleReminder
 from app.repositories.readiness_repository import business_today
-from app.services.integration import vehicle_lookup as provider
 
 PNG = b"\x89PNG\r\n\x1a\n"
 CHASSIS = "ZZ9FAKEVIN0123456"  # not a real manufacturer code
@@ -41,46 +41,35 @@ def rc_scan(registration="GA 07 AB 1234", **overrides) -> bytes:
     return PNG + b"FAKEOCR:" + json.dumps(script).encode()
 
 
-class PortalWithCaptcha(provider.FakeLookupProvider):
-    """Asks for a CAPTCHA, then answers with insurance due in 12 days."""
+STARRED_OWNER = "R**I K***R"  # as vehicle-search apps show it: never used
+SHOT = "VEHICLE_STATUS_SCREENSHOT"
 
-    def start(self, request, today):
-        return provider.CaptchaNeeded("fake", provider._PNG, {"tries": 1})
 
-    def resume(self, request, state, answer, today):
-        if answer != provider.FAKE_CAPTCHA_ANSWER:
-            return provider.CaptchaNeeded("fake", provider._PNG, {"tries": 2})
-        return provider.LookupResult(
-            provider="fake",
-            expiries={
-                "insurance": today + timedelta(days=12),
-                "pucc": today + timedelta(days=200),
-            },
-            challan_status="none",
-            challan_count=0,
+def shown(day) -> str:
+    """A date as the screenshot shows it, e.g. 29-Jul-2028."""
+    return day.strftime("%d-%b-%Y")
+
+
+def status_shot(registration="GA 07 AB 1234", **dates) -> bytes:
+    """A fake vehicle status screenshot: the vehicle number and the given
+    validity dates (``insurance=date``...), read confidently."""
+    fields = {
+        "registration_number": [registration, 0.97],
+        "owner_name": [STARRED_OWNER, 0.9],
+        "fuel_type": ["PETROL", 0.79],
+    }
+    for kind, day in dates.items():
+        fields[f"{kind}_valid_until"] = [shown(day), 0.93]
+    script = {"fields": fields, "raw_text": "VEHICLE DETAILS", "n": next(_unique)}
+    return PNG + b"FAKEOCR:" + json.dumps(script).encode()
+
+
+def resolve(desk, document, **body):
+    return ok(
+        desk.c.post(
+            f"{API}/documents/{document['id']}/vehicle-intake/resolve", json=body
         )
-
-
-@pytest.fixture(autouse=True)
-def lookup_worker(monkeypatch):
-    """The worker's lookup task with the portal above, registered for each
-    test here and removed again afterwards. The registry is saved before
-    the module is imported, because importing it registers the task."""
-    from app.workers import registry
-
-    saved = (dict(registry._REGISTRY), list(registry._MAINTENANCE))
-    from app.workers import lookup_handler
-
-    registry.register(
-        lookup_handler.TASK_TYPE,
-        lookup_handler.run_vehicle_lookup,
-        on_final_failure=lookup_handler.on_lookup_failed,
     )
-    monkeypatch.setitem(provider._PROVIDERS, "fake", PortalWithCaptcha)
-    yield
-    registry._REGISTRY.clear()
-    registry._REGISTRY.update(saved[0])
-    registry._MAINTENANCE[:] = saved[1]
 
 
 @pytest.fixture
@@ -121,6 +110,16 @@ def rto(client):
     post(
         f"/services/{service['id']}/document-requirements",
         {"document_type_id": rc["id"]},
+    )
+    # The screenshot type comes with the system (client Phase 5).
+    shot = screenshot_type(client)
+    assert (shot["vehicle_role"], shot["needs_verification"]) == (
+        "vehicle_status_screenshot",
+        False,
+    )
+    post(
+        f"/services/{service['id']}/document-requirements",
+        {"document_type_id": shot["id"], "is_required": False},
     )
     return service
 
@@ -178,23 +177,42 @@ def test_rc_to_reminder_to_export(
     ok(desk.c.patch(f"{API}/jobs/{job['id']}", json={"vehicle_id": vehicle["id"]}))
     assert desk.job(job["id"])["vehicle"]["registration_number"] == "GA 07 AB 1234"
 
-    # The lookup stops for a CAPTCHA; only the employee can read it.
-    lookup = ok(desk.c.post(f"{API}/vehicles/{vehicle['id']}/lookups"), 202)
-    run_worker(db_session, expect=1)
-    assert desk.queue()["lookups_waiting_for_captcha"] == 1
-    image = desk.c.get(f"{API}/vehicle-lookups/{lookup['id']}/captcha")
-    assert image.content.startswith(PNG)
-    ok(
-        desk.c.post(
-            f"{API}/vehicle-lookups/{lookup['id']}/captcha",
-            json={"answer": provider.FAKE_CAPTCHA_ANSWER},
+    # The vehicle-search screenshot proposes dates; nothing changes until
+    # the employee accepts them.
+    shot = desk.upload(
+        job,
+        SHOT,
+        status_shot(
+            insurance=today + timedelta(days=12), pucc=today + timedelta(days=200)
         ),
-        202,
     )
     run_worker(db_session, expect=1)
-    done = ok(desk.c.get(f"{API}/vehicle-lookups/{lookup['id']}"))
-    assert done["status"] == "completed"
-    assert done["result"]["applied"] == ["insurance", "pucc"]
+    reading = ok(desk.c.get(f"{API}/documents/{shot['id']}/vehicle-intake"))
+    assert (reading["kind"], reading["status"]) == (
+        "vehicle_status_screenshot",
+        "needs_check",
+    )
+    assert reading["vehicle"]["id"] == vehicle["id"]
+    assert [
+        (c["key"], c["current"], c["proposed"]) for c in reading["pending_changes"]
+    ] == [
+        ("insurance_valid_until", None, (today + timedelta(days=12)).isoformat()),
+        ("pucc_valid_until", None, (today + timedelta(days=200)).isoformat()),
+    ]
+    assert [c["key"] for c in reading["check_fields"]] == ["fuel_type"]
+    assert desk.queue()["vehicle_readings_to_check"] == 1
+    assert ok(desk.c.get(f"{API}/vehicles/{vehicle['id']}"))["expiries"] == []
+    resolve(desk, shot, accept_changes=True, values={"fuel_type": "PETROL"})
+    assert desk.queue()["vehicle_readings_to_check"] == 0
+    updated = ok(desk.c.get(f"{API}/vehicles/{vehicle['id']}"))
+    assert updated["fuel_type"] == "PETROL"
+    assert {
+        (e["expiry_type"], e["source"], e["source_document_id"])
+        for e in updated["expiries"]
+    } == {
+        ("insurance", "document", shot["id"]),
+        ("pucc", "document", shot["id"]),
+    }
 
     # The insurance due in 12 days: a reminder and a notification.
     summary = desk.queue()
@@ -237,18 +255,15 @@ def test_rc_to_reminder_to_export(
 
     # The trail: who did what, and nothing sensitive in it.
     trail = json.dumps(db_session.scalars(select(AuditLog.details)).all())
-    for secret in (CHASSIS, ENGINE, "9876543210", provider.FAKE_CAPTCHA_ANSWER):
+    for secret in (CHASSIS, ENGINE, "9876543210", STARRED_OWNER):
         assert secret not in trail
         assert secret not in caplog.text  # nor in the application's logs
-    used = db_session.get(VehicleLookup, lookup["id"])
-    assert used.captcha_answer_sealed is None and used.state_sealed is None
     actions = set(db_session.scalars(select(AuditLog.action)).all())
     assert {
         "vehicle_created",
         "vehicle_intake",
-        "vehicle_lookup_requested",
-        "vehicle_lookup_captcha_answered",
-        "vehicle_lookup_completed",
+        "vehicle_intake_resolved",
+        "vehicle_expiry_set",
         "reminder_completed",
         "vehicles_exported",
     } <= actions
@@ -263,13 +278,10 @@ def test_renewal_retires_the_reminder_and_is_kept(desk, today, db_session):
     desk.upload(job, "RC", rc_scan("KA 01 CD 5678"))
     run_worker(db_session, expect=1)
     vehicle = vehicle_of(desk, customer["id"])
-    lookup = ok(desk.c.post(f"{API}/vehicles/{vehicle['id']}/lookups"), 202)
+    old_policy = today + timedelta(days=12)
+    shot = desk.upload(job, SHOT, status_shot("KA 01 CD 5678", insurance=old_policy))
     run_worker(db_session, expect=1)
-    desk.c.post(
-        f"{API}/vehicle-lookups/{lookup['id']}/captcha",
-        json={"answer": provider.FAKE_CAPTCHA_ANSWER},
-    )
-    run_worker(db_session, expect=1)
+    resolve(desk, shot, accept_fields=["insurance_valid_until"])
     assert ok(desk.c.get(f"{API}/reminders", params={"status": "open"}))["total"] == 1
 
     # The customer renews here; the new policy runs for a year.
@@ -285,25 +297,30 @@ def test_renewal_retires_the_reminder_and_is_kept(desk, today, db_session):
     [old] = db_session.scalars(select(VehicleReminder)).all()
     assert old.status == "superseded"
 
-    # A later lookup still sees the old policy: the renewal is kept.
-    second = ok(desk.c.post(f"{API}/vehicles/{vehicle['id']}/lookups"), 202)
-    run_worker(db_session, expect=1)
-    desk.c.post(
-        f"{API}/vehicle-lookups/{second['id']}/captcha",
-        json={"answer": provider.FAKE_CAPTCHA_ANSWER},
+    # A later screenshot still shows the old policy (the app is behind):
+    # it is only offered, and the employee takes just the new PUCC date.
+    pucc = today + timedelta(days=180)
+    second = desk.upload(
+        job, SHOT, status_shot("KA 01 CD 5678", insurance=old_policy, pucc=pucc)
     )
     run_worker(db_session, expect=1)
-    result = ok(desk.c.get(f"{API}/vehicle-lookups/{second['id']}"))["result"]
-    assert result["not_applied"] == ["insurance"]
-    insurance = next(
-        e
+    offered = ok(desk.c.get(f"{API}/documents/{second['id']}/vehicle-intake"))
+    assert [
+        (c["key"], c["current"], c["proposed"]) for c in offered["pending_changes"]
+    ] == [
+        ("insurance_valid_until", renewed.isoformat(), old_policy.isoformat()),
+        ("pucc_valid_until", None, pucc.isoformat()),
+    ]
+    resolve(desk, second, accept_fields=["pucc_valid_until"])
+    expiries = {
+        e["expiry_type"]: e
         for e in ok(desk.c.get(f"{API}/vehicles/{vehicle['id']}"))["expiries"]
-        if e["expiry_type"] == "insurance"
-    )
-    assert (insurance["valid_until"], insurance["source"]) == (
+    }
+    assert (expiries["insurance"]["valid_until"], expiries["insurance"]["source"]) == (
         renewed.isoformat(),
         "manual",
     )
+    assert expiries["pucc"]["valid_until"] == pucc.isoformat()
 
 
 # ---------- doubtful RC, then a handover ----------
@@ -373,23 +390,18 @@ def test_doubtful_rc_and_handover(
 # ---------- limits ----------
 
 
-def test_who_sees_what(desk, make_user, make_client, rto, db_session):
+def test_who_sees_what(desk, make_user, make_client, rto, db_session, today):
     # A customer with only a landline: the reminder waits, with no link.
     customer = desk.new_customer("Kiran", "080 2345 6789")["customer"]
     job = desk.open_job(customer["id"])
     desk.upload(job, "RC", rc_scan("TN 01 AB 1001"))
     run_worker(db_session, expect=1)
     vehicle = vehicle_of(desk, customer["id"])
-    lookup = ok(desk.c.post(f"{API}/vehicles/{vehicle['id']}/lookups"), 202)
-    run_worker(db_session, expect=1)
-    ok(
-        desk.c.post(
-            f"{API}/vehicle-lookups/{lookup['id']}/captcha",
-            json={"answer": provider.FAKE_CAPTCHA_ANSWER},
-        ),
-        202,
+    shot = desk.upload(
+        job, SHOT, status_shot("TN 01 AB 1001", insurance=today + timedelta(days=12))
     )
     run_worker(db_session, expect=1)
+    resolve(desk, shot, accept_changes=True)
     [reminder] = ok(desk.c.get(f"{API}/reminders"))["items"]
     assert reminder["status"] == "pending"
     assert reminder["whatsapp_link"] is None
@@ -419,8 +431,7 @@ def test_who_sees_what(desk, make_user, make_client, rto, db_session):
     stranger = make_client(make_user("employee"))
     for url in (
         f"{API}/vehicles/{vehicle['id']}",
-        f"{API}/vehicle-lookups/{lookup['id']}",
-        f"{API}/vehicle-lookups/{lookup['id']}/captcha",
+        f"{API}/documents/{shot['id']}/vehicle-intake",
     ):
         assert stranger.get(url).status_code == 404, url
     assert ok(stranger.get(f"{API}/vehicles"))["total"] == 0

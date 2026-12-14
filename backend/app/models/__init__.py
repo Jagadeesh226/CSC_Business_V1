@@ -34,7 +34,6 @@ from app.models.vehicle import (
     VehicleExpiry,
 )
 from app.models.vehicle_intake import VehicleIntake
-from app.models.vehicle_lookup import VehicleLookup
 from app.models.worker_heartbeat import WorkerHeartbeat
 
 __all__ = [
@@ -78,7 +77,6 @@ __all__ = [
     "Vehicle",
     "VehicleExpiry",
     "VehicleIntake",
-    "VehicleLookup",
     "VehicleReminder",
     "WorkerHeartbeat",
 ]

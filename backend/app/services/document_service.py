@@ -424,6 +424,20 @@ def _occupied(db: Session, item: JobChecklistItem) -> bool:
     )
 
 
+SCREENSHOT_IMAGES_ONLY = "A vehicle status screenshot must be a PNG or JPEG image."
+
+
+def _check_file_for_type(
+    db: Session, document_type_id: int | None, file: CheckedFile
+) -> None:
+    """A vehicle status screenshot is a phone screenshot: PNG or JPEG."""
+    if document_type_id is None or file.content_type in ("image/png", "image/jpeg"):
+        return
+    doc_type = db.get(DocumentType, document_type_id)
+    if doc_type is not None and doc_type.vehicle_role == "vehicle_status_screenshot":
+        raise BusinessRuleError(SCREENSHOT_IMAGES_ONLY)
+
+
 def upload(
     db: Session,
     customer_id: int,
@@ -475,6 +489,7 @@ def upload(
             "customer's open jobs."
         )
 
+    _check_file_for_type(db, document_type_id, file)
     if replaced is not None:
         # Owner intent (7 Dec 2026, review S-2): a no-check item that already
         # holds a document can take a new file. Lock the document (after the
@@ -581,6 +596,7 @@ def add_version(
     ensure_can_review(db, document, actor)
     if document.archived_at is not None:
         raise BusinessRuleError("An archived document cannot get new versions.")
+    _check_file_for_type(db, document.document_type_id, file)
     ensure_not_only_cancelled(jobs)
     ensure_no_closed_job(jobs, actor, "replace")
     if len(jobs) >= 2 and not job_service.is_admin(actor):

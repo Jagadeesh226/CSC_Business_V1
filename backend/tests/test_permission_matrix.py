@@ -131,17 +131,12 @@ MATRIX = {
     ("POST", "/api/v1/users/{user_id}/reset-password"): ADMIN,
     ("POST", "/api/v1/users/{user_id}/unlock-login"): ADMIN,
     ("GET", "/api/v1/vehicle-expiries"): STAFF,
-    ("GET", "/api/v1/vehicle-lookups/{lookup_id}"): STAFF,
-    ("GET", "/api/v1/vehicle-lookups/{lookup_id}/captcha"): STAFF,
-    ("POST", "/api/v1/vehicle-lookups/{lookup_id}/captcha"): STAFF,
     ("GET", "/api/v1/vehicles"): STAFF,
     ("POST", "/api/v1/vehicles"): STAFF,
     ("GET", "/api/v1/vehicles/{vehicle_id}"): STAFF,
     ("PATCH", "/api/v1/vehicles/{vehicle_id}"): STAFF,
     ("PUT", "/api/v1/vehicles/{vehicle_id}/expiries/{expiry_type}"): STAFF,
     ("GET", "/api/v1/vehicles/{vehicle_id}/expiries/{expiry_type}/history"): STAFF,
-    ("GET", "/api/v1/vehicles/{vehicle_id}/lookups"): STAFF,
-    ("POST", "/api/v1/vehicles/{vehicle_id}/lookups"): STAFF,
     ("GET", "/api/v1/work-queue"): STAFF,
     ("GET", "/health/live"): PUBLIC,
 }
@@ -287,7 +282,6 @@ def test_the_matrix_matches_the_owners_permission_rules():
         ("POST", "/api/v1/jobs/{job_id}/fees"),  # add fees until paid
         ("POST", "/api/v1/jobs/{job_id}/payments"),
         ("POST", "/api/v1/vehicles"),  # create vehicles
-        ("POST", "/api/v1/vehicles/{vehicle_id}/lookups"),
         ("POST", "/api/v1/reminders/{reminder_id}/done"),
         ("POST", "/api/v1/exports"),
         ("GET", "/api/v1/dues"),  # dues on their own jobs

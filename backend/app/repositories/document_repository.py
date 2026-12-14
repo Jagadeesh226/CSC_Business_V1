@@ -55,6 +55,10 @@ def needs_check_clause() -> ColumnElement[bool]:
             .join(item, item.id == link.checklist_item_id)
             .join(job, job.id == link.job_id)
             .where(link.document_id == Document.id, *conditions)
+            # Explicit: inside ``job_link_needs_check`` the document is two
+            # levels up, beyond automatic correlation (which would add a
+            # second, uncorrelated ``documents`` to the subquery).
+            .correlate(Document)
             .exists()
         )
 
@@ -62,6 +66,7 @@ def needs_check_clause() -> ColumnElement[bool]:
     type_value = (
         select(doc_type.needs_verification)
         .where(doc_type.id == Document.document_type_id)
+        .correlate(Document)
         .scalar_subquery()
     )
     return case(
