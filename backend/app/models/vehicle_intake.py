@@ -28,6 +28,11 @@ class VehicleIntake(Base):
       for a person, everything else was applied.
     - ``conflict``: the registration belongs to another customer's vehicle.
     - ``resolved``: a person finished it.
+    - ``mismatch`` (screenshots): its vehicle number is not the vehicle's;
+      nothing can be applied.
+
+    A vehicle status screenshot (``kind``) never changes the vehicle on its
+    own: every differing value is a pending change for a person.
 
     OCR's reading is kept encrypted (``proposal_sealed``) so the person can
     see what was read; identifier values never go into plain columns.
@@ -40,8 +45,12 @@ class VehicleIntake(Base):
         ),
         CheckConstraint(
             "status IN ('applied', 'no_changes', 'needs_check', 'conflict', "
-            "'resolved')",
+            "'resolved', 'mismatch')",
             name="ck_vehicle_intakes_status",
+        ),
+        CheckConstraint(
+            "kind IN ('registration_certificate', 'vehicle_status_screenshot')",
+            name="ck_vehicle_intakes_kind",
         ),
     )
 
@@ -50,6 +59,13 @@ class VehicleIntake(Base):
         ForeignKey("documents.id"), nullable=False, index=True
     )
     document_version: Mapped[int] = mapped_column(Integer, nullable=False)
+    # The document type's vehicle role when it was read.
+    kind: Mapped[str] = mapped_column(
+        String(40),
+        nullable=False,
+        default="registration_certificate",
+        server_default="registration_certificate",
+    )
     vehicle_id: Mapped[int | None] = mapped_column(
         ForeignKey("vehicles.id"), index=True
     )

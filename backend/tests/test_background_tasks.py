@@ -15,8 +15,9 @@ from app.workers import notifier, registry
 from app.workers.registry import PermanentTaskError, TaskError
 from app.workers.worker import Worker, backoff_seconds
 
-# A task type with no real handler yet, so tests can register a fake one.
-TASK = "vehicle_expiry_lookup"
+# A real task type; tests register a fake handler for it (with their own
+# limits) and put the real one back afterwards.
+TASK = "document_read_ocr"
 API = "/api/v1/tasks"
 
 

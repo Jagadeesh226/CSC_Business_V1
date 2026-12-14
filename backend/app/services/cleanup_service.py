@@ -12,8 +12,7 @@ worker only), rows past their retention period are removed:
 - sign-in sessions that expired or were signed out over
   RETENTION_ENDED_SESSIONS_DAYS ago (30);
 - daily-run markers over 180 days old;
-- failed sign-ins over a day old (they only matter for the lockout window);
-- CAPTCHA images, provider state and answers left on finished lookups.
+- failed sign-ins over a day old (they only matter for the lockout window).
 
 Never touched: audit logs, customers, jobs, documents and their files,
 OCR results, payments, receipts, vehicles and their dates, reminders,
@@ -28,7 +27,7 @@ counts only.
 import logging
 from datetime import timedelta
 
-from sqlalchemy import and_, delete, exists, func, or_, select, text, update
+from sqlalchemy import and_, delete, exists, func, or_, select, text
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
@@ -39,7 +38,6 @@ from app.models import (
     Notification,
     OcrResult,
     UserSession,
-    VehicleLookup,
     VehicleReminder,
 )
 from app.repositories.readiness_repository import business_today
@@ -107,21 +105,6 @@ def _ended_sessions(settings):
     )
 
 
-def _clear_lookup_leftovers(db: Session) -> int:
-    return db.execute(
-        update(VehicleLookup)
-        .where(
-            VehicleLookup.status.in_(("completed", "failed", "expired")),
-            or_(
-                VehicleLookup.captcha_png.is_not(None),
-                VehicleLookup.state_sealed.is_not(None),
-                VehicleLookup.captcha_answer_sealed.is_not(None),
-            ),
-        )
-        .values(captcha_png=None, state_sealed=None, captcha_answer_sealed=None)
-    ).rowcount
-
-
 def _old_daily_runs(db: Session, today) -> int:
     return db.execute(
         delete(DailyRun).where(
@@ -155,7 +138,6 @@ def run_daily(db: Session) -> int:
         "login_failures": login_guard.delete_older_than(
             db, _days_ago(KEEP_LOGIN_FAILURES_DAYS), BATCH
         ),
-        "lookup_leftovers_cleared": _clear_lookup_leftovers(db),
     }
     unfinished = [
         name

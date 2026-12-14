@@ -223,3 +223,46 @@ def setup_catalogue(client):
             {"document_type_id": doc_type["id"]},
         )
     return {"service": service}
+
+
+SCREENSHOT_CODE = "VEHICLE_STATUS_SCREENSHOT"
+SCREENSHOT_FIELDS = [
+    ("registration_number", "Vehicle Number"),
+    ("registering_authority", "Registering Authority"),
+    ("vehicle_class", "Vehicle Class"),
+    ("fuel_type", "Fuel Type"),
+    ("emission_norm", "Emission Norm"),
+    ("hypothecated", "Hypothecated"),
+    ("vehicle_status", "Vehicle Status"),
+    ("registration_date", "Registration Date"),
+    ("fitness_valid_until", "Fitness Valid UpTo"),
+    ("tax_valid_until", "Tax Valid UpTo"),
+    ("insurance_valid_until", "Insurance Valid UpTo"),
+    ("pucc_valid_until", "PUCC Valid UpTo"),
+    ("permit_valid_until", "Permit Valid UpTo"),
+    ("national_permit_valid_until", "National Permit Valid UpTo"),
+]
+
+
+def screenshot_type(client) -> dict:
+    """The vehicle status screenshot type (client Phase 5). The migration
+    adds it; tests that empty the catalogue remove it, so it is made again
+    here, exactly as the migration defines it."""
+    listed = client.get(f"{API}/document-types").json()
+    found = [t for t in listed if t["code"] == SCREENSHOT_CODE]
+    if found:
+        return found[0]
+    response = client.post(
+        f"{API}/document-types",
+        json={
+            "code": SCREENSHOT_CODE,
+            "name": "Vehicle status screenshot",
+            "vehicle_role": "vehicle_status_screenshot",
+            "needs_verification": False,
+            "ocr_fields": [
+                {"key": k, "label": label} for k, label in SCREENSHOT_FIELDS
+            ],
+        },
+    )
+    assert response.status_code == 201, response.text
+    return response.json()

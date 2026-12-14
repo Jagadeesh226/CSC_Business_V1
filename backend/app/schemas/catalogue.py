@@ -210,6 +210,15 @@ class VehicleRole(StrEnum):
     # it uses (by OCR key): registration_number (required), chassis_number,
     # engine_number, owner_name, vehicle_class.
     REGISTRATION_CERTIFICATE = "registration_certificate"
+    # Client Phase 5: a phone screenshot of a vehicle-search app. Its reading
+    # proposes details and validity dates for the vehicle with the same
+    # number; nothing is applied until a person accepts it. Keys:
+    # registration_number (required), registering_authority, vehicle_class,
+    # fuel_type, emission_norm, hypothecated, vehicle_status,
+    # registration_date, fitness_valid_until, tax_valid_until,
+    # insurance_valid_until, pucc_valid_until, permit_valid_until,
+    # national_permit_valid_until. PNG or JPEG only.
+    VEHICLE_STATUS_SCREENSHOT = "vehicle_status_screenshot"
 
 
 RC_REQUIRED_KEY = "registration_number"
@@ -219,8 +228,8 @@ def check_vehicle_role(role: "VehicleRole | None", fields: list) -> None:
     keys = {f["key"] if isinstance(f, dict) else f.key for f in fields or []}
     if role is not None and RC_REQUIRED_KEY not in keys:
         raise ValueError(
-            "A registration certificate type needs an OCR field with key "
-            f"'{RC_REQUIRED_KEY}'."
+            "A registration certificate or vehicle status screenshot type "
+            f"needs an OCR field with key '{RC_REQUIRED_KEY}'."
         )
 
 
@@ -234,7 +243,11 @@ def check_needs_verification(
 ) -> None:
     """Owner rule (7 Dec 2026, review S-1): only a type OCR never reads (no
     OCR fields, no vehicle role) may skip checking, so no reading is ever
-    left without a person to look at it."""
+    left without a person to look at it. A vehicle status screenshot may
+    skip it (owner decision, 12 Dec 2026): its reading is checked in the
+    vehicle reading, where a person accepts each value."""
+    if role == VehicleRole.VEHICLE_STATUS_SCREENSHOT:
+        return
     if not needs_verification and (role is not None or fields):
         raise ValueError(SKIP_CHECK_NEEDS_NO_OCR)
 

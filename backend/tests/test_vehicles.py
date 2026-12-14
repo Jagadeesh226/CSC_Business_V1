@@ -97,10 +97,12 @@ def test_create_vehicle(client, admin_user, customer, db_session):
     assert (body["chassis_number"], body["engine_number"]) == (CHASSIS, ENGINE)
     assert body["identifiers_masked"] is False
     assert body["assigned_to"] is None  # an admin left it unassigned
-    assert (body["challan_status"], body["is_active"], body["expiries"]) == (
-        "unknown",
-        True,
-        [],
+    assert (body["is_active"], body["expiries"]) == (True, [])
+    assert "challan_status" not in body  # removed with the VAHAN lookup
+    assert (body["vehicle_class"], body["fuel_type"], body["hypothecated"]) == (
+        None,
+        None,
+        None,
     )
     stored = db_session.get(Vehicle, body["id"])
     assert stored.registration_key == "GA07AB1234"

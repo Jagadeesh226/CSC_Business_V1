@@ -28,6 +28,16 @@ def review_queue(
     page_size: Annotated[int, Query(ge=1, le=100)] = 20,
     customer_id: Annotated[int | None, Query(gt=0, le=MAX_DB_INT)] = None,
     job_id: Annotated[int | None, Query(gt=0, le=MAX_DB_INT)] = None,
+    vehicle_readings: Annotated[
+        bool,
+        Query(
+            description=(
+                "List vehicle readings (RCs and vehicle status screenshots) "
+                "waiting for a person instead of documents to review; the "
+                "total equals the work queue's vehicle_readings_to_check."
+            )
+        ),
+    ] = False,
 ) -> ReviewQueueResponse:
     return queue_service.review_queue(
         db,
@@ -36,4 +46,5 @@ def review_queue(
         page_size=page_size,
         customer_id=customer_id,
         job_id=job_id,
+        vehicle_readings=vehicle_readings,
     )

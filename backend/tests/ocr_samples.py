@@ -235,3 +235,68 @@ def photo_like(image: Image.Image, seed: int = 3) -> Image.Image:
                 0, min(255, int(pixels[x, y] * 0.9) + rng.randint(-28, 28))
             )
     return noisy.convert("RGB")
+
+
+# --- vehicle status screenshots (client Phase 5) ----------------------------
+
+# FAKE vehicles. The owner names are starred, as vehicle-search apps show
+# them; the reader must never use them.
+SHOT_CAR = [
+    ("Vehicle Number", "KA01AB1234"),
+    ("Owner Name", "A***A V***A"),
+    ("Registering Authority", "SAMPLE RTO, KARNATAKA"),
+    ("Vehicle Class", "Motor Car(LMV)"),
+    ("Fuel Type", "PETROL"),
+    ("Emission Norm", "BHARAT STAGE VI"),
+    ("Vehicle Age", "5 Years 2 Months"),
+    ("Hypothecated", "Yes"),
+    ("Vehicle Status", "ACTIVE"),
+    ("Registration Date", "10-Jan-2020"),
+    ("Fitness Valid UpTo", "09-Jan-2035"),
+    ("Tax Valid UpTo", "09-Jan-2035"),
+    ("Insurance Valid UpTo", "29-Jul-2027"),
+    ("PUCC Valid Upto", "15-Mar-2027"),
+]
+# A goods vehicle: permits, and a label that wraps onto two lines.
+SHOT_TRUCK = [
+    ("Vehicle Number", "KA02CD5678"),
+    ("Owner Name", "R****H K****R"),
+    ("Vehicle Class", "Goods Carrier"),
+    ("Fuel Type", "DIESEL"),
+    ("Hypothecated", "No"),
+    ("Vehicle Status", "ACTIVE"),
+    ("Fitness Valid UpTo", "31-Aug-2027"),
+    ("Insurance Valid UpTo", "12-Feb-2027"),
+    ("Permit Valid UpTo", "30-Jun-2029"),
+    ("National Permit Valid\nUpTo", "30-Jun-2027"),
+]
+# Another vehicle's screenshot (not the one being worked on).
+SHOT_OTHER = [
+    ("Vehicle Number", "KA03EF9012"),
+    ("Owner Name", "S***A"),
+    ("Insurance Valid UpTo", "01-Jan-2028"),
+]
+
+
+def status_screenshot(
+    rows: list[tuple[str, str]], blur: float = 0, size=(900, 1500)
+) -> Image.Image:
+    """A phone screenshot of a vehicle-search app: white background, label
+    left (grey), value right (dark), one row each. A label with "\\n" wraps
+    onto a second line, its value beside the first."""
+    from PIL import ImageFilter
+
+    image = Image.new("RGB", size, "white")
+    draw = ImageDraw.Draw(image)
+    draw.rectangle([0, 0, size[0], 90], fill=(30, 90, 200))
+    draw.text((30, 25), "Vehicle Details", fill="white", font=font(36))
+    y = 130
+    for label, value in rows:
+        parts = label.split("\n")
+        for i, part in enumerate(parts):
+            draw.text((30, y + i * 38), part, fill=(90, 90, 90), font=font(28))
+        draw.text((440, y), value, fill=(15, 15, 15), font=font(30))
+        y += 38 * len(parts) + 34
+    if blur:
+        image = image.filter(ImageFilter.GaussianBlur(blur))
+    return image
