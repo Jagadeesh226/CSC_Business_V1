@@ -67,6 +67,19 @@ describe('Departments grid', () => {
     expect(bankCard.textContent).toContain('1 service')
   })
 
+  it('shows a department description under its name, each department in its own accent colour', async () => {
+    setup(employeeUser, { 'GET /api/v1/service-categories': [{ ...tax, description: 'Returns and PAN' }, banking] })
+    renderApp('/departments')
+    const taxCard = await screen.findByRole('link', { name: /Income Tax/ })
+    expect(within(taxCard).getByText('Returns and PAN')).toBeTruthy()
+    const bankCard = screen.getByRole('link', { name: /Banking/ })
+    expect(bankCard.querySelector('.dept-meta')).toBeNull()
+    const accent = (el: HTMLElement) => el.style.getPropertyValue('--accent')
+    expect(accent(taxCard)).toMatch(/^#[0-9a-f]{6}$/)
+    expect(accent(bankCard)).toMatch(/^#[0-9a-f]{6}$/)
+    expect(accent(taxCard)).not.toBe(accent(bankCard))
+  })
+
   it('only asks for the departments tab, so vehicle categories are never listed', async () => {
     const fn = setup()
     renderApp('/departments')

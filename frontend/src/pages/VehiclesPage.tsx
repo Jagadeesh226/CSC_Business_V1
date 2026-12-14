@@ -15,6 +15,7 @@ import { Tabs } from '../components/Tabs'
 import { RtoServicePanels } from '../components/RtoServicePanels'
 import { VehicleFormDialog } from '../components/VehicleFormDialog'
 import { WhatsAppLink } from '../components/WhatsAppLink'
+import { ClickableRow } from '../components/ClickableRow'
 
 type View = 'vehicles' | 'expiries'
 type VehicleQuery = NonNullable<GetQuery<'/api/v1/vehicles'>>
@@ -239,7 +240,7 @@ function VehiclesView() {
               </thead>
               <tbody>
                 {items.map((v) => (
-                  <tr key={v.id}>
+                  <ClickableRow key={v.id} to={`/vehicles/${v.id}`}>
                     <th scope="row">
                       <Link to={`/vehicles/${v.id}`}>{v.registration_number}</Link>
                       {!v.is_active && <span className="hint"> (inactive)</span>}
@@ -264,7 +265,7 @@ function VehiclesView() {
                               </div>
                             ))}
                     </td>
-                  </tr>
+                  </ClickableRow>
                 ))}
               </tbody>
             </table>
@@ -362,7 +363,7 @@ function ExpiriesView() {
               </thead>
               <tbody>
                 {d.items.map((x) => (
-                  <tr key={`${x.vehicle_id}-${x.expiry_type}`}>
+                  <ClickableRow key={`${x.vehicle_id}-${x.expiry_type}`} to={`/vehicles/${x.vehicle_id}`}>
                     <th scope="row">
                       <Link to={`/vehicles/${x.vehicle_id}`}>{x.registration_number}</Link>
                     </th>
@@ -378,7 +379,7 @@ function ExpiriesView() {
                     <td>
                       <WhatsAppLink link={x.whatsapp_link} regNo={x.registration_number} notYet={x.days_left > 30} />
                     </td>
-                  </tr>
+                  </ClickableRow>
                 ))}
               </tbody>
             </table>

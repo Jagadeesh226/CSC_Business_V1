@@ -169,8 +169,32 @@ td .wa-cell a, td a.btn-whatsapp { white-space: nowrap; }
 .dept-card .dept-name { font-weight: 700; overflow-wrap: anywhere; }
 .dept-card .dept-meta { color: var(--color-text-muted); font-size: var(--font-size-sm); }
 .rto-panels { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr)); gap: var(--space-4); margin-bottom: var(--space-5); }
-.rto-panel h2 { margin-top: 0; }
-.rto-grid { grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr)); margin-bottom: 0; }
+
+/* RTO panels: a bold gradient header (white text: every stop is at least 4.5:1 against white). */
+.rto-panel { padding: 0; overflow: hidden; }
+.rto-panel-head { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-3) var(--space-4); color: #ffffff; background: var(--accent); }
+.rto-panel-rto_vahan .rto-panel-head { background: linear-gradient(135deg, #0f766e 0%, #1d4ed8 100%); }
+.rto-panel-rto_sarthi .rto-panel-head { background: linear-gradient(135deg, #c2410c 0%, #b91c1c 100%); }
+.rto-panel-head h2 { margin: 0; font-size: var(--font-size-lg); line-height: 1.3; color: inherit; }
+.rto-panel-sub { margin: 0; font-size: var(--font-size-sm); color: inherit; }
+.rto-panel-icon { display: inline-grid; place-items: center; flex: none; width: 2.5rem; height: 2.5rem; border-radius: 50%; background: rgba(255, 255, 255, 0.2); }
+.rto-panel-body { padding: var(--space-4); }
+.rto-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-2); margin-bottom: 0; }
+@media (max-width: 420px) { .rto-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+/* Compact catalogue tiles (RTO panels, Departments, one department): light tint of the accent. */
+.dept-grid-compact { grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr)); }
+.dept-card.tile-compact {
+  min-height: 0; height: 100%; gap: var(--space-1); padding: var(--space-3) var(--space-2);
+  background: color-mix(in srgb, var(--accent, var(--color-primary)) 7%, #ffffff);
+  border-color: color-mix(in srgb, var(--accent, var(--color-primary)) 28%, #ffffff);
+  box-shadow: none;
+}
+.dept-card.tile-compact:hover { border-color: var(--accent, var(--color-primary)); }
+.tile-compact .logo { background: var(--accent, var(--color-primary)); color: #ffffff; box-shadow: 0 0 0 3px #ffffff; margin-bottom: var(--space-1); }
+.tile-compact .dept-name { line-height: 1.25; }
+.tile-compact .dept-meta { font-size: 0.8125rem; line-height: 1.3; overflow-wrap: anywhere; }
+.dept-count { color: var(--color-text-muted); font-size: 0.75rem; font-weight: 600; }
 .dept-head { display: flex; align-items: center; gap: var(--space-3); margin-bottom: var(--space-4); }
 .dept-head h1 { margin: 0; }
 .logo-picker { display: flex; align-items: center; gap: var(--space-3); flex-wrap: wrap; margin-bottom: var(--space-4); }

@@ -8,6 +8,7 @@ import { Icon, type IconName } from '../components/Icon'
 import { Empty, ErrorNotice, Loading } from '../components/Status'
 import { WhatsAppLink } from '../components/WhatsAppLink'
 import { StatusBadge } from '../components/StatusBadge'
+import { ClickableRow } from '../components/ClickableRow'
 import { jobStatusTone } from '../lib/statusTone'
 
 type DashboardData = components['schemas']['DashboardSummary']
@@ -62,9 +63,6 @@ export function DashboardPage() {
     <div>
       <div className="page-head">
         <h1>Dashboard</h1>
-        <Link className="btn btn-primary" to="/jobs/new">
-          New job
-        </Link>
       </div>
 
       <BirthdaysCard />
@@ -145,7 +143,7 @@ function JobsSection({ data }: { data: DashboardData }) {
             </thead>
             <tbody>
               {data.recent_jobs.map((j) => (
-                <tr key={j.id}>
+                <ClickableRow key={j.id} to={`/jobs/${j.id}`}>
                   <td>
                     <Link to={`/jobs/${j.id}`}>{j.job_number}</Link>
                   </td>
@@ -155,7 +153,7 @@ function JobsSection({ data }: { data: DashboardData }) {
                     <StatusBadge tone={jobStatusTone(j.status)}>{statusLabel(j.status)}</StatusBadge>
                   </td>
                   <td>{formatDateTime(j.last_activity_at)}</td>
-                </tr>
+                </ClickableRow>
               ))}
             </tbody>
           </table>
