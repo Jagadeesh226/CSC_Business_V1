@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Link, useLocation, useParams } from 'react-router-dom'
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useMe } from '../auth/useAuth'
 import { ApiError, api } from '../lib/api'
@@ -36,7 +36,13 @@ function VehicleDetail() {
   const [editing, setEditing] = useState(false)
   const [saved, setSaved] = useState('')
   // Set when the vehicle was just added from a document whose number differs from the typed one.
-  const documentWarning = (useLocation().state as { warning?: string | null } | null)?.warning ?? ''
+  const location = useLocation()
+  const navigate = useNavigate()
+  const [documentWarning, setDocumentWarning] = useState(() => (location.state as { warning?: string | null } | null)?.warning ?? '')
+  // Shown once: a reload or Back must not bring it back.
+  useEffect(() => {
+    if ((location.state as { warning?: string | null } | null)?.warning) navigate(location.pathname + location.search, { replace: true, state: null })
+  }, [location, navigate])
   const savedRef = useRef<HTMLDivElement>(null)
   const [showClosed, setShowClosed] = useState(false)
   const [reminderPage, setReminderPage] = useState(1)
@@ -179,6 +185,7 @@ function VehicleDetail() {
             qc.setQueryData(['vehicle', vehicleId], updated)
             void qc.invalidateQueries({ queryKey: ['vehicles'] })
             void qc.invalidateQueries({ queryKey: ['reminders'] })
+            setDocumentWarning('')
             setSaved('Vehicle details saved.')
           }}
         />

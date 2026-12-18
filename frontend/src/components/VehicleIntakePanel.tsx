@@ -5,7 +5,7 @@ import { ApiError, api } from '../lib/api'
 import { invalidateDocument } from '../lib/documents'
 import { formatDate } from '../lib/format'
 import type { DocumentDetail, IntakeField, IntakeRead } from '../lib/types'
-import { expiryLabel, readingKindLabel } from '../lib/vehicles'
+import { documentNumberWarning, expiryLabel, readingKindLabel } from '../lib/vehicles'
 import { useMe } from '../auth/useAuth'
 import { ErrorNotice, Loading } from './Status'
 import { VehicleFormDialog } from './VehicleFormDialog'
@@ -85,6 +85,7 @@ function AddMissingVehicle({ doc, message }: { doc: DocumentDetail; message: str
   const me = useMe()
   const qc = useQueryClient()
   const [open, setOpen] = useState(false)
+  const [warning, setWarning] = useState('')
   const customer = useQuery({
     queryKey: ['customer', doc.customer_id],
     queryFn: () => api.get('/api/v1/customers/{customer_id}', { params: { customer_id: doc.customer_id } }),
@@ -97,15 +98,22 @@ function AddMissingVehicle({ doc, message }: { doc: DocumentDetail; message: str
           Add vehicle
         </button>
       </p>
+      {warning && (
+        <div role="alert" className="notice notice-warning">
+          {warning}
+        </div>
+      )}
       {open && customer.isError && <ErrorNotice error={customer.error} onRetry={() => void customer.refetch()} />}
       {open && customer.data && (
         <VehicleFormDialog
+          allowFill={false}
           mode={{ kind: 'create', customer: { id: customer.data.id, name: customer.data.name }, registration: NUMBER_IN_MESSAGE.exec(message)?.[1] }}
           isAdmin={me.data?.role === 'admin'}
           meId={me.data?.id}
           onClose={() => setOpen(false)}
-          onSaved={() => {
+          onSaved={(v) => {
             setOpen(false)
+            setWarning(documentNumberWarning(v) ?? '')
             // Reading the reading again matches it to the new vehicle.
             void qc.invalidateQueries({ queryKey: ['document', doc.id] })
             void qc.invalidateQueries({ queryKey: ['vehicles'] })

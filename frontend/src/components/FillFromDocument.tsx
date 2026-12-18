@@ -19,7 +19,8 @@ export function FillFromDocument({
 }: {
   /** `person`: a new customer's form (any document). `vehicle`: the add-vehicle form (a vehicle document). */
   mode?: 'person' | 'vehicle'
-  onRead: (read: ReadResult) => void
+  /** May answer with how many "Please check" notes are now shown (else the unsure values of this reading are counted). */
+  onRead: (read: ReadResult) => number | void
   /** The person chose not to keep the card. */
   onDiscard: () => void
   /** A new upload is starting: whatever card was read before is no longer the one on screen. */
@@ -33,8 +34,8 @@ export function FillFromDocument({
   const { state, start, reset } = useDocumentRead((read) => {
     const f = read.fields
     const values = vehicle ? Object.values(read.vehicleFields ?? {}) : [f.name, f.address, f.date_of_birth, f.gender, f.mobile, f.email]
-    setNeedCheck(values.filter((x) => x && x.value.trim() && isLowConfidence(x.confidence)).length)
-    onRead(read)
+    const shown = onRead(read)
+    setNeedCheck(typeof shown === 'number' ? shown : values.filter((x) => x && x.value.trim() && isLowConfidence(x.confidence)).length)
   })
   const pick = useRef<HTMLInputElement>(null)
   const busy = state.phase === 'uploading' || state.phase === 'reading'

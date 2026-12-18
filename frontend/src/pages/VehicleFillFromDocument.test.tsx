@@ -18,16 +18,25 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals())
 
 const field = (value: string, confidence: number | null = 0.95) => ({ value, confidence })
-const NO_PERSON = { name: null, address: null, date_of_birth: null, gender: null }
-// The shape the server gives for a vehicle read: person fields all null, the vehicle fields as found.
+// What the server gives for a vehicle read (DocumentReadResult as it dumps it): all six person fields null and all 17 vehicle keys, null unless found.
+const NO_PERSON = { name: null, address: null, date_of_birth: null, gender: null, mobile: null, email: null }
+const VEHICLE_KEYS = [
+  'chassis_number', 'emission_norm', 'engine_number', 'fitness_valid_until', 'fuel_type', 'hypothecated', 'insurance_valid_until', 'national_permit_valid_until',
+  'owner_name', 'permit_valid_until', 'pucc_valid_until', 'registering_authority', 'registration_date', 'registration_number', 'tax_valid_until', 'vehicle_class', 'vehicle_status',
+]
+const full = (found: Record<string, unknown>) => ({ ...Object.fromEntries(VEHICLE_KEYS.map((k) => [k, null])), ...found })
 const readOf = (kind: string, vehicleFields: Record<string, unknown>, over: Record<string, unknown> = {}) => ({
   id: 9,
   status: 'done',
   document_type: kind,
   fields: NO_PERSON,
-  vehicle_fields: vehicleFields,
+  vehicle_fields: full(vehicleFields),
   ...over,
 })
+// The server's own sentences.
+const NOT_FOUND = 'Document read not found.'
+const ALREADY_USED = 'This document read was already used for a customer.'
+const DUPLICATE = 'A vehicle with this registration number already exists.'
 const RC_FIELDS = {
   registration_number: field('KA01AB1234'),
   owner_name: field('Asha Testcase', 0.79),
@@ -72,7 +81,8 @@ const sentBody = (fn: ReturnType<typeof stubFetch>) => {
 
 describe('add vehicle: fill from a vehicle document', () => {
   it('has the fill box at the top, accepts photos and PDFs, and sends document_type=vehicle', async () => {
-    const { fn } = setup()
+    let polls = 0
+    const { fn } = setup(RC_FIELDS, { 'GET /api/v1/document-reads/9': () => jsonResponse(200, ++polls < 4 ? { id: 9, status: 'pending', document_type: 'vehicle', fields: NO_PERSON, vehicle_fields: full({}) } : readOf('rc', RC_FIELDS)) })
     expect(screen.getByText('Fill from a vehicle document (RC recommended)')).toBeTruthy()
     const pick = screen.getByLabelText('Choose the vehicle document file') as HTMLInputElement
     expect(pick.accept).toBe('image/*,application/pdf')
@@ -167,12 +177,52 @@ describe('add vehicle: fill from a vehicle document', () => {
     expect(screen.getByText(/Left as you typed it: Owner name/)).toBeTruthy()
   })
 
-  it.each([
-    [409, 'This document was already used for another vehicle.'],
-    [422, 'This is not a vehicle document.'],
-    [404, 'The uploaded document was not found. Upload it again.'],
-  ])('shows the server message on %i', async (status, detail) => {
-    setup(RC_FIELDS, { 'POST /api/v1/vehicles': jsonResponse(status, { detail }) })
+  it('says what to do when the document expired (404) and saves without it on request', async () => {
+    let n = 0
+    const { saved } = setup(RC_FIELDS, {
+      'POST /api/v1/vehicles': (_u: URL, init: RequestInit) => {
+        n += 1
+        if (n === 1) return jsonResponse(404, { detail: NOT_FOUND })
+        saved.push(JSON.parse(String(init.body)))
+        return jsonResponse(201, makeVehicle())
+      },
+    })
+    await upload()
+    await waitFor(() => expect(value('Registration number')).toBe('KA01AB1234'))
+    await user.selectOptions(screen.getByLabelText('Category'), 'two_wheeler')
+    await user.click(screen.getByRole('button', { name: 'Add vehicle' }))
+    expect((await screen.findByRole('alert')).textContent).toContain('This document can no longer be used. Upload it again or save without it.')
+    expect(screen.queryByText(NOT_FOUND)).toBeNull()
+    await user.click(screen.getByRole('button', { name: 'Save without the document' }))
+    await waitFor(() => expect(saved).toHaveLength(1))
+    expect(saved[0]).not.toHaveProperty('document_read_id')
+    expect(saved[0]).toMatchObject({ registration_number: 'KA01AB1234', owner_name: 'Asha Testcase' })
+  })
+
+  it('says the vehicle may already be saved when the read was already used (409), without the raw sentence', async () => {
+    setup(RC_FIELDS, { 'POST /api/v1/vehicles': jsonResponse(409, { detail: ALREADY_USED }) })
+    await upload()
+    await waitFor(() => expect(value('Registration number')).toBe('KA01AB1234'))
+    await user.selectOptions(screen.getByLabelText('Category'), 'two_wheeler')
+    await user.click(screen.getByRole('button', { name: 'Add vehicle' }))
+    expect((await screen.findByRole('alert')).textContent).toContain('may already be saved')
+    expect(screen.queryByText(ALREADY_USED)).toBeNull()
+    expect(screen.getByRole('button', { name: 'Save without the document' })).toBeTruthy()
+  })
+
+  it('a registration number that already exists (409) is still shown on the registration field when a document is attached', async () => {
+    setup(RC_FIELDS, { 'POST /api/v1/vehicles': jsonResponse(409, { detail: DUPLICATE }) })
+    await upload()
+    await waitFor(() => expect(value('Registration number')).toBe('KA01AB1234'))
+    await user.selectOptions(screen.getByLabelText('Category'), 'two_wheeler')
+    await user.click(screen.getByRole('button', { name: 'Add vehicle' }))
+    expect(await screen.findByText(DUPLICATE)).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Save without the document' })).toBeNull()
+  })
+
+  it('shows the server message when the read is not a vehicle document (422)', async () => {
+    const detail = 'This document read is for a customer form, not a vehicle.'
+    setup(RC_FIELDS, { 'POST /api/v1/vehicles': jsonResponse(422, { detail }) })
     await upload()
     await waitFor(() => expect(value('Registration number')).toBe('KA01AB1234'))
     await user.selectOptions(screen.getByLabelText('Category'), 'two_wheeler')
@@ -180,8 +230,102 @@ describe('add vehicle: fill from a vehicle document', () => {
     expect(await screen.findByText(detail)).toBeTruthy()
   })
 
+  describe('a second document', () => {
+    const insurance = { registration_number: field('KA01AB1234'), insurance_valid_until: field('2026-01-01') }
+    const upload2 = async () => {
+      await user.upload(screen.getByLabelText('Choose the vehicle document file'), new File(['x'], 'policy.pdf', { type: 'application/pdf' }))
+    }
+
+    it('keeps the dates the employee corrected and the dates it does not give, and replaces only what the first document gave', async () => {
+      let current: unknown = readOf('rc', RC_FIELDS)
+      const { saved } = setup(RC_FIELDS, { 'GET /api/v1/document-reads/9': () => jsonResponse(200, current) })
+      await upload()
+      await waitFor(() => expect(value('Registration number')).toBe('KA01AB1234'))
+      const expiry = () => screen.getByRole('group', { name: 'Expiry dates' })
+      fireEvent.change(within(expiry()).getByLabelText('Insurance valid until'), { target: { value: '2027-12-31' } })
+      current = readOf('insurance', { registration_number: field('KA01AB1234'), insurance_valid_until: field('2026-01-01'), tax_valid_until: field('2029-03-31') })
+      await upload2()
+      expect(await screen.findByText(/Read as: Insurance policy/)).toBeTruthy()
+      await waitFor(() => expect((within(expiry()).getByLabelText('Road tax valid until') as HTMLInputElement).value).toBe('2029-03-31'))
+      expect((within(expiry()).getByLabelText('Insurance valid until') as HTMLInputElement).value).toBe('2027-12-31') // corrected: kept
+      expect((within(expiry()).getByLabelText('Fitness valid until') as HTMLInputElement).value).toBe('2035-01-09') // the second does not give it: kept
+      expect(screen.getByText(/Left as you typed it: .*Insurance valid until/)).toBeTruthy()
+      await user.selectOptions(screen.getByLabelText('Category'), 'two_wheeler')
+      await user.click(screen.getByRole('button', { name: 'Add vehicle' }))
+      await waitFor(() => expect(saved).toHaveLength(1))
+      expect(saved[0]).toMatchObject({ expiries: { insurance: '2027-12-31', fitness: '2035-01-09', tax: '2029-03-31' } })
+    })
+
+    it('replaces a date that came from the first document when the second gives it too', async () => {
+      let current: unknown = readOf('rc', RC_FIELDS)
+      setup(RC_FIELDS, { 'GET /api/v1/document-reads/9': () => jsonResponse(200, current) })
+      await upload()
+      await waitFor(() => expect(value('Registration number')).toBe('KA01AB1234'))
+      current = readOf('insurance', insurance)
+      await upload2()
+      await waitFor(() => expect((within(screen.getByRole('group', { name: 'Expiry dates' })).getByLabelText('Insurance valid until') as HTMLInputElement).value).toBe('2026-01-01'))
+    })
+
+    it('keeps the "Please check" note of a value the second document does not give', async () => {
+      let current: unknown = readOf('rc', RC_FIELDS)
+      setup(RC_FIELDS, { 'GET /api/v1/document-reads/9': () => jsonResponse(200, current) })
+      await upload()
+      await waitFor(() => expect(value('Registration number')).toBe('KA01AB1234'))
+      expect(screen.getByText(/Please check: owner name/)).toBeTruthy()
+      current = readOf('insurance', insurance)
+      await upload2()
+      await screen.findByText(/Read as: Insurance policy/)
+      expect(screen.getByText(/Please check: owner name/)).toBeTruthy()
+      expect(screen.getByText(/Please check: fitness/i)).toBeTruthy()
+      // Only notes that are shown are counted.
+      expect(screen.getByText(/3 values need checking/)).toBeTruthy()
+    })
+
+    it('after "Do not keep the document" the values stay as typed: no notes, no document label, no document id', async () => {
+      const { saved } = setup()
+      await upload()
+      await waitFor(() => expect(value('Registration number')).toBe('KA01AB1234'))
+      await user.click(screen.getByRole('button', { name: 'Do not keep the document' }))
+      expect(screen.queryByText(/Please check:/)).toBeNull()
+      expect(screen.queryByText(/Read from the document\./)).toBeNull()
+      expect(screen.getByText(/saved as typed by staff, with no document/)).toBeTruthy()
+      expect(value('Owner name (optional)')).toBe('Asha Testcase') // the values stay
+      await user.selectOptions(screen.getByLabelText('Category'), 'two_wheeler')
+      await user.click(screen.getByRole('button', { name: 'Add vehicle' }))
+      await waitFor(() => expect(saved).toHaveLength(1))
+      expect(saved[0]).not.toHaveProperty('document_read_id')
+      expect(saved[0]).toMatchObject({ expiries: { insurance: '2027-12-19', fitness: '2035-01-09' } })
+    })
+
+    it('a failed second upload clears the notes and the document id of the first', async () => {
+      let failing = false
+      const { saved } = setup(RC_FIELDS, { 'POST /api/v1/document-reads': () => (failing ? jsonResponse(413, { detail: 'The file is too large.' }) : jsonResponse(202, { id: 9, status: 'pending' })) })
+      await upload()
+      await waitFor(() => expect(value('Registration number')).toBe('KA01AB1234'))
+      failing = true
+      await upload2()
+      expect(await screen.findByText('The file is too large.')).toBeTruthy()
+      expect(screen.queryByText(/Please check:/)).toBeNull()
+      expect(screen.queryByText(/Read from the document\./)).toBeNull()
+      await user.selectOptions(screen.getByLabelText('Category'), 'two_wheeler')
+      await user.click(screen.getByRole('button', { name: 'Add vehicle' }))
+      await waitFor(() => expect(saved).toHaveLength(1))
+      expect(saved[0]).not.toHaveProperty('document_read_id')
+    })
+  })
+
+  it('links the "document says" note to the registration field for screen readers', async () => {
+    setup()
+    await upload()
+    await waitFor(() => expect(value('Registration number')).toBe('KA01AB1234'))
+    await user.clear(screen.getByLabelText('Registration number'))
+    await user.type(screen.getByLabelText('Registration number'), 'KA01AB9999')
+    const note = screen.getByText('The document says KA01AB1234')
+    expect(screen.getByLabelText('Registration number').getAttribute('aria-describedby')).toContain(note.id)
+  })
+
   it('says so when the document could not be read and lets the employee type', async () => {
-    setup(RC_FIELDS, { 'GET /api/v1/document-reads/9': { id: 9, status: 'failed', document_type: 'vehicle', fields: NO_PERSON, vehicle_fields: {} } })
+    setup(RC_FIELDS, { 'GET /api/v1/document-reads/9': { id: 9, status: 'failed', document_type: 'vehicle', fields: NO_PERSON, vehicle_fields: full({}) } })
     await upload()
     expect(await screen.findByText(/The document could not be read/)).toBeTruthy()
     await user.type(screen.getByLabelText('Registration number'), 'KA05XY9999')

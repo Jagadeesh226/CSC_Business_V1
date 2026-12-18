@@ -56,7 +56,7 @@ export type ReadState =
  * Sends a card to be read and waits for the answer (asked again every 1.5 s, for
  * at most 60 s). Nothing keeps running after the component is gone.
  */
-export function useDocumentRead(onDone: (read: ReadResult) => void) {
+export function useDocumentRead(onDone: (read: ReadResult) => number | void) {
   const [state, setState] = useState<ReadState>({ phase: 'idle' })
   const ticket = useRef(0)
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
@@ -69,10 +69,19 @@ export function useDocumentRead(onDone: (read: ReadResult) => void) {
     if (timer.current !== undefined) clearTimeout(timer.current)
     timer.current = undefined
   }, [])
-  useEffect(() => stop, [stop])
+  // False once the component is gone: a photo still being prepared must not start an upload then.
+  const alive = useRef(true)
+  useEffect(() => {
+    alive.current = true
+    return () => {
+      alive.current = false
+      stop()
+    }
+  }, [stop])
 
   const start = useCallback(
     async (file: File, type?: CardType) => {
+      if (!alive.current) return
       stop()
       const mine = ticket.current
       const problem = validateUpload(file)

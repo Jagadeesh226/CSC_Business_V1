@@ -438,10 +438,16 @@ describe('vehicle page warning after adding from a document', () => {
       'GET /api/v1/reminders': page([]),
       'GET /api/v1/document-types': [],
       'GET /api/v1/review-queue': page([]),
+      'GET /api/v1/vehicles': page([makeVehicle()]),
     })
+    const warning = "The document says KA01AB1235; you typed KA01AB1234. Its dates were saved as typed by staff; check the document's reading."
     const { router } = renderApp('/vehicles')
-    await router.navigate('/vehicles/5', { state: { warning: 'The document says KA01AB1235; you typed KA01AB1234. Its dates were saved as typed by staff; check the document\'s reading.' } })
-    expect((await screen.findByRole('alert')).textContent).toContain('The document says KA01AB1235; you typed KA01AB1234.')
+    await screen.findByText('KA01AB1234')
+    await router.navigate('/vehicles/5', { state: { warning } })
+    expect(await screen.findByText(warning)).toBeTruthy()
+    // Shown once: the history entry no longer carries it, so a reload or Back does not bring it back.
+    await waitFor(() => expect(router.state.location.state).toBeNull())
+    expect(screen.getByText(warning)).toBeTruthy()
   })
 })
 

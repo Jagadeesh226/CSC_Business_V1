@@ -1,4 +1,4 @@
-import { UPLOAD_KINDS, VEHICLE_ROLE_LABEL } from '../lib/vehicles'
+import { ROLE_OCR_FIELDS, UPLOAD_KINDS, VEHICLE_ROLE_LABEL, type UploadKind } from '../lib/vehicles'
 import { useId, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ApiError, api } from '../lib/api'
@@ -537,6 +537,17 @@ export function DocumentTypeDialog({ docType, onClose, onSaved }: { docType?: Do
 
   // Types that OCR reads (fields or a vehicle role) always need checking.
   const readByOcr = fields.length > 0 || vehicleRole !== ''
+  /** Choosing a vehicle role adds the OCR fields that role needs, when they are missing. */
+  const chooseRole = (role: string) => {
+    setVehicleRole(role)
+    const wanted = ROLE_OCR_FIELDS[role as UploadKind]
+    if (!wanted) return
+    const have = new Set(fields.map((f) => f.key.trim()))
+    const missing = wanted.filter(([key]) => !have.has(key))
+    if (missing.length === 0) return
+    setFields((prev) => [...prev, ...missing.map(([key, label], i) => ({ row: nextRow + i, key, label, sensitive: false }))])
+    setNextRow(nextRow + missing.length)
+  }
   const setField = (row: number, change: Partial<OcrFieldDefinition>) => setFields((prev) => prev.map((f) => (f.row === row ? { ...f, ...change } : f)))
   const body = () => ({
     name: name.trim(),
@@ -567,7 +578,7 @@ export function DocumentTypeDialog({ docType, onClose, onSaved }: { docType?: Do
       keys.add(key)
       if (!f.label.trim()) next[`label-${f.row}`] = 'Enter a label.'
     }
-    if (vehicleRole === 'registration_certificate' && !keys.has('registration_number')) next.vehicle_role = 'A registration certificate needs a field with the key registration_number.'
+    if (vehicleRole !== '' && !keys.has('registration_number')) next.vehicle_role = 'A document type with a vehicle role needs a field with the key registration_number.'
     setErrors(next)
     if (Object.keys(next).length === 0) save.mutate()
   }
@@ -610,9 +621,9 @@ export function DocumentTypeDialog({ docType, onClose, onSaved }: { docType?: Do
         </label>
         <span id={`${id}-checking-hint`} className="hint">{readByOcr ? 'Types that OCR reads always need checking.' : `Untick for photos or signatures: they count as done once uploaded.${docType ? ' Changes apply to new jobs only.' : ''}`}</span>
       </div>
-      <Field label="Vehicle role" hint="A registration certificate creates or fills the customer's vehicle from its OCR fields. A vehicle status screenshot (PNG or JPEG), insurance, PUC, permit, fitness certificate or tax receipt updates the expiry dates." error={errors.vehicle_role}>
+      <Field label="Vehicle role" hint="A registration certificate creates or fills the customer's vehicle from its OCR fields. Choosing a role adds the fields it needs. A vehicle status screenshot (PNG or JPEG), insurance, PUC, permit, fitness certificate or tax receipt updates the expiry dates." error={errors.vehicle_role}>
         {(p) => (
-          <select {...p} value={vehicleRole} onChange={(e) => setVehicleRole(e.target.value as NonNullable<DocumentType['vehicle_role']> | '')}>
+          <select {...p} value={vehicleRole} onChange={(e) => chooseRole(e.target.value)}>
             <option value="">None</option>
             {UPLOAD_KINDS.map((k) => (
               <option key={k.kind} value={k.kind}>

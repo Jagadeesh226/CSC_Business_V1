@@ -98,6 +98,17 @@ export const VEHICLE_ROLE_LABEL: Record<UploadKind, string> = {
 }
 export const vehicleRoleLabel = (role: string | null | undefined): string => (role ? (VEHICLE_ROLE_LABEL[role as UploadKind] ?? role) : '-')
 
+/** The OCR fields a document type with this vehicle role must have: the number, and the date the document gives. */
+export const ROLE_OCR_FIELDS: Record<UploadKind, [string, string][]> = {
+  registration_certificate: [['registration_number', 'Registration number']],
+  vehicle_status_screenshot: [['registration_number', 'Registration number']],
+  insurance: [['registration_number', 'Registration number'], ['insurance_valid_until', 'Insurance valid until']],
+  puc: [['registration_number', 'Registration number'], ['pucc_valid_until', 'PUCC valid until']],
+  permit: [['registration_number', 'Registration number'], ['permit_valid_until', 'Permit valid until'], ['national_permit_valid_until', 'National permit valid until']],
+  fitness: [['registration_number', 'Registration number'], ['fitness_valid_until', 'Fitness valid until']],
+  tax_receipt: [['registration_number', 'Registration number'], ['tax_valid_until', 'Tax valid until']],
+}
+
 /** The document type to upload a kind with: the one with that vehicle role (the server reads by role only). */
 export function typeForKind<T extends { id: number; vehicle_role?: string | null }>(types: T[] | undefined, kind: UploadKind): T | undefined {
   return types?.find((t) => t.vehicle_role === kind)

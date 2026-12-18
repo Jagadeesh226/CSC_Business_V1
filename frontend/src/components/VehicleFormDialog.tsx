@@ -1,4 +1,4 @@
-import { useRef, useState, type FormEvent } from 'react'
+import { useId, useRef, useState, type FormEvent } from 'react'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { ApiError, api } from '../lib/api'
 import type { ExpiryType, Vehicle, VehicleCategory } from '../lib/types'
@@ -83,7 +83,10 @@ export function VehicleFormDialog({
   meId,
   onClose,
   onSaved,
+  allowFill = true,
 }: {
+  /** False where the document is already known (the reading it is added from): no second upload box. */
+  allowFill?: boolean
   mode: VehicleFormMode
   isAdmin: boolean
   meId: number | undefined
@@ -120,10 +123,18 @@ export function VehicleFormDialog({
   const [checks, setChecks] = useState<Set<string>>(new Set())
   const [kept, setKept] = useState<string[]>([])
   const [docBusy, setDocBusy] = useState(false)
-  // Fields that still hold exactly what the last document read gave (a new document may replace them).
+  // The attached document could not be used when saving: it expired (404) or was already used (409).
+  const [docProblem, setDocProblem] = useState<'expired' | 'used' | null>(null)
+  const uid = useId()
+  const noteId = (key: string) => `${uid}-note-${key}`
+  // Fields and expiry dates that still hold exactly what the last document read gave (a new document may replace them).
   const fromRead = useRef(new Set<string>())
+  const expiryFromRead = useRef(new Set<ExpiryType>())
+  // The notes shown before a new document was sent: kept for the values it does not replace.
+  const pendingChecks = useRef(new Set<string>())
   const forget = (key: string) => {
     fromRead.current.delete(key)
+    if (key.startsWith('expiry_')) expiryFromRead.current.delete(key.slice(7) as ExpiryType)
     setChecks((prev) => {
       if (!prev.has(key)) return prev
       const next = new Set(prev)
@@ -135,27 +146,46 @@ export function VehicleFormDialog({
     forget(k)
     setV((prev) => ({ ...prev, [k]: value }))
   }
+  /** Links a control to the notes shown for it, so a screen reader reads them with the field. */
+  const describe = <P extends { 'aria-describedby'?: string }>(p: P, ...keys: string[]) => {
+    const ids = [p['aria-describedby'], ...keys.filter((k) => checks.has(k) || (k === 'docnum' && numberDiffers)).map(noteId)].filter(Boolean).join(' ')
+    return { ...p, 'aria-describedby': ids || undefined }
+  }
   const flag = (key: string) =>
     checks.has(key) ? (
-      <p className="read-note read-note-check">
+      <p id={noteId(key)} className="read-note read-note-check">
         <span aria-hidden="true">⚠ </span>Please check: {FIELD_NAME[key].toLowerCase()} was read from the document but may be wrong.
       </p>
     ) : null
+  const numberDiffers = readId !== null && readNumber !== '' && plainNumber(readNumber) !== plainNumber(v.registration)
+  /** The document is no longer the one on screen: its values stay as typed, without notes. */
+  const detach = () => {
+    setReadId(null)
+    setReadNumber('')
+    setChecks(new Set())
+    setKept([])
+    setDocProblem(null)
+    pendingChecks.current = new Set()
+    fromRead.current.clear()
+    expiryFromRead.current.clear()
+  }
 
-  /** Puts what the document says into the form. A value the person typed is never overwritten. */
-  const applyRead = (read: ReadResult) => {
+  /** Puts what the document says into the form. A value or date the person typed is never overwritten; what an earlier document gave is replaced when this one gives it too. */
+  const applyRead = (read: ReadResult): number => {
     const found = read.vehicleFields ?? {}
-    const nextChecks = new Set<string>()
+    const nextChecks = new Set([...pendingChecks.current].filter((k) => (k.startsWith('expiry_') ? expiryFromRead.current.has(k.slice(7) as ExpiryType) : fromRead.current.has(k))))
+    pendingChecks.current = new Set()
     const keptKeys: string[] = []
     const patch: Partial<Values> = {}
     const take = (key: keyof Values, value: string, confidence: number | null) => {
       const current = String(v[key] ?? '').trim()
       if (current !== '' && !fromRead.current.has(key)) {
-        if (current.toLowerCase() !== value.toLowerCase()) keptKeys.push(key)
+        if (current.toLowerCase() !== value.toLowerCase()) keptKeys.push(FIELD_NAME[key] ?? key)
         return
       }
       ;(patch as Record<string, string>)[key] = value
       fromRead.current.add(key)
+      nextChecks.delete(key)
       if (isLowConfidence(confidence)) nextChecks.add(key)
     }
     for (const [from, key] of READ_TEXT) {
@@ -167,21 +197,29 @@ export function VehicleFormDialog({
     }
     const hyp = found.hypothecated?.value.trim().toLowerCase()
     if (found.hypothecated && (hyp === 'yes' || hyp === 'no')) take('hypothecated', hyp, found.hypothecated.confidence)
-    const dates: Partial<Record<ExpiryType, string>> = {}
+    const dates: Partial<Record<ExpiryType, string>> = { ...expiries }
     for (const [from, type] of READ_EXPIRY) {
       const f = found[from]
       const value = f?.value.trim()
       if (!f || !value || !isRealDate(value)) continue
+      const current = (expiries[type] ?? '').trim()
+      if (current !== '' && !expiryFromRead.current.has(type)) {
+        if (current !== value) keptKeys.push(`${expiryLabel(type)} valid until`)
+        continue
+      }
       dates[type] = value
+      expiryFromRead.current.add(type)
+      nextChecks.delete(`expiry_${type}`)
       if (isLowConfidence(f.confidence)) nextChecks.add(`expiry_${type}`)
     }
     setV((prev) => ({ ...prev, ...patch }))
     setExpiries(dates)
-    setShowExpiries(Object.keys(dates).length > 0)
+    setShowExpiries((prev) => prev || Object.values(dates).some(Boolean))
     setChecks(nextChecks)
-    setKept(keptKeys.map((k) => FIELD_NAME[k] ?? k))
+    setKept(keptKeys)
     setReadId(read.id)
     setReadNumber(found.registration_number?.value.trim() ?? '')
+    return nextChecks.size
   }
   const canNumbers = mode.kind === 'create' || mode.canEditNumbers
 
@@ -192,7 +230,7 @@ export function VehicleFormDialog({
   })
 
   const save = useMutation({
-    mutationFn: async (): Promise<Vehicle> => {
+    mutationFn: async (opts?: { withoutDocument?: boolean }): Promise<Vehicle> => {
       if (mode.kind === 'create') {
         const body: NonNullable<Create> = {
           customer_id: mode.customer.id,
@@ -211,7 +249,7 @@ export function VehicleFormDialog({
         if (v.hypothecated) body.hypothecated = v.hypothecated === 'yes'
         if (v.vehicleStatus.trim()) body.vehicle_status = v.vehicleStatus.trim()
         if (isAdmin && v.assignedTo) body.assigned_to = Number(v.assignedTo)
-        if (readId !== null) body.document_read_id = readId
+        if (readId !== null && !opts?.withoutDocument) body.document_read_id = readId
         const dates = Object.fromEntries(EXPIRY_TYPES.flatMap((t) => (expiries[t] ? [[t, expiries[t]]] : [])))
         if (Object.keys(dates).length > 0) body.expiries = dates
         return api.post('/api/v1/vehicles', { body })
@@ -241,11 +279,16 @@ export function VehicleFormDialog({
       return api.patch('/api/v1/vehicles/{vehicle_id}', { params: { vehicle_id: was.id }, body })
     },
     onSuccess: (vehicle) => onSaved(vehicle),
-    onError: (err) => {
-      if (err instanceof ApiError && err.kind === 'validation') {
+    onError: (err, opts) => {
+      if (err instanceof ApiError && readId !== null && !opts?.withoutDocument && (err.status === 404 || (err.status === 409 && /document read/i.test(err.message)))) {
+        // The server's own sentence is for staff who know the system: say what to do next.
+        setErrors({})
+        setFormError('')
+        setDocProblem(err.status === 404 ? 'expired' : 'used')
+      } else if (err instanceof ApiError && err.kind === 'validation') {
         setErrors(err.fieldErrors)
         setFormError(Object.keys(err.fieldErrors).length === 0 ? err.message : '')
-      } else if (err instanceof ApiError && err.status === 409 && readId === null) {
+      } else if (err instanceof ApiError && err.status === 409) {
         setErrors({ registration_number: err.message })
         setFormError('')
       } else {
@@ -263,7 +306,8 @@ export function VehicleFormDialog({
     if (!v.category) local.category = 'Choose the vehicle category.'
     setErrors(local)
     setFormError('')
-    if (Object.keys(local).length === 0) save.mutate()
+    setDocProblem(null)
+    if (Object.keys(local).length === 0) save.mutate(undefined)
   }
 
   const title = mode.kind === 'create' ? `Add vehicle for ${mode.customer.name}` : `Edit ${mode.vehicle.registration_number}`
@@ -271,23 +315,22 @@ export function VehicleFormDialog({
   return (
     <Dialog title={title} onClose={() => !save.isPending && onClose()}>
       <form onSubmit={submit} noValidate>
-        {mode.kind === 'create' && (
+        {mode.kind === 'create' && allowFill && (
           <>
             <FillFromDocument
               mode="vehicle"
               onStart={() => {
-                // The previous document (if any) is no longer the one on screen.
-                setReadId(null)
-                setKept([])
-              }}
-              onBusyChange={setDocBusy}
-              onRead={applyRead}
-              onDiscard={() => {
+                // The previous document (if any) is no longer the one on screen; its notes come back for the values the new one leaves.
+                pendingChecks.current = new Set(checks)
                 setReadId(null)
                 setReadNumber('')
                 setChecks(new Set())
                 setKept([])
+                setDocProblem(null)
               }}
+              onBusyChange={setDocBusy}
+              onRead={applyRead}
+              onDiscard={detach}
             />
             {kept.length > 0 && (
               <p role="status" className="hint">
@@ -297,11 +340,11 @@ export function VehicleFormDialog({
           </>
         )}
         <Field label="Registration number" error={errors.registration_number}>
-          {(p) => <input {...p} data-autofocus value={v.registration} maxLength={30} autoComplete="off" onChange={(e) => set('registration', e.target.value)} />}
+          {(p) => <input {...describe(p, 'registration', 'docnum')} data-autofocus value={v.registration} maxLength={30} autoComplete="off" onChange={(e) => set('registration', e.target.value)} />}
         </Field>
         {flag('registration')}
-        {readId !== null && readNumber !== '' && plainNumber(readNumber) !== plainNumber(v.registration) && (
-          <p className="read-note read-note-check">
+        {numberDiffers && (
+          <p id={noteId('docnum')} className="read-note read-note-check">
             <span aria-hidden="true">⚠ </span>The document says {readNumber}
           </p>
         )}
@@ -318,7 +361,7 @@ export function VehicleFormDialog({
           )}
         </Field>
         <Field label="Owner name (optional)" error={errors.owner_name}>
-          {(p) => <input {...p} value={v.owner} maxLength={200} onChange={(e) => set('owner', e.target.value)} />}
+          {(p) => <input {...describe(p, 'owner')} value={v.owner} maxLength={200} onChange={(e) => set('owner', e.target.value)} />}
         </Field>
         {flag('owner')}
         <Field
@@ -329,28 +372,28 @@ export function VehicleFormDialog({
           {(p) => <input {...p} type="tel" inputMode="tel" autoComplete="off" value={v.phone} onChange={(e) => set('phone', e.target.value)} />}
         </Field>
         <Field label="Vehicle class (optional)" error={errors.vehicle_class}>
-          {(p) => <input {...p} value={v.vehicleClass} maxLength={100} autoComplete="off" onChange={(e) => set('vehicleClass', e.target.value)} />}
+          {(p) => <input {...describe(p, 'vehicleClass')} value={v.vehicleClass} maxLength={100} autoComplete="off" onChange={(e) => set('vehicleClass', e.target.value)} />}
         </Field>
         {flag('vehicleClass')}
         <Field label="Fuel type (optional)" error={errors.fuel_type}>
-          {(p) => <input {...p} value={v.fuelType} maxLength={50} autoComplete="off" onChange={(e) => set('fuelType', e.target.value)} />}
+          {(p) => <input {...describe(p, 'fuelType')} value={v.fuelType} maxLength={50} autoComplete="off" onChange={(e) => set('fuelType', e.target.value)} />}
         </Field>
         {flag('fuelType')}
         <Field label="Registration date (optional)" error={errors.registration_date}>
-          {(p) => <input {...p} type="date" value={v.registrationDate} onChange={(e) => set('registrationDate', e.target.value)} />}
+          {(p) => <input {...describe(p, 'registrationDate')} type="date" value={v.registrationDate} onChange={(e) => set('registrationDate', e.target.value)} />}
         </Field>
         {flag('registrationDate')}
         <Field label="Registering authority (optional)" error={errors.registering_authority}>
-          {(p) => <input {...p} value={v.registeringAuthority} maxLength={150} autoComplete="off" onChange={(e) => set('registeringAuthority', e.target.value)} />}
+          {(p) => <input {...describe(p, 'registeringAuthority')} value={v.registeringAuthority} maxLength={150} autoComplete="off" onChange={(e) => set('registeringAuthority', e.target.value)} />}
         </Field>
         {flag('registeringAuthority')}
         <Field label="Emission norm (optional)" error={errors.emission_norm}>
-          {(p) => <input {...p} value={v.emissionNorm} maxLength={50} autoComplete="off" onChange={(e) => set('emissionNorm', e.target.value)} />}
+          {(p) => <input {...describe(p, 'emissionNorm')} value={v.emissionNorm} maxLength={50} autoComplete="off" onChange={(e) => set('emissionNorm', e.target.value)} />}
         </Field>
         {flag('emissionNorm')}
         <Field label="Hypothecated (optional)" error={errors.hypothecated}>
           {(p) => (
-            <select {...p} value={v.hypothecated} onChange={(e) => set('hypothecated', e.target.value as '' | 'yes' | 'no')}>
+            <select {...describe(p, 'hypothecated')} value={v.hypothecated} onChange={(e) => set('hypothecated', e.target.value as '' | 'yes' | 'no')}>
               <option value="">Not known</option>
               <option value="yes">Yes</option>
               <option value="no">No</option>
@@ -359,17 +402,17 @@ export function VehicleFormDialog({
         </Field>
         {flag('hypothecated')}
         <Field label="Vehicle status (optional)" error={errors.vehicle_status}>
-          {(p) => <input {...p} value={v.vehicleStatus} maxLength={50} autoComplete="off" onChange={(e) => set('vehicleStatus', e.target.value)} />}
+          {(p) => <input {...describe(p, 'vehicleStatus')} value={v.vehicleStatus} maxLength={50} autoComplete="off" onChange={(e) => set('vehicleStatus', e.target.value)} />}
         </Field>
         {flag('vehicleStatus')}
         {canNumbers && (
           <>
             <Field label="Chassis number (optional)" hint={numberHint} error={errors.chassis_number}>
-              {(p) => <input {...p} value={v.chassis} autoComplete="off" maxLength={40} onChange={(e) => set('chassis', e.target.value)} />}
+              {(p) => <input {...describe(p, 'chassis')} value={v.chassis} autoComplete="off" maxLength={40} onChange={(e) => set('chassis', e.target.value)} />}
             </Field>
         {flag('chassis')}
             <Field label="Engine number (optional)" hint={numberHint} error={errors.engine_number}>
-              {(p) => <input {...p} value={v.engine} autoComplete="off" maxLength={40} onChange={(e) => set('engine', e.target.value)} />}
+              {(p) => <input {...describe(p, 'engine')} value={v.engine} autoComplete="off" maxLength={40} onChange={(e) => set('engine', e.target.value)} />}
             </Field>
         {flag('engine')}
           </>
@@ -377,13 +420,17 @@ export function VehicleFormDialog({
         {mode.kind === 'create' && showExpiries && (
           <fieldset className="apply-box">
             <legend>Expiry dates</legend>
-            <p className="hint">Read from the document. Change or clear a date if it is wrong; a cleared date is not saved.</p>
+            <p className="hint">
+              {readId !== null
+                ? 'Read from the document. Change or clear a date if it is wrong; a cleared date is not saved.'
+                : 'These dates are saved as typed by staff, with no document. Change or clear a date if it is wrong; a cleared date is not saved.'}
+            </p>
             {EXPIRY_TYPES.filter((t) => expiries[t] !== undefined).map((t) => (
               <div key={t}>
                 <Field label={`${expiryLabel(t)} valid until`} error={errors[`expiries.${t}`]}>
                   {(p) => (
                     <input
-                      {...p}
+                      {...describe(p, `expiry_${t}`)}
                       type="date"
                       value={expiries[t] ?? ''}
                       onChange={(e) => {
@@ -394,7 +441,7 @@ export function VehicleFormDialog({
                   )}
                 </Field>
                 {checks.has(`expiry_${t}`) && (
-                  <p className="read-note read-note-check">
+                  <p id={noteId(`expiry_${t}`)} className="read-note read-note-check">
                     <span aria-hidden="true">⚠ </span>Please check: {expiryLabel(t).toLowerCase()} date was read from the document but may be wrong.
                   </p>
                 )}
@@ -424,6 +471,28 @@ export function VehicleFormDialog({
               Vehicle is active
             </label>
             <span className="hint">Inactive vehicles have no reminders and are left out of lists by default.</span>
+          </div>
+        )}
+        {docProblem && (
+          <div role="alert" className="notice notice-warning">
+            <p>
+              {docProblem === 'expired'
+                ? 'This document can no longer be used. Upload it again or save without it.'
+                : 'This document was already used, so the vehicle may already be saved. Look for it in the vehicles list before saving again, or save without the document.'}
+            </p>
+            <div className="actions">
+              <button
+                type="button"
+                className="btn btn-primary"
+                disabled={save.isPending}
+                onClick={() => {
+                  detach()
+                  save.mutate({ withoutDocument: true })
+                }}
+              >
+                {save.isPending ? 'Saving...' : 'Save without the document'}
+              </button>
+            </div>
           </div>
         )}
         {formError && (

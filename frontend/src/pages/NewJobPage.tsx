@@ -83,10 +83,12 @@ function Wizard({ onAnother }: { onAnother: () => void }) {
   const chooseService = (next: Service | null) => {
     setPickedService(next)
     setVehicleId('')
+    setVehicleWarning('')
   }
   const chooseCustomer = (next: PickedCustomer | null) => {
     setPicked(next)
     setVehicleId('')
+    setVehicleWarning('')
   }
 
   const title = titleText ?? service?.name ?? ''
@@ -219,7 +221,10 @@ function Wizard({ onAnother }: { onAnother: () => void }) {
                 {customer && vehicles.data && vehicles.data.items.length > 0 && (
                   <Field label="Vehicle">
                     {(p) => (
-                      <select {...p} value={vehicleId} onChange={(e) => setVehicleId(e.target.value)}>
+                      <select {...p} value={vehicleId} onChange={(e) => {
+                          setVehicleId(e.target.value)
+                          setVehicleWarning('')
+                        }}>
                         <option value="">Choose a vehicle</option>
                         {vehicles.data.items.map((v) => (
                           <option key={v.id} value={v.id}>

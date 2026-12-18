@@ -160,6 +160,8 @@ describe('adding the missing vehicle from a mismatch', () => {
     await user.click(await screen.findByRole('button', { name: 'Add vehicle' }))
     const dialog = await screen.findByRole('dialog', { name: /Add vehicle for/ })
     expect((within(dialog).getByLabelText('Registration number') as HTMLInputElement).value).toBe('KA01AB1234')
+    // The document is already here: no second upload box that could file it twice.
+    expect(within(dialog).queryByText(/Fill from a vehicle document/)).toBeNull()
     await user.selectOptions(within(dialog).getByLabelText('Category'), 'two_wheeler')
     await user.click(within(dialog).getByRole('button', { name: 'Add vehicle' }))
     await waitFor(() => expect(fn.mock.calls.some(([u, i]) => String(u).endsWith('/vehicles') && (i as RequestInit).method === 'POST')).toBe(true))
