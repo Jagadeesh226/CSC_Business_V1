@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { TakePhotoButton } from './TakePhotoButton'
 import { isLowConfidence, readKindLabel, useDocumentRead, type ReadResult } from '../lib/documentRead'
 
 const ACCEPT_PHOTO_OR_PDF = 'image/*,application/pdf'
@@ -36,15 +37,14 @@ export function FillFromDocument({
     onRead(read)
   })
   const pick = useRef<HTMLInputElement>(null)
-  const camera = useRef<HTMLInputElement>(null)
   const busy = state.phase === 'uploading' || state.phase === 'reading'
   useEffect(() => {
     onBusyChange?.(busy)
     return () => onBusyChange?.(false)
   }, [busy, onBusyChange])
 
-  const chosen = (file: File | undefined, input: HTMLInputElement) => {
-    input.value = ''
+  const chosen = (file: File | undefined, input?: HTMLInputElement) => {
+    if (input) input.value = ''
     if (file) {
       onStart?.()
       void start(file, vehicle ? 'vehicle' : undefined)
@@ -63,9 +63,7 @@ export function FillFromDocument({
         <button type="button" className="btn btn-primary" disabled={busy} onClick={() => pick.current?.click()}>
           {vehicle ? 'Upload a vehicle document to fill' : 'Upload a document to fill'}
         </button>
-        <button type="button" className="btn" disabled={busy} onClick={() => camera.current?.click()}>
-          Take a photo of the {noun}
-        </button>
+        <TakePhotoButton disabled={busy} label={`Take a photo of the ${noun}`} onFile={(file) => chosen(file)} />
       </div>
       <input
         ref={pick}
@@ -74,16 +72,6 @@ export function FillFromDocument({
         tabIndex={-1}
         accept={ACCEPT_PHOTO_OR_PDF}
         aria-label={`Choose the ${noun} file`}
-        onChange={(e) => chosen(e.target.files?.[0], e.target)}
-      />
-      <input
-        ref={camera}
-        type="file"
-        className="visually-hidden"
-        tabIndex={-1}
-        accept={ACCEPT_PHOTO_OR_PDF}
-        capture="environment"
-        aria-label={`Take a photo of the ${noun}`}
         onChange={(e) => chosen(e.target.files?.[0], e.target)}
       />
       <div role="status" aria-live="polite">

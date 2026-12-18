@@ -1,3 +1,4 @@
+import { vehicleRoleLabel } from '../lib/vehicles'
 import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -318,7 +319,7 @@ export function ServicesPage() {
                         <td>{t.code}</td>
                         <td>{t.sensitivity === 'sensitive' ? 'Sensitive' : 'Normal'}</td>
                         <td>{t.needs_verification ? 'Yes' : 'No'}</td>
-                        <td>{t.vehicle_role === 'registration_certificate' ? 'Registration certificate' : t.vehicle_role === 'vehicle_status_screenshot' ? 'Vehicle status screenshot' : '-'}</td>
+                        <td>{vehicleRoleLabel(t.vehicle_role)}</td>
                         <td>{t.ocr_fields.length}</td>
                         <td>
                           <StatusBadge tone={activeTone(t.is_active)}>{t.is_active ? 'Active' : 'Inactive'}</StatusBadge>

@@ -117,9 +117,11 @@ describe('fill from document', () => {
     expect(screen.queryByRole('radio', { name: 'Aadhaar card' })).toBeNull() // any document: no card type to choose
     const pick = screen.getByLabelText('Choose the document file') as HTMLInputElement
     expect(pick.accept).toBe('image/*,application/pdf')
-    const camera = screen.getByLabelText('Take a photo of the document') as HTMLInputElement
-    expect(camera.accept).toBe('image/*,application/pdf')
-    expect(camera.getAttribute('capture')).toBe('environment')
+    // The camera is the shared "take photo" button: it opens the camera and shrinks big photos.
+    const camera = screen.getByRole('button', { name: 'Take a photo of the document' })
+    const input = camera.parentElement?.querySelector('input[capture]') as HTMLInputElement
+    expect(input.accept).toBe('image/jpeg,image/png')
+    expect(input.getAttribute('capture')).toBe('environment')
   })
 
   it('shows "Reading the document", then fills empty fields and keeps the card for the customer', async () => {

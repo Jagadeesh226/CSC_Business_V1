@@ -5,7 +5,7 @@ import { useMe } from '../auth/useAuth'
 import { api, getFile, type GetQuery } from '../lib/api'
 import { formatDate } from '../lib/format'
 import { KEEP_INPUT, debounceConfig, useDebounced, useTypedText } from '../lib/hooks'
-import { BUCKETS, CATEGORIES, EXPIRY_TYPES, bucketLabel, categoryLabel, daysText, errorText, expiryLabel } from '../lib/vehicles'
+import { BUCKETS, CATEGORIES, EXPIRY_TYPES, bucketLabel, categoryLabel, daysText, errorText, expiryLabel, documentNumberWarning } from '../lib/vehicles'
 import { CustomerPicker, type PickedCustomer } from '../components/CustomerPicker'
 import { Dialog } from '../components/Dialog'
 import { Field } from '../components/Field'
@@ -86,7 +86,7 @@ function AddVehicle({ isAdmin, meId, onClose }: { isAdmin: boolean; meId: number
       onClose={onClose}
       onSaved={(v) => {
         void qc.invalidateQueries({ queryKey: ['vehicles'] })
-        navigate(`/vehicles/${v.id}`)
+        navigate(`/vehicles/${v.id}`, { state: { warning: documentNumberWarning(v) } })
       }}
     />
   )

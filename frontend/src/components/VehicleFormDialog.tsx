@@ -70,6 +70,7 @@ export type VehicleFormMode =
   | { kind: 'create'; customer: { id: number; name: string }; /** filled in when the number is already known */ registration?: string }
   | { kind: 'edit'; vehicle: Vehicle; /** may change chassis/engine (admin or responsible employee) */ canEditNumbers: boolean }
 
+const plainNumber = (s: string) => s.replace(/[^A-Za-z0-9]/g, '').toUpperCase()
 const blankToNull = (v: string) => (v.trim() === '' ? null : v.trim())
 const hypothecatedValue = (v: '' | 'yes' | 'no') => (v === '' ? null : v === 'yes')
 
@@ -112,6 +113,8 @@ export function VehicleFormDialog({
   const [formError, setFormError] = useState('')
   // A vehicle document (create only): its id, the expiry dates it gave, and which values still need checking.
   const [readId, setReadId] = useState<number | null>(null)
+  // The registration number the document gave (to tell the person when they typed another).
+  const [readNumber, setReadNumber] = useState('')
   const [expiries, setExpiries] = useState<Partial<Record<ExpiryType, string>>>({})
   const [showExpiries, setShowExpiries] = useState(false)
   const [checks, setChecks] = useState<Set<string>>(new Set())
@@ -178,6 +181,7 @@ export function VehicleFormDialog({
     setChecks(nextChecks)
     setKept(keptKeys.map((k) => FIELD_NAME[k] ?? k))
     setReadId(read.id)
+    setReadNumber(found.registration_number?.value.trim() ?? '')
   }
   const canNumbers = mode.kind === 'create' || mode.canEditNumbers
 
@@ -280,6 +284,7 @@ export function VehicleFormDialog({
               onRead={applyRead}
               onDiscard={() => {
                 setReadId(null)
+                setReadNumber('')
                 setChecks(new Set())
                 setKept([])
               }}
@@ -295,6 +300,11 @@ export function VehicleFormDialog({
           {(p) => <input {...p} data-autofocus value={v.registration} maxLength={30} autoComplete="off" onChange={(e) => set('registration', e.target.value)} />}
         </Field>
         {flag('registration')}
+        {readId !== null && readNumber !== '' && plainNumber(readNumber) !== plainNumber(v.registration) && (
+          <p className="read-note read-note-check">
+            <span aria-hidden="true">⚠ </span>The document says {readNumber}
+          </p>
+        )}
         <Field label="Category" error={errors.category}>
           {(p) => (
             <select {...p} value={v.category} onChange={(e) => set('category', e.target.value as VehicleCategory | '')}>

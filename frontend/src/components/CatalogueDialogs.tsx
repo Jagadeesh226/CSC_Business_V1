@@ -1,3 +1,4 @@
+import { UPLOAD_KINDS, VEHICLE_ROLE_LABEL } from '../lib/vehicles'
 import { useId, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ApiError, api } from '../lib/api'
@@ -609,12 +610,15 @@ export function DocumentTypeDialog({ docType, onClose, onSaved }: { docType?: Do
         </label>
         <span id={`${id}-checking-hint`} className="hint">{readByOcr ? 'Types that OCR reads always need checking.' : `Untick for photos or signatures: they count as done once uploaded.${docType ? ' Changes apply to new jobs only.' : ''}`}</span>
       </div>
-      <Field label="Vehicle role" hint="A registration certificate creates or fills the customer's vehicle from its OCR fields. A vehicle status screenshot (PNG or JPEG) updates the expiry dates." error={errors.vehicle_role}>
+      <Field label="Vehicle role" hint="A registration certificate creates or fills the customer's vehicle from its OCR fields. A vehicle status screenshot (PNG or JPEG), insurance, PUC, permit, fitness certificate or tax receipt updates the expiry dates." error={errors.vehicle_role}>
         {(p) => (
           <select {...p} value={vehicleRole} onChange={(e) => setVehicleRole(e.target.value as NonNullable<DocumentType['vehicle_role']> | '')}>
             <option value="">None</option>
-            <option value="registration_certificate">Registration certificate</option>
-            <option value="vehicle_status_screenshot">Vehicle status screenshot</option>
+            {UPLOAD_KINDS.map((k) => (
+              <option key={k.kind} value={k.kind}>
+                {VEHICLE_ROLE_LABEL[k.kind]}
+              </option>
+            ))}
           </select>
         )}
       </Field>

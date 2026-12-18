@@ -6,6 +6,7 @@ import { makeVehicle } from '../test/fixtures'
 import type { Vehicle } from '../lib/types'
 import { VehicleFormDialog } from '../components/VehicleFormDialog'
 import { readPollConfig } from '../lib/documentRead'
+import { documentNumberWarning } from '../lib/vehicles'
 
 const user = userEvent.setup({ applyAccept: false })
 
@@ -185,6 +186,39 @@ describe('add vehicle: fill from a vehicle document', () => {
     expect(await screen.findByText(/The document could not be read/)).toBeTruthy()
     await user.type(screen.getByLabelText('Registration number'), 'KA05XY9999')
     expect(value('Registration number')).toBe('KA05XY9999')
+  })
+
+  it('shows an inline note when the typed number differs from the one on the document, and not when it matches', async () => {
+    setup()
+    await upload()
+    await waitFor(() => expect(value('Registration number')).toBe('KA01AB1234'))
+    expect(screen.queryByText(/The document says/)).toBeNull()
+    await user.clear(screen.getByLabelText('Registration number'))
+    await user.type(screen.getByLabelText('Registration number'), 'KA01AB9999')
+    expect(screen.getByText('The document says KA01AB1234')).toBeTruthy()
+    await user.clear(screen.getByLabelText('Registration number'))
+    await user.type(screen.getByLabelText('Registration number'), 'ka 01 ab-1234')
+    expect(screen.queryByText(/The document says/)).toBeNull()
+  })
+
+  it('hands the saved vehicle (with the document number) to the page, which shows the warning', async () => {
+    const { onSaved } = setup(RC_FIELDS, {
+      'POST /api/v1/vehicles': jsonResponse(201, { ...makeVehicle({ registration_number: 'KA01AB9999' }), document_registration_number: 'KA01AB1234' }),
+    })
+    await upload()
+    await waitFor(() => expect(value('Registration number')).toBe('KA01AB1234'))
+    await user.selectOptions(screen.getByLabelText('Category'), 'two_wheeler')
+    await user.click(screen.getByRole('button', { name: 'Add vehicle' }))
+    await waitFor(() => expect(onSaved).toHaveBeenCalled())
+    expect(documentNumberWarning(onSaved.mock.calls[0][0])).toBe(
+      "The document says KA01AB1234; you typed KA01AB9999. Its dates were saved as typed by staff; check the document's reading.",
+    )
+  })
+
+  it('uses the shared take-photo button, which opens the camera', async () => {
+    setup()
+    const button = screen.getByRole('button', { name: 'Take a photo of the vehicle document' })
+    expect((button.parentElement?.querySelector('input[capture]') as HTMLInputElement).getAttribute('capture')).toBe('environment')
   })
 
   it('has no fill box when editing a vehicle', () => {

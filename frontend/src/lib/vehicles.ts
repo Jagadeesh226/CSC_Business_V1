@@ -76,26 +76,38 @@ export function toMillis(value: string): number {
 
 /** The vehicle documents that can be uploaded on a vehicle's page, in the order offered (RC first). */
 export type UploadKind = 'registration_certificate' | 'vehicle_status_screenshot' | 'insurance' | 'puc' | 'permit' | 'fitness' | 'tax_receipt'
-export const UPLOAD_KINDS: { kind: UploadKind; label: string; codes: string[] }[] = [
-  { kind: 'registration_certificate', label: 'RC', codes: [] },
-  { kind: 'vehicle_status_screenshot', label: 'Vehicle status screenshot', codes: [] },
-  { kind: 'insurance', label: 'Insurance', codes: ['INSURANCE_POLICY', 'INSURANCE', 'VEHICLE_INSURANCE', 'MOTOR_INSURANCE', 'INSURANCE_CERTIFICATE', 'POLICY'] },
-  { kind: 'puc', label: 'PUC', codes: ['PUC', 'PUCC', 'PUC_CERTIFICATE', 'POLLUTION_CERTIFICATE', 'POLLUTION'] },
-  { kind: 'permit', label: 'Permit', codes: ['PERMIT', 'VEHICLE_PERMIT', 'PERMIT_CERTIFICATE', 'NATIONAL_PERMIT', 'TOURIST_PERMIT', 'GOODS_PERMIT'] },
-  { kind: 'fitness', label: 'Fitness', codes: ['FITNESS', 'FITNESS_CERTIFICATE', 'CERTIFICATE_OF_FITNESS', 'VEHICLE_FITNESS', 'FC'] },
-  { kind: 'tax_receipt', label: 'Tax receipt', codes: ['TAX', 'TAX_RECEIPT', 'ROAD_TAX', 'VEHICLE_TAX', 'MV_TAX', 'TAX_TOKEN'] },
+export const UPLOAD_KINDS: { kind: UploadKind; label: string }[] = [
+  { kind: 'registration_certificate', label: 'RC' },
+  { kind: 'vehicle_status_screenshot', label: 'Vehicle status screenshot' },
+  { kind: 'insurance', label: 'Insurance' },
+  { kind: 'puc', label: 'PUC' },
+  { kind: 'permit', label: 'Permit' },
+  { kind: 'fitness', label: 'Fitness' },
+  { kind: 'tax_receipt', label: 'Tax receipt' },
 ]
-const normalCode = (code: string) => code.trim().toUpperCase().replace(/[\s\-.]+/g, '_')
 
-/**
- * The active document type for a kind: the one with that vehicle role (RC, status
- * screenshot), else the first whose code means it (the server reads codes the same way).
- */
-export function typeForKind<T extends { id: number; code: string; vehicle_role?: string | null }>(types: T[] | undefined, kind: UploadKind): T | undefined {
-  if (!types) return undefined
-  if (kind === 'registration_certificate' || kind === 'vehicle_status_screenshot') return types.find((t) => t.vehicle_role === kind)
-  const codes = UPLOAD_KINDS.find((k) => k.kind === kind)?.codes ?? []
-  return types.find((t) => !t.vehicle_role && codes.includes(normalCode(t.code)))
+/** The vehicle role of a document type, as the catalogue names it. */
+export const VEHICLE_ROLE_LABEL: Record<UploadKind, string> = {
+  registration_certificate: 'Registration certificate',
+  vehicle_status_screenshot: 'Vehicle status screenshot',
+  insurance: 'Insurance policy',
+  puc: 'PUC certificate',
+  permit: 'Permit',
+  fitness: 'Fitness certificate',
+  tax_receipt: 'Tax receipt',
+}
+export const vehicleRoleLabel = (role: string | null | undefined): string => (role ? (VEHICLE_ROLE_LABEL[role as UploadKind] ?? role) : '-')
+
+/** The document type to upload a kind with: the one with that vehicle role (the server reads by role only). */
+export function typeForKind<T extends { id: number; vehicle_role?: string | null }>(types: T[] | undefined, kind: UploadKind): T | undefined {
+  return types?.find((t) => t.vehicle_role === kind)
+}
+
+/** Said after saving a vehicle when the document's registration number was not the one staff typed. */
+export function documentNumberWarning(v: { registration_number: string; document_registration_number?: string | null }): string | null {
+  const read = v.document_registration_number
+  if (!read) return null
+  return `The document says ${read}; you typed ${v.registration_number}. Its dates were saved as typed by staff; check the document's reading.`
 }
 
 /** Every kind of vehicle reading, as people name it (the readings queue and the vehicle page). */

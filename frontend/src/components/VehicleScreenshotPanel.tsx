@@ -98,11 +98,7 @@ export function VehicleScreenshotPanel({ vehicle }: { vehicle: Vehicle }) {
       {types.isSuccess && typeId === undefined && (
         <p className="hint">
           {kindLabel} documents are not set up yet.
-          {isAdmin
-            ? kind === 'registration_certificate' || screenshot
-              ? ` Add a document type with the vehicle role “${screenshot ? 'Vehicle status screenshot' : 'Registration certificate'}” in Service catalogue.`
-              : ' Add a document type for it in Service catalogue (its code should say what it is, for example PUC or INSURANCE).'
-            : ' Ask an admin to set them up.'}
+          {isAdmin ? ' Set the vehicle role on a document type in Service catalogue.' : ' Ask an admin to set them up.'}
         </p>
       )}
       {busy && <p role="status" className="hint">Uploading {busy}...</p>}

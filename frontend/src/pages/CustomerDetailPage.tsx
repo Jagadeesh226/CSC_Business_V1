@@ -6,7 +6,7 @@ import { ApiError, api } from '../lib/api'
 import { documentStatusText, reviewPath, uploadDocument } from '../lib/documents'
 import { ACCEPT, validateUpload } from '../lib/files'
 import { formatDate, formatDateTime, formatMoney, todayInIndia } from '../lib/format'
-import { expiryLabel } from '../lib/vehicles'
+import { expiryLabel, documentNumberWarning } from '../lib/vehicles'
 import { genderLabel, ageOn } from '../lib/people'
 import { whatsAppUrlFor } from '../lib/whatsapp'
 import { WhatsAppLink } from '../components/WhatsAppLink'
@@ -467,7 +467,7 @@ function CustomerVehicles({ customer }: { customer: { id: number; name: string }
           onClose={() => setAdding(false)}
           onSaved={(v) => {
             void qc.invalidateQueries({ queryKey: ['vehicles'] })
-            navigate(`/vehicles/${v.id}`)
+            navigate(`/vehicles/${v.id}`, { state: { warning: documentNumberWarning(v) } })
           }}
         />
       )}

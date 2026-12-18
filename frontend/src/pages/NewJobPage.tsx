@@ -1,3 +1,4 @@
+import { documentNumberWarning } from '../lib/vehicles'
 import { useCallback, useRef, useState, type FormEvent } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -55,6 +56,7 @@ function Wizard({ onAnother }: { onAnother: () => void }) {
   const [touched, setTouched] = useState(false)
   const [confirmAnother, setConfirmAnother] = useState(false)
   const [addingVehicle, setAddingVehicle] = useState(false)
+  const [vehicleWarning, setVehicleWarning] = useState('')
   const once = useOnce()
   const createdHeading = useRef<HTMLHeadingElement>(null)
 
@@ -229,6 +231,11 @@ function Wizard({ onAnother }: { onAnother: () => void }) {
                     )}
                   </Field>
                 )}
+                {vehicleWarning && (
+                  <div role="alert" className="notice notice-warning">
+                    {vehicleWarning}
+                  </div>
+                )}
                 {customer && vehicles.data && vehicles.data.items.length > 0 && (
                   <p>
                     <button type="button" className="btn" onClick={() => setAddingVehicle(true)}>
@@ -261,6 +268,7 @@ function Wizard({ onAnother }: { onAnother: () => void }) {
             // The other fields stay as they are; only the vehicle list is refreshed and the new one chosen.
             void qc.invalidateQueries({ queryKey: ['vehicles'] })
             setVehicleId(String(v.id))
+            setVehicleWarning(documentNumberWarning(v) ?? '')
             setAddingVehicle(false)
           }}
         />

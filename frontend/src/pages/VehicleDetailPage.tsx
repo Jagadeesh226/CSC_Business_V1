@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Link, useParams } from 'react-router-dom'
+import { Link, useLocation, useParams } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useMe } from '../auth/useAuth'
 import { ApiError, api } from '../lib/api'
@@ -35,6 +35,8 @@ function VehicleDetail() {
   const qc = useQueryClient()
   const [editing, setEditing] = useState(false)
   const [saved, setSaved] = useState('')
+  // Set when the vehicle was just added from a document whose number differs from the typed one.
+  const documentWarning = (useLocation().state as { warning?: string | null } | null)?.warning ?? ''
   const savedRef = useRef<HTMLDivElement>(null)
   const [showClosed, setShowClosed] = useState(false)
   const [reminderPage, setReminderPage] = useState(1)
@@ -124,6 +126,11 @@ function VehicleDetail() {
           </div>
         </dl>
 
+        {documentWarning && (
+          <div role="alert" className="notice notice-warning">
+            {documentWarning}
+          </div>
+        )}
         {saved && (
           <div ref={savedRef} tabIndex={-1} role="status" className="notice">
             {saved}

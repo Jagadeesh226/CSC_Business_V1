@@ -229,6 +229,23 @@ describe('services and categories', () => {
 })
 
 describe('document types', () => {
+  it('offers every vehicle role with its label', async () => {
+    setup({})
+    renderApp('/services?tab=document-types')
+    await user.click(await screen.findByRole('button', { name: 'Add document type' }))
+    const select = within(screen.getByRole('dialog')).getByLabelText('Vehicle role') as HTMLSelectElement
+    expect(within(select).getAllByRole('option').map((o) => [o.getAttribute('value'), o.textContent])).toEqual([
+      ['', 'None'],
+      ['registration_certificate', 'Registration certificate'],
+      ['vehicle_status_screenshot', 'Vehicle status screenshot'],
+      ['insurance', 'Insurance policy'],
+      ['puc', 'PUC certificate'],
+      ['permit', 'Permit'],
+      ['fitness', 'Fitness certificate'],
+      ['tax_receipt', 'Tax receipt'],
+    ])
+  })
+
   it('checks OCR fields and the registration certificate rule before sending', async () => {
     const fn = setup({ 'POST /api/v1/document-types': jsonResponse(201, docTypes[0]) })
     renderApp('/services?tab=document-types')

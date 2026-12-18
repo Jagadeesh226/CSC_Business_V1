@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { READ_KIND_LABEL, readKindLabel } from './documentRead'
-import { READING_KIND_LABEL, readingKindLabel, typeForKind } from './vehicles'
+import { READING_KIND_LABEL, documentNumberWarning, readingKindLabel, typeForKind } from './vehicles'
 
 describe('labels for what a document was read as', () => {
   it('names every kind the server can answer with', () => {
@@ -36,17 +36,26 @@ describe('typeForKind', () => {
     { id: 1, code: 'aadhaar', vehicle_role: null },
     { id: 2, code: 'rc-book', vehicle_role: 'registration_certificate' },
     { id: 3, code: 'vstatus', vehicle_role: 'vehicle_status_screenshot' },
-    { id: 4, code: 'Insurance Policy', vehicle_role: null },
-    { id: 5, code: 'pucc', vehicle_role: null },
-    { id: 6, code: 'road-tax', vehicle_role: null },
+    { id: 4, code: 'x1', vehicle_role: 'insurance' },
+    { id: 5, code: 'PUC', vehicle_role: null }, // a code that sounds right is not enough: only the role counts
+    { id: 6, code: 'x2', vehicle_role: 'tax_receipt' },
   ]
-  it('finds the vehicle-role types by role and the others by what their code means', () => {
+  it('finds the type by its vehicle role only', () => {
     expect(typeForKind(types, 'registration_certificate')?.id).toBe(2)
     expect(typeForKind(types, 'vehicle_status_screenshot')?.id).toBe(3)
     expect(typeForKind(types, 'insurance')?.id).toBe(4)
-    expect(typeForKind(types, 'puc')?.id).toBe(5)
     expect(typeForKind(types, 'tax_receipt')?.id).toBe(6)
-    expect(typeForKind(types, 'permit')).toBeUndefined()
+    expect(typeForKind(types, 'puc')).toBeUndefined()
     expect(typeForKind(undefined, 'permit')).toBeUndefined()
+  })
+})
+
+describe('documentNumberWarning', () => {
+  it('says nothing unless the document had another number', () => {
+    expect(documentNumberWarning({ registration_number: 'KA01AB1234' })).toBeNull()
+    expect(documentNumberWarning({ registration_number: 'KA01AB1234', document_registration_number: null })).toBeNull()
+    expect(documentNumberWarning({ registration_number: 'KA01AB1234', document_registration_number: 'KA01AB1235' })).toBe(
+      "The document says KA01AB1235; you typed KA01AB1234. Its dates were saved as typed by staff; check the document's reading.",
+    )
   })
 })
