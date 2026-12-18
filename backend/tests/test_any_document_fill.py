@@ -1452,6 +1452,30 @@ def test_sending_the_vehicle_twice_makes_one_vehicle(
         client, customer.id, read_id, registration_number="KA 01 AB 9999"
     )
     assert other.status_code == 409
+    assert other.json()["detail"] == (
+        "This document read was already used for a vehicle."
+    )
+    # Nor for a new customer: the message says what it was used for.
+    customer_try = client.post(
+        CUSTOMERS, json={"name": "Asha Testcase", "document_read_id": read_id}
+    )
+    assert customer_try.status_code == 409
+    assert "already used for a vehicle" in customer_try.json()["detail"]
+
+
+def test_a_read_used_for_a_customer_says_so(client, db_session, types, customer):
+    read_id = read_done(client, db_session, fake_scan(DL_TEXT))
+    made = client.post(
+        CUSTOMERS, json={"name": "Asha Testcase", "document_read_id": read_id}
+    )
+    assert made.status_code == 201, made.text
+    again = client.post(
+        CUSTOMERS, json={"name": "Ravi Testcase", "document_read_id": read_id}
+    )
+    assert again.status_code == 409
+    assert again.json()["detail"] == (
+        "This document read was already used for a customer."
+    )
 
 
 def test_another_persons_read_cannot_add_a_vehicle(

@@ -77,6 +77,14 @@ TASK_TYPE = "document_read_ocr"
 KEEP_HOURS = 24
 NOT_FOUND = "Document read not found."
 ALREADY_USED = "This document read was already used for a customer."
+ALREADY_USED_VEHICLE = "This document read was already used for a vehicle."
+
+
+def already_used(read: DocumentRead) -> str:
+    """The 409 message, naming what the read was used for."""
+    return ALREADY_USED_VEHICLE if read.vehicle_id is not None else ALREADY_USED
+
+
 NO_OCR = "OCR is not set up; fill in the form by hand."
 # The values the new-customer form needs, per card, with a label for the
 # document's review screen when the document type does not list them.
@@ -517,7 +525,7 @@ def lock_for_attach(
     422 if it is a read for the other form (``mode``)."""
     read = _visible(db, _lock(db, read_id), actor)
     if read.consumed_at is not None:
-        raise ConflictError(ALREADY_USED)
+        raise ConflictError(already_used(read))
     if mode_of(read.document_type) != mode:
         raise BusinessRuleError(WRONG_FORM[mode])
     return read
@@ -542,7 +550,7 @@ def lock_for_vehicle(
     vehicle = db.get(Vehicle, read.vehicle_id) if read.vehicle_id else None
     if vehicle is not None and vehicle.registration_key == registration_key:
         return read, vehicle_service.get_visible(db, vehicle.id, actor)
-    raise ConflictError(ALREADY_USED)
+    raise ConflictError(already_used(read))
 
 
 def _result_parts(
