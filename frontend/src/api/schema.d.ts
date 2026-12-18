@@ -1480,12 +1480,27 @@ export interface paths {
         put?: never;
         /**
          * Create Vehicle
-         * @description ``document_read_id``: a vehicle document read with POST
-         *     /document-reads; it becomes the customer's document, linked to the
-         *     vehicle. 409 when the read was already used for something else (the
-         *     same request sent again returns the vehicle it made); 422 when it is
-         *     not a vehicle document's read. ``expiries`` are recorded with the
-         *     vehicle (source 'document' when the date is the one read).
+         * @description ``document_read_id``: a read made with POST /document-reads in a
+         *     vehicle mode (``vehicle`` or a vehicle document's type); it becomes the
+         *     customer's document. A document recognised as a vehicle document whose
+         *     catalogue type has a vehicle role gets a finished vehicle reading for
+         *     this vehicle; one recognised as ``other`` is still accepted and filed
+         *     as "Other document", with no vehicle reading. 409 when the read was
+         *     already used for something else (the same request sent again returns
+         *     the vehicle it made); 422 when the read was made for the customer form
+         *     (``auto``, ``aadhaar``, ...), not in a vehicle mode.
+         *
+         *     ``expiries`` are recorded with the vehicle: source 'document' when the
+         *     date is the one read, else 'manual'.
+         *
+         *     When the registration number read from the document differs from
+         *     ``registration_number`` (staff may be correcting a misread), the
+         *     vehicle is still created as typed, but the document is not treated as
+         *     this vehicle's: every expiry is 'manual', its vehicle reading is left
+         *     to the normal matching by the number on the document (a mismatch or a
+         *     check), the difference is audited, and the response carries
+         *     ``document_registration_number`` (the number read) so the screen can
+         *     warn "The document says X; you typed Y".
          */
         post: operations["create_vehicle_api_v1_vehicles_post"];
         delete?: never;
@@ -4144,6 +4159,8 @@ export interface components {
              */
             created_at: string;
             customer: components["schemas"]["VehicleCustomerRef"];
+            /** Document Registration Number */
+            document_registration_number?: string | null;
             /** Emission Norm */
             emission_norm?: string | null;
             /** Engine Number */
@@ -4208,7 +4225,7 @@ export interface components {
          * VehicleRole
          * @enum {string}
          */
-        VehicleRole: "registration_certificate" | "vehicle_status_screenshot";
+        VehicleRole: "registration_certificate" | "vehicle_status_screenshot" | "insurance" | "puc" | "permit" | "fitness" | "tax_receipt";
         /**
          * VehicleUpdate
          * @description Partial update. Owner name, chassis, engine, contact phone and the
