@@ -12,7 +12,7 @@ import { Empty, ErrorNotice, Loading } from '../components/Status'
 import { ClickableRow } from '../components/ClickableRow'
 import { TableWrap } from '../components/TableWrap'
 import { MoreFilters } from '../components/MoreFilters'
-import { activeFilterCount } from '../lib/filters'
+import { countActive } from '../lib/filters'
 
 type AuditQuery = NonNullable<GetQuery<'/api/v1/audit-logs'>>
 
@@ -117,7 +117,8 @@ export function AuditLogPage() {
       </p>
       <form className="filters card section" aria-label="Filter the audit log" onSubmit={(e) => e.preventDefault()}>
         <MoreFilters
-          activeCount={activeFilterCount(params, ['user_id', 'action', 'entity_type', 'entity_id', 'from', 'to'])}
+          activeCount={countActive([actor, action, entityType, entityId, from, to])}
+          error={problem || undefined}
           onClear={filtered ? () => setParams({}, { replace: true }) : undefined}
         >
         <Field label="Who">

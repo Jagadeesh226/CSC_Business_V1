@@ -165,7 +165,12 @@ function RequestForm({ onRequested }: { onRequested: (e: ExportRead) => void }) 
     setTouched(true)
     if (request.isPending) return
     if (kind === 'vehicles') {
-      if (daysError) return
+      if (daysError) {
+        // Show the field (phones fold it away) and put the cursor in it.
+        const form = ev.currentTarget as HTMLFormElement
+        window.setTimeout(() => form.querySelector<HTMLInputElement>('input[type="number"]')?.focus(), 0)
+        return
+      }
       request.mutate({ kind: 'vehicles', due_within_days: daysNumber, include_inactive: inactive, include_whatsapp: whatsapp })
     } else {
       request.mutate({
@@ -209,6 +214,7 @@ function RequestForm({ onRequested }: { onRequested: (e: ExportRead) => void }) 
         label="Options"
         activeCount={optionCount}
         onClear={optionCount > 0 ? clearOptions : undefined}
+        error={kind === 'vehicles' && touched ? daysError : undefined}
         clearOnWideScreens={false}
       >
       {kind === 'vehicles' ? (

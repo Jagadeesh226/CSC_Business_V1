@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MoreFilters } from './MoreFilters'
-import { adminUser, jsonResponse, renderApp, stubFetch, stubViewport } from '../test/utils'
+import { adminUser, employeeUser, jsonResponse, renderApp, stubFetch, stubViewport } from '../test/utils'
 import { page } from '../test/fixtures'
 
 afterEach(() => vi.unstubAllGlobals())
@@ -54,7 +54,7 @@ describe('MoreFilters', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Clear filters' }))
     expect(onClear).toHaveBeenCalledTimes(1)
 
-    await userEvent.click(screen.getByRole('button', { name: 'Apply' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Done' }))
     expect(panel.hidden).toBe(true)
     expect(document.activeElement).toBe(toggle)
   })
@@ -73,7 +73,57 @@ describe('MoreFilters', () => {
   })
 })
 
+describe('MoreFilters with a problem in one of the filters', () => {
+  it('stays open on a phone and shows the problem by the Filters button too', async () => {
+    stubViewport(true)
+    function WithError({ error }: { error?: string }) {
+      return (
+        <MoreFilters activeCount={2} error={error}>
+          <label>
+            Issued to
+            <input type="date" />
+          </label>
+          {error && <span role="alert">{error}</span>}
+        </MoreFilters>
+      )
+    }
+    const { rerender } = render(<WithError />)
+    const toggle = screen.getByRole('button', { name: 'Filters, 2 in use' })
+    await userEvent.click(toggle)
+    rerender(<WithError error="The start date is after the end date." />)
+    await userEvent.click(screen.getByRole('button', { name: 'Done' }))
+    // Still open: the field with the problem stays on screen.
+    expect(toggle.getAttribute('aria-expanded')).toBe('true')
+    expect(screen.getByLabelText('Issued to')).toBeTruthy()
+    expect(screen.getByTestId('filter-error').textContent).toBe('The start date is after the end date.')
+    // Once fixed, Done folds it away again.
+    rerender(<WithError />)
+    expect(toggle.getAttribute('aria-expanded')).toBe('false')
+    expect(screen.queryByTestId('filter-error')).toBeNull()
+  })
+
+  it('a wrong date range on Payments keeps the filters open on a phone', async () => {
+    stubViewport(true)
+    stubFetch({ 'GET /api/v1/auth/me': adminUser, 'GET /api/v1/receipts': () => jsonResponse(200, page([])) })
+    renderApp('/receipts?date_from=2026-12-20&date_to=2026-12-01')
+    const toggle = await screen.findByRole('button', { name: 'Filters, 2 in use' })
+    expect(toggle.getAttribute('aria-expanded')).toBe('true')
+    expect(screen.getByTestId('filter-error').textContent).toMatch(/"from" date must be on or before/)
+    expect(screen.getByLabelText('Issued to')).toBeTruthy()
+  })
+})
+
 describe('Jobs filters on a phone', () => {
+  it('does not count filters an employee cannot use', async () => {
+    stubViewport(true)
+    stubFetch({
+      'GET /api/v1/auth/me': employeeUser,
+      'GET /api/v1/jobs': () => jsonResponse(200, page([])),
+    })
+    renderApp('/jobs?status=pending&assigned_to=1&unassigned=1')
+    expect(await screen.findByRole('button', { name: 'Filters, 1 in use' })).toBeTruthy()
+  })
+
   it('counts the filters in the address, and Clear removes them', async () => {
     stubViewport(true)
     stubFetch({

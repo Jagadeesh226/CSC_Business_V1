@@ -358,7 +358,7 @@ tr.row-link:hover td, tr.row-link:hover th { background: var(--area-bg, var(--co
 /* Green tick confirmation */
 .tick-green { display: inline-flex; vertical-align: middle; margin-inline: var(--space-1); color: var(--color-success); }
 .tick-green .icon { width: 1.25rem; height: 1.25rem; }
-.toast-region { position: fixed; top: var(--space-4); left: 50%; transform: translateX(-50%); z-index: 50; pointer-events: none; }
+.toast-region { position: fixed; top: var(--space-4); left: 50%; transform: translateX(-50%); z-index: 70; /* above dialogs (60), which fill the screen on phones */ pointer-events: none; }
 .toast {
   display: flex; align-items: center; gap: var(--space-2);
   padding: var(--space-3) var(--space-5);

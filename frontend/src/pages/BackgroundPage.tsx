@@ -13,7 +13,7 @@ import { Pagination } from '../components/Pagination'
 import { Empty, ErrorNotice, Loading } from '../components/Status'
 import { TableWrap } from '../components/TableWrap'
 import { MoreFilters } from '../components/MoreFilters'
-import { activeFilterCount } from '../lib/filters'
+import { countActive } from '../lib/filters'
 
 type TaskQuery = NonNullable<GetQuery<'/api/v1/tasks'>>
 const PAGE_SIZE = 20
@@ -186,7 +186,7 @@ export function BackgroundPage() {
         <h2 id="bg-tasks">Tasks</h2>
         <form className="filters card section" aria-label="Filter tasks" onSubmit={(e) => e.preventDefault()}>
           <MoreFilters
-            activeCount={activeFilterCount(params, ['status', 'type'])}
+            activeCount={countActive([status, type])}
             onClear={filtered ? () => setParams({}, { replace: true }) : undefined}
           >
           <Field label="Status">

@@ -18,7 +18,7 @@ import { WhatsAppLink } from '../components/WhatsAppLink'
 import { ClickableRow } from '../components/ClickableRow'
 import { TableWrap } from '../components/TableWrap'
 import { MoreFilters } from '../components/MoreFilters'
-import { activeFilterCount } from '../lib/filters'
+import { countActive } from '../lib/filters'
 
 type View = 'vehicles' | 'expiries'
 type VehicleQuery = NonNullable<GetQuery<'/api/v1/vehicles'>>
@@ -173,7 +173,7 @@ function VehiclesView() {
           )}
         </Field>
         <MoreFilters
-          activeCount={activeFilterCount(params, ['category', 'assigned_to', 'inactive'])}
+          activeCount={countActive([get('category'), get('assigned_to'), get('inactive')])}
           onClear={
             filtered
               ? () => {
@@ -285,7 +285,7 @@ function VehiclesView() {
 }
 
 function ExpiriesView() {
-  const { params, get, update, page } = useFilters()
+  const { get, update, page } = useFilters()
   const query: ExpiryQuery = {
     page,
     page_size: PAGE_SIZE,
@@ -306,7 +306,7 @@ function ExpiriesView() {
       </p>
       <form className="filters card section" aria-label="Filter expiries" onSubmit={(e) => e.preventDefault()}>
         <MoreFilters
-          activeCount={activeFilterCount(params, ['bucket', 'type'])}
+          activeCount={countActive([query.bucket, query.expiry_type])}
           onClear={filtered ? () => update({ bucket: '', type: '' }) : undefined}
           clearOnWideScreens={false}
         >

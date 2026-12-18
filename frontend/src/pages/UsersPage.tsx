@@ -15,7 +15,7 @@ import { activeTone } from '../lib/statusTone'
 import { ResetPasswordDialog, UserFormDialog } from '../components/UserDialogs'
 import { TableWrap } from '../components/TableWrap'
 import { MoreFilters } from '../components/MoreFilters'
-import { activeFilterCount } from '../lib/filters'
+import { countActive } from '../lib/filters'
 
 type UserQuery = NonNullable<GetQuery<'/api/v1/users'>>
 type Acting = { kind: 'add' } | { kind: 'edit' | 'deactivate' | 'reactivate' | 'reset'; user: UserRead }
@@ -115,7 +115,7 @@ export function UsersPage() {
           )}
         </Field>
         <MoreFilters
-          activeCount={activeFilterCount(params, ['role', 'active'])}
+          activeCount={countActive([role, active])}
           onClear={role || active ? () => update({ role: '', active: '' }) : undefined}
           clearOnWideScreens={false}
         >

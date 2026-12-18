@@ -1,4 +1,8 @@
-/** How many of `keys` are set in the address (the count on the phone "Filters" button). */
-export function activeFilterCount(params: URLSearchParams, keys: readonly string[]): number {
-  return keys.filter((k) => (params.get(k) ?? '') !== '').length
+/**
+ * How many filters are in use (the count on the phone "Filters" button). Pass
+ * the values the page actually applies, after it has checked them, so a stray
+ * or ignored value in the address is not counted.
+ */
+export function countActive(values: readonly unknown[]): number {
+  return values.filter((v) => v !== undefined && v !== null && v !== '' && v !== false).length
 }

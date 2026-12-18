@@ -4,7 +4,7 @@ import { EXPIRY_TYPES, REMINDER_STATUSES, expiryLabel } from '../lib/vehicles'
 import { Field } from '../components/Field'
 import { RemindersPanel } from '../components/RemindersPanel'
 import { MoreFilters } from '../components/MoreFilters'
-import { activeFilterCount } from '../lib/filters'
+import { countActive } from '../lib/filters'
 
 export function RemindersPage() {
   const [params, setParams] = useSearchParams()
@@ -38,8 +38,8 @@ export function RemindersPage() {
       </p>
       <form className="filters card section" aria-label="Filter reminders" onSubmit={(e) => e.preventDefault()}>
         <MoreFilters
-          activeCount={activeFilterCount(params, ['status', 'type'])}
-          onClear={params.get('status') || params.get('type') ? () => update({ status: '', type: '' }) : undefined}
+          activeCount={countActive([status !== 'open', type])}
+          onClear={status !== 'open' || type ? () => update({ status: '', type: '' }) : undefined}
           clearOnWideScreens={false}
         >
         <Field label="Status">

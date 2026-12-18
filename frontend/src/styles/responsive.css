@@ -54,9 +54,9 @@
 .btn-icon { min-width: var(--target-size); }
 
 /* "Take photo": only where there is a camera to point at a paper (touch screens). */
-.take-photo { display: inline-flex; }
-@media (hover: hover) and (pointer: fine) {
-  .take-photo { display: none; }
+.take-photo { display: none; }
+@media (any-pointer: coarse) {
+  .take-photo { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
 }
 
 /* Touch screens: no hover lift that sticks after a tap. */
@@ -79,7 +79,7 @@
 
 /* ---------- Tablets ---------- */
 
-@media (min-width: 768px) and (max-width: 1023.98px) {
+@media screen and (min-width: 768px) and (max-width: 1023.98px) {
   .tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   /* Portrait tablets: icon above a smaller label, so all the tabs fit across. */
   .nav-tabs { gap: 0; }
@@ -93,21 +93,21 @@
     line-height: 1.2;
   }
 }
-@media (min-width: 1024px) and (max-width: 1279.98px) {
+@media screen and (min-width: 1024px) and (max-width: 1279.98px) {
   .tiles { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }
 /* Tables: a record number in the first column stays on one line. */
-@media (min-width: 1024px) {
+@media screen and (min-width: 1024px) {
   .table-wrap tbody td:first-child > a:only-child { white-space: nowrap; }
 }
 /* Tablets: slightly tighter tabs so more of them fit before the row scrolls. */
-@media (min-width: 768px) and (max-width: 1279.98px) {
+@media screen and (min-width: 768px) and (max-width: 1279.98px) {
   .nav a, .nav-more-toggle { padding: 0 var(--space-2); }
 }
 
 /* ---------- Phones ---------- */
 
-@media (max-width: 767.98px) {
+@media screen and (max-width: 767.98px) {
   /* Compact top bar: title, search, alerts, account. The words stay in the buttons' names. */
   .header {
     flex-wrap: nowrap;
@@ -275,6 +275,12 @@
   .field input:not([type='checkbox']):not([type='radio']), .field select, .field textarea { max-width: none; }
   .page-head { align-items: flex-start; }
 
+  /* A field scrolled into view (Tab, the iPhone "next" arrow) is not left under the bars. */
+  html { scroll-padding-bottom: calc(var(--bottom-bar-h) + env(safe-area-inset-bottom) + 5rem); }
+  /* While typing (keyboard up) the bottom bar is hidden (PhoneNav), so the Save bar drops to the bottom. */
+  html.typing { scroll-padding-bottom: 5rem; }
+  html.typing form > .actions:last-child:not(.update-actions) { bottom: 0; }
+
   /* Long forms: Save and Cancel stay at the bottom of the screen, above the bottom bar. */
   form > .actions:last-child:not(.update-actions) {
     position: sticky;
@@ -287,7 +293,7 @@
     box-shadow: 0 -6px 12px -8px rgba(23, 32, 51, 0.25);
   }
   /* In a full-screen dialog there is no bottom bar. */
-  .dialog form > .actions:last-child:not(.update-actions) { bottom: calc(-1 * var(--space-4) - env(safe-area-inset-bottom)); padding-bottom: calc(var(--space-3) + env(safe-area-inset-bottom)); }
+  .dialog form > .actions:last-child:not(.update-actions) { bottom: 0; }
   form > .actions:last-child:not(.update-actions) .btn { flex: 1 1 0; }
 
   /* Grid-shaped tables stay tables and scroll sideways inside their card. */
@@ -320,7 +326,7 @@
 
 /* ---------- Record tables as cards (phones and portrait tablets) ---------- */
 
-@media (max-width: 1023.98px) {
+@media screen and (max-width: 1023.98px) {
   /* Record tables become a stack of cards: one card per row, each value with its column name. */
   .table-wrap[data-layout='cards'] {
     overflow: visible;
@@ -374,6 +380,8 @@
     grid-column: 1;
     grid-row: 1 / span 8;
     content: attr(data-label);
+    /* Screen readers get the column from the table roles; do not read the label twice. */
+    content: attr(data-label) / "";
     color: var(--color-text-muted);
     font-size: var(--font-size-sm);
     font-weight: 600;
@@ -407,7 +415,7 @@
 }
 
 /* Portrait tablets: the cards two a row (one a row when nested inside another card). */
-@media (min-width: 768px) and (max-width: 1023.98px) {
+@media screen and (min-width: 768px) and (max-width: 1023.98px) {
   .table-wrap[data-layout='cards'] > table > tbody {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -421,7 +429,7 @@
 }
 
 /* The smallest phones (360px): action buttons on their own line. */
-@media (max-width: 480px) {
+@media screen and (max-width: 480px) {
   .page-head > .btn, .page-head > a.btn, .page-head .actions .btn { flex: 1 1 100%; }
 }
 

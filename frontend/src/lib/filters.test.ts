@@ -1,10 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { activeFilterCount } from './filters'
+import { countActive } from './filters'
 
-describe('activeFilterCount', () => {
-  it('counts the listed filters that are set in the address, ignoring empty values and other keys', () => {
-    const params = new URLSearchParams('status=pending&due=&payment=unpaid&page=3&sort=due')
-    expect(activeFilterCount(params, ['status', 'due', 'payment', 'readiness'])).toBe(2)
-    expect(activeFilterCount(new URLSearchParams(), ['status'])).toBe(0)
+describe('countActive', () => {
+  it('counts the values that are in use, ignoring empty, missing and false ones', () => {
+    expect(countActive(['pending', '', undefined, null, false, true, 7])).toBe(3)
+    expect(countActive([])).toBe(0)
   })
 })

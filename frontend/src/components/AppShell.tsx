@@ -198,6 +198,7 @@ export function AppShell() {
                 type="button"
                 className="nav-more-toggle"
                 data-current={onMorePage || undefined}
+                aria-current={onMorePage ? 'true' : undefined}
                 aria-expanded={moreOpen}
                 aria-controls="more-menu"
                 ref={moreToggleRef}

@@ -1,13 +1,18 @@
-import { useRef } from 'react'
+import { useRef, useState } from 'react'
+import { MAX_UPLOAD_BYTES } from '../lib/files'
+import { shrinkPhoto } from '../lib/photo'
 import { Icon } from './Icon'
 
 /** Photos straight from the camera (phones and tablets save them as JPEG). */
 export const CAMERA_ACCEPT = 'image/jpeg,image/png'
 
+export const PHOTO_TOO_LARGE = 'This photo is still larger than 10 MB after shrinking it. Set the camera to a lower resolution and take it again.'
+
 /**
  * "Take photo" next to a file picker: on phones and tablets it opens the camera
- * (the picker beside it still chooses an existing file or PDF). Hidden on
- * computers with a mouse, where there is usually no camera to point at a paper.
+ * (the picker beside it still chooses an existing file or PDF). Shown only
+ * where there is a touch screen. Big camera photos are shrunk before they are
+ * handed over, so they fit under the upload limit.
  */
 export function TakePhotoButton({
   onFile,
@@ -19,11 +24,13 @@ export function TakePhotoButton({
   label?: string
 }) {
   const input = useRef<HTMLInputElement>(null)
+  const [preparing, setPreparing] = useState(false)
+  const [problem, setProblem] = useState('')
   return (
     <span className="take-photo">
-      <button type="button" className="btn" disabled={disabled} onClick={() => input.current?.click()}>
+      <button type="button" className="btn" disabled={disabled || preparing} onClick={() => input.current?.click()}>
         <Icon name="camera" />
-        {label}
+        {preparing ? 'Preparing photo...' : label}
       </button>
       <input
         ref={input}
@@ -34,12 +41,26 @@ export function TakePhotoButton({
         hidden
         tabIndex={-1}
         disabled={disabled}
-        onChange={(e) => {
-          const file = e.currentTarget.files?.[0]
+        onChange={async (e) => {
+          const taken = e.currentTarget.files?.[0]
           e.currentTarget.value = ''
+          setProblem('')
+          if (!taken) return onFile(undefined)
+          setPreparing(true)
+          const file = await shrinkPhoto(taken)
+          setPreparing(false)
+          if (file.size > MAX_UPLOAD_BYTES) {
+            setProblem(PHOTO_TOO_LARGE)
+            return
+          }
           onFile(file)
         }}
       />
+      {problem && (
+        <span role="alert" className="field-error">
+          {problem}
+        </span>
+      )}
     </span>
   )
 }

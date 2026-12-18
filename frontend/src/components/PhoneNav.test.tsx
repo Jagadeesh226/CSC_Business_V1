@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { screen, within } from '@testing-library/react'
+import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { adminUser, emptyDashboard, emptyQueue, employeeUser, renderApp, stubFetch, stubViewport } from '../test/utils'
 
@@ -66,7 +66,11 @@ describe('phone navigation', () => {
     await userEvent.click(within(screen.getByRole('dialog', { name: 'More' })).getByRole('link', { name: 'Reminders' }))
     expect(router.state.location.pathname).toBe('/reminders')
     expect(screen.queryByRole('dialog', { name: 'More' })).toBeNull()
-    expect(within(nav).getByRole('button', { name: 'More' }).hasAttribute('data-current')).toBe(true)
+    const more = within(nav).getByRole('button', { name: 'More' })
+    expect(more.hasAttribute('data-current')).toBe(true)
+    expect(more.getAttribute('aria-current')).toBe('true')
+    // Focus starts on the new page, not back on the bottom bar.
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('heading', { level: 1, name: 'Reminders' })))
   })
 
   it('closes the sheet with its Close button or a tap outside it', async () => {
@@ -112,5 +116,24 @@ describe('phone navigation', () => {
     stubFetch({ 'GET /api/v1/auth/me': employeeUser, ...home })
     renderApp('/')
     expect((await screen.findByRole('navigation', { name: 'Main' })).className).toBe('nav')
+  })
+
+  it('steps out of the way while a text field has focus (the on-screen keyboard is up)', async () => {
+    stubViewport(true)
+    stubFetch({ 'GET /api/v1/auth/me': employeeUser, ...home })
+    renderApp('/')
+    const nav = await screen.findByRole('navigation', { name: 'Main' })
+    const field = document.createElement('input')
+    document.body.appendChild(field)
+    try {
+      act(() => field.focus())
+      expect(nav.hidden).toBe(true)
+      expect(document.documentElement.classList.contains('typing')).toBe(true)
+      act(() => field.blur())
+      await waitFor(() => expect(nav.hidden).toBe(false))
+      expect(document.documentElement.classList.contains('typing')).toBe(false)
+    } finally {
+      field.remove()
+    }
   })
 })

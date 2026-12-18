@@ -15,7 +15,7 @@ import { activeTone } from '../lib/statusTone'
 import { ClickableRow } from '../components/ClickableRow'
 import { TableWrap } from '../components/TableWrap'
 import { MoreFilters } from '../components/MoreFilters'
-import { activeFilterCount } from '../lib/filters'
+import { countActive } from '../lib/filters'
 
 type TabKey = 'services' | 'categories' | 'document-types'
 const TABS: { key: TabKey; label: string }[] = [
@@ -112,7 +112,7 @@ export function ServicesPage() {
   const stateFilter = (
     <form className="filters card section" aria-label="Filter" onSubmit={(e) => e.preventDefault()}>
       <MoreFilters
-        activeCount={activeFilterCount(params, tab === 'services' ? ['category', 'active'] : ['active'])}
+        activeCount={countActive([tab === 'services' && categoryParam, active])}
         onClear={categoryParam || active ? () => update({ category: '', active: '' }) : undefined}
         clearOnWideScreens={false}
       >

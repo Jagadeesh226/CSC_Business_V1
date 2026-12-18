@@ -9,7 +9,7 @@ import { Pagination } from '../components/Pagination'
 import { Empty, ErrorNotice, Loading } from '../components/Status'
 import { TableWrap } from '../components/TableWrap'
 import { MoreFilters } from '../components/MoreFilters'
-import { activeFilterCount } from '../lib/filters'
+import { countActive } from '../lib/filters'
 
 type ReceiptQuery = NonNullable<GetQuery<'/api/v1/receipts'>>
 
@@ -102,7 +102,8 @@ export function ReceiptsPage() {
           )}
         </Field>
         <MoreFilters
-          activeCount={activeFilterCount(params, ['method', 'status', 'date_from', 'date_to'])}
+          activeCount={countActive([method, status, dateFrom, dateTo])}
+          error={rangeError || undefined}
           onClear={
             filtered
               ? () => {

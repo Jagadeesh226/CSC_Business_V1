@@ -50,6 +50,23 @@ describe('labelTableCells (tables shown as cards on narrow screens)', () => {
   })
 })
 
+describe('labelTableCells roles', () => {
+  it('sets explicit table roles (the card CSS would otherwise hide them from VoiceOver)', () => {
+    const t = table(`<table>
+      <thead><tr><th>Type</th><th>Amount</th></tr></thead>
+      <tbody><tr><th>Fee</th><td>1.00</td></tr></tbody>
+      <tfoot><tr><th colspan="1">Total</th><td>1.00</td></tr></tfoot></table>`)
+    labelTableCells(t)
+    expect(t.getAttribute('role')).toBe('table')
+    expect([t.tHead, t.tBodies[0], t.tFoot].map((g) => g?.getAttribute('role'))).toEqual(['rowgroup', 'rowgroup', 'rowgroup'])
+    expect(Array.from(t.rows).map((r) => Array.from(r.cells).map((c) => c.getAttribute('role')))).toEqual([
+      ['columnheader', 'columnheader'],
+      ['rowheader', 'cell'],
+      ['rowheader', 'cell'],
+    ])
+  })
+})
+
 describe('overflowSides (the fade that says a table or the tab row scrolls)', () => {
   it('reports which sides hide content', () => {
     expect(overflowSides({ scrollLeft: 0, scrollWidth: 300, clientWidth: 300 })).toEqual({ left: false, right: false })

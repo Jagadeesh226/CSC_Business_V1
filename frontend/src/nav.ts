@@ -52,6 +52,11 @@ export function isWithin(items: NavItem[], pathname: string): boolean {
   return items.some((i) => (i.to === '/' ? pathname === '/' : pathname === i.to || pathname.startsWith(`${i.to}/`)))
 }
 
+/** The item for this page: the one whose address is the longest match (so /jobs/new is New Job, not Jobs). */
+export function currentTab(items: NavItem[], pathname: string): NavItem | undefined {
+  return items.filter((i) => isWithin([i], pathname)).sort((a, b) => b.to.length - a.to.length)[0]
+}
+
 /** The colour family of a part of the app: used on page headings and the active tab. */
 export type Area = 'home' | 'customers' | 'jobs' | 'departments' | 'documents' | 'vehicles' | 'payments' | 'other'
 

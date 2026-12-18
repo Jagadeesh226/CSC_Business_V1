@@ -1,4 +1,4 @@
-import { useEffect, useRef, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 
 const FOCUSABLE = 'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
@@ -15,6 +15,7 @@ export function Dialog({
   describedBy,
   className,
   dismissOnBackdrop = false,
+  shouldRestoreFocus,
 }: {
   title: string
   onClose: () => void
@@ -27,8 +28,14 @@ export function Dialog({
   className?: string
   /** Close when the dimmed area around the dialog is tapped. */
   dismissOnBackdrop?: boolean
+  /** Asked on close: false leaves focus alone (for example when a link in the dialog went to a new page). */
+  shouldRestoreFocus?: () => boolean
 }) {
   const ref = useRef<HTMLDivElement>(null)
+  const restoreRef = useRef(shouldRestoreFocus)
+  useLayoutEffect(() => {
+    restoreRef.current = shouldRestoreFocus
+  })
 
   useEffect(() => {
     const active = document.activeElement
@@ -39,7 +46,7 @@ export function Dialog({
     first?.focus()
     return () => {
       shell?.removeAttribute('inert')
-      if (opener?.isConnected) opener.focus()
+      if (opener?.isConnected && restoreRef.current?.() !== false) opener.focus()
     }
   }, [])
 

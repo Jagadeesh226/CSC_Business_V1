@@ -10,7 +10,7 @@ import { JobsTable } from '../components/JobsTable'
 import { Pagination } from '../components/Pagination'
 import { Empty, ErrorNotice, Loading } from '../components/Status'
 import { MoreFilters } from '../components/MoreFilters'
-import { activeFilterCount } from '../lib/filters'
+import { countActive } from '../lib/filters'
 
 type JobQuery = NonNullable<GetQuery<'/api/v1/jobs'>>
 
@@ -118,7 +118,7 @@ export function JobsPage() {
             }} autoComplete="off" />}
         </Field>
         <MoreFilters
-          activeCount={activeFilterCount(params, ['status', 'due', 'readiness', 'payment', 'assigned_to', 'unassigned', 'follow_up_due'])}
+          activeCount={countActive([query.status, query.due, query.readiness, query.payment, query.follow_up_due, query.assigned_to, query.unassigned])}
           onClear={
             filtered
               ? () => {
