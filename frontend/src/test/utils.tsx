@@ -1,10 +1,11 @@
 import type { ReactElement } from 'react'
-import { render } from '@testing-library/react'
+import { act, render } from '@testing-library/react'
 import { RouterProvider, createMemoryRouter } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { vi } from 'vitest'
 import { AppRoutes } from '../routes'
 import { setApiHandlers } from '../lib/api'
+import { CARDS_QUERY, PHONE_QUERY } from '../lib/useMediaQuery'
 
 export function jsonResponse(status: number, body: unknown): Response {
   return new Response(JSON.stringify(body), {
@@ -90,4 +91,27 @@ export const emptyQueue = {
   jobs_with_balance_due: 0,
   unassigned_jobs: null,
   jobs_overpaid: null,
+}
+
+/**
+ * A matchMedia that answers the phone query with `phone` (and the card-table
+ * query too: phones show cards), and can be flipped like a rotation.
+ */
+export function stubViewport(phone: boolean) {
+  let matches = phone
+  const listeners = new Set<() => void>()
+  vi.stubGlobal('matchMedia', (query: string) => ({
+    get matches() {
+      return query === PHONE_QUERY || query === CARDS_QUERY ? matches : false
+    },
+    media: query,
+    addEventListener: (_: string, fn: () => void) => listeners.add(fn),
+    removeEventListener: (_: string, fn: () => void) => listeners.delete(fn),
+  }))
+  return {
+    set(next: boolean) {
+      matches = next
+      act(() => listeners.forEach((fn) => fn()))
+    },
+  }
 }

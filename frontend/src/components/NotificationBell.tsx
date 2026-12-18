@@ -12,7 +12,8 @@ export function NotificationBell() {
     <Link className="btn bell" to="/notifications" aria-label={name}>
       <span aria-hidden="true" className="with-icon">
         <Icon name="bell" />
-        Alerts{count ? <span className="bell-count"> {count > 99 ? '99+' : count}</span> : null}
+        <span className="header-btn-text">Alerts</span>
+        {count ? <span className="bell-count"> {count > 99 ? '99+' : count}</span> : null}
       </span>
     </Link>
   )

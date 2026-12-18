@@ -7,6 +7,9 @@ import { ClickableRow } from '../components/ClickableRow'
 import { Field } from '../components/Field'
 import { Pagination } from '../components/Pagination'
 import { Empty, ErrorNotice, Loading } from '../components/Status'
+import { TableWrap } from '../components/TableWrap'
+import { MoreFilters } from '../components/MoreFilters'
+import { countActive } from '../lib/filters'
 
 type ReceiptQuery = NonNullable<GetQuery<'/api/v1/receipts'>>
 
@@ -98,6 +101,18 @@ export function ReceiptsPage() {
             />
           )}
         </Field>
+        <MoreFilters
+          activeCount={countActive([method, status, dateFrom, dateTo])}
+          error={rangeError || undefined}
+          onClear={
+            filtered
+              ? () => {
+                  setText('')
+                  setParams({}, { replace: true })
+                }
+              : undefined
+          }
+        >
         {select('method', method, 'Type', PAYMENT_METHODS.map((m) => [m, paymentMethodLabel(m)]))}
         {select('status', status, 'Status', STATUSES)}
         <Field label="Issued from">
@@ -106,20 +121,7 @@ export function ReceiptsPage() {
         <Field label="Issued to" error={rangeError || undefined}>
           {(p) => <input {...p} type="date" value={dateTo} onChange={(e) => update({ date_to: e.target.value })} />}
         </Field>
-        {filtered && (
-          <div className="field">
-            <button
-              type="button"
-              className="btn"
-              onClick={() => {
-                setText('')
-                setParams({}, { replace: true })
-              }}
-            >
-              Clear filters
-            </button>
-          </div>
-        )}
+        </MoreFilters>
       </form>
 
       {!rangeError && list.isPending && <Loading label="Loading receipts..." />}
@@ -129,7 +131,7 @@ export function ReceiptsPage() {
       )}
       {!rangeError && list.data && list.data.items.length > 0 && (
         <>
-          <div className="table-wrap">
+          <TableWrap>
             <table>
               <caption className="visually-hidden">Payments</caption>
               <thead>
@@ -165,7 +167,7 @@ export function ReceiptsPage() {
                 ))}
               </tbody>
             </table>
-          </div>
+          </TableWrap>
           <Pagination
             page={list.data.page}
             totalPages={list.data.total_pages}

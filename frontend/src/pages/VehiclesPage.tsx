@@ -16,6 +16,9 @@ import { RtoServicePanels } from '../components/RtoServicePanels'
 import { VehicleFormDialog } from '../components/VehicleFormDialog'
 import { WhatsAppLink } from '../components/WhatsAppLink'
 import { ClickableRow } from '../components/ClickableRow'
+import { TableWrap } from '../components/TableWrap'
+import { MoreFilters } from '../components/MoreFilters'
+import { countActive } from '../lib/filters'
 
 type View = 'vehicles' | 'expiries'
 type VehicleQuery = NonNullable<GetQuery<'/api/v1/vehicles'>>
@@ -169,6 +172,17 @@ function VehiclesView() {
             />
           )}
         </Field>
+        <MoreFilters
+          activeCount={countActive([get('category'), get('assigned_to'), get('inactive')])}
+          onClear={
+            filtered
+              ? () => {
+                  setText('')
+                  setParams({}, { replace: true })
+                }
+              : undefined
+          }
+        >
         <Field label="Category">
           {(p) => (
             <select {...p} value={get('category')} onChange={(e) => update({ category: e.target.value })}>
@@ -202,20 +216,7 @@ function VehiclesView() {
             Show inactive vehicles instead
           </label>
         </div>
-        {filtered && (
-          <div className="field">
-            <button
-              type="button"
-              className="btn"
-              onClick={() => {
-                setText('')
-                setParams({}, { replace: true })
-              }}
-            >
-              Clear filters
-            </button>
-          </div>
-        )}
+        </MoreFilters>
       </form>
 
       {list.isPending && <Loading label="Loading vehicles..." />}
@@ -223,7 +224,7 @@ function VehiclesView() {
       {list.data && items.length === 0 && <Empty>{filtered ? 'No vehicles match these filters.' : 'No vehicles yet. Use "Add vehicle" to add one.'}</Empty>}
       {items.length > 0 && (
         <>
-          <div className="table-wrap">
+          <TableWrap>
             <table>
               <caption className="visually-hidden">Vehicles</caption>
               <thead>
@@ -269,7 +270,7 @@ function VehiclesView() {
                 ))}
               </tbody>
             </table>
-          </div>
+          </TableWrap>
           <Pagination
             page={list.data?.page ?? 1}
             totalPages={list.data?.total_pages ?? 1}
@@ -304,6 +305,11 @@ function ExpiriesView() {
         Employees are reminded about dates within the next 30 days. Dates that have already passed are listed as expired and do not send a new reminder.
       </p>
       <form className="filters card section" aria-label="Filter expiries" onSubmit={(e) => e.preventDefault()}>
+        <MoreFilters
+          activeCount={countActive([query.bucket, query.expiry_type])}
+          onClear={filtered ? () => update({ bucket: '', type: '' }) : undefined}
+          clearOnWideScreens={false}
+        >
         <Field label="Time left">
           {(p) => (
             <select {...p} value={get('bucket')} onChange={(e) => update({ bucket: e.target.value })}>
@@ -329,6 +335,7 @@ function ExpiriesView() {
             </select>
           )}
         </Field>
+        </MoreFilters>
       </form>
       {d && (
         <>
@@ -348,7 +355,7 @@ function ExpiriesView() {
       {d && d.items.length === 0 && <Empty>{filtered ? 'No validity dates match these filters.' : 'No validity dates have been recorded yet.'}</Empty>}
       {d && d.items.length > 0 && (
         <>
-          <div className="table-wrap">
+          <TableWrap>
             <table>
               <caption className="visually-hidden">Validity dates, soonest first</caption>
               <thead>
@@ -383,7 +390,7 @@ function ExpiriesView() {
                 ))}
               </tbody>
             </table>
-          </div>
+          </TableWrap>
           <Pagination page={d.page} totalPages={d.total_pages} total={d.total} onPage={(p) => update({ page: String(p) })} label="Expiry pages" />
         </>
       )}

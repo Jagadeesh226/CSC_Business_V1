@@ -9,6 +9,7 @@ import { expiryLabel, readingKindLabel } from '../lib/vehicles'
 import { useMe } from '../auth/useAuth'
 import { ErrorNotice, Loading } from './Status'
 import { VehicleFormDialog } from './VehicleFormDialog'
+import { TableWrap } from './TableWrap'
 
 /** The expiry dates a status screenshot can carry, in the order they are shown. */
 const EXPIRY_KEYS: [IntakeField, string][] = [
@@ -327,7 +328,7 @@ function ScreenshotReview({ doc, intake, canSave, vehicleId, onReloaded }: { doc
         return (
           <fieldset key={title} className="apply-box">
             <legend>{title}</legend>
-            <div className="table-wrap">
+            <TableWrap layout="scroll">
               <table>
                 <thead>
                   <tr>
@@ -373,7 +374,7 @@ function ScreenshotReview({ doc, intake, canSave, vehicleId, onReloaded }: { doc
                   })}
                 </tbody>
               </table>
-            </div>
+            </TableWrap>
           </fieldset>
         )
       })}

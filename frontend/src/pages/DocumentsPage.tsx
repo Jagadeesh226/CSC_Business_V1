@@ -10,6 +10,7 @@ import { Pagination } from '../components/Pagination'
 import { Empty, ErrorNotice, Loading } from '../components/Status'
 import { StatusBadge } from '../components/StatusBadge'
 import { Tabs } from '../components/Tabs'
+import { TableWrap } from '../components/TableWrap'
 
 const PAGE_SIZE = 20
 const READING_STATUS: Record<string, string> = {
@@ -88,7 +89,7 @@ export function DocumentsPage() {
       {queue.data && queue.data.items.length === 0 && <Empty>{readings ? 'No vehicle readings to check' : 'Nothing to review'}</Empty>}
       {queue.data && queue.data.items.length > 0 && (
         <>
-          <div className="table-wrap">
+          <TableWrap>
             <table>
               <caption className="visually-hidden">{readings ? 'Vehicle readings waiting for a person' : 'Documents waiting for review'}</caption>
               <thead>
@@ -150,7 +151,7 @@ export function DocumentsPage() {
                 ))}
               </tbody>
             </table>
-          </div>
+          </TableWrap>
           <Pagination
             page={queue.data.page}
             totalPages={queue.data.total_pages}

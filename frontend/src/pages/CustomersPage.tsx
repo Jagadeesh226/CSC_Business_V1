@@ -14,6 +14,8 @@ import { WhatsAppLink } from '../components/WhatsAppLink'
 import { whatsAppUrlFor } from '../lib/whatsapp'
 import { PendingPayments } from '../components/PendingPayments'
 import { Empty, ErrorNotice, Loading } from '../components/Status'
+import { TableWrap } from '../components/TableWrap'
+import { MoreFilters } from '../components/MoreFilters'
 
 const PAGE_SIZE = 20
 const SORTS = [
@@ -99,17 +101,19 @@ export function CustomersPage() {
             <input {...p} type="search" value={text} onChange={(e) => onSearch(e.target.value)} autoComplete="off" />
           )}
         </Field>
-        <Field label="Sort">
-          {(p) => (
-            <select {...p} value={sort} onChange={(e) => setSort(e.target.value)}>
-              {SORTS.map(([k, label]) => (
-                <option key={k} value={k}>
-                  {label}
-                </option>
-              ))}
-            </select>
-          )}
-        </Field>
+        <MoreFilters label="Sort">
+          <Field label="Sort">
+            {(p) => (
+              <select {...p} value={sort} onChange={(e) => setSort(e.target.value)}>
+                {SORTS.map(([k, label]) => (
+                  <option key={k} value={k}>
+                    {label}
+                  </option>
+                ))}
+              </select>
+            )}
+          </Field>
+        </MoreFilters>
       </div>
 
       {list.isPending && <Loading label="Loading customers..." />}
@@ -119,7 +123,7 @@ export function CustomersPage() {
       )}
       {list.data && list.data.items.length > 0 && (
         <>
-          <div className="table-wrap">
+          <TableWrap>
             <table>
               <caption className="visually-hidden">Customers</caption>
               <thead>
@@ -189,7 +193,7 @@ export function CustomersPage() {
                 })}
               </tbody>
             </table>
-          </div>
+          </TableWrap>
           <Pagination page={list.data.page} totalPages={list.data.total_pages} total={list.data.total} onPage={setPage} label="Customer pages" />
         </>
       )}

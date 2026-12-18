@@ -7,6 +7,7 @@ import { hasBalance } from '../lib/dues'
 import { ExportsSection } from '../components/ExportsSection'
 import { Field } from '../components/Field'
 import { Empty, ErrorNotice, Loading } from '../components/Status'
+import { TableWrap } from '../components/TableWrap'
 
 const MAX_DAYS = 366
 const EARLIEST = '2000-01-01'
@@ -87,7 +88,7 @@ function BillingCard({ from, to }: { from: string; to: string }) {
           {r.by_day.length === 0 ? (
             <Empty>No jobs were created in this period.</Empty>
           ) : (
-            <div className="table-wrap">
+            <TableWrap layout="scroll">
               <table>
                 <caption className="visually-hidden">Billed vs received by day</caption>
                 <thead>
@@ -125,7 +126,7 @@ function BillingCard({ from, to }: { from: string; to: string }) {
                   ))}
                 </tbody>
               </table>
-            </div>
+            </TableWrap>
           )}
           <p className="notes">
             <small>{r.note}</small>
@@ -214,7 +215,7 @@ function CollectionsCard({ onApplied }: { onApplied: (p: { from: string; to: str
             <div className="totals-grid">
               <div>
                 <h3>By method</h3>
-                <div className="table-wrap">
+                <TableWrap layout="scroll">
                   <table>
                     <caption className="visually-hidden">Collections by method</caption>
                     <thead>
@@ -238,11 +239,11 @@ function CollectionsCard({ onApplied }: { onApplied: (p: { from: string; to: str
                       ))}
                     </tbody>
                   </table>
-                </div>
+                </TableWrap>
               </div>
               <div>
                 <h3>By person who received</h3>
-                <div className="table-wrap">
+                <TableWrap layout="scroll">
                   <table>
                     <caption className="visually-hidden">Collections by receiver</caption>
                     <thead>
@@ -266,7 +267,7 @@ function CollectionsCard({ onApplied }: { onApplied: (p: { from: string; to: str
                       ))}
                     </tbody>
                   </table>
-                </div>
+                </TableWrap>
               </div>
             </div>
           )}
@@ -274,7 +275,7 @@ function CollectionsCard({ onApplied }: { onApplied: (p: { from: string; to: str
           {r.by_day.length > 0 && (
             <div>
               <h3>By day</h3>
-              <div className="table-wrap">
+              <TableWrap layout="scroll">
                 <table>
                   <caption className="visually-hidden">Collections by day</caption>
                   <thead>
@@ -300,7 +301,7 @@ function CollectionsCard({ onApplied }: { onApplied: (p: { from: string; to: str
                     ))}
                   </tbody>
                 </table>
-              </div>
+              </TableWrap>
             </div>
           )}
         </div>

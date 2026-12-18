@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { api } from '../lib/api'
 import { formatDateTime, statusLabel } from '../lib/format'
 import { Empty, ErrorNotice, Loading } from './Status'
+import { TableWrap } from './TableWrap'
 
 export function StatusHistory({ jobId }: { jobId: number }) {
   const history = useQuery({
@@ -12,7 +13,7 @@ export function StatusHistory({ jobId }: { jobId: number }) {
   if (history.isError) return <ErrorNotice error={history.error} onRetry={() => void history.refetch()} />
   if (history.data.length === 0) return <Empty>No status changes yet.</Empty>
   return (
-    <div className="table-wrap">
+    <TableWrap>
       <table>
         <caption className="visually-hidden">Status history</caption>
         <thead>
@@ -36,6 +37,6 @@ export function StatusHistory({ jobId }: { jobId: number }) {
           ))}
         </tbody>
       </table>
-    </div>
+    </TableWrap>
   )
 }
