@@ -219,6 +219,16 @@ class VehicleRole(StrEnum):
     # insurance_valid_until, pucc_valid_until, permit_valid_until,
     # national_permit_valid_until. PNG or JPEG only.
     VEHICLE_STATUS_SCREENSHOT = "vehicle_status_screenshot"
+    # 14 Dec 2026 (owner decision: only types with a role are vehicle
+    # documents): their reading proposes the document's validity date for
+    # the vehicle with the same number, like a screenshot. Keys:
+    # registration_number (required), valid_until (a permit:
+    # permit_valid_until, national_permit_valid_until).
+    INSURANCE = "insurance"
+    PUC = "puc"
+    PERMIT = "permit"
+    FITNESS = "fitness"
+    TAX_RECEIPT = "tax_receipt"
 
 
 RC_REQUIRED_KEY = "registration_number"
@@ -228,8 +238,8 @@ def check_vehicle_role(role: "VehicleRole | None", fields: list) -> None:
     keys = {f["key"] if isinstance(f, dict) else f.key for f in fields or []}
     if role is not None and RC_REQUIRED_KEY not in keys:
         raise ValueError(
-            "A registration certificate or vehicle status screenshot type "
-            f"needs an OCR field with key '{RC_REQUIRED_KEY}'."
+            "A document type with a vehicle role needs an OCR field with key "
+            f"'{RC_REQUIRED_KEY}'."
         )
 
 

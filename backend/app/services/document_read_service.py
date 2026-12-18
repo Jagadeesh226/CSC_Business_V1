@@ -37,6 +37,7 @@ import logging
 from datetime import timedelta
 
 from sqlalchemy import func, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.storage import get_storage, seal, unseal
@@ -66,7 +67,11 @@ from app.services.errors import BusinessRuleError, ConflictError, NotFoundError
 from app.services.file_validation import CheckedFile
 from app.services.integration import document_kind, ocr_validators
 from app.services.integration import ocr as ocr_provider
-from app.services.integration.ocr_fields import canonical_type, normalize_gender
+from app.services.integration.ocr_fields import (
+    canonical_type,
+    is_masked,
+    normalize_gender,
+)
 
 TASK_TYPE = "document_read_ocr"
 KEEP_HOURS = 24
@@ -198,9 +203,10 @@ def document_type_for(db: Session, kind: DocumentReadType) -> DocumentType:
 
 
 def catalogue_type(db: Session, code: str | None) -> DocumentType | None:
-    """The active catalogue type for a recognised kind (canonical code):
-    the type with the RC or screenshot vehicle role for those, else the
-    first active type whose code means this kind. None when there is none
+    """The active catalogue type for a recognised kind (canonical code). A
+    vehicle document: only the type with that vehicle role (owner decision,
+    14 Dec 2026: never by the code's name). A person's document: the first
+    type without a role whose code means this kind. None when there is none
     (or for 'other')."""
     if not code or code == document_kind.OTHER:
         return None
@@ -214,11 +220,17 @@ def catalogue_type(db: Session, code: str | None) -> DocumentType | None:
     role = {
         "RC": "registration_certificate",
         document_kind.SCREENSHOT: "vehicle_status_screenshot",
+        "INSURANCE_POLICY": "insurance",
+        "PUC": "puc",
+        "PERMIT": "permit",
+        "FITNESS": "fitness",
+        "TAX": "tax_receipt",
     }.get(code)
     if role is not None:
         for doc_type in types:
             if doc_type.vehicle_role == role:
                 return doc_type
+        return None
     for doc_type in types:
         if doc_type.vehicle_role is None and canonical_type(doc_type.code) == code:
             return doc_type
@@ -226,15 +238,46 @@ def catalogue_type(db: Session, code: str | None) -> DocumentType | None:
 
 
 def other_type(db: Session) -> DocumentType:
-    doc_type = db.scalar(
-        select(DocumentType).where(
-            DocumentType.code == OTHER_CODE, DocumentType.is_active.is_(True)
-        )
-    )
+    """The 'Other document' type (OTHER_DOCUMENT) for documents that match
+    no type. Used even when the owner has made it inactive (it only hides
+    it from new checklists), and made again, exactly as the migration seeds
+    it, if it was deleted: reading any document never fails for want of
+    it (review N-4)."""
+    doc_type = db.scalar(select(DocumentType).where(DocumentType.code == OTHER_CODE))
     if doc_type is None:
-        raise BusinessRuleError(
-            "No active 'Other document' type (code OTHER_DOCUMENT) is set up in "
-            "the catalogue."
+        doc_type = DocumentType(
+            code=OTHER_CODE,
+            name="Other document",
+            description=(
+                "Any document that matches no other type (for example a "
+                "letter, a passbook or a bill read to fill the new-customer "
+                "form). Kept with the customer; not checked."
+            ),
+            sensitivity="normal",
+            ocr_fields=[],
+            needs_verification=False,
+            is_active=True,
+            sort_order=(
+                db.scalar(select(func.coalesce(func.max(DocumentType.sort_order), 0)))
+                + 1
+            ),
+        )
+        try:
+            with db.begin_nested():
+                db.add(doc_type)
+                db.flush()
+        except IntegrityError:
+            # Made at the same moment by another read: use that one.
+            return db.scalar(
+                select(DocumentType).where(DocumentType.code == OTHER_CODE)
+            )
+        audit_service.record(
+            db,
+            action="document_type_created",
+            entity_type="document_type",
+            entity_id=doc_type.id,
+            user_id=None,
+            details={"code": OTHER_CODE, "source": "document_read"},
         )
     return doc_type
 
@@ -403,6 +446,8 @@ def _read_fields(read: DocumentRead, keys, model):
     out = {}
     for key in keys:
         value = _form_value(key, values.get(key))
+        if is_masked(key, value):
+            value = None  # a masked value is never returned (review B-2)
         out[key] = (
             ReadField(value=value, confidence=read.confidences.get(key))
             if value
@@ -480,10 +525,10 @@ def lock_for_attach(
 
 def lock_for_vehicle(
     db: Session, read_id: int, actor: User, registration_key: str
-) -> tuple[DocumentRead | None, Vehicle | None]:
+) -> tuple[DocumentRead, Vehicle | None]:
     """Lock a vehicle read for ``POST /vehicles`` (first step, as above).
 
-    Returns (read, None) to use it; (None, vehicle) when this read already
+    Returns (read, None) to use it; (read, vehicle) when this read already
     made the vehicle with this registration (the same request sent twice:
     the vehicle is returned again, nothing is added); 409 when it was used
     for anything else."""
@@ -496,7 +541,7 @@ def lock_for_vehicle(
         return read, None
     vehicle = db.get(Vehicle, read.vehicle_id) if read.vehicle_id else None
     if vehicle is not None and vehicle.registration_key == registration_key:
-        return None, vehicle_service.get_visible(db, vehicle.id, actor)
+        return read, vehicle_service.get_visible(db, vehicle.id, actor)
     raise ConflictError(ALREADY_USED)
 
 
@@ -633,16 +678,35 @@ def attach(db: Session, read: DocumentRead, customer: Customer, actor: User) -> 
     return document.id
 
 
+def read_registration(read: DocumentRead) -> str | None:
+    """The registration number OCR read from a finished vehicle read."""
+    if read.status != DocumentReadStatus.DONE.value:
+        return None
+    value = extracted_values(read).get("fields", {}).get("registration_number")
+    return " ".join(str(value).split()) or None if value else None
+
+
 def attach_to_vehicle(
-    db: Session, read: DocumentRead, vehicle: Vehicle, actor: User
+    db: Session,
+    read: DocumentRead,
+    vehicle: Vehicle,
+    actor: User,
+    number_differs: bool = False,
 ) -> Document:
     """The read becomes a document of the new vehicle's customer (see
-    ``_store``), linked to the vehicle by a finished vehicle reading when
-    OCR has read it and it is a vehicle document (RC, screenshot,
-    insurance, PUC, permit, fitness, tax receipt): the person filled the
-    form from it, so nothing waits in the vehicle readings queue. A read
-    not finished yet is read by the normal document OCR, whose vehicle
-    reading then finds the vehicle by its number. The caller commits."""
+    ``_store``). When OCR has read it and its type has a vehicle role:
+
+    - the number read is the vehicle's: the person filled the form from
+      it, so its vehicle reading is recorded as finished, linked to the
+      vehicle (nothing waits in the vehicle readings queue);
+    - the number read differs (``number_differs``; owner decision B-1,
+      14 Dec 2026): nothing links it to this vehicle; it gets the normal
+      vehicle reading, matched by its own number (a mismatch or a check
+      for the right vehicle). An RC's number then waits for a person,
+      so no vehicle is made from it on its own.
+
+    A read not finished yet is read by the normal document OCR, whose
+    vehicle reading finds the vehicle by its number. The caller commits."""
     from app.services import vehicle_intake
 
     document = _store(db, read, vehicle.customer_id, actor)
@@ -650,9 +714,22 @@ def attach_to_vehicle(
     doc_type = db.get(DocumentType, read.document_type_id)
     kind = vehicle_intake.kind_for_type(doc_type)
     if read.status == DocumentReadStatus.DONE.value and kind is not None:
-        vehicle_intake.record_from_form(
-            db, document, kind, extracted_values(read).get("fields", {}), vehicle, actor
-        )
+        values = dict(extracted_values(read).get("fields", {}))
+        if not number_differs:
+            vehicle_intake.record_from_form(db, document, kind, values, vehicle, actor)
+        else:
+            confidences = dict(read.confidences)
+            if kind == vehicle_intake.RC:
+                confidences["registration_number"] = 0.0  # a person confirms
+            vehicle_intake.process(
+                db,
+                document,
+                document.current_version,
+                values,
+                confidences,
+                read.uploaded_by,
+                kind=kind,
+            )
     _audit(
         db,
         "document_read_attached",

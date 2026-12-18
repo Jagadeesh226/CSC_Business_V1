@@ -26,6 +26,11 @@ from app.repositories import document_repository
 from app.schemas.job import JobStatus
 from app.services import audit_service, notification_service
 from app.services.integration import ocr as ocr_provider
+from app.services.integration.ocr_fields import (
+    drop_masked,
+    redact_masked,
+    vehicle_code,
+)
 from app.workers import registry
 from app.workers.registry import PermanentTaskError, TaskError, TaskInfo
 
@@ -66,6 +71,12 @@ def type_code(db: Session, document: Document) -> str | None:
         return "RC"  # whatever the owner named the type's code
     if doc_type.vehicle_role == "vehicle_status_screenshot":
         return "VEHICLE_STATUS_SCREENSHOT"
+    from app.services.vehicle_intake import ROLE_READER_CODES
+
+    if doc_type.vehicle_role in ROLE_READER_CODES:
+        # Vehicle documents are read as such only by their role (owner
+        # decision, 14 Dec 2026), never by the code's name.
+        return vehicle_code(ROLE_READER_CODES[doc_type.vehicle_role])
     return doc_type.code
 
 
@@ -190,6 +201,9 @@ def run_document_ocr(db: Session, info: TaskInfo) -> dict:
         s.key: (output.fields[s.key].confidence if s.key in output.fields else None)
         for s in specs
     }
+    # Masked (starred) values are never stored (owner decision, 14 Dec
+    # 2026), whatever the document.
+    drop_masked(values, confidences)
     result = _existing(db, document_id, version) or OcrResult(
         document_id=document_id, document_version=version
     )
@@ -199,7 +213,7 @@ def run_document_ocr(db: Session, info: TaskInfo) -> dict:
     result.provider_version = output.provider_version
     result.field_specs = _spec_rows(specs)
     result.confidences = confidences
-    raw_text = output.raw_text
+    raw_text = redact_masked(output.raw_text)
     if doc_type is not None and doc_type.vehicle_role == "vehicle_status_screenshot":
         # The starred owner name is never stored, not even in the raw text
         # (review N-2).
@@ -227,6 +241,7 @@ def run_document_ocr(db: Session, info: TaskInfo) -> dict:
             s.key: (output.fields[s.key].confidence if s.key in output.fields else None)
             for s in read_specs
         }
+        drop_masked(read_values, read_confidences)
         vehicle_intake.process(
             db,
             document,

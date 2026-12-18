@@ -81,12 +81,27 @@ def list_vehicles(
 def create_vehicle(
     payload: VehicleCreate, user: CurrentUser, db: DbSession
 ) -> VehicleRead:
-    """``document_read_id``: a vehicle document read with POST
-    /document-reads; it becomes the customer's document, linked to the
-    vehicle. 409 when the read was already used for something else (the
-    same request sent again returns the vehicle it made); 422 when it is
-    not a vehicle document's read. ``expiries`` are recorded with the
-    vehicle (source 'document' when the date is the one read)."""
+    """``document_read_id``: a read made with POST /document-reads in a
+    vehicle mode (``vehicle`` or a vehicle document's type); it becomes the
+    customer's document. A document recognised as a vehicle document whose
+    catalogue type has a vehicle role gets a finished vehicle reading for
+    this vehicle; one recognised as ``other`` is still accepted and filed
+    as "Other document", with no vehicle reading. 409 when the read was
+    already used for something else (the same request sent again returns
+    the vehicle it made); 422 when the read was made for the customer form
+    (``auto``, ``aadhaar``, ...), not in a vehicle mode.
+
+    ``expiries`` are recorded with the vehicle: source 'document' when the
+    date is the one read, else 'manual'.
+
+    When the registration number read from the document differs from
+    ``registration_number`` (staff may be correcting a misread), the
+    vehicle is still created as typed, but the document is not treated as
+    this vehicle's: every expiry is 'manual', its vehicle reading is left
+    to the normal matching by the number on the document (a mismatch or a
+    check), the difference is audited, and the response carries
+    ``document_registration_number`` (the number read) so the screen can
+    warn "The document says X; you typed Y"."""
     return vehicle_service.create_vehicle(db, payload, user)
 
 

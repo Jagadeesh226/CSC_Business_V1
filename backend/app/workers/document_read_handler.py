@@ -23,6 +23,7 @@ from app.schemas.document_read import DocumentReadStatus, DocumentReadType
 from app.services import audit_service
 from app.services import document_read_service as service
 from app.services.integration import ocr as ocr_provider
+from app.services.integration.ocr_fields import drop_masked, redact_masked
 from app.workers import registry
 from app.workers.ocr_handler import TEMPORARY_FAILURE, UNREADABLE
 from app.workers.registry import PermanentTaskError, TaskError, TaskInfo
@@ -77,7 +78,9 @@ def run_document_read_ocr(db: Session, info: TaskInfo) -> dict:
         s.key: (output.fields[s.key].confidence if s.key in output.fields else None)
         for s in specs
     }
-    raw_text = output.raw_text
+    # Masked (starred) values are never stored, whatever the document.
+    drop_masked(values, confidences)
+    raw_text = redact_masked(output.raw_text)
     if read.document_type not in service.LEGACY:
         kind = service.detected_kind(read, output.detected_type)
         read.detected_type = kind.value

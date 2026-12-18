@@ -394,6 +394,53 @@ def _alnum(text: str) -> str:
     return re.sub(r"[^A-Z0-9]", "", text.upper())
 
 
+# Masked values (owner decision, 14 Dec 2026: never stored or returned):
+# starred text ("V****L C*****N") anywhere, and identifiers with a masking
+# run ("MA3FJEB1S00XXXXX", "K12MN####").
+_STARRED = re.compile(r"\*")
+_MASK_RUN = re.compile(r"(?i)X{4,}|\*|#{2,}|•{2,}")
+IDENTIFIER_KEYS = ("chassis_number", "engine_number")
+
+
+def is_masked(key: str, value: str | None) -> bool:
+    if not value:
+        return False
+    if _STARRED.search(value):
+        return True
+    return key in IDENTIFIER_KEYS and bool(_MASK_RUN.search(value))
+
+
+def unmasked(found: dict[str, Found]) -> dict[str, Found]:
+    """Every masked value becomes "not found"."""
+    return {
+        key: NOT_FOUND if is_masked(key, value) else (value, conf)
+        for key, (value, conf) in found.items()
+    }
+
+
+MASKED_LINE = re.compile(r"\w\*|\*\w|\*{2,}")
+NOT_STORED = "[not stored]"
+
+
+def redact_masked(raw_text: str | None) -> str:
+    """OCR text without starred (masked) values: such a line, e.g. a
+    vehicle-search app's "Owner Name  V****L C*****N", becomes
+    "[not stored]". Applied to every reading's stored text."""
+    return "\n".join(
+        NOT_STORED if MASKED_LINE.search(line) else line
+        for line in (raw_text or "").split("\n")
+    )
+
+
+def drop_masked(values: dict, confidences: dict) -> None:
+    """In place: masked values become "not found"."""
+    for key, value in list(values.items()):
+        if is_masked(key, value):
+            values[key] = None
+            if key in confidences:
+                confidences[key] = None
+
+
 def identifier_after(lines: list[Line], label: re.Pattern, vin: bool) -> Found:
     found = after_label(
         lines,
@@ -408,10 +455,14 @@ def identifier_after(lines: list[Line], label: re.Pattern, vin: bool) -> Found:
             return NOT_FOUND
         for ln in lines:
             for word in ln.text.upper().split():
+                if _MASK_RUN.search(word):
+                    continue
                 if _VIN.match(_alnum(word)) and any(c.isalpha() for c in word):
                     return uncertain(_alnum(word), ln.confidence)
         return NOT_FOUND
     text, conf = found
+    if _MASK_RUN.search(text.split()[0] if text.split() else text):
+        return NOT_FOUND  # a masked number is never offered
     words = text.split()
     value = _alnum(words[0]) if words and len(_alnum(words[0])) >= 5 else _alnum(text)
     if not 5 <= len(value) <= 25 or not any(c.isdigit() for c in value):
@@ -761,12 +812,46 @@ def read_insurance(lines, specs, qr) -> dict[str, Found]:
             else:
                 out[key] = NOT_FOUND
         elif key == "valid_until":
-            found = date_after(lines, _VALID, latest=True)
-            out[key] = found if found != NOT_FOUND else latest_date(lines)
+            out[key] = insurance_valid_until(lines)
         else:
             # The vehicle's numbers by their own labels and formats.
             out[key] = _vehicle_common(lines, key, label)
     return out
+
+
+_PREVIOUS = re.compile(r"(?i)\b(previous|prev|old|last|expired|earlier)\b")
+_PERIOD = re.compile(
+    r"(?i)period\s*of\s*(insurance|cover)|policy\s*period|cover\s*period|"
+    r"\bvalid\s*from\b|\beffective\s*from\b"
+)
+_STRICT_VALID = _label_regex(
+    "Valid Till", "Valid Upto", "Valid Up to", "Valid until", "Valid To", "To midnight"
+)
+
+
+def insurance_valid_until(lines: list[Line]) -> Found:
+    """A policy's end date: the latest date of its period line ("Period of
+    Insurance 02/01/2026 To 01/01/2027"), else after a "valid till" label,
+    else after a bare "Expiry" label or the latest date (flagged). Dates on
+    lines about the previous policy are never taken."""
+    current = [ln for ln in lines if not _PREVIOUS.search(ln.text)]
+    for i, ln in enumerate(current):
+        if not _PERIOD.search(ln.text):
+            continue
+        for row in current[i : i + 2]:
+            dates = [
+                v.clean_date(m.group(0)) for m in v.DATE_PATTERN.finditer(row.text)
+            ]
+            dates = [d for d in dates if d]
+            if dates:
+                return formatted(max(dates), row.confidence)
+    found = date_after(current, _STRICT_VALID, latest=True)
+    if found != NOT_FOUND:
+        return found
+    found = date_after(current, _VALID, latest=True)
+    if found != NOT_FOUND:
+        return uncertain(*found)
+    return latest_date(current)
 
 
 def read_puc(lines, specs, qr) -> dict[str, Found]:
@@ -925,27 +1010,70 @@ _EMAIL_LABEL = _label_regex("E-mail ID", "Email ID", "E-mail", "Email", "Mail ID
 _ISSUER_EMAIL = re.compile(r"(?i)@(?:[a-z0-9-]+\.)*(?:gov\.in|nic\.in|uidai)")
 
 
+# The person's own mobile: only these labels keep the engine's confidence
+# ("Contact" and "Tel" numbers are often a centre's or an office's).
+_OWN_MOBILE_LABEL = _label_regex(
+    "Mobile No",
+    "Mobile Number",
+    "Mobile",
+    "Mob No",
+    "Mob",
+    "Cell",
+    "Phone No",
+    "Phone Number",
+    "Phone",
+    "Ph No",
+    "Ph",
+)
+# The centre's, issuer's or a branch's own details: a number there (or
+# just below) is not the customer's, so it is never confident.
+_CENTRE = re.compile(
+    r"(?i)\bCSC\b|common\s*service|centre|center|kendra|\bbranch\b|office|"
+    r"customer\s*care|help\s*desk|\bissuer\b|issued\s*by|\bseva\b|services\b|"
+    r"enterprises|\bstore\b|\bshop\b"
+)
+CENTRE_REACH = 2  # lines below a centre line that still belong to it
+# Landline shapes once the 0/+91 prefix is gone: an STD code of 2-4
+# digits (3-5 with its 0) and the subscriber number.
+_LANDLINE_GROUPS = ((2, 8), (3, 7), (4, 6))
+
+
 def _mobile_in(text: str) -> str | None:
     """The 10 digits of the mobile number in ``text``, if it has one. A
-    landline with an STD code ("080 2345 6789") is not taken for one: the
-    first group of a mobile number has at least 3 digits."""
+    landline with an STD code ("080 2345 6789", "0821-2345678") is never
+    taken for one: a leading 0 followed by a group of 2-4 digits and a
+    separator is an STD code, and so is a 2-4 digit group followed by the
+    rest of the number in one group."""
     for m in _MOBILE.finditer(text):
         core = m.group(1)
         groups = re.split(r"[\s-]", core)
-        if len(groups[0]) < 3 or any(len(g) < 2 for g in groups):
+        sizes = tuple(len(g) for g in groups)
+        prefix = text[m.start() : m.start(1)]
+        if sizes[0] < 3 or any(n < 2 for n in sizes):
+            continue
+        if prefix == "0" and len(groups) > 1 and sizes[0] <= 4:
+            continue
+        if sizes in _LANDLINE_GROUPS:
             continue
         return re.sub(r"\D", "", core)
     return None
 
 
 def mobile_number(lines: list[Line]) -> Found:
-    """An Indian mobile number: after a Mobile/Phone label first, else
-    anywhere on a line that is not about another kind of number. A
-    labelled single number keeps the engine's confidence (its format was
-    checked); otherwise it is flagged for checking."""
+    """An Indian mobile number: after a label first, else anywhere on a
+    line that is not about another kind of number. Only a single number
+    after a Mobile/Phone label, away from the centre's or issuer's own
+    details, keeps the engine's confidence (its format was checked);
+    anything else (Contact/Tel labels, numbers near the centre's
+    details, unlabelled numbers, several numbers) is flagged."""
+    own: dict[str, float] = {}
     labelled: dict[str, float] = {}
     loose: dict[str, float] = {}
+    centre_until = -1
     for i, ln in enumerate(lines):
+        if _CENTRE.search(ln.text):
+            centre_until = i + CENTRE_REACH
+        near_centre = i <= centre_until
         m = _MOBILE_LABEL.search(ln.text)
         if m:
             number, conf = _mobile_in(ln.text[m.end() :]), ln.confidence
@@ -956,16 +1084,21 @@ def mobile_number(lines: list[Line]) -> Found:
             ):
                 number, conf = _mobile_in(lines[i + 1].text), lines[i + 1].confidence
             if number:
-                labelled[number] = max(labelled.get(number, 0), conf)
+                target = (
+                    own
+                    if _OWN_MOBILE_LABEL.search(ln.text) and not near_centre
+                    else labelled
+                )
+                target[number] = max(target.get(number, 0), conf)
                 continue
         if _NOT_MOBILE.search(ln.text):
             continue
         number = _mobile_in(ln.text)
         if number:
             loose[number] = max(loose.get(number, 0), ln.confidence)
-    if len(labelled) == 1:
-        return formatted(*next(iter(labelled.items())))
-    found = labelled or loose
+    if len(own) == 1 and not (set(labelled) | set(loose)) - set(own):
+        return formatted(*next(iter(own.items())))
+    found = own or labelled or loose
     if not found:
         return NOT_FOUND
     return uncertain(*max(found.items(), key=lambda kv: kv[1]))
@@ -1010,6 +1143,145 @@ def person_gender(lines: list[Line]) -> Found:
     return gender_in(lines)
 
 
+# The label names something else: "Name of Branch", "Name & Address of
+# the CSC".
+_NAME_OF = re.compile(r"(?i)^\s*(?:of|&|and)\b")
+_NOT_A_PERSON = re.compile(
+    r"(?i)\bCSC\b|centre|center|kendra|branch|bank|office|services|"
+    r"enterprises|digital|seva|store|agency|limited|\bltd\b|pvt|company|"
+    r"department|authority|corporation"
+)
+
+
+# "Customer Name", "Applicant's Name", "Name of Applicant" ...
+_PERSON_NAME_LABEL = re.compile(
+    rf"(?i){LINE_START}(?:(?:customer|applicant|consumer|account\s*holder|"
+    r"holder|candidate|student|patient|insured|proposer|beneficiary)'?s?\s+name"
+    r"|name\s+of\s+(?:the\s+)?(?:customer|applicant|consumer|account\s*holder|"
+    r"holder|candidate|student|patient|insured|proposer|beneficiary))\b"
+)
+
+
+def person_name(lines: list[Line]) -> Found:
+    """The name after a "Name" label: on the label's line, or on the next
+    line when the label stands alone. Never another person's (father,
+    owner...) and never the centre's, issuer's, bank's or branch's name."""
+    skip = re.compile(r"(?i)father|mother|husband|guardian|owner|s/o|d/o|w/o")
+    for i, ln in enumerate(lines):
+        m = _PERSON_NAME_LABEL.search(ln.text) or _NAME.search(ln.text)
+        if not m or skip.search(ln.text):
+            continue
+        rest = ln.text[m.end() :]
+        if _NAME_OF.match(rest) or _NOT_A_PERSON.search(rest):
+            continue
+        rest = rest.strip(_SEPARATORS)
+        if rest:
+            candidate, conf = rest, ln.confidence
+        elif i + 1 < len(lines):
+            candidate, conf = lines[i + 1].text, lines[i + 1].confidence
+        else:
+            continue
+        name = clean_name(candidate)
+        if name and not _NOT_A_PERSON.search(name):
+            return uncertain(name, conf)
+    return NOT_FOUND
+
+
+# A line with a date label of its own: its date is not a date of birth.
+_OTHER_DATE_LABEL = re.compile(
+    r"(?i)issue|expir|valid|\bfrom\b|\bto\b|date\s*of(?!\s*birth)|"
+    r"\b(bill|due|print|reading|payment|txn|application|regn?|registration)\b"
+    r"[\s.]*(date|dt)"
+)
+
+
+def person_dob(lines: list[Line]) -> Found:
+    """The date of birth: after the DOB label on its own line, or on the
+    line just below (flagged) unless that line carries another date label;
+    else a year after "Year of Birth"/"YOB" (flagged)."""
+    for i, ln in enumerate(lines):
+        m = _DOB.search(ln.text)
+        if not m:
+            continue
+        rest = ln.text[m.end() :]
+        nxt = _OTHER_DATE_LABEL.search(rest)
+        if nxt:
+            rest = rest[: nxt.start()]
+        dates = [v.clean_date(d.group(0)) for d in v.DATE_PATTERN.finditer(rest)]
+        dates = [d for d in dates if d]
+        if dates:
+            return formatted(dates[0], ln.confidence)
+        if rest.strip(_SEPARATORS) or i + 1 >= len(lines):
+            continue
+        below = lines[i + 1]
+        if _OTHER_DATE_LABEL.search(below.text) or _DOB.search(below.text):
+            continue
+        dates = [v.clean_date(d.group(0)) for d in v.DATE_PATTERN.finditer(below.text)]
+        dates = [d for d in dates if d]
+        if dates:
+            return uncertain(dates[0], below.confidence)
+    year = after_label(
+        lines,
+        _label_regex("Year of Birth", "YOB"),
+        accept=lambda t: re.match(r"^(19|20)\d{2}\b", t) is not None,
+        lookahead=1,
+    )
+    if year:
+        return uncertain(year[0][:4], year[1])
+    return NOT_FOUND
+
+
+# A line that starts another labelled value ends an address.
+_NEXT_LABEL = re.compile(
+    r"(?i)^\s*(?:mobile|mob|phone|ph|tel|cell|contact|e-?mail|gender|sex|dob|"
+    r"d\.o\.b|date|year\s*of\s*birth|consumer|bill|tariff|account|a/c|"
+    r"amount|due|load|sanctioned|meter|units|k\s*no|rr\s*no|customer|ifsc|"
+    r"name|father|husband|aadh?aa?r|pan|vid|valid|issue|signature|category|"
+    r"connection|service|ward|age)\b"
+    r"|^\s*[A-Za-z][A-Za-z .&/']{0,30}:"
+)
+
+
+_INLINE_LABEL = re.compile(
+    r"(?i)\s(?:mobile|mob|phone|ph|tel|e-?mail|consumer|bill|tariff|account|"
+    r"a/c|dob|date)\b"
+)
+
+
+def person_address(lines: list[Line]) -> Found:
+    """The address after "Address"/"Addr", up to a PIN code, the next
+    labelled line (mobile, consumer no., bill date, tariff...) or 6 lines."""
+    stop = re.compile(r"(?i)\b(VID|AADHAAR|HELP|WWW|UIDAI|1947)\b|@")
+    pin = re.compile(r"(?<!\d)\d{6}(?!\d)")
+    for i, ln in enumerate(lines):
+        m = _ADDRESS.search(ln.text)
+        if not m:
+            continue
+        rest = ln.text[m.end() :].strip(_SEPARATORS)
+        inline = _INLINE_LABEL.search(rest)
+        if inline:
+            rest = rest[: inline.start()].strip(_SEPARATORS + ",")
+        parts = [rest] if rest else []
+        confs = [ln.confidence] if rest else []
+        ended = bool(inline) or bool(pin.search(rest))
+        for nxt in lines[i + 1 : i + 7]:
+            if (
+                ended
+                or stop.search(nxt.text)
+                or _NEXT_LABEL.search(nxt.text)
+                or _is_mostly_digits(nxt.text)
+            ):
+                break
+            parts.append(nxt.text.strip())
+            confs.append(nxt.confidence)
+            ended = bool(pin.search(nxt.text))
+        if not parts:
+            continue
+        address = strip_care_of(" ".join(" ".join(parts).split()).strip(" ,"))
+        return uncertain(address, min(confs)) if address else NOT_FOUND
+    return NOT_FOUND
+
+
 def person_field(lines: list[Line], key: str) -> Found:
     """The new-customer form's fields from any document: name after a
     "Name" label, date of birth after DOB / Date of Birth / Year of Birth,
@@ -1018,25 +1290,13 @@ def person_field(lines: list[Line], key: str) -> Found:
     than gender, mobile and e-mail, which are recognised by their form) is
     not found."""
     if key == "name":
-        return _name_labelled(lines)
+        return person_name(lines)
     if key == "date_of_birth":
-        found = date_after(lines, _DOB)
-        if found == NOT_FOUND:
-            year = after_label(
-                lines,
-                _label_regex("Year of Birth", "YOB"),
-                accept=lambda s: re.match(r"^(19|20)\d{2}\b", s) is not None,
-                lookahead=1,
-            )
-            if year:
-                return uncertain(year[0][:4], year[1])
-        return found
+        return person_dob(lines)
     if key == "gender":
         return person_gender(lines)
     if key == "address":
-        address, conf = multi_line_after(lines, _ADDRESS)
-        address = strip_care_of(address)
-        return (address, conf) if address else NOT_FOUND
+        return person_address(lines)
     if key == "mobile":
         return mobile_number(lines)
     if key == "email":
@@ -1147,10 +1407,22 @@ READERS = {
     "PUC": read_puc,
     "ADDRESS_PROOF": read_address_proof,
     "BILL": read_bill,
+}
+# Readers only for vehicle documents named as such: a catalogue type with
+# that vehicle role, or a form read that recognised the document (owner
+# decision, 14 Dec 2026: never chosen by a type's code name, so e.g. a
+# property-tax receipt is not read as a vehicle tax receipt).
+VEHICLE_READERS = {
     "PERMIT": read_permit,
     "FITNESS": read_fitness,
     "TAX": read_tax,
 }
+VEHICLE_ROLE_PREFIX = "VEHICLE_ROLE:"
+
+
+def vehicle_code(kind: str | None) -> str | None:
+    """The type code that reaches a vehicle-only reader."""
+    return f"{VEHICLE_ROLE_PREFIX}{kind}" if kind in VEHICLE_READERS else kind
 
 
 # The vehicle status screenshot's code (``ocr_handler.type_code`` gives it
@@ -1198,20 +1470,6 @@ ALIASES = {
     "PUC": ("PUCC", "PUC_CERTIFICATE", "POLLUTION_CERTIFICATE", "POLLUTION"),
     "ADDRESS_PROOF": ("ADDRESS", "PROOF_OF_ADDRESS", "POA", "RESIDENCE_PROOF"),
     "BILL": ("ELECTRICITY_BILL", "UTILITY_BILL", "WATER_BILL", "GAS_BILL"),
-    "PERMIT": (
-        "VEHICLE_PERMIT",
-        "PERMIT_CERTIFICATE",
-        "NATIONAL_PERMIT",
-        "TOURIST_PERMIT",
-        "GOODS_PERMIT",
-    ),
-    "FITNESS": (
-        "FITNESS_CERTIFICATE",
-        "CERTIFICATE_OF_FITNESS",
-        "VEHICLE_FITNESS",
-        "FC",
-    ),
-    "TAX": ("TAX_RECEIPT", "ROAD_TAX", "VEHICLE_TAX", "MV_TAX", "TAX_TOKEN"),
 }
 _CANONICAL = {code: code for code in READERS} | {
     alias: code for code, aliases in ALIASES.items() for alias in aliases
@@ -1233,6 +1491,11 @@ def read_fields(
     qr=None,
 ) -> dict[str, Found]:
     """``specs``: (key, label) pairs. ``lines`` must be in reading order."""
+    if type_code and type_code.startswith(VEHICLE_ROLE_PREFIX):
+        kind = type_code[len(VEHICLE_ROLE_PREFIX) :]
+        reader = VEHICLE_READERS.get(kind) or READERS.get(kind, read_generic)
+        found = reader(lines, specs, qr)
+        return unmasked({key: found.get(key, NOT_FOUND) for key, _ in specs})
     code = canonical_type(type_code) or ""
     if code == VEHICLE_STATUS:
         # A layout reader of its own (label left, value right).
@@ -1242,4 +1505,4 @@ def read_fields(
     else:
         reader = READERS.get(code, read_generic)
     found = reader(lines, specs, qr)
-    return {key: found.get(key, NOT_FOUND) for key, _ in specs}
+    return unmasked({key: found.get(key, NOT_FOUND) for key, _ in specs})

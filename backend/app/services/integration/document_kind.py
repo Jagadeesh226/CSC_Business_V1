@@ -89,7 +89,7 @@ def _signs(*pairs: tuple[str, int]) -> list[tuple[re.Pattern, int]]:
 # Keyword evidence per kind: each pattern counts once.
 SIGNS: dict[str, list[tuple[re.Pattern, int]]] = {
     "AADHAAR": _signs(
-        (r"\baadh?aa?r\b", 2),
+        (r"\baadh?aa?r\b|आधार", 2),
         (r"unique\s*identification\s*authority|\buidai\b", 3),
         (r"\benrol?ment\s*(no|number|id)\b", 2),
         (r"\bVID\s*[:.]?\s*\d", 1),
@@ -159,9 +159,33 @@ ORDER = (
 )
 
 
+_OWNER_LABEL = re.compile(r"(?i)owner")
+_STARRED_NAME = re.compile(r"[A-Za-z]\*+|\*{2,}")
+# Aadhaar needs one of these with a Verhoeff-valid number (or its QR).
+_AADHAAR_CUE = re.compile(
+    r"(?i)aadh?aa?r|\buidai\b|आधार|unique\s*identification|\bVID\b|enrol?ment"
+)
+# Numbers on these lines are never taken for an Aadhaar number.
+_ACCOUNT_LINE = re.compile(
+    r"(?i)account|\bA/?C\b|consumer|\bRR\b|\bK\s*No\b|customer\s*id|\bCIF\b|"
+    r"policy|receipt|invoice"
+)
+# A PAN card's own cues; other income-tax papers print the PAN too.
+_PAN_CARD_CUE = re.compile(
+    r"(?i)permanent\s*account\s*number|income\s*tax\s*department"
+)
+_NOT_PAN_CARD = re.compile(
+    r"(?i)acknowledg|\bITR\b|form\s*(no\.?\s*)?16|salary|pay\s*slip|"
+    r"assessment\s*year|\bA\.?Y\.?\b|return\s*of\s*income|\bTDS\b|"
+    r"\bTAN\b|deductor|employer"
+)
+
+
 def _screenshot_score(lines: list[Line]) -> int:
-    """A vehicle status screenshot lists several "... Valid UpTo" rows in
-    one label column; documents print one or two."""
+    """A vehicle status screenshot lists "... Valid UpTo" rows in one label
+    column and stars the owner's name. Two such rows, or a starred owner
+    row, are each strong evidence (a cropped screenshot shows only some
+    rows)."""
     from app.services.integration.vehicle_status_reader import (
         DATE_KEYS,
         label_values,
@@ -169,10 +193,16 @@ def _screenshot_score(lines: list[Line]) -> int:
 
     found = label_values(lines)
     expiries = [k for k in DATE_KEYS if k in found and k != "registration_date"]
-    starred = any("*" in ln.text for ln in lines)
-    if len(expiries) >= 3:
-        return 6 + (1 if starred else 0)
-    return 0
+    score = 6 if len(expiries) >= 2 else 0
+    for i, ln in enumerate(lines):
+        if not _OWNER_LABEL.search(ln.text):
+            continue
+        same = _STARRED_NAME.search(ln.text)
+        below = i + 1 < len(lines) and _STARRED_NAME.search(lines[i + 1].text)
+        if same or below:
+            score += 6
+            break
+    return score
 
 
 def scores(lines: list[Line], mode: str, qr=None) -> dict[str, int]:
@@ -186,13 +216,20 @@ def scores(lines: list[Line], mode: str, qr=None) -> dict[str, int]:
             continue
         out[kind] = sum(w for pattern, w in SIGNS[kind] if pattern.search(text))
     if mode == PERSON:
+        valid, _failing = f._aadhaar_candidates(
+            [ln for ln in lines if not _ACCOUNT_LINE.search(ln.text)]
+        )
         if qr is not None:
             out["AADHAAR"] += 10  # the UIDAI Secure QR decoded
-        valid, _failing = f._aadhaar_candidates(lines)
-        if valid:
-            out["AADHAAR"] += 3  # a number passing the Verhoeff check
-        if any(v.clean_pan(t) for t in f._PAN_TOKEN.findall(text.upper())):
-            out["PAN"] += 2  # a number in the PAN format
+        elif valid and _AADHAAR_CUE.search(text):
+            out["AADHAAR"] += 3  # a Verhoeff-valid number on an Aadhaar
+        else:
+            out["AADHAAR"] = 0  # an Aadhaar needs both (owner, 14 Dec 2026)
+        pan = any(v.clean_pan(t) for t in f._PAN_TOKEN.findall(text.upper()))
+        if pan and _PAN_CARD_CUE.search(text) and not _NOT_PAN_CARD.search(text):
+            out["PAN"] += 2  # a number in the PAN format, on a PAN card
+        else:
+            out["PAN"] = 0
         if f._token_search(lines, v.clean_licence, None) != NOT_FOUND:
             out["DRIVING_LICENCE"] += 1
     return out
@@ -213,13 +250,13 @@ def classify(lines: list[Line], mode: str, qr=None) -> str | None:
 
 # ---------- reading the form ----------
 
-# What each identity document's own reader knows; the rest of the person
-# form is read by the generic person reader. PAN cards carry no address
+# What each identity document's own reader knows (Aadhaar: its QR and
+# fixed layout; PAN: its unlabelled layout); the rest of the person form,
+# and a licence's, is read by the generic person reader. PAN cards carry no address
 # or gender.
 _PERSON_OWN = {
     "AADHAAR": ("name", "address", "date_of_birth", "gender"),
     "PAN": ("name", "date_of_birth"),
-    "DRIVING_LICENCE": ("name", "date_of_birth"),
 }
 _PERSON_SKIP = {"PAN": ("address", "gender")}
 
@@ -295,7 +332,11 @@ def _person_form(kind: str | None, lines, keys, qr) -> dict[str, Found]:
 def _vehicle_form(kind: str | None, lines, keys, qr) -> dict[str, Found]:
     mapping = {k: r for k, r in _VEHICLE_KEYS.get(kind, {}).items() if k in keys}
     wanted = sorted(set(mapping.values()))
-    read = f.read_fields(kind, lines, [(r, r) for r in wanted], qr) if wanted else {}
+    read = (
+        f.read_fields(f.vehicle_code(kind), lines, [(r, r) for r in wanted], qr)
+        if wanted
+        else {}
+    )
     out = {
         key: read.get(mapping[key], NOT_FOUND) if key in mapping else NOT_FOUND
         for key in keys
@@ -332,8 +373,9 @@ def read_form(
     else:
         found = _vehicle_form(kind, lines, keys, qr)
     if other:
-        found.update(f.read_fields(kind or "", lines, other, qr))
-    return {key: found.get(key, NOT_FOUND) for key, _ in specs}
+        code = f.vehicle_code(kind) if mode == VEHICLE else kind
+        found.update(f.read_fields(code or "", lines, other, qr))
+    return f.unmasked({key: found.get(key, NOT_FOUND) for key, _ in specs})
 
 
 # ---------- the provider's pseudo type code ----------

@@ -7,6 +7,7 @@ from pydantic import (
     BaseModel,
     ConfigDict,
     StringConstraints,
+    model_serializer,
     model_validator,
 )
 
@@ -196,6 +197,20 @@ class VehicleRead(BaseModel):
     updated_at: datetime
     # Current date per type that has one recorded.
     expiries: list[ExpiryRead]
+    # Only in the response to POST /vehicles with document_read_id, and only
+    # when the number read from that document differs from
+    # registration_number: warn "The document says <this>; you typed
+    # <registration_number>". The document is then not linked as this
+    # vehicle's: its dates were recorded as typed and its reading waits in
+    # the vehicle readings queue. Left out otherwise.
+    document_registration_number: str | None = None
+
+    @model_serializer(mode="wrap")
+    def _serialize(self, handler):
+        data = handler(self)
+        if data.get("document_registration_number") is None:
+            data.pop("document_registration_number", None)
+        return data
 
 
 class VehicleListResponse(BaseModel):

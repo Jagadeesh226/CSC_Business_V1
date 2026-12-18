@@ -148,14 +148,15 @@ PROPOSAL_FIELDS: dict[str, tuple[str, ...]] = {
     IntakeKind.FITNESS.value: ("registration_number", "fitness_valid_until"),
     IntakeKind.TAX_RECEIPT.value: ("registration_number", "tax_valid_until"),
 }
-# Catalogue type codes (canonical) -> reading kind, for types without a
-# vehicle role.
-CODE_KINDS = {
-    "INSURANCE_POLICY": IntakeKind.INSURANCE.value,
-    "PUC": IntakeKind.PUC.value,
-    "PERMIT": IntakeKind.PERMIT.value,
-    "FITNESS": IntakeKind.FITNESS.value,
-    "TAX": IntakeKind.TAX_RECEIPT.value,
+# Vehicle roles with a validity date -> their reader's code. Only a
+# catalogue type with one of these roles is such a vehicle document
+# (owner decision, 14 Dec 2026): never matched by its code's name.
+ROLE_READER_CODES = {
+    IntakeKind.INSURANCE.value: "INSURANCE_POLICY",
+    IntakeKind.PUC.value: "PUC",
+    IntakeKind.PERMIT.value: "PERMIT",
+    IntakeKind.FITNESS.value: "FITNESS",
+    IntakeKind.TAX_RECEIPT.value: "TAX",
 }
 # What the document's reader is asked for besides the type's own fields,
 # and where the validity date is found: the readers give these documents'
@@ -170,7 +171,7 @@ EXTRA_SPECS: dict[str, tuple[tuple[str, str], ...]] = {
         if kind == IntakeKind.PERMIT.value
         else (("valid_until", "Valid until"),)
     )
-    for kind in CODE_KINDS.values()
+    for kind in ROLE_READER_CODES
 }
 
 
@@ -179,15 +180,11 @@ def noun(kind: str) -> str:
 
 
 def kind_for_type(doc_type) -> str | None:
-    """The vehicle reading a document of this type gets: its vehicle role,
-    else the kind its code means (insurance, PUC, ...), else none."""
+    """The vehicle reading a document of this type gets: its vehicle role
+    (none without one)."""
     if doc_type is None:
         return None
-    if doc_type.vehicle_role:
-        return doc_type.vehicle_role
-    from app.services.integration.ocr_fields import canonical_type
-
-    return CODE_KINDS.get(canonical_type(doc_type.code) or "")
+    return doc_type.vehicle_role or None
 
 
 def extra_specs(kind: str | None) -> tuple[tuple[str, str], ...]:

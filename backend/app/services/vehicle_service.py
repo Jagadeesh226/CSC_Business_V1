@@ -179,9 +179,17 @@ def _reads(
     return out
 
 
-def _read(db: Session, vehicle: Vehicle, reveal: bool = False) -> VehicleRead:
+def _read(
+    db: Session,
+    vehicle: Vehicle,
+    reveal: bool = False,
+    document_number: str | None = None,
+) -> VehicleRead:
     customer = db.get(Customer, vehicle.customer_id)
-    return _reads(db, [(vehicle, customer)], {vehicle.id} if reveal else set())[0]
+    read = _reads(db, [(vehicle, customer)], {vehicle.id} if reveal else set())[0]
+    if document_number is not None:
+        read.document_registration_number = document_number
+    return read
 
 
 def get_vehicle(
@@ -262,18 +270,28 @@ def create_vehicle(db: Session, data: VehicleCreate, actor: User) -> VehicleRead
     if not the actor's, 409 if used for anything else, 422 if not a
     vehicle document); the same request sent again returns the vehicle it
     made. The read becomes the customer's document, linked to the vehicle,
-    in the same transaction; nothing read is copied onto the vehicle."""
+    in the same transaction; nothing read is copied onto the vehicle.
+
+    A number read that differs from the one sent (owner decision B-1, 14
+    Dec 2026) is not refused (staff may be correcting a misread), but the
+    document is not linked as this vehicle's: its dates are recorded as
+    typed ('manual'), its reading is left to the normal matching, the
+    difference is audited and the response carries the number read."""
     from app.services import document_read_service
 
     key = normalize(data.registration_number)
     read = None
+    read_number = None
     if data.document_read_id is not None:
         read, made = document_read_service.lock_for_vehicle(
             db, data.document_read_id, actor, key
         )
+        read_number = document_read_service.read_registration(read)
+        if read_number is not None and normalize(read_number) == key:
+            read_number = None  # the same number: nothing to warn about
         if made is not None:
             db.rollback()
-            return _read(db, made)
+            return _read(db, made, document_number=read_number)
     _check_customer(db, data.customer_id)
     admin = job_service.is_admin(actor)
     if data.assigned_to is not None and not admin:
@@ -317,20 +335,44 @@ def create_vehicle(db: Session, data: VehicleCreate, actor: User) -> VehicleRead
         registration_number=vehicle.registration_number,
         customer_id=vehicle.customer_id,
         **({"document_read_id": read.id} if read is not None else {}),
+        **({"registration_differs": True} if read_number else {}),
     )
+    differs = read_number is not None
     document = (
-        document_read_service.attach_to_vehicle(db, read, vehicle, actor)
+        document_read_service.attach_to_vehicle(
+            db, read, vehicle, actor, number_differs=differs
+        )
         if read is not None
         else None
     )
-    _record_create_expiries(db, vehicle, data.expiries or {}, read, document, actor)
+    if differs:
+        _audit(
+            db,
+            "vehicle_read_number_differs",
+            vehicle,
+            actor,
+            document_read_id=read.id,
+            document_id=document.id,
+            document_registration_number=read_number,
+            registration_number=vehicle.registration_number,
+        )
+    _record_create_expiries(
+        db,
+        vehicle,
+        data.expiries or {},
+        read,
+        None if differs else document,
+        actor,
+    )
     db.commit()
-    return _read(db, vehicle)
+    return _read(db, vehicle, document_number=read_number)
 
 
 def _record_create_expiries(db, vehicle, expiries, read, document, actor) -> None:
     """The dates sent with a new vehicle: 'document' (with the document)
-    when the date is the one read from its document, else 'manual'."""
+    when the date is the one read from its document, else 'manual' (always
+    'manual' when ``document`` is None, e.g. the document's number is
+    another vehicle's)."""
     from app.services import document_read_service
     from app.services.integration.ocr_validators import clean_date
 

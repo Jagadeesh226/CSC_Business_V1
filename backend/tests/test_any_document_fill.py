@@ -31,7 +31,7 @@ from app.models import (
     VehicleExpiry,
     VehicleIntake,
 )
-from app.services import document_read_service
+from app.services import document_read_service, vehicle_intake
 from app.services.integration import document_kind as kinds
 from app.services.integration import ocr_fields as f
 from app.services.integration.ocr_fields import NOT_FOUND, Line
@@ -66,6 +66,7 @@ AADHAAR_TEXT = (
     "DOB: 14/08/1991",
     "FEMALE",
     FAKE_AADHAAR,
+    "Unique Identification Authority of India",
 )
 PAN_TEXT = (
     "INCOME TAX DEPARTMENT GOVT. OF INDIA",
@@ -252,13 +253,20 @@ def test_form_codes(code, parsed):
         "Mobile: 9876543210",
         "Mobile No. +91 98765 43210",
         "Ph: +91-98765-43210",
-        "Contact: 098765 43210",
         "Phone: 0091 9876543210",
         "Mob 987-654-3210",
     ],
 )
 def test_labelled_mobile_numbers_in_their_usual_forms(text):
     assert f.mobile_number(lines(text)) == ("9876543210", 0.95)
+
+
+@pytest.mark.parametrize(
+    "text", ["Contact: 098765 43210", "Tel: 9876543210", "Contact No. 98765 43210"]
+)
+def test_contact_and_tel_numbers_are_flagged(text):
+    # Review S-1 (owner): often a centre's or an office's number.
+    assert f.mobile_number(lines(text)) == ("9876543210", 0.79)
 
 
 def test_an_unlabelled_mobile_number_is_flagged():
@@ -445,8 +453,8 @@ def test_vehicle_form_from_an_rc():
             {
                 "registration_number": ("KA01AB1234", 0.95),
                 "chassis_number": ("MA3FJEB1S00123456", 0.95),
-                # No "valid till" label: the latest date, flagged.
-                "insurance_valid_until": ("2027-01-31", 0.79),
+                # The end of the period of insurance.
+                "insurance_valid_until": ("2027-01-31", 0.95),
             },
         ),
         (
@@ -507,17 +515,265 @@ def test_the_vehicle_form_has_no_phone():
     assert not any("phone" in k or "mobile" in k for k, _ in kinds.VEHICLE_FIELDS)
 
 
-def test_new_readers_are_found_by_their_catalogue_codes():
-    for code, canonical in (
-        ("FITNESS_CERTIFICATE", "FITNESS"),
-        ("vehicle permit", "PERMIT"),
-        ("ROAD_TAX", "TAX"),
-    ):
-        assert f.canonical_type(code) == canonical
+def test_vehicle_readers_are_chosen_by_role_never_by_code_name():
+    # Review S-6 (owner): a "TAX_RECEIPT" or "FC" type of the catalogue is
+    # not a vehicle document because of its name.
+    for code in ("FITNESS_CERTIFICATE", "FC", "vehicle permit", "ROAD_TAX", "TAX"):
+        assert f.canonical_type(code) not in f.READERS
+        assert f.canonical_type(code) not in f.ALIASES
     found = f.read_fields(
-        "FITNESS_CERTIFICATE", lines(*FITNESS_TEXT), [("valid_until", "Valid")]
+        f.vehicle_code("FITNESS"), lines(*FITNESS_TEXT), [("valid_until", "Valid")]
     )
     assert found == {"valid_until": ("2035-01-09", 0.95)}
+
+
+# ---------- masked values are never kept (review B-2) ----------
+
+
+CROPPED_SCREENSHOT = (
+    "Vehicle Number: KA01AB1234",
+    f"Owner Name: {STARRED}",
+    "Insurance Valid UpTo: 29-Jul-2028",
+    "PUCC Valid UpTo: 15-Jun-2027",
+)
+
+
+@pytest.mark.parametrize(
+    "texts",
+    [
+        CROPPED_SCREENSHOT,
+        # Two "Valid UpTo" rows only.
+        (CROPPED_SCREENSHOT[0], *CROPPED_SCREENSHOT[2:]),
+        # A starred owner row only, its value below the label.
+        ("Vehicle Number: KA01AB1234", "Owner Name", STARRED),
+    ],
+)
+def test_a_cropped_screenshot_is_still_a_screenshot(texts):
+    assert kinds.classify(lines(*texts), kinds.VEHICLE) == kinds.SCREENSHOT
+
+
+def test_a_cropped_screenshot_gives_its_dates_and_no_owner():
+    assert vehicle_read(CROPPED_SCREENSHOT) == {
+        "registration_number": ("KA01AB1234", 0.95),
+        "insurance_valid_until": ("2028-07-29", 0.95),
+        "pucc_valid_until": ("2027-06-15", 0.95),
+    }
+
+
+def test_masked_chassis_and_engine_numbers_are_not_read():
+    found = vehicle_read(
+        (
+            "Certificate of Registration",
+            "Regn. No: KA01AB1234",
+            "Owner Name: Asha Testcase",
+            "Chassis No: MA3FJEB1S00XXXXX",
+            "Engine No: K12MN*****67",
+            "Fuel: PETROL",
+        )
+    )
+    assert "chassis_number" not in found and "engine_number" not in found
+    assert found["registration_number"] == ("KA01AB1234", 0.95)
+
+
+@pytest.mark.parametrize(
+    "key, value, masked",
+    [
+        ("owner_name", STARRED, True),
+        ("name", "A*** Testcase", True),
+        ("chassis_number", "MA3FJEB1S00XXXXX", True),
+        ("chassis_number", "MA3FJEB1S00####", True),
+        ("engine_number", "K12MN****", True),
+        ("chassis_number", "MA3FJEB1S00123456", False),
+        ("name", "Max Testcase", False),
+    ],
+)
+def test_what_counts_as_masked(key, value, masked):
+    assert f.is_masked(key, value) is masked
+
+
+def test_starred_lines_are_never_kept_in_the_text():
+    text = "Regn. No: KA01AB1234\nOwner Name\nV****L C*****N\nFuel: PETROL"
+    assert f.redact_masked(text) == (
+        "Regn. No: KA01AB1234\nOwner Name\n[not stored]\nFuel: PETROL"
+    )
+
+
+# ---------- phone numbers (review S-1) ----------
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Ph: 080 2345 6789",
+        "Phone: 0821-2345678",
+        "Tel: 080-23456789",
+        "Phone: 08172 234567",
+        "Contact: 0 80 2345 6789",
+    ],
+)
+def test_landlines_with_an_std_code_are_never_mobiles(text):
+    assert f.mobile_number(lines(text)) == NOT_FOUND
+
+
+@pytest.mark.parametrize(
+    "texts",
+    [
+        ("Name & Address of the CSC", "Test Digital Seva Kendra", "Mobile: 9876543210"),
+        ("Customer Care: 9876543210",),
+        ("Issued by: Test Branch Office", "Mobile 9876543210"),
+    ],
+)
+def test_the_centres_own_numbers_are_flagged(texts):
+    assert f.mobile_number(lines(*texts)) == ("9876543210", 0.79)
+
+
+def test_a_customers_mobile_with_a_centre_number_too_is_flagged():
+    found = f.mobile_number(
+        lines("Mobile: 9876543210", "Test Seva Centre", "Mobile: 9845012345")
+    )
+    assert found[1] == 0.79
+
+
+# ---------- the address, the name and the date of birth (S-2, S-3, S-4) ----------
+
+
+def test_the_address_stops_at_the_next_label():
+    texts = (
+        "TEST ELECTRICITY SUPPLY COMPANY",
+        "Consumer No: 1234567890",
+        "Name: Ravi Testcase",
+        "Address: 5 Main Road, Testpur",
+        "Tariff: LT-2",
+        "Bill Date: 01/12/2026",
+        "Mobile: 98765 43210",
+    )
+    assert f.person_field(lines(*texts), "address") == ("5 Main Road, Testpur", 0.79)
+
+
+@pytest.mark.parametrize(
+    "texts",
+    [
+        ("Address: 5 Main Road", "Testpur", "Mobile: 98765 43210"),
+        ("Address: 5 Main Road", "Testpur", "Consumer No: 1234567890"),
+        ("Address: 5 Main Road", "Testpur", "Account No: 912010012345678"),
+        ("Address: 5 Main Road, Testpur Mobile: 98765 43210",),
+    ],
+)
+def test_the_address_never_takes_the_next_fields(texts):
+    address = f.person_field(lines(*texts), "address")[0]
+    assert address.replace(",", "") == "5 Main Road Testpur"
+
+
+@pytest.mark.parametrize(
+    "texts",
+    [
+        ("Name & Address of the CSC", "Test Digital Seva Kendra"),
+        ("Name & Address of the CSC: Test Digital Seva",),
+        ("Name of Branch: Testpur",),
+        ("Name: Test Digital Seva Kendra",),
+        ("Name: Test Co-operative Bank Ltd",),
+    ],
+)
+def test_no_name_from_the_centre_or_the_issuer(texts):
+    assert f.person_field(lines(*texts), "name") == NOT_FOUND
+
+
+@pytest.mark.parametrize(
+    "texts",
+    [
+        (
+            "Name & Address of the CSC",
+            "Test Digital Seva Kendra",
+            "Name: Ravi Testcase",
+        ),
+        ("Customer Name: Ravi Testcase",),
+        ("Name of Applicant", "Ravi Testcase"),
+    ],
+)
+def test_the_persons_name_after_the_centres(texts):
+    assert f.person_field(lines(*texts), "name") == ("Ravi Testcase", 0.79)
+
+
+@pytest.mark.parametrize(
+    "texts, expected",
+    [
+        (("DOB: 14/08/1991",), ("1991-08-14", 0.95)),
+        (("DOB: 14/08/1991 Issue Date: 01/01/2020",), ("1991-08-14", 0.95)),
+        (("Date of Birth", "14/08/1991"), ("1991-08-14", 0.79)),
+        # The next line has a date label of its own.
+        (("DOB:", "Issue Date: 01/01/2020"), NOT_FOUND),
+        (("Date of Birth", "Valid Till: 01/01/2040"), NOT_FOUND),
+        # Never further down than the next line.
+        (("Date of Birth", "Ravi Testcase", "14/08/1991"), NOT_FOUND),
+    ],
+)
+def test_the_date_of_birth_only_next_to_its_label(texts, expected):
+    assert f.person_field(lines(*texts), "date_of_birth") == expected
+
+
+# ---------- Aadhaar and PAN need their own cues (S-5) ----------
+
+
+def test_an_aadhaar_number_alone_is_not_an_aadhaar():
+    texts = ("GOVERNMENT OF INDIA", "Asha Testcase", FAKE_AADHAAR)
+    assert kinds.classify(lines(*texts), kinds.PERSON) is None
+
+
+def test_a_bank_account_number_is_not_an_aadhaar_number():
+    texts = (
+        "TEST CO-OPERATIVE BANK",
+        "Aadhaar seeded: Yes",
+        f"Account No: {FAKE_AADHAAR}",
+    )
+    assert kinds.scores(lines(*texts), kinds.PERSON)["AADHAAR"] == 0
+
+
+@pytest.mark.parametrize(
+    "texts",
+    [
+        # An income-tax return acknowledgement prints the PAN too.
+        (
+            "INCOME TAX DEPARTMENT",
+            "INDIAN INCOME TAX RETURN ACKNOWLEDGEMENT",
+            "Assessment Year 2026-27 ITR-1",
+            "PAN ABCPV1234K",
+            "Permanent Account Number ABCPV1234K",
+        ),
+        ("Form No. 16", "Permanent Account Number of the Employee", "ABCPV1234K"),
+        # A PAN-shaped number without a PAN card's layout.
+        ("Salary slip", "PAN: ABCPV1234K"),
+        ("Reference: ABCPV1234K",),
+    ],
+)
+def test_other_papers_with_a_pan_are_not_a_pan_card(texts):
+    assert kinds.classify(lines(*texts), kinds.PERSON) is None
+
+
+# ---------- validity dates (S-7) ----------
+
+
+@pytest.mark.parametrize(
+    "texts, expected",
+    [
+        (
+            (
+                "Previous Policy Expiry: 31-01-2028",
+                "Period of Insurance: 01-02-2026 to 31-01-2027",
+            ),
+            ("2027-01-31", 0.95),
+        ),
+        (
+            ("Previous Policy Expiry Date: 31-01-2026", "Valid Till: 31-01-2027"),
+            ("2027-01-31", 0.95),
+        ),
+        (("Previous Policy Expiry Date: 31-01-2026",), NOT_FOUND),
+        (("Prev. policy valid upto 31-01-2026",), NOT_FOUND),
+        # A bare "expiry" label: flagged.
+        (("Expiry Date: 31-01-2027",), ("2027-01-31", 0.79)),
+    ],
+)
+def test_the_previous_policys_dates_are_never_the_validity(texts, expected):
+    assert f.insurance_valid_until(lines(*texts)) == expected
 
 
 # ---------- the API: fixtures and helpers ----------
@@ -578,9 +834,11 @@ def types(db_session, client):
         ],
     )
     insurance = DocumentType(
-        code="INSURANCE",
+        code="MOTOR_COVER",  # a name no reader knows: the role decides
         name="Vehicle insurance",
+        vehicle_role="insurance",
         ocr_fields=[
+            {"key": "registration_number", "label": "Registration no."},
             {"key": "policy_number", "label": "Policy number"},
             {"key": "valid_until", "label": "Valid until"},
         ],
@@ -762,12 +1020,35 @@ def test_a_vehicle_read_cannot_make_a_customer(client, db_session, types):
     assert db_session.get(DocumentRead, read_id).consumed_at is None
 
 
-def test_without_the_other_type_an_auto_read_is_refused(client, db_session, types):
+def test_an_inactive_other_type_does_not_stop_auto_reads(client, db_session, types):
+    # Review N-4 (owner): the read is still filed under it.
     types["other"].is_active = False
     db_session.flush()
+    read_id = read_done(client, db_session, fake_scan(PASSBOOK_TEXT))
+    response = client.post(
+        CUSTOMERS, json={"name": "Asha Testcase", "document_read_id": read_id}
+    )
+    assert response.status_code == 201, response.text
+    document = db_session.scalar(
+        select(Document).where(
+            Document.customer_id == response.json()["customer"]["id"]
+        )
+    )
+    assert document.document_type_id == types["other"].id
+
+
+def test_a_deleted_other_type_is_made_again(client, db_session, types):
+    db_session.execute(
+        update(DocumentRead).values(document_type_id=types["aadhaar"].id)
+    )
+    db_session.delete(types["other"])
+    db_session.flush()
     response = upload_read(client, fake_scan(DL_TEXT))
-    assert response.status_code == 422
-    assert "Other document" in response.json()["detail"]
+    assert response.status_code == 202, response.text
+    other = db_session.scalar(
+        select(DocumentType).where(DocumentType.code == "OTHER_DOCUMENT")
+    )
+    assert other is not None and other.needs_verification is False
 
 
 def test_unused_auto_reads_go_after_a_day(client, db_session, types):
@@ -897,6 +1178,66 @@ def test_a_screenshot_read_never_keeps_the_owner_name(client, db_session, types)
     assert STARRED not in stored["raw_text"]
 
 
+@pytest.mark.parametrize("kind", ["vehicle", None])
+def test_no_read_keeps_a_masked_value_whatever_it_is(kind, client, db_session, types):
+    # Review B-2 (owner): an RC-looking document with masked numbers, read
+    # in vehicle mode or as any document.
+    data = fake_scan(
+        (*RC_TEXT, f"Owner: {STARRED}"),
+        fields={
+            "registration_number": ["KA01AB1234", 0.97],
+            "owner_name": [STARRED, 0.9],
+            "chassis_number": ["MA3FJEB1S00XXXXX", 0.9],
+            "engine_number": ["K12MN*****67", 0.9],
+            "name": ["A*** T*******", 0.9],
+        },
+        document_type="RC",
+    )
+    read_id = read_done(client, db_session, data, kind)
+    body = client.get(f"{READS}/{read_id}").json()
+    shown = json.dumps(body)
+    assert "*" not in shown and "XXXXX" not in shown
+    stored = document_read_service.extracted_values(
+        db_session.get(DocumentRead, read_id)
+    )
+    assert "*" not in json.dumps(stored["fields"])
+    assert "XXXXX" not in json.dumps(stored["fields"])
+    assert STARRED not in stored["raw_text"]
+    assert "[not stored]" in stored["raw_text"]
+
+
+def test_document_ocr_never_keeps_a_masked_value(client, db_session, types, customer):
+    from app.core.storage import unseal
+    from app.workers import ocr_handler
+
+    data = fake_scan(
+        fields={
+            "registration_number": ["KA01AB1234", 0.97],
+            "owner_name": [STARRED, 0.9],
+            "chassis_number": ["MA3FJEB1S00XXXXX", 0.9],
+        },
+        raw_text=f"Regn. No: KA01AB1234\nOwner: {STARRED}",
+    )
+    document = client.post(
+        f"{CUSTOMERS}/{customer.id}/documents",
+        files={"file": ("rc.png", data, "image/png")},
+        data={"document_type_id": str(types["rc"].id)},
+    ).json()
+    run_worker(db_session, expect=1)
+    result = db_session.scalar(
+        select(OcrResult).where(OcrResult.document_id == document["id"])
+    )
+    stored = json.loads(
+        unseal(
+            result.extraction_sealed,
+            ocr_handler.sealed_context(document["id"], 1, "extraction"),
+        )
+    )
+    assert stored["fields"].get("owner_name") is None
+    assert stored["fields"].get("chassis_number") is None
+    assert STARRED not in stored["raw_text"]
+
+
 def test_creating_a_vehicle_from_its_rc(
     client, employee_client, employee_user, db_session, types, customer
 ):
@@ -946,6 +1287,102 @@ def test_creating_a_vehicle_from_its_rc(
     )
     assert "document_read_attached" in actions(db_session, "document_read")
     assert "vehicle_expiry_set" in actions(db_session, "vehicle")
+    # The number read is the one typed: no warning field.
+    assert "document_registration_number" not in vehicle
+
+
+# ---------- the number read differs from the one typed (review B-1) ----------
+
+
+def test_a_different_number_is_kept_but_the_document_is_not_this_vehicles(
+    client, db_session, types, customer
+):
+    read_id = read_done(client, db_session, fake_scan(INSURANCE_TEXT), "vehicle")
+    response = new_vehicle(
+        client,
+        customer.id,
+        read_id,
+        registration_number="KA 01 AB 1284",  # staff corrected a "misread"
+        expiries={"insurance": "2027-01-31"},  # the date read
+    )
+    assert response.status_code == 201, response.text
+    vehicle = response.json()
+    assert vehicle["registration_number"] == "KA 01 AB 1284"
+    assert vehicle["document_registration_number"] == "KA01AB1234"
+    # Typed by the person, not from a document of another number.
+    [expiry] = vehicle["expiries"]
+    assert (expiry["expiry_type"], expiry["source"]) == ("insurance", "manual")
+    stored = db_session.scalar(
+        select(VehicleExpiry).where(VehicleExpiry.vehicle_id == vehicle["id"])
+    )
+    assert stored.source_document_id is None
+    document = db_session.scalar(
+        select(Document).where(Document.customer_id == customer.id)
+    )
+    assert document.document_type_id == types["insurance"].id
+    # Not resolved: the normal matching by its own number (no such vehicle).
+    intake = db_session.scalar(
+        select(VehicleIntake).where(VehicleIntake.document_id == document.id)
+    )
+    assert (intake.kind, intake.status, intake.vehicle_id) == (
+        "insurance",
+        "mismatch",
+        None,
+    )
+    [details] = db_session.scalars(
+        select(AuditLog.details).where(AuditLog.action == "vehicle_read_number_differs")
+    ).all()
+    details = json.loads(details) if isinstance(details, str) else details
+    assert details["document_registration_number"] == "KA01AB1234"
+    assert details["registration_number"] == "KA 01 AB 1284"
+    assert details["document_read_id"] == read_id
+
+
+def test_a_different_number_on_an_existing_vehicles_document_waits_for_a_check(
+    client, db_session, types, customer
+):
+    first = new_vehicle(client, customer.id).json()  # KA 01 AB 1234
+    read_id = read_done(client, db_session, fake_scan(INSURANCE_TEXT), "vehicle")
+    response = new_vehicle(
+        client, customer.id, read_id, registration_number="KA 01 AB 9999"
+    )
+    assert response.status_code == 201, response.text
+    assert response.json()["document_registration_number"] == "KA01AB1234"
+    document = db_session.scalar(
+        select(Document).where(Document.customer_id == customer.id)
+    )
+    intake = db_session.scalar(
+        select(VehicleIntake).where(VehicleIntake.document_id == document.id)
+    )
+    # Matched by the number on the document: the right vehicle.
+    assert (intake.status, intake.vehicle_id) == ("needs_check", first["id"])
+
+
+def test_an_rc_with_a_different_number_waits_for_a_person(
+    client, db_session, types, customer
+):
+    read_id = read_done(client, db_session, fake_scan(RC_TEXT), "vehicle")
+    response = new_vehicle(
+        client, customer.id, read_id, registration_number="KA 01 AB 1284"
+    )
+    assert response.status_code == 201, response.text
+    assert response.json()["document_registration_number"] == "KA01AB1234"
+    document = db_session.scalar(
+        select(Document).where(Document.customer_id == customer.id)
+    )
+    intake = db_session.scalar(
+        select(VehicleIntake).where(VehicleIntake.document_id == document.id)
+    )
+    assert intake.status == "needs_check"
+    assert intake.vehicle_id is None
+    # No vehicle was made from the number read.
+    assert db_session.scalar(select(func.count()).select_from(Vehicle)) == 1
+    # The replay gives the same answer, warning included.
+    again = new_vehicle(
+        client, customer.id, read_id, registration_number="KA 01 AB 1284"
+    )
+    assert again.status_code == 201, again.text
+    assert again.json()["document_registration_number"] == "KA01AB1234"
 
 
 def test_expiries_kept_from_the_document_are_marked_as_read(
@@ -1135,7 +1572,11 @@ def test_insurance_uploaded_for_the_vehicle_proposes_its_date(
     result = db_session.scalar(
         select(OcrResult).where(OcrResult.document_id == document["id"])
     )
-    assert [s["key"] for s in result.field_specs] == ["policy_number", "valid_until"]
+    assert [s["key"] for s in result.field_specs] == [
+        "registration_number",
+        "policy_number",
+        "valid_until",
+    ]
     resolved = client.post(
         f"{API}/documents/{document['id']}/vehicle-intake/resolve",
         json={"accept_changes": True},
@@ -1155,10 +1596,13 @@ def test_insurance_uploaded_for_the_vehicle_proposes_its_date(
 
 def test_a_puc_for_no_known_vehicle_is_a_mismatch(client, db_session, customer):
     puc = DocumentType(
-        code="PUCC",
+        code="EMISSION_PAPER",
         name="PUC certificate",
-        needs_verification=False,  # still read: it proposes a date
-        ocr_fields=[{"key": "valid_until", "label": "Valid until"}],
+        vehicle_role="puc",
+        ocr_fields=[
+            {"key": "registration_number", "label": "Registration no."},
+            {"key": "valid_until", "label": "Valid until"},
+        ],
     )
     db_session.add(puc)
     db_session.flush()
@@ -1177,6 +1621,34 @@ def test_a_puc_for_no_known_vehicle_is_a_mismatch(client, db_session, customer):
     reading = client.get(f"{API}/documents/{document['id']}/vehicle-intake").json()
     assert (reading["kind"], reading["status"]) == ("puc", "mismatch")
     assert "this document" in reading["message"]
+
+
+def test_a_type_named_like_a_vehicle_document_without_a_role_is_not_one(
+    client, db_session, customer
+):
+    # Review S-6 (owner): no vehicle reading, no always-read.
+    tax = DocumentType(
+        code="TAX_RECEIPT",
+        name="Property tax receipt",
+        ocr_fields=[{"key": "valid_until", "label": "Valid until"}],
+    )
+    db_session.add(tax)
+    db_session.flush()
+    data = fake_scan(
+        fields={
+            "registration_number": ["KA01AB1234", 0.96],
+            "valid_until": ["31/03/2027", 0.95],
+        }
+    )
+    document = client.post(
+        f"{CUSTOMERS}/{customer.id}/documents",
+        files={"file": ("tax.png", data, "image/png")},
+        data={"document_type_id": str(tax.id)},
+    ).json()
+    run_worker(db_session, expect=1)
+    reading = client.get(f"{API}/documents/{document['id']}/vehicle-intake")
+    assert reading.status_code == 404
+    assert vehicle_intake.kind_for_type(tax) is None
 
 
 # ---------- migration ----------
@@ -1205,6 +1677,50 @@ def test_migration_downgrades_with_new_reads_and_upgrades_again(
         ).scalar()
         == 1
     )
+
+
+ROLES_MIGRATION = MIGRATION.with_name("c9d0e1f2a3b4_vehicle_document_roles.py")
+
+
+def test_roles_migration_clears_the_new_roles_on_downgrade(db_session, types):
+    spec = importlib.util.spec_from_file_location("vehicle_roles", ROLES_MIGRATION)
+    migration = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(migration)
+    connection = db_session.connection()
+    with Operations.context(MigrationContext.configure(connection)):
+        migration.downgrade()
+    role = text("SELECT vehicle_role FROM document_types WHERE id = :id")
+    assert connection.execute(role, {"id": types["insurance"].id}).scalar() is None
+    assert (
+        connection.execute(role, {"id": types["rc"].id}).scalar()
+        == "registration_certificate"
+    )
+    with Operations.context(MigrationContext.configure(connection)):
+        migration.upgrade()
+    connection.execute(
+        text("UPDATE document_types SET vehicle_role = 'permit' WHERE id = :id"),
+        {"id": types["insurance"].id},
+    )
+
+
+@pytest.mark.parametrize(
+    "role", ["insurance", "puc", "permit", "fitness", "tax_receipt"]
+)
+def test_the_catalogue_takes_the_new_vehicle_roles(client, role):
+    fields = [
+        {"key": "registration_number", "label": "Registration no."},
+        {"key": "valid_until", "label": "Valid until"},
+    ]
+    body = {"code": f"TEST_{role.upper()}", "name": "Test", "vehicle_role": role}
+    made = client.post(f"{API}/document-types", json={**body, "ocr_fields": fields})
+    assert made.status_code == 201, made.text
+    assert made.json()["vehicle_role"] == role
+    # Like the RC and screenshot roles: the number must be read.
+    refused = client.post(
+        f"{API}/document-types",
+        json={**body, "code": f"TEST2_{role.upper()}", "ocr_fields": fields[1:]},
+    )
+    assert refused.status_code == 422
 
 
 def test_lines_from_plain_text_are_rows():
