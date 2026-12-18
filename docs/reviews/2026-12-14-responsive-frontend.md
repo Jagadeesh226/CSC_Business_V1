@@ -187,3 +187,7 @@ Not run:
 
 - e2e, which the owner runs.
 - Real-device checks. S-2, S-3 and S-4 need an iPhone (Safari and VoiceOver) and an Android phone to confirm.
+
+## Resolution (19 Dec 2026)
+
+Fixed in ef3cc05 on `feat/frontend-responsive`: S-1 (Filters panel stays open with the problem shown by the button), S-2 (explicit ARIA roles on card tables, labels hidden from screen readers), S-3 (scroll padding; bottom bar hidden while typing or with the keyboard open), S-4 (camera photos shrunk to JPEG, longest side 2500px), N-1 – N-10 (current tab on detail pages, focus to the page heading, counts only applied filters, "Done", observers only on phones, sticky bar, screen-only width rules, camera on coarse pointers, toasts above dialogs, table names from captions). N-11, N-12 left. Frontend check: 754 tests. Not yet checked on real phones (keyboard detection, camera memory, VoiceOver).

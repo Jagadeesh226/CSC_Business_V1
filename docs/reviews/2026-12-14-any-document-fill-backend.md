@@ -152,3 +152,18 @@ What is sound:
   - B-1: 201, `insurance` recorded `source='document'`, and the screenshot reading `resolved` for a vehicle with another number.
   - B-2: detected `rc`, starred name present in the stored raw text, and masked chassis and engine numbers returned.
 - The scratch worktree was removed afterwards.
+
+## Resolution (19 Dec 2026)
+
+Fixed in 18f582a and b484bfc on `feat/backend-any-document-fill` (new migration c9d0e1f2a3b4):
+
+| Finding | Outcome |
+|---|---|
+| B-1 | Owner decision: a differing number is not refused; dates are recorded as `manual`, the reading is left to normal matching, `vehicle_read_number_differs` is audited, and `VehicleRead.document_registration_number` lets the UI warn (contract c01251f). |
+| B-2 | Starred values and masked chassis/engine numbers are never stored or returned from any read; screenshots are recognised from 2 "Valid UpTo" rows or a starred owner row. |
+| S-1 – S-5, S-7 | Landlines, centre contacts, address stop labels, issuer names, DOB from its own label only, Aadhaar needs a cue, PAN never chosen for ITR/Form 16, previous-policy dates ignored. |
+| S-6 | Owner decision: only catalogue types with a vehicle role are vehicle documents (new roles insurance, puc, permit, fitness, tax_receipt); code-name matching removed. |
+| N-4, N-5 | Inactive or deleted "Other document" no longer breaks auto reads; docstring fixed. |
+| N-1, N-2, N-3, N-6 | Left as notes. |
+
+Also: the 409 for a used read says "for a vehicle" or "for a customer". Backend check: 2235 passed.

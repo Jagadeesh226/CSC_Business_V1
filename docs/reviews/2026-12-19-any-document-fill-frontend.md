@@ -128,3 +128,7 @@ Run in a detached scratch worktree at `05da39a` (`/private/tmp/claude-501/s/5579
 | Vitest | **FAIL**: 1 failed, 782 passed (783); 53 of 54 files passed |
 | Failing test rerun alone, 3 times | Failed 3 of 3 (deterministic) |
 | Probe tests for B-1 and S-1 (temporary, deleted) | Confirmed the request bodies quoted above |
+
+## Resolution (19 Dec 2026)
+
+Fixed in 37331ec on `feat/frontend-any-document-fill`: B-1 (expiry dates merge like text fields), B-2 (test stubs the vehicle list and asserts the warning), S-1 (removing the document clears its notes and labels), S-2 (friendly next step with "Save without the document"; fixtures use the backend's real messages), S-3 (choosing a vehicle role adds its required fields; check covers all roles), N-1 – N-8. Frontend check: 798 tests, green twice.
