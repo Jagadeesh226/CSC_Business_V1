@@ -86,6 +86,11 @@ def test_category_tab_create_update_and_validation(client, category):
     moved = client.patch(url, json={"tab": "rto_sarthi"})
     assert moved.status_code == 200, moved.text
     assert moved.json()["tab"] == "rto_sarthi"
+    insured = client.patch(url, json={"tab": "vehicle_insurance"})
+    assert insured.status_code == 200, insured.text
+    assert insured.json()["tab"] == "vehicle_insurance"
+    listed = client.get(CATEGORIES, params={"tab": "vehicle_insurance"}).json()
+    assert [c["id"] for c in listed] == [category["id"]]
     assert client.patch(url, json={"tab": None}).status_code == 422
     assert client.patch(url, json={"tab": "vehicles"}).status_code == 422
     bad = client.post(CATEGORIES, json={"name": "X", "code": "XX", "tab": "other"})
@@ -114,18 +119,28 @@ def test_lists_filter_by_tab(client, employee_client):
     dept = make_category(client, "Revenue", "REVENUE")
     vahan = make_category(client, "Vahan Work", "VAHAN", tab="rto_vahan")
     sarthi = make_category(client, "Sarthi Work", "SARTHI", tab="rto_sarthi")
+    insurance = make_category(
+        client, "Motor Insurance", "MOTOR-INS", tab="vehicle_insurance"
+    )
+    assert insurance["tab"] == "vehicle_insurance"
     income = make_svc(client, dept, "Income Certificate", "INCOME")
     transfer = make_svc(client, vahan, "Ownership Transfer", "TRANSFER")
     licence = make_svc(client, sarthi, "Licence Renewal", "LICENCE")
+    policy = make_svc(client, insurance, "Two Wheeler Policy", "TW-POLICY")
+    assert policy["category"]["tab"] == "vehicle_insurance"
 
     def ids(url, **params):
         return [i["id"] for i in employee_client.get(url, params=params).json()]
 
     assert ids(CATEGORIES, tab="departments") == [dept["id"]]
     assert ids(CATEGORIES, tab="rto_vahan") == [vahan["id"]]
-    assert sorted(ids(CATEGORIES)) == sorted([dept["id"], vahan["id"], sarthi["id"]])
+    assert ids(CATEGORIES, tab="vehicle_insurance") == [insurance["id"]]
+    assert sorted(ids(CATEGORIES)) == sorted(
+        [dept["id"], vahan["id"], sarthi["id"], insurance["id"]]
+    )
     assert ids(SERVICES, tab="departments") == [income["id"]]
     assert ids(SERVICES, tab="rto_sarthi") == [licence["id"]]
+    assert ids(SERVICES, tab="vehicle_insurance") == [policy["id"]]
     assert ids(SERVICES, category_id=vahan["id"]) == [transfer["id"]]
     assert ids(SERVICES, category_id=vahan["id"], tab="departments") == []
     assert employee_client.get(CATEGORIES, params={"tab": "x"}).status_code == 422
@@ -179,6 +194,53 @@ def test_migration_puts_existing_categories_on_departments(db_session):
     ).scalar()
     assert tab == "departments"
     assert connection.execute(text("SELECT to_regclass('catalogue_images')")).scalar()
+
+
+VEHICLE_INSURANCE_MIGRATION = MIGRATION.with_name(
+    "d2e3f4a5b6c7_vehicle_insurance_tab.py"
+)
+
+
+def test_vehicle_insurance_migration_down_and_up(db_session, category):
+    spec = importlib.util.spec_from_file_location(
+        "vehicle_insurance_tab", VEHICLE_INSURANCE_MIGRATION
+    )
+    migration = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(migration)
+    db_session.execute(
+        update(ServiceCategory)
+        .where(ServiceCategory.id == category["id"])
+        .values(tab="vehicle_insurance")
+    )
+    db_session.flush()
+    connection = db_session.connection()
+
+    def set_tab(tab):
+        connection.execute(
+            text("UPDATE service_categories SET tab = :tab WHERE id = :id"),
+            {"tab": tab, "id": category["id"]},
+        )
+
+    def tab_now():
+        return connection.execute(
+            text("SELECT tab FROM service_categories WHERE id = :id"),
+            {"id": category["id"]},
+        ).scalar()
+
+    # Inside this test's transaction (rolled back afterwards).
+    with Operations.context(MigrationContext.configure(connection)):
+        migration.downgrade()
+    assert tab_now() == "departments"  # moved back, category kept
+    with pytest.raises(IntegrityError), connection.begin_nested():
+        set_tab("vehicle_insurance")  # the old constraint refuses it
+    set_tab("rto_sarthi")  # the old tabs still work
+
+    with Operations.context(MigrationContext.configure(connection)):
+        migration.upgrade()
+    set_tab("vehicle_insurance")
+    assert tab_now() == "vehicle_insurance"
+    with pytest.raises(IntegrityError), connection.begin_nested():
+        set_tab("elsewhere")
 
 
 # ---------- logos ----------
