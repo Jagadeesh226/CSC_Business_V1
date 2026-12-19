@@ -165,3 +165,15 @@ None weakened.
 | Backend pytest (DB suite) | **Not run**, as asked. I read `tests/test_departments.py` instead. |
 
 The scratch worktrees (`rev-srs`, `rev-srs-be`) and the simulation files are removed.
+
+## Resolution (19 Dec 2026)
+
+| Finding | Outcome |
+|---|---|
+| B-1, S-1 | Fixed in ee5d458 (`owner/srs-catalogue`): sample (`TRIAL_`) and RTO-panel items are never taken over by name; a switched-off sample holding a needed name is renamed "(old sample N)" first; an active clash stops the run. |
+| N-1, N-2 (loader) | Only changed fields are written and a `replace_logo` logo is uploaded only when the item is renamed, so a second run writes nothing (checked on the trial site). |
+| S-2, S-3, S-4 | Fixed in 6806902 (`feat/frontend-srs-catalogue`): Replace resets when the pick is cleared; busy is set before preparing and a second pick is ignored; the vehicle Document kind is locked while preparing; PNG/JPEG are kept byte for byte unless over 10 MB or 40 MP, and status screenshots are never touched under 10 MB. |
+| Frontend N items | `.heic/.heif` dropped from accept strings, EXIF orientation applied, white background for JPEG, canvas freed, no upload after unmount, gallery/WhatsApp hint, LogoPicker uses prepareUpload. |
+| Fee notes | Left for the owner to confirm with the client (Goa Online fees without "+ fee", the PF/ESIS fee under Income Tax, overlapping passport/PCC/Aadhaar services). |
+
+Frontend check: 858 tests, green twice.
