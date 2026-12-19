@@ -811,7 +811,8 @@
         "enum": [
           "departments",
           "rto_vahan",
-          "rto_sarthi"
+          "rto_sarthi",
+          "vehicle_insurance"
         ],
         "title": "CategoryTab",
         "type": "string"
