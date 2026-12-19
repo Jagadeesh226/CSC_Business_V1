@@ -42,6 +42,9 @@ class OcrOutput:
     provider_version: str
     raw_text: str
     fields: dict[str, ExtractedField]
+    # Reading a form (``document_kind.form_code``): the kind of document
+    # recognised (a canonical type code), or None when not recognised.
+    detected_type: str | None = None
 
 
 class OcrTemporaryError(Exception):
@@ -65,7 +68,10 @@ class OcrProvider(Protocol):
     ) -> OcrOutput:
         """Must give up (OcrTemporaryError) after ``timeout_seconds``.
         ``document_type_code`` (e.g. "AADHAAR") lets a provider use the
-        right field readers; providers may ignore it."""
+        right field readers; providers may ignore it. A form code
+        (``document_kind.form_code``, e.g. "FORM:person") asks the provider
+        to recognise the document, read the form's fields with its readers
+        and return the kind in ``detected_type``."""
         ...
 
 
@@ -76,6 +82,12 @@ class FakeOcrProvider:
     ``{"fields": {"name": ["Ravi Kumar", 0.97]}, "raw_text": "..."}``; those
     values are returned. Anything else yields every field "not found".
     ``{"error": "temporary"|"unsupported"}`` simulates provider failures.
+
+    Reading a form (``document_kind.form_code``): the kind is the script's
+    ``"document_type"`` (a canonical code, "OTHER" for none), else it is
+    recognised from ``raw_text`` (one OCR line per text line). Without
+    ``"fields"`` the real form readers read ``raw_text``, so tests can run
+    the recognition and readers end to end with fake text.
     """
 
     name = "fake"
@@ -101,6 +113,28 @@ class FakeOcrProvider:
             raise OcrTemporaryError("OCR service is busy.")
         if script.get("error") == "unsupported":
             raise OcrUnsupportedError("The OCR service cannot read this file.")
+        form = _form(document_type_code)
+        detected = None
+        if form is not None:
+            from app.services.integration import document_kind
+
+            mode, kind = form
+            lines = document_kind.lines_from_text(
+                str(script.get("raw_text", "")),
+                float(script.get("confidence", 0.95)),
+            )
+            detected = kind or script.get("document_type")
+            if detected is None:
+                detected = document_kind.classify(lines, mode)
+            if "fields" not in script:
+                found = document_kind.read_form(
+                    detected, mode, lines, [(s.key, s.label) for s in fields]
+                )
+                script["fields"] = {
+                    k: [value, conf] for k, (value, conf) in found.items() if value
+                }
+            if detected == document_kind.OTHER:
+                detected = None
         given = script.get("fields", {})
         extracted = {}
         for spec in fields:
@@ -114,7 +148,14 @@ class FakeOcrProvider:
             provider_version=self.version,
             raw_text=str(script.get("raw_text", "")),
             fields=extracted,
+            detected_type=detected,
         )
+
+
+def _form(code: str | None):
+    from app.services.integration.document_kind import parse_form_code
+
+    return parse_form_code(code)
 
 
 def _local_provider():

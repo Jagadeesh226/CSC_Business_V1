@@ -179,9 +179,17 @@ def _reads(
     return out
 
 
-def _read(db: Session, vehicle: Vehicle, reveal: bool = False) -> VehicleRead:
+def _read(
+    db: Session,
+    vehicle: Vehicle,
+    reveal: bool = False,
+    document_number: str | None = None,
+) -> VehicleRead:
     customer = db.get(Customer, vehicle.customer_id)
-    return _reads(db, [(vehicle, customer)], {vehicle.id} if reveal else set())[0]
+    read = _reads(db, [(vehicle, customer)], {vehicle.id} if reveal else set())[0]
+    if document_number is not None:
+        read.document_registration_number = document_number
+    return read
 
 
 def get_vehicle(
@@ -258,13 +266,38 @@ def _check_customer(db: Session, customer_id: int) -> None:
 
 
 def create_vehicle(db: Session, data: VehicleCreate, actor: User) -> VehicleRead:
+    """With ``document_read_id`` the read is checked and locked first (404
+    if not the actor's, 409 if used for anything else, 422 if not a
+    vehicle document); the same request sent again returns the vehicle it
+    made. The read becomes the customer's document, linked to the vehicle,
+    in the same transaction; nothing read is copied onto the vehicle.
+
+    A number read that differs from the one sent (owner decision B-1, 14
+    Dec 2026) is not refused (staff may be correcting a misread), but the
+    document is not linked as this vehicle's: its dates are recorded as
+    typed ('manual'), its reading is left to the normal matching, the
+    difference is audited and the response carries the number read."""
+    from app.services import document_read_service
+
+    key = normalize(data.registration_number)
+    read = None
+    read_number = None
+    if data.document_read_id is not None:
+        read, made = document_read_service.lock_for_vehicle(
+            db, data.document_read_id, actor, key
+        )
+        read_number = document_read_service.read_registration(read)
+        if read_number is not None and normalize(read_number) == key:
+            read_number = None  # the same number: nothing to warn about
+        if made is not None:
+            db.rollback()
+            return _read(db, made, document_number=read_number)
     _check_customer(db, data.customer_id)
     admin = job_service.is_admin(actor)
     if data.assigned_to is not None and not admin:
         raise PermissionDeniedError("Only an admin can choose who is responsible.")
     if data.assigned_to is not None:
         _check_user(db, data.assigned_to)
-    key = normalize(data.registration_number)
     # Uniqueness means a 409 tells the caller the number is taken somewhere;
     # unavoidable while one vehicle is one record.
     if repo.by_key(db, key) is not None:
@@ -301,9 +334,72 @@ def create_vehicle(db: Session, data: VehicleCreate, actor: User) -> VehicleRead
         actor,
         registration_number=vehicle.registration_number,
         customer_id=vehicle.customer_id,
+        **({"document_read_id": read.id} if read is not None else {}),
+        **({"registration_differs": True} if read_number else {}),
+    )
+    differs = read_number is not None
+    document = (
+        document_read_service.attach_to_vehicle(
+            db, read, vehicle, actor, number_differs=differs
+        )
+        if read is not None
+        else None
+    )
+    if differs:
+        _audit(
+            db,
+            "vehicle_read_number_differs",
+            vehicle,
+            actor,
+            document_read_id=read.id,
+            document_id=document.id,
+            document_registration_number=read_number,
+            registration_number=vehicle.registration_number,
+        )
+    _record_create_expiries(
+        db,
+        vehicle,
+        data.expiries or {},
+        read,
+        None if differs else document,
+        actor,
     )
     db.commit()
-    return _read(db, vehicle)
+    return _read(db, vehicle, document_number=read_number)
+
+
+def _record_create_expiries(db, vehicle, expiries, read, document, actor) -> None:
+    """The dates sent with a new vehicle: 'document' (with the document)
+    when the date is the one read from its document, else 'manual' (always
+    'manual' when ``document`` is None, e.g. the document's number is
+    another vehicle's)."""
+    from app.services import document_read_service
+    from app.services.integration.ocr_validators import clean_date
+
+    read_values = (
+        document_read_service.extracted_values(read).get("fields", {})
+        if read is not None
+        else {}
+    )
+    for expiry_type, valid_until in sorted(
+        expiries.items(), key=lambda kv: kv[0].value
+    ):
+        key = f"{expiry_type.value}_valid_until"  # the reading's key
+        from_document = (
+            document is not None
+            and clean_date(read_values.get(key)) == valid_until.isoformat()
+        )
+        record_expiry(
+            db,
+            vehicle,
+            expiry_type.value,
+            valid_until,
+            source=ValueSource.DOCUMENT.value
+            if from_document
+            else ValueSource.MANUAL.value,
+            document_id=document.id if from_document else None,
+            actor_id=actor.id,
+        )
 
 
 def update_vehicle(

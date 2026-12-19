@@ -16,13 +16,39 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base
 
-READ_TYPES = ("aadhaar", "pan")
+# Types asked for (see schemas.document_read.DocumentReadType) ...
+READ_TYPES = (
+    "aadhaar",
+    "pan",
+    "auto",
+    "driving_licence",
+    "other",
+    "vehicle",
+    "rc",
+    "insurance",
+    "puc",
+    "permit",
+    "fitness",
+    "tax_receipt",
+    "vehicle_status_screenshot",
+)
+# ... and kinds recognised (no 'auto' or 'vehicle').
+DETECTED_TYPES = tuple(t for t in READ_TYPES if t not in ("auto", "vehicle"))
 READ_STATUSES = ("pending", "done", "failed")
 
 
+def _in(values: tuple[str, ...]) -> str:
+    return ", ".join(f"'{v}'" for v in values)
+
+
 class DocumentRead(Base):
-    """An Aadhaar or PAN uploaded before its customer exists, read by OCR so
-    the new-customer form can be filled from it.
+    """A document uploaded before its customer (or vehicle) exists, read by
+    OCR so the new-customer (or add-vehicle) form can be filled from it.
+
+    ``document_type`` is what was asked for; ``detected_type`` the kind
+    recognised when the read recognises it (``auto``/``vehicle``), and
+    ``document_type_id`` the catalogue type the file will be stored as
+    (until recognised: the 'Other document' type).
 
     The file is stored like any document (encrypted, private). Creating the
     customer with this read turns the file into that customer's document of
@@ -36,7 +62,11 @@ class DocumentRead(Base):
     __tablename__ = "document_reads"
     __table_args__ = (
         CheckConstraint(
-            "document_type IN ('aadhaar', 'pan')", name="ck_document_reads_type"
+            f"document_type IN ({_in(READ_TYPES)})", name="ck_document_reads_type"
+        ),
+        CheckConstraint(
+            f"detected_type IS NULL OR detected_type IN ({_in(DETECTED_TYPES)})",
+            name="ck_document_reads_detected_type",
         ),
         CheckConstraint(
             "status IN ('pending', 'done', 'failed')",
@@ -45,7 +75,8 @@ class DocumentRead(Base):
     )
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    document_type: Mapped[str] = mapped_column(String(20), nullable=False)
+    document_type: Mapped[str] = mapped_column(String(40), nullable=False)
+    detected_type: Mapped[str | None] = mapped_column(String(40))
     document_type_id: Mapped[int] = mapped_column(
         ForeignKey("document_types.id", name="fk_document_reads_document_type"),
         nullable=False,
@@ -87,6 +118,10 @@ class DocumentRead(Base):
         ForeignKey(
             "documents.id", name="fk_document_reads_document", ondelete="SET NULL"
         )
+    )
+    # The vehicle created with this read (POST /vehicles).
+    vehicle_id: Mapped[int | None] = mapped_column(
+        ForeignKey("vehicles.id", name="fk_document_reads_vehicle", ondelete="SET NULL")
     )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False, index=True

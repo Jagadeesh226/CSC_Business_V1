@@ -46,7 +46,7 @@ import unicodedata
 from dataclasses import dataclass
 from pathlib import Path
 
-from app.services.integration import aadhaar_qr
+from app.services.integration import aadhaar_qr, document_kind
 from app.services.integration import ocr_validators as v
 from app.services.integration.ocr import (
     ExtractedField,
@@ -498,8 +498,16 @@ class LocalOcrProvider:
         get_engine()
         _check(deadline)
 
-        code = canonical_type(document_type_code)
-        qr = find_secure_qr(pages, deadline) if code == "AADHAAR" else None
+        form = document_kind.parse_form_code(document_type_code)
+        code = None if form else canonical_type(document_type_code)
+        # A form read of a person's document may be an Aadhaar: its QR is
+        # the best evidence and the best reading.
+        wants_qr = code == "AADHAAR" or (
+            form is not None
+            and form[0] == document_kind.PERSON
+            and form[1] in (None, "AADHAAR")
+        )
+        qr = find_secure_qr(pages, deadline) if wants_qr else None
 
         specs = [(f.key, f.label) for f in fields]
         prepared = []
@@ -513,7 +521,20 @@ class LocalOcrProvider:
         del pages
         lines = [ln for r in readings for ln in r.lines]
         texts = ["\n".join(ln.text for ln in r.lines) for r in readings]
-        found = read_fields(code, lines, specs, qr)
+        detected = None
+        if form is not None:
+            mode, kind = form
+            detected = kind or document_kind.classify(lines, mode, qr)
+
+            def reader(found_lines):
+                return document_kind.read_form(detected, mode, found_lines, specs, qr)
+
+        else:
+
+            def reader(found_lines):
+                return read_fields(code, found_lines, specs, qr)
+
+        found = reader(lines)
 
         if needs_second_pass(found, readings, prepared):
             # Second pass with pale ink lifted (e.g. text under a light
@@ -522,7 +543,7 @@ class LocalOcrProvider:
             for image in prepared:
                 _check(deadline)
                 lifted_lines.extend(read_page(lift_pale_ink(image)).lines)
-            lifted = read_fields(code, lifted_lines, specs, qr)
+            lifted = reader(lifted_lines)
             found = cap_qr_on_mismatch(merge_readings(found, lifted), qr)
             if not any(texts):
                 texts = ["\n".join(ln.text for ln in lifted_lines)]
@@ -535,4 +556,5 @@ class LocalOcrProvider:
                 key: ExtractedField(value=value, confidence=confidence)
                 for key, (value, confidence) in found.items()
             },
+            detected_type=None if detected == document_kind.OTHER else detected,
         )

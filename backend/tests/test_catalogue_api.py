@@ -179,12 +179,14 @@ def test_document_type_create(client, employee_client, aadhaar):
     }
     assert aadhaar["ocr_fields"][0]["sensitive"] is False
     listed = employee_client.get(f"{API}/document-types").json()
-    # Besides the one made here, at most the type the migration adds (client
-    # Phase 5: the vehicle status screenshot; tests that empty the catalogue
-    # remove it).
+    # Besides the one made here, at most the types the migrations add
+    # (client Phase 5: the vehicle status screenshot; 14 Dec 2026: the
+    # 'Other document' type; tests that empty the catalogue remove them).
     assert [t["code"] for t in listed if t["id"] != aadhaar["id"]] in (
         [],
         ["VEHICLE_STATUS_SCREENSHOT"],
+        ["OTHER_DOCUMENT"],
+        ["VEHICLE_STATUS_SCREENSHOT", "OTHER_DOCUMENT"],
     )
     assert aadhaar["id"] in [t["id"] for t in listed]
 

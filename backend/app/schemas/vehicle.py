@@ -7,6 +7,7 @@ from pydantic import (
     BaseModel,
     ConfigDict,
     StringConstraints,
+    model_serializer,
     model_validator,
 )
 
@@ -106,6 +107,16 @@ class VehicleCreate(VehicleDetails):
     contact_phone: Phone | None = None
     # Admins only; an employee's new vehicle is assigned to them.
     assigned_to: ResourceId | None = None
+    # Validity dates to record with the vehicle (e.g. kept from the
+    # document it was filled from), by type. Recorded exactly as a date set
+    # by hand: history, reminders, audit. Source 'document' when it is the
+    # date read from ``document_read_id``'s document, else 'manual'.
+    expiries: dict[ExpiryType, date] | None = None
+    # Optional: a vehicle document read with POST /document-reads
+    # (document_type 'vehicle' or a vehicle kind). It becomes the
+    # customer's document, linked to the vehicle. Sending the same request
+    # again returns the same vehicle.
+    document_read_id: ResourceId | None = None
 
 
 class VehicleUpdate(VehicleDetails):
@@ -186,6 +197,20 @@ class VehicleRead(BaseModel):
     updated_at: datetime
     # Current date per type that has one recorded.
     expiries: list[ExpiryRead]
+    # Only in the response to POST /vehicles with document_read_id, and only
+    # when the number read from that document differs from
+    # registration_number: warn "The document says <this>; you typed
+    # <registration_number>". The document is then not linked as this
+    # vehicle's: its dates were recorded as typed and its reading waits in
+    # the vehicle readings queue. Left out otherwise.
+    document_registration_number: str | None = None
+
+    @model_serializer(mode="wrap")
+    def _serialize(self, handler):
+        data = handler(self)
+        if data.get("document_registration_number") is None:
+            data.pop("document_registration_number", None)
+        return data
 
 
 class VehicleListResponse(BaseModel):

@@ -23,6 +23,14 @@ class IntakeKind(StrEnum):
 
     REGISTRATION_CERTIFICATE = "registration_certificate"
     VEHICLE_STATUS_SCREENSHOT = "vehicle_status_screenshot"
+    # Vehicle documents with a validity date (client request, 14 Dec 2026),
+    # by the catalogue type's code: they propose that date (and nothing
+    # else) for the vehicle with their number, like a screenshot.
+    INSURANCE = "insurance"
+    PUC = "puc"
+    PERMIT = "permit"
+    FITNESS = "fitness"
+    TAX_RECEIPT = "tax_receipt"
 
 
 class IntakeField(StrEnum):
