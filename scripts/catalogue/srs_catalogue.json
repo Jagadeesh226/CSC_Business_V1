@@ -1,0 +1,145 @@
+{
+  "source": "Client SRS v1.0, section 7.1 (19 Dec 2026). Printing left out; RTO services live in the Vehicles tab.",
+  "categories": [
+    {
+      "code": "GOA_ONLINE", "match": ["Business licences"], "name": "Goa Online", "tab": "departments", "sort_order": 10,
+      "description": "Certificates, cards and licences on Goa Online", "logo": "goa-online.png",
+      "services": [
+        {"code": "GOA_RESIDENCE", "match": ["Residency certificate (15/25 year)"], "name": "Residence Certificate", "fee": 350, "logo": "residency.png"},
+        {"code": "GOA_EMPLOYMENT_CARD", "name": "Employment Card", "fee": 250, "logo": "srs/employment-card.png"},
+        {"code": "GOA_SHOP_LICENCE", "match": ["Goa Online licences"], "name": "Shop & Licence", "fee": 450, "logo": "goa-online.png"},
+        {"code": "GOA_DDSY", "name": "DDSY Card Apply/Renewal", "fee": 100, "logo": "srs/ddsy.png"},
+        {"code": "GOA_OTHER", "name": "Other Licence/Certificate", "fee": null, "note": "Fee varies", "logo": "srs/other-certificate.png"}
+      ]
+    },
+    {
+      "code": "POLICE", "name": "Police", "tab": "departments", "sort_order": 20,
+      "description": "Police verification, PCC and complaints", "logo": "pcc.png",
+      "services": [
+        {"code": "POLICE_TENANT", "match": ["Police form / PCC"], "name": "Police Form/Tenant Verification", "fee": 150, "note": "+ department fee", "logo": "srs/tenant.png", "replace_logo": true},
+        {"code": "POLICE_PCC", "name": "Police Clearance Certificate (PCC)", "fee": 200, "note": "+ department fee", "logo": "pcc.png"},
+        {"code": "POLICE_OTHER", "name": "Police Complaints/Other Services", "fee": 150, "note": "+ department fee", "logo": "srs/police-other.png"}
+      ]
+    },
+    {
+      "code": "EPF", "match": ["Jobs and EPF"], "name": "EPF", "tab": "departments", "sort_order": 30,
+      "description": "Provident fund, pension and labour services", "logo": "epf.png",
+      "services": [
+        {"code": "EPF_UAN", "name": "UAN Activation/Nomination", "fee": 300, "note": "+ applicable fee", "logo": "srs/uan.png"},
+        {"code": "EPF_WITHDRAWAL", "match": ["EPF withdrawal"], "name": "PF Withdrawal Solutions", "fee": 1500, "note": "+ applicable fee", "logo": "epf.png"},
+        {"code": "EPF_TRANSFER", "name": "Transfer of Company (PF)", "fee": 150, "note": "+ applicable fee", "logo": "srs/pf-transfer.png"},
+        {"code": "EPF_LIFE_CERT", "match": ["Life certificate"], "name": "Life Certificate/Jeevan Pramaan/SPARSH", "fee": 150, "note": "+ applicable fee", "logo": "life-certificate.png"},
+        {"code": "EPF_LABOUR", "match": ["Labour and employment"], "name": "Labour and employment", "fee": null, "note": "Fee varies", "logo": "labour.png"}
+      ]
+    },
+    {
+      "code": "AADHAAR", "match": ["Identity cards"], "name": "Aadhaar", "tab": "departments", "sort_order": 40,
+      "description": "Aadhaar enrolment, updates and cards", "logo": "aadhaar.png",
+      "services": [
+        {"code": "AADHAAR_SERVICE", "match": ["Aadhaar card"], "name": "Aadhaar Service", "fee": 150, "note": "+ applicable fee", "logo": "aadhaar.png"},
+        {"code": "AADHAAR_ADDRESS", "name": "Aadhaar Address Update", "fee": 450, "note": "+ applicable fee", "logo": "srs/address-update.png"},
+        {"code": "AADHAAR_MOBILE", "name": "Aadhaar Mobile Update", "fee": 100, "note": "+ applicable fee", "logo": "srs/mobile-update.png"},
+        {"code": "AADHAAR_PVC", "match": ["PVC ID card printing"], "name": "Aadhaar PVC/Lamination", "fee": 200, "note": "+ applicable fee", "logo": "pvc-card.png"},
+        {"code": "AADHAAR_LOST", "name": "Aadhaar Lost Card/Other", "fee": 200, "note": "+ applicable fee", "logo": "srs/lost-card.png"}
+      ]
+    },
+    {
+      "code": "ELECTION", "name": "Election", "tab": "departments", "sort_order": 50,
+      "description": "Voter ID cards and changes", "logo": "voter.png",
+      "services": [
+        {"code": "ELECTION_NEW", "match": ["Voter card"], "name": "New Voter ID", "fee": 200, "note": "+ applicable fee", "logo": "voter.png"},
+        {"code": "ELECTION_CORRECTION", "name": "Voter ID Correction", "fee": 150, "note": "+ applicable fee", "logo": "srs/correction.png"},
+        {"code": "ELECTION_SHIFT", "name": "Voter ID Shifting/Deleting", "fee": 150, "note": "+ applicable fee", "logo": "srs/shifting.png"},
+        {"code": "ELECTION_CHANGES", "name": "Voter ID Name/Photo/DOB/Address Changes", "fee": 150, "note": "+ applicable fee", "logo": "srs/changes.png"}
+      ]
+    },
+    {
+      "code": "INCOME_TAX", "name": "Income Tax", "tab": "departments", "sort_order": 60,
+      "description": "PAN, tax filing and business registrations", "logo": "pan.png",
+      "services": [
+        {"code": "IT_NEW_PAN", "match": ["PAN card (in 3 hours)"], "name": "New PAN", "fee": 350, "note": "+ applicable fee", "logo": "pan.png"},
+        {"code": "IT_PAN_CHANGE", "name": "PAN Change", "fee": 450, "note": "+ applicable fee", "logo": "srs/pan-change.png"},
+        {"code": "IT_FILING", "name": "Income Tax Filing", "fee": 500, "note": "+ applicable fee", "logo": "srs/tax-filing.png"},
+        {"code": "IT_GST", "name": "GST Registration", "fee": 1000, "note": "+ applicable fee", "logo": "srs/gst.png"},
+        {"code": "IT_PF_ESIS", "name": "PF/ESIS Registration etc.", "fee": 5000, "note": "+ applicable fee", "logo": "srs/pf-esis.png"},
+        {"code": "IT_FSSAI", "match": ["FSSAI food licence"], "name": "FSSAI food licence", "fee": null, "note": "Fee varies", "logo": "fssai.png"},
+        {"code": "IT_UDYAM", "match": ["Udyam (MSME) registration"], "name": "Udyam (MSME) registration", "fee": null, "note": "Fee varies", "logo": "udyam.png"}
+      ]
+    },
+    {
+      "code": "PASSPORT_VISA", "match": ["Passport and police"], "name": "Passport/Visa", "tab": "departments", "sort_order": 70,
+      "description": "Passport, visa and certificates", "logo": "passport.png",
+      "services": [
+        {"code": "PASSPORT_NEW", "match": ["Passport Seva (new, renew, lost)"], "name": "New Passport Assistance", "fee": 500, "note": "+ applicable fee", "logo": "passport.png"},
+        {"code": "PASSPORT_RENEWAL", "name": "Passport Fresh/Renewal/Changes", "fee": 500, "note": "+ applicable fee", "logo": "srs/passport-renewal.png"},
+        {"code": "PASSPORT_PCC", "name": "Indian PCC (Passport)", "fee": 500, "note": "+ applicable fee", "logo": "srs/indian-pcc.png"},
+        {"code": "PASSPORT_CDC", "name": "Indian CDC", "fee": 200, "note": "+ applicable fee", "logo": "srs/cdc.png"},
+        {"code": "PASSPORT_VISA", "name": "Other Country Visa Assistance", "fee": 300, "note": "+ applicable fee", "logo": "srs/visa.png"},
+        {"code": "PASSPORT_PHOTO", "match": ["Passport size photo"], "name": "Passport size photo", "fee": null, "note": "Fee varies", "logo": "passport-photo.png"}
+      ]
+    },
+    {
+      "code": "FINANCIAL", "match": ["Banking and money"], "name": "Financial", "tab": "departments", "sort_order": 80,
+      "description": "Banking, loans, investments and pension schemes", "logo": "money-transfer.png",
+      "services": [
+        {"code": "FIN_MONEY_TRANSFER", "match": ["Money transfer"], "name": "Money Transfer", "fee": null, "note": "Configurable", "logo": "money-transfer.png"},
+        {"code": "FIN_AEPS", "match": ["Aadhaar cash withdrawal"], "name": "AEPS Withdrawal", "fee": null, "note": "Configurable", "logo": "aadhaar-cash.png"},
+        {"code": "FIN_BANK_ACCOUNT", "match": ["Bank account opening"], "name": "Bank Account Opening", "fee": 500, "note": "+ applicable fee", "logo": "bank-account.png"},
+        {"code": "FIN_LOAN", "name": "Loan Assistance", "fee": 500, "note": "+ processing fee", "logo": "srs/loan.png"},
+        {"code": "FIN_MUTUAL_FUND", "match": ["Investment (FD, RD, mutual fund)"], "name": "Mutual Fund Assistance", "fee": 500, "note": "+ applicable fee", "logo": "investment.png"},
+        {"code": "FIN_PMJJBY", "match": ["PMJJBY"], "name": "PMJJBY", "fee": null, "note": "Fee varies", "logo": "pmjjby.png"},
+        {"code": "FIN_PMSYM", "match": ["PM-SYM pension"], "name": "PM-SYM pension", "fee": null, "note": "Fee varies", "logo": "pm-sym.png"},
+        {"code": "FIN_APY", "match": ["Atal Pension Yojana (APY)"], "name": "Atal Pension Yojana (APY)", "fee": null, "note": "Fee varies", "logo": "apy.png"}
+      ]
+    },
+    {
+      "code": "GENERAL_INSURANCE", "match": ["Insurance and pension schemes"], "name": "General Insurance", "tab": "departments", "sort_order": 90,
+      "description": "Health, accident, travel, home and business insurance (vehicle insurance is in the Vehicles tab)", "logo": "insurance.png",
+      "services": [
+        {"code": "GI_HEALTH", "match": ["Insurance"], "name": "Health Insurance", "fee": null, "note": "Fee varies", "logo": "srs/health-insurance.png", "replace_logo": true},
+        {"code": "GI_ACCIDENT", "name": "Personal Accident Insurance", "fee": null, "note": "Fee varies", "logo": "srs/accident-insurance.png"},
+        {"code": "GI_TRAVEL", "name": "Travel Insurance", "fee": null, "note": "Fee varies", "logo": "srs/travel-insurance.png"},
+        {"code": "GI_HOME", "name": "Home Insurance", "fee": null, "note": "Fee varies", "logo": "srs/home-insurance.png"},
+        {"code": "GI_SHOP_FIRE", "name": "Shop/Business (Fire) Insurance", "fee": null, "note": "Fee varies", "logo": "srs/fire-insurance.png"},
+        {"code": "GI_MARINE", "name": "Marine/Goods Insurance", "fee": null, "note": "Fee varies", "logo": "srs/marine-insurance.png"},
+        {"code": "GI_PMSBY", "match": ["PMSBY"], "name": "PMSBY", "fee": null, "note": "Fee varies", "logo": "pmsby.png"},
+        {"code": "GI_OTHER", "name": "Other General Insurance", "fee": null, "note": "Fee varies", "logo": "insurance.png"}
+      ]
+    },
+    {
+      "code": "TRAVEL", "match": ["Utilities and travel"], "name": "Travel", "tab": "departments", "sort_order": 100,
+      "description": "Air, train, car and bus bookings and trip planning", "logo": "ticket-booking.png",
+      "services": [
+        {"code": "TRAVEL_AIR", "match": ["Ticket booking (flight, train, bus)"], "name": "Air Ticket", "fee": 500, "note": "+ processing fee", "logo": "srs/air-ticket.png", "replace_logo": true},
+        {"code": "TRAVEL_TRAIN", "name": "Train Ticket", "fee": 50, "note": "+ processing fee", "logo": "srs/train-ticket.png"},
+        {"code": "TRAVEL_TRIP", "name": "Trip Planning", "fee": null, "note": "Fee varies", "logo": "srs/trip.png"},
+        {"code": "TRAVEL_CAR_BUS", "name": "Car/Bus Booking", "fee": null, "note": "Fee varies", "logo": "srs/bus.png"}
+      ]
+    },
+    {
+      "code": "BILLS", "name": "Bills", "tab": "departments", "sort_order": 110,
+      "description": "Water, electricity and other bills", "logo": "electricity.png",
+      "services": [
+        {"code": "BILLS_PAY", "name": "Water/Electricity/Other Bills", "fee": null, "note": "Configurable", "logo": "srs/bills.png"},
+        {"code": "BILLS_NEW_CONNECTION", "match": ["Electricity new connection"], "name": "Electricity new connection", "fee": null, "note": "Fee varies", "logo": "electricity.png"}
+      ]
+    },
+    {
+      "code": "ONLINE_APPLICATIONS", "name": "Online Applications", "tab": "departments", "sort_order": 120,
+      "description": "Government jobs, admissions and online forms", "logo": "job-vacancies.png",
+      "services": [
+        {"code": "ONLINE_FORMS", "match": ["Job vacancies (government jobs)"], "name": "Government jobs/admissions/online forms", "fee": 300, "note": "+ applicable fee", "logo": "job-vacancies.png"}
+      ]
+    },
+    {
+      "code": "VEHICLE_INSURANCE", "name": "Vehicle Insurance", "tab": "vehicle_insurance", "sort_order": 130,
+      "description": "Vehicle insurance policies, renewals and claims", "logo": "insurance.png",
+      "services": [
+        {"code": "VI_NEW", "name": "New Vehicle Insurance", "fee": null, "note": "Fee varies", "requires_vehicle": true, "logo": "srs/vi-new.png"},
+        {"code": "VI_RENEWAL", "name": "Vehicle Insurance Renewal", "fee": null, "note": "Fee varies", "requires_vehicle": true, "logo": "srs/vi-renewal.png"},
+        {"code": "VI_CLAIM", "name": "Vehicle Insurance Claim Help", "fee": null, "note": "Fee varies", "requires_vehicle": true, "logo": "srs/vi-claim.png"},
+        {"code": "VI_TRANSFER", "name": "Vehicle Insurance Transfer (vehicle sold)", "fee": null, "note": "Fee varies", "requires_vehicle": true, "logo": "srs/vi-transfer.png"}
+      ]
+    }
+  ]
+}

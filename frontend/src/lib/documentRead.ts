@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { ApiError, api } from './api'
 import { validateUpload } from './files'
+import { prepareUpload } from './photo'
 import type { components } from '../api/schema'
 
 export type ReadFields = components['schemas']['ReadFields']
@@ -80,16 +81,24 @@ export function useDocumentRead(onDone: (read: ReadResult) => number | void) {
   }, [stop])
 
   const start = useCallback(
-    async (file: File, type?: CardType) => {
+    async (chosen: File, type?: CardType) => {
       if (!alive.current) return
       stop()
       const mine = ticket.current
+      setState({ phase: 'uploading' })
+      // Gallery and WhatsApp pictures: the right name for PNG and JPEG, other pictures turned into JPEG.
+      const prepared = await prepareUpload(chosen)
+      if (ticket.current !== mine || !alive.current) return
+      if (prepared.error !== undefined) {
+        setState({ phase: 'error', message: prepared.error })
+        return
+      }
+      const file = prepared.file
       const problem = validateUpload(file)
       if (problem) {
         setState({ phase: 'error', message: problem })
         return
       }
-      setState({ phase: 'uploading' })
       const form = new FormData()
       form.append('file', file)
       if (type && type !== 'auto') form.append('document_type', type)

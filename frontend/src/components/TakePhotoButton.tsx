@@ -1,10 +1,11 @@
 import { useRef, useState } from 'react'
 import { MAX_UPLOAD_BYTES } from '../lib/files'
-import { shrinkPhoto } from '../lib/photo'
+import { prepareUpload } from '../lib/photo'
+import { useAlive } from '../lib/hooks'
 import { Icon } from './Icon'
 
-/** Photos straight from the camera (phones and tablets save them as JPEG). */
-export const CAMERA_ACCEPT = 'image/jpeg,image/png'
+/** Photos from the camera. Any picture is taken: one that is not PNG or JPEG is turned into JPEG. */
+export const CAMERA_ACCEPT = 'image/*'
 
 export const PHOTO_TOO_LARGE = 'This photo is still larger than 10 MB after shrinking it. Set the camera to a lower resolution and take it again.'
 
@@ -26,6 +27,7 @@ export function TakePhotoButton({
   const input = useRef<HTMLInputElement>(null)
   const [preparing, setPreparing] = useState(false)
   const [problem, setProblem] = useState('')
+  const alive = useAlive()
   return (
     <span className="take-photo">
       <button type="button" className="btn" disabled={disabled || preparing} onClick={() => input.current?.click()}>
@@ -47,8 +49,14 @@ export function TakePhotoButton({
           setProblem('')
           if (!taken) return onFile(undefined)
           setPreparing(true)
-          const file = await shrinkPhoto(taken)
+          const prepared = await prepareUpload(taken, 'camera')
+          if (!alive.current) return
           setPreparing(false)
+          if (prepared.error !== undefined) {
+            setProblem(prepared.error)
+            return
+          }
+          const file = prepared.file
           if (file.size > MAX_UPLOAD_BYTES) {
             setProblem(PHOTO_TOO_LARGE)
             return

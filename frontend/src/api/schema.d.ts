@@ -1908,7 +1908,7 @@ export interface components {
          * @description Which screen tab a category (department) appears on.
          * @enum {string}
          */
-        CategoryTab: "departments" | "rto_vahan" | "rto_sarthi";
+        CategoryTab: "departments" | "rto_vahan" | "rto_sarthi" | "vehicle_insurance";
         /** CategoryUpdate */
         CategoryUpdate: {
             /** Description */

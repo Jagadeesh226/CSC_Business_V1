@@ -48,13 +48,38 @@ describe('Category form: shown under', () => {
     const dialog = await screen.findByRole('dialog', { name: 'Add a category' })
     const select = within(dialog).getByLabelText('Shown under') as HTMLSelectElement
     expect(select.value).toBe('departments')
-    expect(within(select).getAllByRole('option').map((o) => o.textContent)).toEqual(['Departments', 'RTO Vahan', 'RTO Sarthi'])
+    expect(within(select).getAllByRole('option').map((o) => o.textContent)).toEqual(['Departments', 'RTO Vahan', 'RTO Sarthi', 'Vehicles tab: Vehicle Insurance'])
     await user.type(within(dialog).getByLabelText('Name'), 'Driving')
     await user.type(within(dialog).getByLabelText('Code'), 'DRIVING')
     await user.selectOptions(select, 'rto_sarthi')
     await user.click(within(dialog).getByRole('button', { name: 'Add category' }))
     await waitFor(() => expect(bodies).toHaveLength(1))
     expect(bodies[0].tab).toBe('rto_sarthi')
+  })
+
+  it('adds a Vehicle Insurance category and lists it under that tab', async () => {
+    const bodies: Record<string, unknown>[] = []
+    const insurance = { ...category, id: 7, name: 'Motor insurance', code: 'MOTOR', tab: 'vehicle_insurance' }
+    setup(
+      {
+        'POST /api/v1/service-categories': (_u: URL, init: RequestInit) => {
+          bodies.push(JSON.parse(String(init.body)))
+          return jsonResponse(201, insurance)
+        },
+      },
+      insurance,
+    )
+    renderApp('/services?tab=categories')
+    const row = (await screen.findByText('Motor insurance')).closest('tr') as HTMLElement
+    expect(within(row).getByText('Vehicle Insurance')).toBeTruthy()
+    await user.click(screen.getByRole('button', { name: 'Add category' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Add a category' })
+    await user.type(within(dialog).getByLabelText('Name'), 'Two-wheeler cover')
+    await user.type(within(dialog).getByLabelText('Code'), 'TWO_WHEELER')
+    await user.selectOptions(within(dialog).getByLabelText('Shown under'), 'vehicle_insurance')
+    await user.click(within(dialog).getByRole('button', { name: 'Add category' }))
+    await waitFor(() => expect(bodies).toHaveLength(1))
+    expect(bodies[0].tab).toBe('vehicle_insurance')
   })
 
   it('shows the current tab when editing and saves a change', async () => {

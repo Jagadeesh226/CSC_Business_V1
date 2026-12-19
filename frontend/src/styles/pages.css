@@ -176,8 +176,10 @@ td .wa-cell a, td a.btn-whatsapp { white-space: nowrap; }
 .rto-panel-head { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-3) var(--space-4); color: #ffffff; background: var(--accent); }
 .rto-panel-rto_vahan { --accent: var(--accent-2); --accent-bg: var(--accent-2-bg); --accent-border: var(--accent-2-border); }
 .rto-panel-rto_sarthi { --accent: var(--accent-4); --accent-bg: var(--accent-4-bg); --accent-border: var(--accent-4-border); }
+.rto-panel-vehicle_insurance { --accent: var(--accent-3); --accent-bg: var(--accent-3-bg); --accent-border: var(--accent-3-border); }
 .rto-panel-rto_vahan .rto-panel-head { background: var(--gradient-rto-vahan); }
 .rto-panel-rto_sarthi .rto-panel-head { background: var(--gradient-rto-sarthi); }
+.rto-panel-vehicle_insurance .rto-panel-head { background: var(--gradient-vehicle-insurance); }
 .rto-panel-head h2 { margin: 0; font-size: var(--font-size-lg); line-height: 1.3; color: inherit; }
 .rto-panel-sub { margin: 0; font-size: var(--font-size-sm); color: inherit; }
 .rto-panel-icon { display: inline-grid; place-items: center; flex: none; width: 2.75rem; height: 2.75rem; border-radius: 50%; background: rgba(255, 255, 255, 0.2); }
@@ -216,6 +218,8 @@ td .wa-cell a, td a.btn-whatsapp { white-space: nowrap; }
 .accent-8 { --accent: var(--accent-8); --accent-bg: var(--accent-8-bg); --accent-border: var(--accent-8-border); }
 .tile-compact .dept-name { font-size: 0.9375rem; line-height: 1.25; overflow-wrap: break-word; hyphens: auto; }
 .tile-compact .dept-meta { font-size: 0.8125rem; line-height: 1.3; overflow-wrap: anywhere; }
+/* The fixed "Vehicle Insurance & RTO" tile on Departments: a built-in icon in place of a logo. */
+.tile-compact .tile-icon .icon { width: 1.5rem; height: 1.5rem; }
 .dept-count { color: var(--color-text-muted); font-size: 0.75rem; font-weight: 600; }
 .dept-head { display: flex; align-items: center; gap: var(--space-3); margin-bottom: var(--space-4); }
 .dept-head h1 { margin: 0; }

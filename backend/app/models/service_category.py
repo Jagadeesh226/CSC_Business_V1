@@ -16,15 +16,15 @@ from sqlalchemy.orm import Mapped, mapped_column
 from app.db.base import Base
 
 # Which screen tab a category (department) appears on: the Departments tab,
-# or one of the two panels of the Vehicles tab.
-CATEGORY_TABS = ("departments", "rto_vahan", "rto_sarthi")
+# or one of the three panels of the Vehicles tab.
+CATEGORY_TABS = ("departments", "rto_vahan", "rto_sarthi", "vehicle_insurance")
 
 
 class ServiceCategory(Base):
     __tablename__ = "service_categories"
     __table_args__ = (
         CheckConstraint(
-            "tab IN ('departments', 'rto_vahan', 'rto_sarthi')",
+            "tab IN ('departments', 'rto_vahan', 'rto_sarthi', 'vehicle_insurance')",
             name="ck_service_categories_tab",
         ),
         # Names are unique regardless of letter case ("Transport"/"transport").

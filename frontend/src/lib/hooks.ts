@@ -2,6 +2,18 @@ import { useLocation, useSearchParams } from 'react-router-dom'
 import { useCallback, useEffect, useRef, useState } from 'react'
 
 /** Value that follows `value` after `ms` of quiet (for search-as-you-type). */
+/** False once the component is gone: work that finishes later (a picture being got ready) must then do nothing. */
+export function useAlive() {
+  const alive = useRef(true)
+  useEffect(() => {
+    alive.current = true
+    return () => {
+      alive.current = false
+    }
+  }, [])
+  return alive
+}
+
 export function useDebounced<T>(value: T, ms = 300): T {
   const [debounced, setDebounced] = useState(value)
   useEffect(() => {
