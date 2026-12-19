@@ -6,20 +6,22 @@ import { Logo } from './Logo'
 import { ServiceTile } from './ServiceTile'
 import { Empty, ErrorNotice, Loading } from './Status'
 
-type Tab = 'rto_vahan' | 'rto_sarthi'
+type Tab = 'rto_vahan' | 'rto_sarthi' | 'vehicle_insurance'
 
-// Colours: .rto-panel-rto_vahan / .rto-panel-rto_sarthi in pages.css, values in tokens.css.
+// Colours: .rto-panel-rto_vahan / .rto-panel-rto_sarthi / .rto-panel-vehicle_insurance in pages.css, values in tokens.css.
 const PANELS: Record<Tab, { title: string; subtitle: string; icon: IconName }> = {
   rto_vahan: { title: 'RTO Vahan', subtitle: 'Vehicle registration & transport services', icon: 'vehicle' },
   rto_sarthi: { title: 'RTO Sarthi', subtitle: 'Driving licence & learning services', icon: 'licence' },
+  vehicle_insurance: { title: 'Vehicle Insurance', subtitle: 'New policies, renewals & claims', icon: 'insurance' },
 }
 
-/** The two service panels at the top of the Vehicles page: RTO Vahan and RTO Sarthi. */
+/** The service panels at the top of the Vehicles page: RTO Vahan, RTO Sarthi and Vehicle Insurance. */
 export function RtoServicePanels() {
   return (
-    <div className="rto-panels">
+    <div className="rto-panels" id="vehicle-services">
       <RtoPanel tab="rto_vahan" />
       <RtoPanel tab="rto_sarthi" />
+      <RtoPanel tab="vehicle_insurance" />
     </div>
   )
 }

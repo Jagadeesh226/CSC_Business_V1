@@ -45,7 +45,7 @@ describe('TakePhotoButton', () => {
     const { container } = render(<TakePhotoButton onFile={onFile} label="Take photo of Test document" />)
     const input = container.querySelector('input[type="file"]') as HTMLInputElement
     expect(input.getAttribute('capture')).toBe('environment')
-    expect(input.getAttribute('accept')).toBe('image/jpeg,image/png')
+    expect(input.getAttribute('accept')).toBe('image/*')
     expect(input.hidden).toBe(true)
     const click = vi.spyOn(input, 'click')
     await userEvent.click(screen.getByRole('button', { name: 'Take photo of Test document' }))

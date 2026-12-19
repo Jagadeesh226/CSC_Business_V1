@@ -3,6 +3,7 @@ import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { adminUser, employeeUser, jsonResponse, renderApp, stubFetch } from '../test/utils'
 import { makeChecklist, makeJob, page } from '../test/fixtures'
+import { SIGNATURES, UNREADABLE, fileOf, headOf, stubPictureDecoding, stubUndecodable } from '../test/pictures'
 
 const user = userEvent.setup({ applyAccept: false })
 beforeEach(() => {
@@ -233,5 +234,46 @@ describe('reuse an earlier document', () => {
       expect((await screen.findAllByText(/old\.jpg/)).length).toBeGreaterThan(0)
       expect(screen.queryByLabelText(/^Upload/)).toBeNull()
     })
+  })
+})
+
+describe('checklist upload of a gallery or WhatsApp picture', () => {
+  const restores: (() => void)[] = []
+  afterEach(() => restores.splice(0).forEach((r) => r()))
+  const sentFiles = () => {
+    const sent: File[] = []
+    stubFetch(
+      routes([], {
+        'POST /api/v1/customers/7/documents': (_u: URL, init: RequestInit) => {
+          sent.push((init.body as FormData).get('file') as File)
+          return jsonResponse(201, doc(81))
+        },
+      }),
+    )
+    return sent
+  }
+
+  it('offers every photo and PDF, renames a JPEG with no extension and turns a WebP into JPEG', async () => {
+    restores.push(stubPictureDecoding().restore)
+    const sent = sentFiles()
+    renderApp('/jobs/21')
+    const input = (await screen.findByLabelText('Upload Passport-size photo')) as HTMLInputElement
+    expect(input.accept).toBe('image/*,application/pdf,.pdf,.png,.jpg,.jpeg,.heic,.heif,.webp')
+    await user.upload(input, fileOf('jpeg', 'IMG-WA0011', ''))
+    await waitFor(() => expect(sent).toHaveLength(1))
+    expect([sent[0].name, sent[0].type]).toEqual(['IMG-WA0011.jpg', 'image/jpeg'])
+    expect(await headOf(sent[0])).toEqual([...SIGNATURES.jpeg])
+    await user.upload(await screen.findByLabelText('Upload Passport-size photo'), fileOf('webp', 'IMG-WA0012.webp', 'image/webp'))
+    await waitFor(() => expect(sent).toHaveLength(2))
+    expect([sent[1].name, sent[1].type]).toEqual(['IMG-WA0012.jpg', 'image/jpeg'])
+  })
+
+  it('says the picture cannot be read, and sends nothing', async () => {
+    stubUndecodable()
+    const sent = sentFiles()
+    renderApp('/jobs/21')
+    await user.upload(await screen.findByLabelText('Upload Passport-size photo'), fileOf('heic', 'IMG_9.HEIC', 'image/heic'))
+    expect(await screen.findByText(UNREADABLE)).toBeTruthy()
+    expect(sent).toHaveLength(0)
   })
 })

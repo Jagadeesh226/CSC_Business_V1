@@ -85,7 +85,7 @@ describe('add vehicle: fill from a vehicle document', () => {
     const { fn } = setup(RC_FIELDS, { 'GET /api/v1/document-reads/9': () => jsonResponse(200, ++polls < 4 ? { id: 9, status: 'pending', document_type: 'vehicle', fields: NO_PERSON, vehicle_fields: full({}) } : readOf('rc', RC_FIELDS)) })
     expect(screen.getByText('Fill from a vehicle document (RC recommended)')).toBeTruthy()
     const pick = screen.getByLabelText('Choose the vehicle document file') as HTMLInputElement
-    expect(pick.accept).toBe('image/*,application/pdf')
+    expect(pick.accept).toBe('image/*,application/pdf,.pdf,.png,.jpg,.jpeg,.heic,.heif,.webp')
     await upload()
     expect(await screen.findByText(/Reading the vehicle document|Reading the document/)).toBeTruthy()
     expect(sentBody(fn).get('document_type')).toBe('vehicle')

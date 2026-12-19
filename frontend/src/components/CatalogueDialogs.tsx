@@ -151,6 +151,7 @@ export function CategoryDialog({ category, onClose, onSaved }: { category?: Cate
             <option value="departments">Departments</option>
             <option value="rto_vahan">RTO Vahan</option>
             <option value="rto_sarthi">RTO Sarthi</option>
+            <option value="vehicle_insurance">Vehicles tab: Vehicle Insurance</option>
           </select>
         )}
       </Field>

@@ -48,6 +48,7 @@
   --gradient-hero: linear-gradient(120deg, #e8effc 0%, #f3e8ff 55%, #e0f2f1 100%);
   --gradient-rto-vahan: linear-gradient(135deg, #0f766e 0%, #1d4ed8 100%);
   --gradient-rto-sarthi: linear-gradient(135deg, #c2410c 0%, #b91c1c 100%);
+  --gradient-vehicle-insurance: linear-gradient(135deg, #6d28d9 0%, #1d4ed8 100%);
 
   /* Surfaces added by the refresh */
   --color-table-head: #f1f4f9;   /* muted text on it: 6.8:1 */

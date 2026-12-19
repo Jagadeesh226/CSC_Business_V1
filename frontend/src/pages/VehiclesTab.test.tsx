@@ -5,6 +5,7 @@ import { adminUser, employeeUser, jsonResponse, renderApp, stubFetch } from '../
 import { customer, makeExpiry, makeVehicle, page, service } from '../test/fixtures'
 import { expiryLabel } from '../lib/vehicles'
 import { pollConfig } from '../lib/documents'
+import { UNREADABLE, fileOf, stubPictureDecoding, stubUndecodable } from '../test/pictures'
 
 const user = userEvent.setup({ applyAccept: false })
 
@@ -38,7 +39,7 @@ describe('Vehicles tab: RTO panels', () => {
     expect(within(vahan).getByRole('link', { name: /Vehicle transfer/ }).querySelector('img')).not.toBeNull()
     expect(within(vahan).getByRole('link', { name: /Hypothecation removal/ }).querySelector('img')).toBeNull() // initials instead
     const queries = fn.mock.calls.map((c) => new URL(String(c[0]), 'http://localhost')).filter((u) => u.pathname === '/api/v1/services')
-    expect(queries.map((u) => u.searchParams.get('tab')).sort()).toEqual(['rto_sarthi', 'rto_vahan'])
+    expect(queries.map((u) => u.searchParams.get('tab')).sort()).toEqual(['rto_sarthi', 'rto_vahan', 'vehicle_insurance'])
     for (const u of queries) {
       expect(u.searchParams.get('active')).toBe('true')
       expect(u.searchParams.get('sort')).toBe('popular')
@@ -83,6 +84,26 @@ describe('Vehicles tab: RTO panels', () => {
     expect(withLogo.className).toContain('logo-has-img')
     const initials = within(vahan).getByRole('link', { name: /Hypothecation removal/ }).querySelector('.logo') as HTMLElement
     expect(initials.className).not.toContain('logo-has-img')
+  })
+
+  it('shows a third panel, Vehicle Insurance, with the services of vehicle_insurance categories, after the two RTO panels', async () => {
+    const insuranceService = { ...service, id: 71, name: 'Policy renewal', category: { id: 7, name: 'Motor insurance', code: 'MI', tab: 'vehicle_insurance' as const }, logo_version: null }
+    panelsSetup(employeeUser, { rto_vahan: [vahanService], rto_sarthi: [sarthiService], vehicle_insurance: [insuranceService] })
+    renderApp('/vehicles')
+    const insurance = await screen.findByRole('region', { name: 'Vehicle Insurance' })
+    expect(within(insurance).getByText('New policies, renewals & claims')).toBeTruthy()
+    expect(insurance.className).toContain('rto-panel-vehicle_insurance')
+    expect(insurance.querySelector('.rto-panel-head [data-icon="insurance"]')).not.toBeNull()
+    expect((await within(insurance).findByRole('link', { name: /Policy renewal/ })).getAttribute('href')).toBe('/jobs/new?service_id=71')
+    const order = Array.from(document.querySelectorAll('.rto-panels > section h2')).map((h) => h.textContent)
+    expect(order).toEqual(['RTO Vahan', 'RTO Sarthi', 'Vehicle Insurance'])
+  })
+
+  it('tells an admin where to add services to an empty Vehicle Insurance panel', async () => {
+    panelsSetup(adminUser, { rto_vahan: [vahanService], rto_sarthi: [sarthiService], vehicle_insurance: [] })
+    renderApp('/vehicles')
+    const insurance = await screen.findByRole('region', { name: 'Vehicle Insurance' })
+    expect(await within(insurance).findByText(/Add services to the Vehicle Insurance tab in Service catalogue/)).toBeTruthy()
   })
 
   it('falls back to the Sarthi default subtitle when the category has no description', async () => {
@@ -410,6 +431,41 @@ describe('vehicle status screenshot', () => {
     expect(within(form).getByRole('button', { name: 'Save selected' })).toBeTruthy()
   })
 
+  it('takes any picture for a screenshot: a WebP is turned into JPEG, a PNG named .jpg is renamed', async () => {
+    const stub = stubPictureDecoding()
+    try {
+      const { fn } = vehicleSetup(reading)
+      renderApp('/vehicles/5')
+      await uploadShot(fileOf('webp', 'Screenshot_20261219.webp', 'image/webp'))
+      const sentFiles = () =>
+        fn.mock.calls
+          .filter(([u, i]) => String(u).endsWith('/documents') && (i as RequestInit).method === 'POST')
+          .map(([, i]) => ((i as RequestInit).body as FormData).get('file') as File)
+      await waitFor(() => expect(sentFiles()).toHaveLength(1))
+      expect([sentFiles()[0].name, sentFiles()[0].type]).toEqual(['Screenshot_20261219.jpg', 'image/jpeg'])
+      expect((screen.getByLabelText(/Vehicle document file/) as HTMLInputElement).accept).toBe('image/*,.png,.jpg,.jpeg,.heic,.heif,.webp')
+    } finally {
+      stub.restore()
+    }
+  })
+
+  it('still refuses a PDF for a screenshot, even one with a picture name', async () => {
+    const { fn } = vehicleSetup(reading)
+    renderApp('/vehicles/5')
+    await uploadShot(fileOf('pdf', 'status.png', 'image/png'))
+    expect((await screen.findByRole('alert')).textContent).toContain('PNG or JPEG')
+    expect(fn.mock.calls.some(([u, i]) => String(u).endsWith('/documents') && (i as RequestInit).method === 'POST')).toBe(false)
+  })
+
+  it('says a screenshot picture cannot be read, and sends nothing', async () => {
+    stubUndecodable()
+    const { fn } = vehicleSetup(reading)
+    renderApp('/vehicles/5')
+    await uploadShot(fileOf('heic', 'IMG_5.HEIC', 'image/heic'))
+    expect((await screen.findByRole('alert')).textContent).toBe(UNREADABLE)
+    expect(fn.mock.calls.some(([u, i]) => String(u).endsWith('/documents') && (i as RequestInit).method === 'POST')).toBe(false)
+  })
+
   it('refuses a PDF without uploading it', async () => {
     const { fn } = vehicleSetup(reading)
     renderApp('/vehicles/5')
@@ -495,12 +551,12 @@ describe('upload a vehicle document', () => {
     expect((screen.getByRole('button', { name: 'Upload vehicle document' }) as HTMLButtonElement).disabled).toBe(true)
   })
 
-  it('uploads an RC (the default) with the RC type, and does not accept a GIF', async () => {
+  it('uploads an RC (the default) with the RC type, and refuses a file that is neither a picture nor a PDF', async () => {
     const { fn } = vehicleSetup(reading, { 'GET /api/v1/document-types': [rcType, screenshotType] })
     renderApp('/vehicles/5')
     const button = await screen.findByRole('button', { name: 'Upload vehicle document' })
     await waitFor(() => expect((button as HTMLButtonElement).disabled).toBe(false))
-    await user.upload(screen.getByLabelText(/Vehicle document file/), new File(['x'], 'a.gif', { type: 'image/gif' }))
+    await user.upload(screen.getByLabelText(/Vehicle document file/), new File(['x'], 'a.txt', { type: 'text/plain' }))
     expect((await screen.findByRole('alert')).textContent).toContain('is not allowed')
     expect(documentsPosts(fn)).toHaveLength(0)
     await user.upload(screen.getByLabelText(/Vehicle document file/), new File(['x'], 'rc.pdf', { type: 'application/pdf' }))

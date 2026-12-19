@@ -4,12 +4,14 @@ import { useMe } from '../auth/useAuth'
 import { ApiError, api } from '../lib/api'
 import { isProcessing, pollConfig, uploadDocument } from '../lib/documents'
 import { validateUpload, ACCEPT } from '../lib/files'
+import { prepareUpload } from '../lib/photo'
 import { UPLOAD_KINDS, readingKindLabel, typeForKind, type UploadKind } from '../lib/vehicles'
 import type { IntakeRead, Vehicle } from '../lib/types'
 import { VehicleIntakePanel } from './VehicleIntakePanel'
 import { ErrorNotice } from './Status'
 
-const SCREENSHOT_ACCEPT = '.png,.jpg,.jpeg,image/png,image/jpeg'
+// Any picture (a gallery or WhatsApp screenshot); one that is not PNG or JPEG is turned into JPEG. No PDFs.
+const SCREENSHOT_ACCEPT = 'image/*,.png,.jpg,.jpeg,.heic,.heif,.webp'
 const SCREENSHOT_TYPES = new Set(['image/png', 'image/jpeg'])
 const SCREENSHOT_NAME = /\.(png|jpe?g)$/i
 const MAX_BYTES = 10 * 1024 * 1024
@@ -41,11 +43,14 @@ export function VehicleScreenshotPanel({ vehicle }: { vehicle: Vehicle }) {
   const typeId = typeForKind(types.data, kind)?.id
   const kindLabel = UPLOAD_KINDS.find((k) => k.kind === kind)?.label ?? ''
 
-  const onFile = async (file: File | undefined) => {
-    if (!file) return
-    const problem = screenshot ? screenshotProblem(file) : validateUpload(file)
-    if (problem) {
-      setError(problem)
+  const onFile = async (chosen: File | undefined) => {
+    if (!chosen) return
+    const prepared = await prepareUpload(chosen)
+    const file = prepared.file
+    const problem = prepared.error ?? (file ? (screenshot ? screenshotProblem(file) : validateUpload(file)) : null)
+    if (problem || !file) {
+      setError(problem ?? '')
+      if (input.current) input.current.value = ''
       return
     }
     if (typeId === undefined) return

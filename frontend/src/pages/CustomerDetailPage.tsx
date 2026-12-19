@@ -5,6 +5,7 @@ import { useMe } from '../auth/useAuth'
 import { ApiError, api } from '../lib/api'
 import { documentStatusText, reviewPath, uploadDocument } from '../lib/documents'
 import { ACCEPT, validateUpload } from '../lib/files'
+import { prepareUpload } from '../lib/photo'
 import { formatDate, formatDateTime, formatMoney, todayInIndia } from '../lib/format'
 import { expiryLabel, documentNumberWarning } from '../lib/vehicles'
 import { genderLabel, ageOn } from '../lib/people'
@@ -335,12 +336,15 @@ function UploadDocument({ customerId }: { customerId: number }) {
   const [done, setDone] = useState('')
   const input = useRef<HTMLInputElement>(null)
 
-  const onFile = async (file: File | undefined) => {
-    if (!file) return
+  const onFile = async (chosen: File | undefined) => {
+    if (!chosen) return
     setDone('')
-    const problem = validateUpload(file)
-    if (problem) {
-      setError(problem)
+    const prepared = await prepareUpload(chosen)
+    const file = prepared.file
+    const problem = prepared.error ?? (file ? validateUpload(file) : null)
+    if (problem || !file) {
+      setError(problem ?? '')
+      if (input.current) input.current.value = ''
       return
     }
     setError('')

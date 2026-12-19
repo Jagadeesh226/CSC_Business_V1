@@ -13,6 +13,7 @@ import {
   uploadDocument,
 } from '../lib/documents'
 import { ACCEPT, validateUpload } from '../lib/files'
+import { prepareUpload } from '../lib/photo'
 import type { ChecklistItem, ChecklistResponse, DocumentRead } from '../lib/types'
 import { ErrorNotice, Loading } from './Status'
 import { VerifiedTick } from './Toast'
@@ -113,15 +114,18 @@ export function ChecklistPanel({ jobId, customerId, canChange, onBusyChange }: P
     void qc.invalidateQueries({ queryKey: ['customer', customerId, 'documents'] })
   }
 
-  const upload = async (item: ChecklistItem, file: File | undefined) => {
-    if (!file || sending.current.has(item.id)) return
+  const upload = async (item: ChecklistItem, chosen: File | undefined) => {
+    if (!chosen || sending.current.has(item.id)) return
     setErrors((e) => ({ ...e, [item.id]: '' }))
-    const problem = validateUpload(file)
-    if (problem) {
-      setErrors((e) => ({ ...e, [item.id]: problem }))
+    sending.current.add(item.id)
+    const prepared = await prepareUpload(chosen)
+    const file = prepared.file
+    const problem = prepared.error ?? (file ? validateUpload(file) : null)
+    if (problem || !file) {
+      sending.current.delete(item.id)
+      setErrors((e) => ({ ...e, [item.id]: problem ?? '' }))
       return
     }
-    sending.current.add(item.id)
     setUploading((u) => ({ ...u, [item.id]: file.name }))
     try {
       await uploadDocument(file, {

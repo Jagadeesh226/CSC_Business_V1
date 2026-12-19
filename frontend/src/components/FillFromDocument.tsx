@@ -1,8 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { TakePhotoButton } from './TakePhotoButton'
+import { ACCEPT } from '../lib/files'
 import { isLowConfidence, readKindLabel, useDocumentRead, type ReadResult } from '../lib/documentRead'
-
-const ACCEPT_PHOTO_OR_PDF = 'image/*,application/pdf'
 
 /**
  * "Fill from a document": any document (photo or PDF) is read and `onRead`
@@ -71,7 +70,7 @@ export function FillFromDocument({
         type="file"
         className="visually-hidden"
         tabIndex={-1}
-        accept={ACCEPT_PHOTO_OR_PDF}
+        accept={ACCEPT}
         aria-label={`Choose the ${noun} file`}
         onChange={(e) => chosen(e.target.files?.[0], e.target)}
       />
