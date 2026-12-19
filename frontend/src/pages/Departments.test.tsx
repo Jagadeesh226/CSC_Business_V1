@@ -46,7 +46,8 @@ describe('Departments grid', () => {
     renderApp('/departments')
     await screen.findByRole('link', { name: /Banking/ })
     const links = Array.from(document.querySelectorAll('.dept-grid a'))
-    expect(links.map((l) => l.getAttribute('href'))).toEqual(['/departments/1', '/departments/2'])
+    // The fixed Vehicle Insurance & RTO tile always comes after the departments.
+    expect(links.map((l) => l.getAttribute('href'))).toEqual(['/departments/1', '/departments/2', '/vehicles'])
     const q = calls(fn, '/api/v1/service-categories')[0].searchParams
     expect(q.get('tab')).toBe('departments')
     expect(q.get('active')).toBe('true')
@@ -107,10 +108,49 @@ describe('Departments grid', () => {
     expect(screen.queryByRole('alert')).toBeNull()
   })
 
-  it('says so when there are no departments', async () => {
+  it('says so when there are no departments, and still offers the Vehicle Insurance & RTO tile', async () => {
     setup(employeeUser, { 'GET /api/v1/service-categories': [] })
     renderApp('/departments')
     expect(await screen.findByText('No departments yet.')).toBeTruthy()
+    expect(screen.getByRole('link', { name: /Vehicle Insurance & RTO/ }).getAttribute('href')).toBe('/vehicles')
+  })
+})
+
+describe('Departments: the Vehicle Insurance & RTO tile', () => {
+  it('is the last tile, looks like a department tile with an icon, and is not a category', async () => {
+    const fn = setup()
+    renderApp('/departments')
+    await screen.findByRole('link', { name: /Banking/ })
+    const items = Array.from(document.querySelectorAll('.dept-grid > li'))
+    const tile = within(items[items.length - 1] as HTMLElement).getByRole('link')
+    expect(tile.textContent).toContain('Vehicle Insurance & RTO')
+    expect(within(tile).getByText('RTO Vahan, RTO Sarthi and vehicle insurance').className).toBe('dept-meta')
+    expect(tile.className).toContain('dept-card')
+    expect(tile.className).toContain('tile-compact')
+    expect(tile.querySelector('[data-icon="insurance"]')).not.toBeNull()
+    expect(tile.querySelector('img')).toBeNull()
+    // Not asked for from the server: only the departments tab is fetched.
+    expect(calls(fn, '/api/v1/service-categories').every((u) => u.searchParams.get('tab') === 'departments')).toBe(true)
+  })
+
+  it.each([
+    ['an employee', employeeUser],
+    ['an admin', adminUser],
+  ])('is shown to %s and opens the Vehicles tab with its service panels from the keyboard', async (_who, me) => {
+    setup(me, {
+      'GET /api/v1/services': (url: URL) =>
+        jsonResponse(200, url.searchParams.get('tab') === 'departments' ? taxServices : []),
+      'GET /api/v1/service-categories': (url: URL) => jsonResponse(200, url.searchParams.get('tab') === 'departments' ? [tax, banking] : []),
+    })
+    renderApp('/departments')
+    const tile = await screen.findByRole('link', { name: /Vehicle Insurance & RTO/ })
+    tile.focus()
+    expect(document.activeElement).toBe(tile)
+    await user.keyboard('{Enter}')
+    expect(await screen.findByRole('heading', { name: 'Vehicles & Expiries' })).toBeTruthy()
+    expect(screen.getByRole('region', { name: 'RTO Vahan' })).toBeTruthy()
+    expect(screen.getByRole('region', { name: 'RTO Sarthi' })).toBeTruthy()
+    expect(screen.getByRole('region', { name: 'Vehicle Insurance' })).toBeTruthy()
   })
 })
 

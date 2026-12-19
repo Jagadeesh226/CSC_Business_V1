@@ -4,7 +4,9 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useMe } from '../auth/useAuth'
 import { ApiError, api } from '../lib/api'
 import { documentStatusText, reviewPath, uploadDocument } from '../lib/documents'
-import { ACCEPT, validateUpload } from '../lib/files'
+import { ACCEPT, UPLOAD_HINT, validateUpload } from '../lib/files'
+import { useAlive } from '../lib/hooks'
+import { prepareUpload } from '../lib/photo'
 import { formatDate, formatDateTime, formatMoney, todayInIndia } from '../lib/format'
 import { expiryLabel, documentNumberWarning } from '../lib/vehicles'
 import { genderLabel, ageOn } from '../lib/people'
@@ -335,16 +337,28 @@ function UploadDocument({ customerId }: { customerId: number }) {
   const [done, setDone] = useState('')
   const input = useRef<HTMLInputElement>(null)
 
-  const onFile = async (file: File | undefined) => {
-    if (!file) return
+  const alive = useAlive()
+  // One file at a time, from the moment it is chosen (getting a big picture ready can take a second).
+  const working = useRef(false)
+
+  const onFile = async (chosen: File | undefined) => {
+    if (!chosen || working.current) return
+    working.current = true
     setDone('')
-    const problem = validateUpload(file)
-    if (problem) {
-      setError(problem)
+    setError('')
+    setBusy(`Getting ${chosen.name} ready...`)
+    const prepared = await prepareUpload(chosen)
+    if (!alive.current) return
+    const file = prepared.file
+    const problem = prepared.error ?? (file ? validateUpload(file) : null)
+    if (problem || !file) {
+      working.current = false
+      setBusy('')
+      setError(problem ?? '')
+      if (input.current) input.current.value = ''
       return
     }
-    setError('')
-    setBusy(file.name)
+    setBusy(`Uploading ${file.name}...`)
     try {
       await uploadDocument(file, { customerId, documentTypeId: typeId ? Number(typeId) : undefined })
       setDone(`${file.name} was uploaded. It will be read automatically.`)
@@ -355,6 +369,7 @@ function UploadDocument({ customerId }: { customerId: number }) {
         err instanceof ApiError ? (err.kind === 'forbidden' && err.detail ? err.detail : err.message) : 'Something went wrong. Please try again.',
       )
     } finally {
+      working.current = false
       setBusy('')
       if (input.current) input.current.value = ''
     }
@@ -380,7 +395,7 @@ function UploadDocument({ customerId }: { customerId: number }) {
           </select>
         )}
       </Field>
-      <Field label="File" hint="JPEG, PNG or PDF, up to 10 MB.">
+      <Field label="File" hint={UPLOAD_HINT}>
         {(p) => (
           <input {...p} ref={input} type="file" accept={ACCEPT} disabled={busy !== ''} onChange={(e) => void onFile(e.currentTarget.files?.[0])} />
         )}
@@ -390,7 +405,7 @@ function UploadDocument({ customerId }: { customerId: number }) {
       </div>
       {busy && (
         <p role="status" className="hint">
-          Uploading {busy}...
+          {busy}
         </p>
       )}
       {done && (

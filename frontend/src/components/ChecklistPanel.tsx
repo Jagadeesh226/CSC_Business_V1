@@ -12,7 +12,9 @@ import {
   reviewPath,
   uploadDocument,
 } from '../lib/documents'
-import { ACCEPT, validateUpload } from '../lib/files'
+import { ACCEPT, UPLOAD_HINT, validateUpload } from '../lib/files'
+import { useAlive } from '../lib/hooks'
+import { prepareUpload } from '../lib/photo'
 import type { ChecklistItem, ChecklistResponse, DocumentRead } from '../lib/types'
 import { ErrorNotice, Loading } from './Status'
 import { VerifiedTick } from './Toast'
@@ -64,6 +66,7 @@ export function ChecklistPanel({ jobId, customerId, canChange, onBusyChange }: P
   const [timedOut, setTimedOut] = useState(false)
   const [attempt, setAttempt] = useState(0)
   const sending = useRef(new Set<number>())
+  const alive = useAlive()
 
   const checklist = useQuery({
     queryKey: ['job', jobId, 'checklist'],
@@ -113,16 +116,27 @@ export function ChecklistPanel({ jobId, customerId, canChange, onBusyChange }: P
     void qc.invalidateQueries({ queryKey: ['customer', customerId, 'documents'] })
   }
 
-  const upload = async (item: ChecklistItem, file: File | undefined) => {
-    if (!file || sending.current.has(item.id)) return
+  const upload = async (item: ChecklistItem, chosen: File | undefined) => {
+    if (!chosen || sending.current.has(item.id)) return
     setErrors((e) => ({ ...e, [item.id]: '' }))
-    const problem = validateUpload(file)
-    if (problem) {
-      setErrors((e) => ({ ...e, [item.id]: problem }))
+    sending.current.add(item.id)
+    // Shown (and the row's upload controls hidden) from the moment the file is chosen.
+    setUploading((u) => ({ ...u, [item.id]: `Getting ${chosen.name} ready...` }))
+    const prepared = await prepareUpload(chosen)
+    if (!alive.current) return
+    const file = prepared.file
+    const problem = prepared.error ?? (file ? validateUpload(file) : null)
+    if (problem || !file) {
+      sending.current.delete(item.id)
+      setUploading((u) => {
+        const rest = { ...u }
+        delete rest[item.id]
+        return rest
+      })
+      setErrors((e) => ({ ...e, [item.id]: problem ?? '' }))
       return
     }
-    sending.current.add(item.id)
-    setUploading((u) => ({ ...u, [item.id]: file.name }))
+    setUploading((u) => ({ ...u, [item.id]: `Uploading ${file.name}...` }))
     try {
       await uploadDocument(file, {
         customerId,
@@ -202,7 +216,7 @@ export function ChecklistPanel({ jobId, customerId, canChange, onBusyChange }: P
             key={item.id}
             item={item}
             canChange={canChange}
-            uploadingName={uploading[item.id]}
+            uploadingStatus={uploading[item.id]}
             error={errors[item.id]}
             candidates={reuseCandidates(item, customerDocs.data ?? [])}
             linking={link.isPending && link.variables?.itemId === item.id}
@@ -218,7 +232,7 @@ export function ChecklistPanel({ jobId, customerId, canChange, onBusyChange }: P
 function ChecklistRow({
   item,
   canChange,
-  uploadingName,
+  uploadingStatus,
   error,
   candidates,
   linking,
@@ -227,7 +241,7 @@ function ChecklistRow({
 }: {
   item: ChecklistItem
   canChange: boolean
-  uploadingName?: string
+  uploadingStatus?: string
   error?: string
   candidates: DocumentRead[]
   linking: boolean
@@ -275,9 +289,9 @@ function ChecklistRow({
         </ul>
       )}
 
-      {uploadingName && (
+      {uploadingStatus && (
         <p role="status" className="hint">
-          Uploading {uploadingName}...
+          {uploadingStatus}
         </p>
       )}
       {error && (
@@ -286,7 +300,7 @@ function ChecklistRow({
         </p>
       )}
 
-      {(canAdd || canChangeFile) && !uploadingName && (
+      {(canAdd || canChangeFile) && !uploadingStatus && (
         <div className="checklist-actions">
           <div className="field">
             <label htmlFor={`${id}-file`}>
@@ -305,7 +319,7 @@ function ChecklistRow({
             />
             <TakePhotoButton onFile={onUpload} label={`Take photo of ${item.document_type_name}`} />
             <span id={`${id}-help`} className="hint">
-              JPEG, PNG or PDF, up to 10 MB.
+              {UPLOAD_HINT}
               {canChangeFile && ' Other jobs that use the current photo keep it.'}
             </span>
           </div>

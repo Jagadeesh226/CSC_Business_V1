@@ -32,7 +32,7 @@ type Acting =
   | { kind: 'deactivate-service'; service: Service }
   | { kind: 'deactivate-doctype'; docType: DocumentType }
 
-const TAB_LABEL: Record<Category['tab'], string> = { departments: 'Departments', rto_vahan: 'RTO Vahan', rto_sarthi: 'RTO Sarthi' }
+const TAB_LABEL: Record<Category['tab'], string> = { departments: 'Departments', rto_vahan: 'RTO Vahan', rto_sarthi: 'RTO Sarthi', vehicle_insurance: 'Vehicle Insurance' }
 const STATE: [string, string][] = [
   ['true', 'Active'],
   ['false', 'Inactive'],

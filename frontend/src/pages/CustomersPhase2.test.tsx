@@ -116,11 +116,11 @@ describe('fill from document', () => {
     expect(screen.getByText('Fill from a document (Aadhaar or PAN recommended)')).toBeTruthy()
     expect(screen.queryByRole('radio', { name: 'Aadhaar card' })).toBeNull() // any document: no card type to choose
     const pick = screen.getByLabelText('Choose the document file') as HTMLInputElement
-    expect(pick.accept).toBe('image/*,application/pdf')
+    expect(pick.accept).toBe('image/*,application/pdf,.pdf,.png,.jpg,.jpeg,.webp')
     // The camera is the shared "take photo" button: it opens the camera and shrinks big photos.
     const camera = screen.getByRole('button', { name: 'Take a photo of the document' })
     const input = camera.parentElement?.querySelector('input[capture]') as HTMLInputElement
-    expect(input.accept).toBe('image/jpeg,image/png')
+    expect(input.accept).toBe('image/*')
     expect(input.getAttribute('capture')).toBe('environment')
   })
 
@@ -249,8 +249,17 @@ describe('fill from document', () => {
     const fn = stubFetch(routes())
     renderApp('/customers')
     await openNewCustomer()
-    await upload(new File(['x'], 'card.gif', { type: 'image/gif' }))
+    await upload(new File(['x'], 'card.txt', { type: 'text/plain' }))
     expect(await screen.findByText(/is not allowed/)).toBeTruthy()
+    expect(posts(fn, '/api/v1/document-reads')).toHaveLength(0)
+  })
+
+  it('says a picture that cannot be opened (here a GIF jsdom cannot decode) cannot be read, and sends nothing', async () => {
+    const fn = stubFetch(routes())
+    renderApp('/customers')
+    await openNewCustomer()
+    await upload(new File(['x'], 'card.gif', { type: 'image/gif' }))
+    expect(await screen.findByText("This picture can't be read. Send it as JPG or PNG, or take a photo of the document instead.")).toBeTruthy()
     expect(posts(fn, '/api/v1/document-reads')).toHaveLength(0)
   })
 
