@@ -106,23 +106,25 @@ describe('fill from document', () => {
       ...over,
     }
   }
-  const upload = async (file = card()) => user.upload(screen.getByLabelText('Choose the card file'), file)
+  const upload = async (file = card()) => user.upload(screen.getByLabelText('Choose the document file'), file)
 
   it('offers one clear button, the card type, and a camera option that accepts photos and PDFs', async () => {
     stubFetch(routes())
     renderApp('/customers')
     await openNewCustomer()
-    expect(screen.getByRole('button', { name: 'Upload Aadhaar / PAN to fill' })).toBeTruthy()
-    expect(screen.getByRole('radio', { name: 'Aadhaar card' })).toBeTruthy()
-    expect(screen.getByRole('radio', { name: 'PAN card' })).toBeTruthy()
-    const pick = screen.getByLabelText('Choose the card file') as HTMLInputElement
+    expect(screen.getByRole('button', { name: 'Upload a document to fill' })).toBeTruthy()
+    expect(screen.getByText('Fill from a document (Aadhaar or PAN recommended)')).toBeTruthy()
+    expect(screen.queryByRole('radio', { name: 'Aadhaar card' })).toBeNull() // any document: no card type to choose
+    const pick = screen.getByLabelText('Choose the document file') as HTMLInputElement
     expect(pick.accept).toBe('image/*,application/pdf')
-    const camera = screen.getByLabelText('Take a photo of the card') as HTMLInputElement
-    expect(camera.accept).toBe('image/*,application/pdf')
-    expect(camera.getAttribute('capture')).toBe('environment')
+    // The camera is the shared "take photo" button: it opens the camera and shrinks big photos.
+    const camera = screen.getByRole('button', { name: 'Take a photo of the document' })
+    const input = camera.parentElement?.querySelector('input[capture]') as HTMLInputElement
+    expect(input.accept).toBe('image/jpeg,image/png')
+    expect(input.getAttribute('capture')).toBe('environment')
   })
 
-  it('shows "Reading the card", then fills empty fields and keeps the card for the customer', async () => {
+  it('shows "Reading the document", then fills empty fields and keeps the card for the customer', async () => {
     let polls = 0
     const fn = stubFetch(
       routes({
@@ -131,18 +133,17 @@ describe('fill from document', () => {
     )
     renderApp('/customers')
     await openNewCustomer()
-    await user.click(screen.getByRole('radio', { name: 'PAN card' }))
     await upload()
-    expect(await screen.findByText(/Reading the card/)).toBeTruthy()
+    expect(await screen.findByText(/Reading the document/)).toBeTruthy()
     const sent = posts(fn, '/api/v1/document-reads')[0] as FormData
-    expect(sent.get('document_type')).toBe('pan')
+    expect(sent.get('document_type')).toBeNull() // no type: the server recognises the document
     expect((sent.get('file') as File).name).toBe('aadhaar.png')
 
     await waitFor(() => expect((screen.getByLabelText('Name') as HTMLInputElement).value).toBe('Ravi Kumar Singh'))
     expect((screen.getByLabelText('Address (optional)') as HTMLTextAreaElement).value).toBe('12 Test Street, Testville')
     expect((screen.getByLabelText('Date of birth (optional)') as HTMLInputElement).value).toBe('1990-05-17')
     expect((screen.getByLabelText('Male') as HTMLInputElement).checked).toBe(true)
-    expect(screen.queryByText(/Reading the card/)).toBeNull()
+    expect(screen.queryByText(/Reading the document/)).toBeNull()
     expect(polls).toBe(3)
 
     await user.click(screen.getByRole('button', { name: 'Save customer' }))
@@ -164,9 +165,9 @@ describe('fill from document', () => {
     await waitFor(() => expect((screen.getByLabelText('Address (optional)') as HTMLTextAreaElement).value).toBe('12 Test Street, Testville'))
     expect((screen.getByLabelText('Name') as HTMLInputElement).value).toBe('Ravi K')
     expect(screen.getByText('Ravi Kumar Singh')).toBeTruthy()
-    await user.click(screen.getByRole('button', { name: /Use this name from the card/ }))
+    await user.click(screen.getByRole('button', { name: /Use this name from the document/ }))
     expect((screen.getByLabelText('Name') as HTMLInputElement).value).toBe('Ravi Kumar Singh')
-    expect(screen.queryByRole('button', { name: /Use this name from the card/ })).toBeNull()
+    expect(screen.queryByRole('button', { name: /Use this name from the document/ })).toBeNull()
   })
 
   it('marks values read with confidence under 0.80 as "Please check" and not the confident ones', async () => {
@@ -183,7 +184,7 @@ describe('fill from document', () => {
     expect(checks).toHaveLength(2)
     expect(checks.join(' ')).toMatch(/name/)
     expect(checks.join(' ')).toMatch(/date of birth/)
-    expect(screen.getByText(/address filled in from the card/)).toBeTruthy()
+    expect(screen.getByText(/address filled in from the document/)).toBeTruthy()
   })
 
   it('ignores a date of birth in the future or a gender it does not know', async () => {
@@ -201,7 +202,7 @@ describe('fill from document', () => {
     renderApp('/customers')
     await openNewCustomer()
     await upload()
-    expect(await screen.findByText(/The card could not be read/)).toBeTruthy()
+    expect(await screen.findByText(/The document could not be read/)).toBeTruthy()
     await user.type(screen.getByLabelText('Name'), 'Typed Name')
     expect((screen.getByLabelText('Name') as HTMLInputElement).value).toBe('Typed Name')
   })
@@ -270,9 +271,9 @@ describe('fill from document', () => {
     await upload()
     await waitFor(() => expect((screen.getByLabelText('Name') as HTMLInputElement).value).toBe('Ravi Kumar Singh'))
     await user.click(screen.getByRole('button', { name: 'Save customer' }))
-    expect(await screen.findByRole('heading', { name: /card can no longer be attached/ })).toBeTruthy()
+    expect(await screen.findByRole('heading', { name: /document can no longer be attached/ })).toBeTruthy()
     expect(n).toBe(1) // nothing was resent on its own
-    await user.click(screen.getByRole('button', { name: 'Save without the card' }))
+    await user.click(screen.getByRole('button', { name: 'Save without the document' }))
     await waitFor(() => expect(n).toBe(2))
     const last = JSON.parse(String(posts(fn, '/api/v1/customers')[1]))
     expect(last.document_read_id).toBeNull()
@@ -294,7 +295,7 @@ describe('fill from document', () => {
     await user.click(screen.getByRole('button', { name: 'Save customer' }))
     await screen.findByRole('heading', { name: /already saved with a customer/ })
     expect(document.body.textContent).not.toMatch(/Nothing has been saved yet/)
-    expect(screen.queryByRole('button', { name: 'Save without the card' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Save without the document' })).toBeNull()
     await user.click(screen.getByRole('button', { name: 'Find the customer' }))
     expect(await screen.findByText(/customer ID 7/)).toBeTruthy()
     const search = fn.mock.calls.map(([u]) => new URL(String(u), 'http://localhost')).find((u) => u.pathname === '/api/v1/customers' && u.searchParams.has('search'))
@@ -314,10 +315,10 @@ describe('fill from document', () => {
     await screen.findByRole('heading', { name: /already saved with a customer/ })
     await user.click(screen.getByRole('button', { name: 'Go back and edit' }))
     await screen.findByRole('button', { name: 'Save customer' })
-    expect(screen.queryByText(/filled in from the card/)).toBeNull()
+    expect(screen.queryByText(/filled in from the document/)).toBeNull()
   })
 
-  it('"Save without the card" always sends allow_duplicate false, even after "create anyway"', async () => {
+  it('"Save without the document" always sends allow_duplicate false, even after "create anyway"', async () => {
     const bodies: Record<string, unknown>[] = []
     stubFetch(
       routes({
@@ -336,7 +337,7 @@ describe('fill from document', () => {
     await waitFor(() => expect((screen.getByLabelText('Name') as HTMLInputElement).value).toBe('Ravi Kumar Singh'))
     await user.click(screen.getByRole('button', { name: 'Save customer' }))
     await user.click(await screen.findByRole('button', { name: /create anyway/ }))
-    await user.click(await screen.findByRole('button', { name: 'Save without the card' }))
+    await user.click(await screen.findByRole('button', { name: 'Save without the document' }))
     await waitFor(() => expect(bodies).toHaveLength(3))
     expect(bodies[1]).toMatchObject({ allow_duplicate: true, document_read_id: 5 })
     expect(bodies[2]).toMatchObject({ allow_duplicate: false, document_read_id: null })
@@ -355,7 +356,7 @@ describe('fill from document', () => {
     await waitFor(() => expect((screen.getByLabelText('Name') as HTMLInputElement).value).toBe('Ravi Kumar Singh'))
     await upload(new File(['y'], 'other.png', { type: 'image/png' }))
     expect(await screen.findByText('The file is too large.')).toBeTruthy()
-    expect(screen.queryByRole('button', { name: 'Do not keep the card' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Do not keep the document' })).toBeNull()
     await user.click(screen.getByRole('button', { name: 'Save customer' }))
     await waitFor(() => expect(posts(fn, '/api/v1/customers')).toHaveLength(1))
     expect(JSON.parse(String(posts(fn, '/api/v1/customers')[0])).document_read_id).toBeNull()
@@ -368,13 +369,13 @@ describe('fill from document', () => {
     await openNewCustomer()
     await user.type(screen.getByLabelText('Name'), 'Typed')
     await upload()
-    await screen.findByText(/Reading the card/)
+    await screen.findByText(/Reading the document/)
     const save = screen.getByRole('button', { name: 'Save customer' }) as HTMLButtonElement
     expect(save.disabled).toBe(true)
-    expect(screen.getByText('Wait for the card to finish reading.')).toBeTruthy()
+    expect(screen.getByText('Wait for the document to finish reading.')).toBeTruthy()
     done = true
     await waitFor(() => expect((screen.getByRole('button', { name: 'Save customer' }) as HTMLButtonElement).disabled).toBe(false))
-    expect(screen.queryByText('Wait for the card to finish reading.')).toBeNull()
+    expect(screen.queryByText('Wait for the document to finish reading.')).toBeNull()
     expect(posts(fn, '/api/v1/customers')).toHaveLength(0)
   })
 
@@ -389,6 +390,70 @@ describe('fill from document', () => {
     expect(await screen.findByText(/not attached to Ravi Kumar/)).toBeTruthy()
     await user.click(screen.getByRole('button', { name: 'Use this customer anyway' }))
     expect(await screen.findByRole('heading', { name: 'Ravi Kumar' })).toBeTruthy()
+  })
+
+  it('reads any document: says "Read as: Driving licence", fills mobile and email, and marks unsure values', async () => {
+    // The shape the server gives for a recognised licence with contact details (document_type is what it was read as).
+    const licence = readOf({
+      document_type: 'driving_licence',
+      fields: {
+        name: field('Asha Testcase', 0.79),
+        address: field('12 2nd Cross, Test Layout Testpur 560001', 0.79),
+        date_of_birth: field('1991-08-14'),
+        gender: null,
+        mobile: field('9876543210'),
+        email: field('asha.test@example.com', 0.7),
+      },
+    })
+    const fn = stubFetch(routes({ 'GET /api/v1/document-reads/5': licence }))
+    renderApp('/customers')
+    await openNewCustomer()
+    expect(screen.getByText('Fill from a document (Aadhaar or PAN recommended)')).toBeTruthy()
+    await upload(new File(['x'], 'licence.pdf', { type: 'application/pdf' }))
+    expect(await screen.findByText(/Read as: Driving licence/)).toBeTruthy()
+    const sent = posts(fn, '/api/v1/document-reads')[0] as FormData
+    expect(sent.has('document_type')).toBe(false)
+    expect((sent.get('file') as File).name).toBe('licence.pdf')
+    expect((screen.getByLabelText('Mobile number') as HTMLInputElement).value).toBe('9876543210')
+    expect((screen.getByLabelText('Email (optional)') as HTMLInputElement).value).toBe('asha.test@example.com')
+    expect((screen.getByLabelText('Name') as HTMLInputElement).value).toBe('Asha Testcase')
+    expect((screen.getByLabelText('Date of birth (optional)') as HTMLInputElement).value).toBe('1991-08-14')
+    const checks = screen.getAllByText(/Please check:/).map((e) => e.textContent).join(' ')
+    expect(checks).toMatch(/name/)
+    expect(checks).toMatch(/address/)
+    expect(checks).toMatch(/email/)
+    expect(checks).not.toMatch(/mobile number/)
+    expect(screen.getByText(/3 values need checking/)).toBeTruthy()
+    // Notes stay empty, and saving sends the read id.
+    expect((screen.getByLabelText('Notes (optional)') as HTMLTextAreaElement).value).toBe('')
+    await user.click(screen.getByRole('button', { name: 'Save customer' }))
+    await waitFor(() => expect(posts(fn, '/api/v1/customers')).toHaveLength(1))
+    expect(JSON.parse(String(posts(fn, '/api/v1/customers')[0]))).toMatchObject({
+      name: 'Asha Testcase',
+      phone: '9876543210',
+      email: 'asha.test@example.com',
+      document_read_id: 5,
+    })
+  })
+
+  it('names an unrecognised document "Other document" and does not overwrite a typed mobile number', async () => {
+    stubFetch(
+      routes({
+        'GET /api/v1/document-reads/5': readOf({
+          document_type: 'other',
+          fields: { name: null, address: null, date_of_birth: null, gender: null, mobile: field('9876543210'), email: field('ravi.test@example.com') },
+        }),
+      }),
+    )
+    renderApp('/customers')
+    await openNewCustomer()
+    await user.type(screen.getByLabelText('Mobile number'), '9123456780')
+    await upload()
+    expect(await screen.findByText(/Read as: Other document/)).toBeTruthy()
+    await waitFor(() => expect((screen.getByLabelText('Email (optional)') as HTMLInputElement).value).toBe('ravi.test@example.com'))
+    expect((screen.getByLabelText('Mobile number') as HTMLInputElement).value).toBe('9123456780')
+    await user.click(screen.getByRole('button', { name: /Use this mobile number from the document/ }))
+    expect((screen.getByLabelText('Mobile number') as HTMLInputElement).value).toBe('9876543210')
   })
 
   it('tries a failed poll again a couple of times before giving up', async () => {
@@ -418,12 +483,12 @@ describe('fill from document', () => {
     expect(note.getAttribute('role')).toBeNull()
   })
 
-  it('"Do not keep the card" sends no document_read_id', async () => {
+  it('"Do not keep the document" sends no document_read_id', async () => {
     const fn = stubFetch(routes())
     renderApp('/customers')
     await openNewCustomer()
     await upload()
-    await user.click(await screen.findByRole('button', { name: 'Do not keep the card' }))
+    await user.click(await screen.findByRole('button', { name: 'Do not keep the document' }))
     await user.click(screen.getByRole('button', { name: 'Save customer' }))
     await waitFor(() => expect(posts(fn, '/api/v1/customers')).toHaveLength(1))
     expect(JSON.parse(String(posts(fn, '/api/v1/customers')[0])).document_read_id).toBeNull()
@@ -437,7 +502,7 @@ describe('fill from document', () => {
     })
     renderApp('/jobs/new')
     await user.click(await screen.findByRole('button', { name: 'Create new customer' }))
-    expect(screen.getByRole('button', { name: 'Upload Aadhaar / PAN to fill' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Upload a document to fill' })).toBeTruthy()
     expect(screen.getByLabelText('Date of birth (optional)')).toBeTruthy()
     await upload()
     await waitFor(() => expect((screen.getByLabelText('Name') as HTMLInputElement).value).toBe('Ravi Kumar Singh'))

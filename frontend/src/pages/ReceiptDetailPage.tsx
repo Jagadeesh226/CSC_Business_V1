@@ -4,6 +4,7 @@ import { ApiError, api } from '../lib/api'
 import { feeTypeLabel, formatDateTime, formatMoney, paymentMethodLabel } from '../lib/format'
 import { ReceiptPrint } from '../components/ReceiptPrint'
 import { ErrorNotice, Loading } from '../components/Status'
+import { TableWrap } from '../components/TableWrap'
 
 export function ReceiptDetailPage() {
   const { id } = useParams()
@@ -104,7 +105,7 @@ export function ReceiptDetailPage() {
         {s.fees.length === 0 ? (
           <p className="hint">No fees were listed.</p>
         ) : (
-          <div className="table-wrap">
+          <TableWrap layout="scroll">
             <table>
               <caption className="visually-hidden">Fees on this receipt</caption>
               <thead>
@@ -136,7 +137,7 @@ export function ReceiptDetailPage() {
                 </tr>
               </tfoot>
             </table>
-          </div>
+          </TableWrap>
         )}
         <dl className="facts">
           <div>

@@ -203,9 +203,10 @@ function vehicleSetup(intake: object, extra: Record<string, unknown> = {}) {
 }
 const png = () => new File(['x'], 'status.png', { type: 'image/png' })
 async function uploadShot(file: File = png()) {
-  const button = await screen.findByRole('button', { name: 'Upload status screenshot' })
+  await user.selectOptions(await screen.findByLabelText('Document kind'), 'vehicle_status_screenshot')
+  const button = await screen.findByRole('button', { name: 'Upload vehicle document' })
   await waitFor(() => expect((button as HTMLButtonElement).disabled).toBe(false))
-  await user.upload(screen.getByLabelText(/Status screenshot file/), file)
+  await user.upload(screen.getByLabelText(/Vehicle document file/), file)
 }
 const reviewForm = () => screen.findByRole('form', { name: 'Values read from the screenshot' })
 const resolveError = (status: number, detail: string) => ({
@@ -420,8 +421,91 @@ describe('vehicle status screenshot', () => {
   it('tells an admin to set up the document type when there is none, and disables the button', async () => {
     vehicleSetup(reading, { 'GET /api/v1/document-types': [], 'GET /api/v1/auth/me': adminUser })
     renderApp('/vehicles/5')
-    expect(await screen.findByText(/Status screenshots are not set up yet\. Add a document type/)).toBeTruthy()
-    expect((screen.getByRole('button', { name: 'Upload status screenshot' }) as HTMLButtonElement).disabled).toBe(true)
+    await user.selectOptions(await screen.findByLabelText('Document kind'), 'vehicle_status_screenshot')
+    expect(await screen.findByText(/Vehicle status screenshot documents are not set up yet\. Set the vehicle role on a document type in Service catalogue/)).toBeTruthy()
+    expect((screen.getByRole('button', { name: 'Upload vehicle document' }) as HTMLButtonElement).disabled).toBe(true)
+  })
+})
+
+const insuranceType = { ...screenshotType, id: 31, code: 'INSURANCE_POLICY', name: 'Insurance policy', vehicle_role: 'insurance' }
+const rcType = { ...screenshotType, id: 32, code: 'RC', name: 'Registration certificate', vehicle_role: 'registration_certificate' }
+
+describe('vehicle page warning after adding from a document', () => {
+  it('shows the warning handed over by the add-vehicle form', async () => {
+    stubFetch({
+      'GET /api/v1/auth/me': employeeUser,
+      'GET /api/v1/vehicles/5': makeVehicle(),
+      'GET /api/v1/reminders': page([]),
+      'GET /api/v1/document-types': [],
+      'GET /api/v1/review-queue': page([]),
+      'GET /api/v1/vehicles': page([makeVehicle()]),
+    })
+    const warning = "The document says KA01AB1235; you typed KA01AB1234. Its dates were saved as typed by staff; check the document's reading."
+    const { router } = renderApp('/vehicles')
+    await screen.findByText('KA01AB1234')
+    await router.navigate('/vehicles/5', { state: { warning } })
+    expect(await screen.findByText(warning)).toBeTruthy()
+    // Shown once: the history entry no longer carries it, so a reload or Back does not bring it back.
+    await waitFor(() => expect(router.state.location.state).toBeNull())
+    expect(screen.getByText(warning)).toBeTruthy()
+  })
+})
+
+describe('upload a vehicle document', () => {
+  const insuranceReading = { ...reading, kind: 'insurance', check_fields: [], pending_changes: [{ key: 'insurance_valid_until', current: null, proposed: '2027-12-19' }] }
+  const uploadedPolicy = { ...uploaded, document_type: { id: 31, code: 'INSURANCE_POLICY', name: 'Insurance policy', sensitivity: 'normal' }, filename: 'policy.pdf', content_type: 'application/pdf' }
+  const documentsPosts = (fn: ReturnType<typeof stubFetch>) =>
+    fn.mock.calls.filter(([u, i]) => String(u).endsWith('/customers/7/documents') && (i as RequestInit).method === 'POST')
+
+  it('offers the document kinds with RC first and chosen', async () => {
+    vehicleSetup(reading, { 'GET /api/v1/document-types': [rcType, screenshotType, insuranceType] })
+    renderApp('/vehicles/5')
+    const kind = (await screen.findByLabelText('Document kind')) as HTMLSelectElement
+    expect(kind.value).toBe('registration_certificate')
+    expect(within(kind).getAllByRole('option').map((o) => o.textContent)).toEqual(['RC', 'Vehicle status screenshot', 'Insurance', 'PUC', 'Permit', 'Fitness', 'Tax receipt'])
+  })
+
+  it('uploads an insurance PDF with the insurance document type and shows the review panel for it', async () => {
+    const { fn, resolved } = vehicleSetup(insuranceReading, {
+      'GET /api/v1/document-types': [rcType, screenshotType, insuranceType],
+      'POST /api/v1/customers/7/documents': jsonResponse(201, uploadedPolicy),
+      'GET /api/v1/documents/90': uploadedPolicy,
+    })
+    renderApp('/vehicles/5')
+    await user.selectOptions(await screen.findByLabelText('Document kind'), 'insurance')
+    const button = screen.getByRole('button', { name: 'Upload vehicle document' })
+    await waitFor(() => expect((button as HTMLButtonElement).disabled).toBe(false))
+    await user.upload(screen.getByLabelText(/Vehicle document file/), new File(['x'], 'policy.pdf', { type: 'application/pdf' }))
+    const form = await screen.findByRole('form', { name: 'Values read from the document' })
+    const sent = (documentsPosts(fn)[0][1] as RequestInit).body as FormData
+    expect(sent.get('document_type_id')).toBe('31')
+    expect((sent.get('file') as File).name).toBe('policy.pdf')
+    expect(screen.getByRole('heading', { name: 'Read from the document (Insurance policy)' })).toBeTruthy()
+    expect(within(form).getByText('Read from document')).toBeTruthy()
+    await user.click(within(form).getByRole('button', { name: 'Save selected' }))
+    await waitFor(() => expect(resolved).toHaveLength(1))
+    expect(resolved[0]).toMatchObject({ accept_fields: ['insurance_valid_until'] })
+  })
+
+  it('says the insurance document type is missing, and tells an admin how to add it', async () => {
+    vehicleSetup(reading, { 'GET /api/v1/document-types': [rcType], 'GET /api/v1/auth/me': adminUser })
+    renderApp('/vehicles/5')
+    await user.selectOptions(await screen.findByLabelText('Document kind'), 'insurance')
+    expect(await screen.findByText(/Insurance documents are not set up yet\. Set the vehicle role on a document type in Service catalogue/)).toBeTruthy()
+    expect((screen.getByRole('button', { name: 'Upload vehicle document' }) as HTMLButtonElement).disabled).toBe(true)
+  })
+
+  it('uploads an RC (the default) with the RC type, and does not accept a GIF', async () => {
+    const { fn } = vehicleSetup(reading, { 'GET /api/v1/document-types': [rcType, screenshotType] })
+    renderApp('/vehicles/5')
+    const button = await screen.findByRole('button', { name: 'Upload vehicle document' })
+    await waitFor(() => expect((button as HTMLButtonElement).disabled).toBe(false))
+    await user.upload(screen.getByLabelText(/Vehicle document file/), new File(['x'], 'a.gif', { type: 'image/gif' }))
+    expect((await screen.findByRole('alert')).textContent).toContain('is not allowed')
+    expect(documentsPosts(fn)).toHaveLength(0)
+    await user.upload(screen.getByLabelText(/Vehicle document file/), new File(['x'], 'rc.pdf', { type: 'application/pdf' }))
+    await waitFor(() => expect(documentsPosts(fn)).toHaveLength(1))
+    expect(((documentsPosts(fn)[0][1] as RequestInit).body as FormData).get('document_type_id')).toBe('32')
   })
 })
 

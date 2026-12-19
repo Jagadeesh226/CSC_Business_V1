@@ -7,6 +7,7 @@ import { EXPIRY_TYPES, daysText, errorText, expiryLabel, sourceLabel } from '../
 import { Dialog } from './Dialog'
 import { Field } from './Field'
 import { Empty, ErrorNotice, Loading } from './Status'
+import { TableWrap } from './TableWrap'
 
 const EARLIEST = '2000-01-01'
 const LATEST = '2099-12-31'
@@ -41,7 +42,7 @@ export function VehicleExpiriesPanel({ vehicle }: { vehicle: Vehicle }) {
           {notice}
         </div>
       )}
-      <div className="table-wrap">
+      <TableWrap>
         <table>
           <caption className="visually-hidden">Validity dates of {vehicle.registration_number}</caption>
           <thead>
@@ -92,7 +93,7 @@ export function VehicleExpiriesPanel({ vehicle }: { vehicle: Vehicle }) {
             })}
           </tbody>
         </table>
-      </div>
+      </TableWrap>
       {history && <History vehicleId={vehicle.id} type={history} />}
       {editing && (
         <SetDateDialog
@@ -119,7 +120,7 @@ function History({ vehicleId, type }: { vehicleId: number; type: ExpiryType }) {
       {history.isError && <ErrorNotice error={history.error} onRetry={() => void history.refetch()} />}
       {history.data && history.data.items.length === 0 && <Empty>No dates have been recorded yet.</Empty>}
       {history.data && history.data.items.length > 0 && (
-        <div className="table-wrap">
+        <TableWrap>
           <table>
             <caption className="visually-hidden">{expiryLabel(type)} history, newest first</caption>
             <thead>
@@ -144,7 +145,7 @@ function History({ vehicleId, type }: { vehicleId: number; type: ExpiryType }) {
               ))}
             </tbody>
           </table>
-        </div>
+        </TableWrap>
       )}
     </div>
   )

@@ -16,6 +16,7 @@ import { ACCEPT, validateUpload } from '../lib/files'
 import type { ChecklistItem, ChecklistResponse, DocumentRead } from '../lib/types'
 import { ErrorNotice, Loading } from './Status'
 import { VerifiedTick } from './Toast'
+import { TakePhotoButton } from './TakePhotoButton'
 import { StatusBadge } from './StatusBadge'
 import { checklistStateTone, documentStatusTone } from '../lib/statusTone'
 
@@ -302,6 +303,7 @@ function ChecklistRow({
                 e.currentTarget.value = ''
               }}
             />
+            <TakePhotoButton onFile={onUpload} label={`Take photo of ${item.document_type_name}`} />
             <span id={`${id}-help`} className="hint">
               JPEG, PNG or PDF, up to 10 MB.
               {canChangeFile && ' Other jobs that use the current photo keep it.'}

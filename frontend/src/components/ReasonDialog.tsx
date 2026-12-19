@@ -2,6 +2,7 @@ import { useId, useState, type FormEvent, type ReactNode } from 'react'
 import { ApiError } from '../lib/api'
 import { ACCEPT, validateUpload } from '../lib/files'
 import { Dialog } from './Dialog'
+import { TakePhotoButton } from './TakePhotoButton'
 
 /**
  * Asks for a reason (and optionally a replacement file) before a destructive
@@ -35,6 +36,12 @@ export function ReasonDialog({
   const id = useId()
   const [reason, setReason] = useState('')
   const [file, setFile] = useState<File | undefined>()
+  // A photo from the camera button (the file input itself then shows nothing chosen).
+  const [photo, setPhotoState] = useState<File | undefined>()
+  const setPhoto = (f: File) => {
+    setFile(f)
+    setPhotoState(f)
+  }
   const [problem, setProblem] = useState('')
   const [reasonError, setReasonError] = useState('')
 
@@ -73,6 +80,8 @@ export function ReasonDialog({
               aria-describedby={problem ? `${id}-file-error` : `${id}-file-help`}
               onChange={(e) => setFile(e.currentTarget.files?.[0])}
             />
+            <TakePhotoButton onFile={(f) => f && setPhoto(f)} label="Take a new photo" />
+            {photo && file === photo && <span className="hint" role="status">Photo taken: {photo.name}</span>}
             {problem ? (
               <span id={`${id}-file-error`} className="field-error" role="alert">
                 {problem}

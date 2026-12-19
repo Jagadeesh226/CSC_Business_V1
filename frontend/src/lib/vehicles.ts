@@ -73,3 +73,62 @@ export function useNow(ms = 1000): number {
 export function toMillis(value: string): number {
   return Date.parse(/(Z|[+-]\d{2}:?\d{2})$/.test(value) ? value : `${value}Z`)
 }
+
+/** The vehicle documents that can be uploaded on a vehicle's page, in the order offered (RC first). */
+export type UploadKind = 'registration_certificate' | 'vehicle_status_screenshot' | 'insurance' | 'puc' | 'permit' | 'fitness' | 'tax_receipt'
+export const UPLOAD_KINDS: { kind: UploadKind; label: string }[] = [
+  { kind: 'registration_certificate', label: 'RC' },
+  { kind: 'vehicle_status_screenshot', label: 'Vehicle status screenshot' },
+  { kind: 'insurance', label: 'Insurance' },
+  { kind: 'puc', label: 'PUC' },
+  { kind: 'permit', label: 'Permit' },
+  { kind: 'fitness', label: 'Fitness' },
+  { kind: 'tax_receipt', label: 'Tax receipt' },
+]
+
+/** The vehicle role of a document type, as the catalogue names it. */
+export const VEHICLE_ROLE_LABEL: Record<UploadKind, string> = {
+  registration_certificate: 'Registration certificate',
+  vehicle_status_screenshot: 'Vehicle status screenshot',
+  insurance: 'Insurance policy',
+  puc: 'PUC certificate',
+  permit: 'Permit',
+  fitness: 'Fitness certificate',
+  tax_receipt: 'Tax receipt',
+}
+export const vehicleRoleLabel = (role: string | null | undefined): string => (role ? (VEHICLE_ROLE_LABEL[role as UploadKind] ?? role) : '-')
+
+/** The OCR fields a document type with this vehicle role must have: the number, and the date the document gives. */
+export const ROLE_OCR_FIELDS: Record<UploadKind, [string, string][]> = {
+  registration_certificate: [['registration_number', 'Registration number']],
+  vehicle_status_screenshot: [['registration_number', 'Registration number']],
+  insurance: [['registration_number', 'Registration number'], ['insurance_valid_until', 'Insurance valid until']],
+  puc: [['registration_number', 'Registration number'], ['pucc_valid_until', 'PUCC valid until']],
+  permit: [['registration_number', 'Registration number'], ['permit_valid_until', 'Permit valid until'], ['national_permit_valid_until', 'National permit valid until']],
+  fitness: [['registration_number', 'Registration number'], ['fitness_valid_until', 'Fitness valid until']],
+  tax_receipt: [['registration_number', 'Registration number'], ['tax_valid_until', 'Tax valid until']],
+}
+
+/** The document type to upload a kind with: the one with that vehicle role (the server reads by role only). */
+export function typeForKind<T extends { id: number; vehicle_role?: string | null }>(types: T[] | undefined, kind: UploadKind): T | undefined {
+  return types?.find((t) => t.vehicle_role === kind)
+}
+
+/** Said after saving a vehicle when the document's registration number was not the one staff typed. */
+export function documentNumberWarning(v: { registration_number: string; document_registration_number?: string | null }): string | null {
+  const read = v.document_registration_number
+  if (!read) return null
+  return `The document says ${read}; you typed ${v.registration_number}. Its dates were saved as typed by staff; check the document's reading.`
+}
+
+/** Every kind of vehicle reading, as people name it (the readings queue and the vehicle page). */
+export const READING_KIND_LABEL: Record<string, string> = {
+  registration_certificate: 'Registration certificate',
+  vehicle_status_screenshot: 'Status screenshot',
+  insurance: 'Insurance policy',
+  puc: 'PUC certificate',
+  permit: 'Permit',
+  fitness: 'Fitness certificate',
+  tax_receipt: 'Tax receipt',
+}
+export const readingKindLabel = (kind: string | null | undefined): string => (kind ? (READING_KIND_LABEL[kind] ?? kind) : '')

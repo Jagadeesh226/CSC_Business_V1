@@ -485,7 +485,7 @@ describe('vehicle on a new job', () => {
 describe('adding a vehicle from the new job form', () => {
   const added = { ...makeVehicle({ id: 77, registration_number: 'KA09ZZ9999', owner_name: null }) }
 
-  function setup() {
+  function setup(response: Record<string, unknown> = added) {
     const { routes, state } = wizardRoutes()
     const list: Record<string, unknown>[] = []
     const posted: Record<string, unknown>[] = []
@@ -497,7 +497,7 @@ describe('adding a vehicle from the new job form', () => {
       'POST /api/v1/vehicles': (_u: URL, init: RequestInit) => {
         posted.push(JSON.parse(String(init.body)))
         list.push({ id: 77, registration_number: 'KA09ZZ9999', owner_name: null })
-        return jsonResponse(201, added)
+        return jsonResponse(201, response)
       },
     })
     return { state, posted }
@@ -536,6 +536,22 @@ describe('adding a vehicle from the new job form', () => {
     expect(state.posted).toBeUndefined() // the job itself was not created by saving the vehicle
     await user.click(screen.getByRole('button', { name: 'Create job' }))
     await waitFor(() => expect(state.posted).toMatchObject({ service_id: 4, vehicle_id: 77 }))
+  })
+
+  it('shows the document-number warning for the new vehicle, and drops it when the customer changes', async () => {
+    setup({ ...added, document_registration_number: 'KA09ZZ9998' })
+    renderApp('/jobs/new')
+    await user.selectOptions(await screen.findByLabelText('Service'), 'Vehicle transfer')
+    await user.type(screen.getByLabelText('Customer name or phone number'), '98765 43210')
+    await user.click(await screen.findByRole('button', { name: /Use existing customer/ }))
+    await user.click(await screen.findByRole('button', { name: 'Add vehicle' }))
+    const dialog = await screen.findByRole('dialog', { name: /Add vehicle for Ravi Kumar/ })
+    await user.type(within(dialog).getByLabelText('Registration number'), 'KA09ZZ9999')
+    await user.selectOptions(within(dialog).getByLabelText('Category'), 'two_wheeler')
+    await user.click(within(dialog).getByRole('button', { name: 'Add vehicle' }))
+    expect(await screen.findByText(/The document says KA09ZZ9998; you typed KA09ZZ9999/)).toBeTruthy()
+    await user.click(screen.getByRole('button', { name: 'Change customer' }))
+    expect(screen.queryByText(/The document says/)).toBeNull()
   })
 })
 

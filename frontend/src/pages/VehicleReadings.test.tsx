@@ -44,6 +44,22 @@ describe('vehicle readings list', () => {
     expect(screen.getByRole('tab', { name: 'Vehicle readings' }).getAttribute('aria-selected')).toBe('true')
   })
 
+  it('labels every reading kind in the list, including insurance, PUC, permit, fitness and tax receipt', async () => {
+    const kinds: [string, string][] = [
+      ['insurance', 'Insurance policy'],
+      ['puc', 'PUC certificate'],
+      ['permit', 'Permit'],
+      ['fitness', 'Fitness certificate'],
+      ['tax_receipt', 'Tax receipt'],
+    ]
+    stubFetch({
+      'GET /api/v1/auth/me': employeeUser,
+      'GET /api/v1/review-queue': page(kinds.map(([kind], i) => ({ ...readingRow, document_id: 100 + i, reading_kind: kind }))),
+    })
+    renderApp('/documents?view=readings')
+    for (const [, label] of kinds) expect(await screen.findByText(new RegExp(`${label}: Needs checking`))).toBeTruthy()
+  })
+
   it('switches between the lists and keeps the choice in the address', async () => {
     const fn = stubFetch({
       'GET /api/v1/auth/me': employeeUser,
@@ -144,6 +160,8 @@ describe('adding the missing vehicle from a mismatch', () => {
     await user.click(await screen.findByRole('button', { name: 'Add vehicle' }))
     const dialog = await screen.findByRole('dialog', { name: /Add vehicle for/ })
     expect((within(dialog).getByLabelText('Registration number') as HTMLInputElement).value).toBe('KA01AB1234')
+    // The document is already here: no second upload box that could file it twice.
+    expect(within(dialog).queryByText(/Fill from a vehicle document/)).toBeNull()
     await user.selectOptions(within(dialog).getByLabelText('Category'), 'two_wheeler')
     await user.click(within(dialog).getByRole('button', { name: 'Add vehicle' }))
     await waitFor(() => expect(fn.mock.calls.some(([u, i]) => String(u).endsWith('/vehicles') && (i as RequestInit).method === 'POST')).toBe(true))
@@ -206,6 +224,24 @@ describe('earlier readings on the vehicle page', () => {
     expect(q.searchParams.get('vehicle_readings')).toBe('true')
     expect(q.searchParams.get('customer_id')).toBe('7')
     expect(screen.queryByText('KA02ZZ0001')).toBeNull()
+  })
+
+  it('shows an earlier insurance reading with its label and the document wording', async () => {
+    stubFetch({
+      'GET /api/v1/auth/me': employeeUser,
+      'GET /api/v1/vehicles/5': makeVehicle(),
+      'GET /api/v1/reminders': page([]),
+      'GET /api/v1/document-types': [],
+      'GET /api/v1/review-queue': page([{ ...readingRow, document_id: 91, reading_kind: 'insurance' }]),
+      'GET /api/v1/documents/91': { ...uploaded, id: 91 },
+      'GET /api/v1/documents/91/ocr': { ...ocrDone, document_id: 91 },
+      'GET /api/v1/documents/91/vehicle-intake': { ...matched, document_id: 91, kind: 'insurance' },
+    })
+    renderApp('/vehicles/5')
+    expect(await screen.findByText('Earlier readings waiting for you')).toBeTruthy()
+    const form = await screen.findByRole('form', { name: 'Values read from the document' })
+    expect(within(form).getByRole('checkbox', { name: 'Save Insurance' })).toBeTruthy()
+    expect(screen.getAllByText('Insurance policy').length).toBeGreaterThan(0)
   })
 
   it('shows nothing extra when there are no open readings', async () => {

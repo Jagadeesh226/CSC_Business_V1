@@ -4,14 +4,15 @@ import { api } from '../lib/api'
 import { VerifiedTick } from '../components/Toast'
 import { documentStatusLabel, reviewKindLabel, reviewPath } from '../lib/documents'
 import { formatDate, formatRelative } from '../lib/format'
+import { readingKindLabel } from '../lib/vehicles'
 import { ClickableRow } from '../components/ClickableRow'
 import { Pagination } from '../components/Pagination'
 import { Empty, ErrorNotice, Loading } from '../components/Status'
 import { StatusBadge } from '../components/StatusBadge'
 import { Tabs } from '../components/Tabs'
+import { TableWrap } from '../components/TableWrap'
 
 const PAGE_SIZE = 20
-const READING_KIND: Record<string, string> = { registration_certificate: 'Registration certificate', vehicle_status_screenshot: 'Status screenshot' }
 const READING_STATUS: Record<string, string> = {
   needs_check: 'Needs checking',
   conflict: "Belongs to another customer's vehicle",
@@ -88,7 +89,7 @@ export function DocumentsPage() {
       {queue.data && queue.data.items.length === 0 && <Empty>{readings ? 'No vehicle readings to check' : 'Nothing to review'}</Empty>}
       {queue.data && queue.data.items.length > 0 && (
         <>
-          <div className="table-wrap">
+          <TableWrap>
             <table>
               <caption className="visually-hidden">{readings ? 'Vehicle readings waiting for a person' : 'Documents waiting for review'}</caption>
               <thead>
@@ -128,7 +129,7 @@ export function DocumentsPage() {
                       <StatusBadge tone={d.review_kind === 'ocr_failed' ? 'danger' : 'warning'}>{reviewKindLabel(d.review_kind)}</StatusBadge>
                       {d.review_kind === 'vehicle_reading' && (
                         <div className="hint">
-                          {READING_KIND[d.reading_kind ?? ''] ?? ''}
+                          {readingKindLabel(d.reading_kind)}
                           {d.reading_status ? `: ${READING_STATUS[d.reading_status] ?? d.reading_status}` : ''}
                         </div>
                       )}
@@ -150,7 +151,7 @@ export function DocumentsPage() {
                 ))}
               </tbody>
             </table>
-          </div>
+          </TableWrap>
           <Pagination
             page={queue.data.page}
             totalPages={queue.data.total_pages}

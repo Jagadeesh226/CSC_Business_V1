@@ -1,3 +1,4 @@
+import { documentNumberWarning } from '../lib/vehicles'
 import { useCallback, useRef, useState, type FormEvent } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -55,6 +56,7 @@ function Wizard({ onAnother }: { onAnother: () => void }) {
   const [touched, setTouched] = useState(false)
   const [confirmAnother, setConfirmAnother] = useState(false)
   const [addingVehicle, setAddingVehicle] = useState(false)
+  const [vehicleWarning, setVehicleWarning] = useState('')
   const once = useOnce()
   const createdHeading = useRef<HTMLHeadingElement>(null)
 
@@ -81,10 +83,12 @@ function Wizard({ onAnother }: { onAnother: () => void }) {
   const chooseService = (next: Service | null) => {
     setPickedService(next)
     setVehicleId('')
+    setVehicleWarning('')
   }
   const chooseCustomer = (next: PickedCustomer | null) => {
     setPicked(next)
     setVehicleId('')
+    setVehicleWarning('')
   }
 
   const title = titleText ?? service?.name ?? ''
@@ -217,7 +221,10 @@ function Wizard({ onAnother }: { onAnother: () => void }) {
                 {customer && vehicles.data && vehicles.data.items.length > 0 && (
                   <Field label="Vehicle">
                     {(p) => (
-                      <select {...p} value={vehicleId} onChange={(e) => setVehicleId(e.target.value)}>
+                      <select {...p} value={vehicleId} onChange={(e) => {
+                          setVehicleId(e.target.value)
+                          setVehicleWarning('')
+                        }}>
                         <option value="">Choose a vehicle</option>
                         {vehicles.data.items.map((v) => (
                           <option key={v.id} value={v.id}>
@@ -228,6 +235,11 @@ function Wizard({ onAnother }: { onAnother: () => void }) {
                       </select>
                     )}
                   </Field>
+                )}
+                {vehicleWarning && (
+                  <div role="alert" className="notice notice-warning">
+                    {vehicleWarning}
+                  </div>
                 )}
                 {customer && vehicles.data && vehicles.data.items.length > 0 && (
                   <p>
@@ -261,6 +273,7 @@ function Wizard({ onAnother }: { onAnother: () => void }) {
             // The other fields stay as they are; only the vehicle list is refreshed and the new one chosen.
             void qc.invalidateQueries({ queryKey: ['vehicles'] })
             setVehicleId(String(v.id))
+            setVehicleWarning(documentNumberWarning(v) ?? '')
             setAddingVehicle(false)
           }}
         />

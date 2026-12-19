@@ -5,10 +5,11 @@ import { jobStatusTone } from '../lib/statusTone'
 import { ClickableRow } from './ClickableRow'
 import { StatusBadge } from './StatusBadge'
 import type { Job } from '../lib/types'
+import { TableWrap } from './TableWrap'
 
 export function JobsTable({ jobs, showCustomer = true }: { jobs: Job[]; showCustomer?: boolean }) {
   return (
-    <div className="table-wrap">
+    <TableWrap>
       <table>
         <caption className="visually-hidden">Jobs</caption>
         <thead>
@@ -58,6 +59,6 @@ export function JobsTable({ jobs, showCustomer = true }: { jobs: Job[]; showCust
           ))}
         </tbody>
       </table>
-    </div>
+    </TableWrap>
   )
 }
