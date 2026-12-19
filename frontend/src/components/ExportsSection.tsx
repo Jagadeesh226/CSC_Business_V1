@@ -7,6 +7,8 @@ import { errorText, toMillis, useNow } from '../lib/vehicles'
 import { Field } from './Field'
 import { Pagination } from './Pagination'
 import { Empty, ErrorNotice, Loading } from './Status'
+import { TableWrap } from './TableWrap'
+import { MoreFilters } from './MoreFilters'
 
 /** How often exports that are still being made are checked. */
 export const EXPORT_POLL_MS = 5_000
@@ -93,7 +95,7 @@ export function ExportsSection() {
       {list.isError && <ErrorNotice error={list.error} onRetry={() => void list.refetch()} />}
       {list.data && items.length === 0 && <Empty>You have not asked for any exports yet.</Empty>}
       {items.length > 0 && (
-        <div className="table-wrap">
+        <TableWrap>
           <table>
             <caption className="visually-hidden">Your exports, newest first</caption>
             <thead>
@@ -114,7 +116,7 @@ export function ExportsSection() {
               ))}
             </tbody>
           </table>
-        </div>
+        </TableWrap>
       )}
       {list.data && <Pagination page={list.data.page} totalPages={list.data.total_pages} total={list.data.total} onPage={setPage} label="Export pages" />}
     </section>
@@ -133,6 +135,21 @@ function RequestForm({ onRequested }: { onRequested: (e: ExportRead) => void }) 
   const [unassigned, setUnassigned] = useState(false)
   const [followUpDue, setFollowUpDue] = useState(false)
   const [touched, setTouched] = useState(false)
+  // Phones fold the options away behind a button that counts the ones in use.
+  const optionCount = (
+    kind === 'vehicles' ? [days.trim(), inactive, whatsapp] : [status, readiness, due, payment, unassigned, followUpDue]
+  ).filter(Boolean).length
+  const clearOptions = () => {
+    setDays('')
+    setInactive(false)
+    setWhatsapp(false)
+    setStatus('')
+    setReadiness('')
+    setDue('')
+    setPayment('')
+    setUnassigned(false)
+    setFollowUpDue(false)
+  }
 
   const daysNumber = days.trim() === '' ? null : Number(days)
   const daysError =
@@ -148,7 +165,12 @@ function RequestForm({ onRequested }: { onRequested: (e: ExportRead) => void }) 
     setTouched(true)
     if (request.isPending) return
     if (kind === 'vehicles') {
-      if (daysError) return
+      if (daysError) {
+        // Show the field (phones fold it away) and put the cursor in it.
+        const form = ev.currentTarget as HTMLFormElement
+        window.setTimeout(() => form.querySelector<HTMLInputElement>('input[type="number"]')?.focus(), 0)
+        return
+      }
       request.mutate({ kind: 'vehicles', due_within_days: daysNumber, include_inactive: inactive, include_whatsapp: whatsapp })
     } else {
       request.mutate({
@@ -188,6 +210,13 @@ function RequestForm({ onRequested }: { onRequested: (e: ExportRead) => void }) 
           </select>
         )}
       </Field>
+      <MoreFilters
+        label="Options"
+        activeCount={optionCount}
+        onClear={optionCount > 0 ? clearOptions : undefined}
+        error={kind === 'vehicles' && touched ? daysError : undefined}
+        clearOnWideScreens={false}
+      >
       {kind === 'vehicles' ? (
         <>
           <Field label="Valid dates within (days)" hint="Leave empty for all vehicles." error={touched ? daysError : undefined}>
@@ -225,6 +254,7 @@ function RequestForm({ onRequested }: { onRequested: (e: ExportRead) => void }) 
           </div>
         </>
       )}
+      </MoreFilters>
       <div className="field">
         <button type="submit" className="btn btn-primary" disabled={request.isPending}>
           {request.isPending ? 'Asking...' : 'Request export'}

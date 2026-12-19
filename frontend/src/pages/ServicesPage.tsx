@@ -1,3 +1,4 @@
+import { vehicleRoleLabel } from '../lib/vehicles'
 import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -13,6 +14,9 @@ import { StatusBadge } from '../components/StatusBadge'
 import { Tabs } from '../components/Tabs'
 import { activeTone } from '../lib/statusTone'
 import { ClickableRow } from '../components/ClickableRow'
+import { TableWrap } from '../components/TableWrap'
+import { MoreFilters } from '../components/MoreFilters'
+import { countActive } from '../lib/filters'
 
 type TabKey = 'services' | 'categories' | 'document-types'
 const TABS: { key: TabKey; label: string }[] = [
@@ -108,6 +112,11 @@ export function ServicesPage() {
   )
   const stateFilter = (
     <form className="filters card section" aria-label="Filter" onSubmit={(e) => e.preventDefault()}>
+      <MoreFilters
+        activeCount={countActive([tab === 'services' && categoryParam, active])}
+        onClear={categoryParam || active ? () => update({ category: '', active: '' }) : undefined}
+        clearOnWideScreens={false}
+      >
       {tab === 'services' && (
         <Field label="Category">
           {(p) => (
@@ -134,6 +143,7 @@ export function ServicesPage() {
           </select>
         )}
       </Field>
+      </MoreFilters>
     </form>
   )
 
@@ -187,7 +197,7 @@ export function ServicesPage() {
               <Empty>{services.data.length === 0 ? 'No services yet. Use "Add service" to add the first one.' : 'No services match these filters.'}</Empty>
             )}
             {visibleServices.length > 0 && (
-              <div className="table-wrap">
+              <TableWrap>
                 <table>
                   <caption className="visually-hidden">Services</caption>
                   <thead>
@@ -227,7 +237,7 @@ export function ServicesPage() {
                     ))}
                   </tbody>
                 </table>
-              </div>
+              </TableWrap>
             )}
           </>
         )}
@@ -239,7 +249,7 @@ export function ServicesPage() {
               <Empty>{categories.data.length === 0 ? 'No categories yet. Use "Add category" to add the first one.' : 'No categories match these filters.'}</Empty>
             )}
             {visibleCategories.length > 0 && (
-              <div className="table-wrap">
+              <TableWrap>
                 <table>
                   <caption className="visually-hidden">Service categories</caption>
                   <thead>
@@ -275,7 +285,7 @@ export function ServicesPage() {
                     ))}
                   </tbody>
                 </table>
-              </div>
+              </TableWrap>
             )}
           </>
         )}
@@ -287,7 +297,7 @@ export function ServicesPage() {
               <Empty>{docTypes.data.length === 0 ? 'No document types yet. Use "Add document type" to add the first one.' : 'No document types match these filters.'}</Empty>
             )}
             {visibleTypes.length > 0 && (
-              <div className="table-wrap">
+              <TableWrap>
                 <table>
                   <caption className="visually-hidden">Document types</caption>
                   <thead>
@@ -309,7 +319,7 @@ export function ServicesPage() {
                         <td>{t.code}</td>
                         <td>{t.sensitivity === 'sensitive' ? 'Sensitive' : 'Normal'}</td>
                         <td>{t.needs_verification ? 'Yes' : 'No'}</td>
-                        <td>{t.vehicle_role === 'registration_certificate' ? 'Registration certificate' : t.vehicle_role === 'vehicle_status_screenshot' ? 'Vehicle status screenshot' : '-'}</td>
+                        <td>{vehicleRoleLabel(t.vehicle_role)}</td>
                         <td>{t.ocr_fields.length}</td>
                         <td>
                           <StatusBadge tone={activeTone(t.is_active)}>{t.is_active ? 'Active' : 'Inactive'}</StatusBadge>
@@ -327,7 +337,7 @@ export function ServicesPage() {
                     ))}
                   </tbody>
                 </table>
-              </div>
+              </TableWrap>
             )}
           </>
         )}

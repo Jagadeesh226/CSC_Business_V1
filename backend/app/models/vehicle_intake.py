@@ -49,7 +49,8 @@ class VehicleIntake(Base):
             name="ck_vehicle_intakes_status",
         ),
         CheckConstraint(
-            "kind IN ('registration_certificate', 'vehicle_status_screenshot')",
+            "kind IN ('registration_certificate', 'vehicle_status_screenshot', "
+            "'insurance', 'puc', 'permit', 'fitness', 'tax_receipt')",
             name="ck_vehicle_intakes_kind",
         ),
     )

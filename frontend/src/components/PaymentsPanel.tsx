@@ -13,6 +13,7 @@ import { Field } from './Field'
 import { ReasonDialog } from './ReasonDialog'
 import { ReceiptPrint } from './ReceiptPrint'
 import { Empty, ErrorNotice, Loading } from './Status'
+import { TableWrap } from './TableWrap'
 
 const AMOUNT = /^\d{1,9}(\.\d{1,2})?$/
 const paise = (v: string) => Math.round(Number(v) * 100)
@@ -177,7 +178,7 @@ export function PaymentsPanel({ job, isAdmin, canRecord }: { job: Job; isAdmin: 
       {payments.isError && <ErrorNotice error={payments.error} onRetry={() => void payments.refetch()} />}
       {payments.data && payments.data.items.length === 0 && <Empty>No payments recorded yet.</Empty>}
       {payments.data && payments.data.items.length > 0 && (
-        <div className="table-wrap">
+        <TableWrap>
           <table>
             <caption className="visually-hidden">Payments</caption>
             <thead>
@@ -235,7 +236,7 @@ export function PaymentsPanel({ job, isAdmin, canRecord }: { job: Job; isAdmin: 
               ))}
             </tbody>
           </table>
-        </div>
+        </TableWrap>
       )}
 
       {cancelled && <p className="hint">This job is cancelled, so payments cannot be recorded.</p>}

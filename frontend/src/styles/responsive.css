@@ -1,0 +1,441 @@
+/*
+ * Phones, tablets and computers.
+ *   Phone:   up to 767px  (bottom navigation, cards instead of tables, full-screen dialogs)
+ *   Tablet:  768px-1279px (top tabs; record tables as cards two a row up to 1023px)
+ *   Computer: 1280px and up
+ * The phone breakpoint matches PHONE_QUERY in lib/useMediaQuery.ts.
+ */
+
+/* ---------- Everywhere ---------- */
+
+/* iPhones in landscape: keep content clear of the notch (index.html sets viewport-fit=cover). */
+.header {
+  padding-top: max(var(--space-2), env(safe-area-inset-top));
+  padding-left: max(var(--space-4), env(safe-area-inset-left));
+  padding-right: max(var(--space-4), env(safe-area-inset-right));
+}
+.content {
+  padding-left: max(var(--space-4), env(safe-area-inset-left));
+  padding-right: max(var(--space-4), env(safe-area-inset-right));
+}
+
+/* The centre name is a link home: a full-height tap target. */
+.header .centre-name { line-height: var(--target-size); }
+
+/* Tables: a fade on the edge that has more columns, when a table is wider than its card. */
+.table-frame { position: relative; min-width: 0; }
+.table-frame[data-more-right]::after,
+.table-frame[data-more-left]::before {
+  content: "";
+  position: absolute;
+  top: 1px;
+  bottom: 1px;
+  width: 3rem;
+  pointer-events: none;
+  z-index: 1;
+}
+.table-frame[data-more-right]::after {
+  right: 1px;
+  border-radius: 0 var(--radius-lg) var(--radius-lg) 0;
+  background: linear-gradient(to left, rgba(23, 32, 51, 0.22), rgba(23, 32, 51, 0));
+}
+.table-frame[data-more-left]::before {
+  left: 1px;
+  border-radius: var(--radius-lg) 0 0 var(--radius-lg);
+  background: linear-gradient(to right, rgba(23, 32, 51, 0.22), rgba(23, 32, 51, 0));
+}
+.table-wrap { -webkit-overflow-scrolling: touch; }
+.table-wrap:focus-visible { box-shadow: var(--focus-ring); }
+
+/* Radio buttons inside a field: the whole box is the target, the dot stays round. */
+.field .radio-big input[type='radio'] { width: 1.25rem; height: 1.25rem; min-height: 0; padding: 0; flex: none; }
+
+/* Small icon buttons are still 44px wide. */
+.btn-icon { min-width: var(--target-size); }
+
+/* "Take photo": only where there is a camera to point at a paper (touch screens). */
+.take-photo { display: none; }
+@media (any-pointer: coarse) {
+  .take-photo { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+}
+
+/* Touch screens: no hover lift that sticks after a tap. */
+@media (hover: none) {
+  .tile:has(a):hover, .dept-card:hover, .notification-list li.row-link:hover { transform: none; }
+  .btn:hover { box-shadow: none; }
+}
+
+/* Phones: list filters folded behind a "Filters" button (components/MoreFilters.tsx). */
+.filter-more { display: contents; }
+.filter-more[hidden] { display: none; }
+.filter-toggle .btn { width: 100%; justify-content: space-between; }
+.filter-count {
+  display: inline-grid; place-items: center; min-width: 1.5rem; height: 1.5rem; padding: 0 0.375rem;
+  border-radius: 999px; font-size: var(--font-size-sm); font-weight: 700;
+  color: var(--color-primary-text); background: var(--color-primary);
+}
+.filter-actions { display: flex; gap: var(--space-2); }
+.filter-actions .btn { flex: 1 1 0; }
+
+/* ---------- Tablets ---------- */
+
+@media screen and (min-width: 768px) and (max-width: 1023.98px) {
+  .tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  /* Portrait tablets: icon above a smaller label, so all the tabs fit across. */
+  .nav-tabs { gap: 0; }
+  .nav-tabs a {
+    flex-direction: column;
+    justify-content: center;
+    gap: 2px;
+    min-height: 3.25rem;
+    padding: 0 var(--space-2);
+    font-size: 0.75rem;
+    line-height: 1.2;
+  }
+}
+@media screen and (min-width: 1024px) and (max-width: 1279.98px) {
+  .tiles { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+/* Tables: a record number in the first column stays on one line. */
+@media screen and (min-width: 1024px) {
+  .table-wrap tbody td:first-child > a:only-child { white-space: nowrap; }
+}
+/* Tablets: slightly tighter tabs so more of them fit before the row scrolls. */
+@media screen and (min-width: 768px) and (max-width: 1279.98px) {
+  .nav a, .nav-more-toggle { padding: 0 var(--space-2); }
+}
+
+/* ---------- Phones ---------- */
+
+@media screen and (max-width: 767.98px) {
+  /* Compact top bar: title, search, alerts, account. The words stay in the buttons' names. */
+  .header {
+    flex-wrap: nowrap;
+    gap: var(--space-2);
+    padding-top: max(var(--space-1), env(safe-area-inset-top));
+    padding-bottom: var(--space-1);
+    padding-left: max(var(--space-3), env(safe-area-inset-left));
+    padding-right: max(var(--space-3), env(safe-area-inset-right));
+  }
+  .header .centre-name { font-size: var(--font-size-md); }
+  .header .btn { padding: 0 var(--space-2); }
+  .header-btn-text,
+  .user-label {
+    position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap;
+  }
+  .bell-count {
+    display: inline-grid; place-items: center; min-width: 1.25rem; height: 1.25rem; padding: 0 0.25rem;
+    margin-left: -0.375rem; border-radius: 999px; font-size: 0.75rem; line-height: 1;
+    color: var(--color-text); background: var(--color-accent);
+  }
+  .menu-list { right: 0; }
+
+  /* Room under the page for the bottom bar. */
+  .content {
+    padding-top: var(--space-4);
+    padding-bottom: calc(var(--bottom-bar-h) + env(safe-area-inset-bottom) + var(--space-5));
+  }
+  .content h1 { font-size: 1.375rem; }
+  .greeting { font-size: 1.375rem; }
+  .home-hero { padding: var(--space-3) var(--space-4); }
+
+  /* Bottom navigation, in thumb reach. */
+  .bottom-nav {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 30;
+    padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+    background: var(--color-surface);
+    border-top: 1px solid var(--color-border);
+    box-shadow: 0 -2px 10px rgba(23, 32, 51, 0.1);
+  }
+  .bottom-nav ul {
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+  .bottom-nav-link {
+    --tab: var(--area); --tab-ink: var(--area-ink); --tab-bg: var(--area-bg);
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    width: 100%;
+    min-height: var(--bottom-bar-h);
+    padding: var(--space-1) 0;
+    font: inherit;
+    font-size: 0.65rem;
+    letter-spacing: -0.01em;
+    font-weight: 600;
+    line-height: 1.2;
+    color: var(--color-text-muted);
+    background: transparent;
+    border: 0;
+    text-decoration: none;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .bottom-nav-link span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .bottom-nav-link .icon { width: 1.375rem; height: 1.375rem; color: var(--tab, var(--color-text-muted)); }
+  .bottom-nav-link[aria-current='page'],
+  .bottom-nav-link[data-current] { color: var(--tab-ink, var(--color-primary)); font-weight: 700; }
+  /* The current tab: a bar along the top edge in its area colour. */
+  .bottom-nav-link[aria-current='page']::before,
+  .bottom-nav-link[data-current]::before {
+    content: ""; position: absolute; top: 0; left: 22%; right: 22%; height: 3px;
+    border-radius: 0 0 3px 3px; background: var(--tab, var(--color-primary));
+  }
+  .bottom-nav-link:focus-visible { box-shadow: inset 0 0 0 3px var(--color-primary); }
+  button.bottom-nav-link .icon { color: var(--color-text-muted); }
+  button.bottom-nav-link[data-current] { --tab: var(--color-primary); --tab-ink: var(--color-primary); }
+
+  /* New Job: a big round button in the middle of the bar. */
+  .bottom-nav-link.bottom-nav-new-link { color: var(--color-primary); }
+  .bottom-nav-new-link .icon {
+    box-sizing: content-box;
+    width: 1.5rem; height: 1.5rem;
+    padding: 0.625rem;
+    margin-top: -1.5rem;
+    border-radius: 50%;
+    color: var(--color-primary-text);
+    background: var(--gradient-primary);
+    border: 3px solid var(--color-surface);
+    box-shadow: 0 4px 12px rgba(31, 79, 180, 0.4);
+  }
+  .bottom-nav-new-link[aria-current='page']::before { content: none; }
+  .bottom-nav-new-link:focus-visible { box-shadow: none; }
+  .bottom-nav-new-link:focus-visible .icon { box-shadow: var(--focus-ring); }
+
+  /* Dialogs fill the screen; the More menu is a sheet from the bottom. */
+  .dialog-backdrop { padding: 0; }
+  .dialog-backdrop .dialog {
+    width: 100%;
+    max-width: none;
+    height: 100%;
+    max-height: none;
+    border-radius: 0;
+    border: 0;
+    padding: var(--space-4);
+    padding-top: max(var(--space-4), env(safe-area-inset-top));
+    padding-bottom: calc(var(--space-4) + env(safe-area-inset-bottom));
+    padding-left: max(var(--space-4), env(safe-area-inset-left));
+    padding-right: max(var(--space-4), env(safe-area-inset-right));
+    overscroll-behavior: contain;
+  }
+  .dialog-backdrop .dialog.dialog-sheet {
+    align-self: end;
+    height: auto;
+    max-height: 85%;
+    border-radius: var(--radius-xl) var(--radius-xl) 0 0;
+    animation: sheet-up var(--dur-slow) var(--ease);
+  }
+  .dialog-sheet h2 { margin-bottom: var(--space-2); }
+  .sheet-links {
+    list-style: none;
+    margin: 0 0 var(--space-3);
+    padding: 0;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-2);
+  }
+  .sheet-links a {
+    --tab: var(--area); --tab-ink: var(--area-ink); --tab-bg: var(--area-bg);
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    min-height: 3.25rem;
+    padding: var(--space-2) var(--space-3);
+    color: var(--color-text);
+    font-weight: 600;
+    text-decoration: none;
+    background: var(--color-surface-muted);
+    border-radius: var(--radius-md);
+  }
+  .sheet-links a .icon { color: var(--tab, var(--color-text-muted)); }
+  .sheet-links a[aria-current='page'] { background: var(--tab-bg, var(--color-info-bg)); color: var(--tab-ink, var(--color-primary)); box-shadow: inset 3px 0 0 var(--tab, var(--color-primary)); }
+  .sheet-close { width: 100%; }
+
+  /* Search: the whole screen. */
+  .palette-backdrop { padding: 0; }
+  .palette { max-width: none; height: 100%; max-height: none; border-radius: 0; padding-top: env(safe-area-inset-top); }
+
+  .toast-region { width: calc(100% - 2 * var(--space-4)); display: flex; justify-content: center; }
+  .toast { font-size: var(--font-size-md); padding: var(--space-3) var(--space-4); }
+
+  /* Forms: one column, 16px text (so iPhones do not zoom in), full-width fields. */
+  .filters, .filters-customers { grid-template-columns: minmax(0, 1fr); }
+  .filters-customers select { min-width: 0; }
+  body input:not([type='checkbox']):not([type='radio']), body select, body textarea { font-size: max(1rem, 16px); }
+  .field input:not([type='checkbox']):not([type='radio']), .field select, .field textarea { max-width: none; }
+  .page-head { align-items: flex-start; }
+
+  /* A field scrolled into view (Tab, the iPhone "next" arrow) is not left under the bars. */
+  html { scroll-padding-bottom: calc(var(--bottom-bar-h) + env(safe-area-inset-bottom) + 5rem); }
+  /* While typing (keyboard up) the bottom bar is hidden (PhoneNav), so the Save bar drops to the bottom. */
+  html.typing { scroll-padding-bottom: 5rem; }
+  html.typing form > .actions:last-child:not(.update-actions) { bottom: 0; }
+
+  /* Long forms: Save and Cancel stay at the bottom of the screen, above the bottom bar. */
+  form > .actions:last-child:not(.update-actions) {
+    position: sticky;
+    bottom: calc(var(--bottom-bar-h) + env(safe-area-inset-bottom));
+    z-index: 4;
+    margin: var(--space-4) calc(-1 * var(--space-3)) 0;
+    padding: var(--space-3);
+    background: var(--color-surface);
+    border-top: 1px solid var(--color-border-soft);
+    box-shadow: 0 -6px 12px -8px rgba(23, 32, 51, 0.25);
+  }
+  /* In a full-screen dialog there is no bottom bar. */
+  .dialog form > .actions:last-child:not(.update-actions) { bottom: 0; }
+  form > .actions:last-child:not(.update-actions) .btn { flex: 1 1 0; }
+
+  /* Grid-shaped tables stay tables and scroll sideways inside their card. */
+  .table-wrap[data-layout='scroll'] > table { min-width: 36rem; }
+
+  /* Dashboard: two tiles a row. */
+  .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2); }
+  .tile { padding: var(--space-3); }
+  .tile .value { font-size: 1.75rem; }
+  .tile .tile-icon { width: 2.25rem; height: 2.25rem; }
+  .tile .label { overflow-wrap: anywhere; }
+
+  /* Departments and RTO tiles: two a row. */
+  .dept-grid, .dept-grid-compact, .rto-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .dept-card { min-height: 9rem; }
+  .rto-panel-body { padding: var(--space-3); }
+
+  /* Job page: facts two a row, the Update box buttons full width. */
+  .facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .update-actions .btn, .update-actions .btn-big { flex: 1 1 100%; }
+  .card { padding: var(--space-4); }
+  .card.section { padding: var(--space-4) var(--space-3); }
+
+  /* Page tabs (customer, vehicle) wrap onto a second row rather than squeeze. */
+  .tabs [role='tab'] { padding: 0 var(--space-3); }
+
+  .review-layout { gap: var(--space-4); }
+  .preview-frame { max-height: 60vh; }
+}
+
+/* ---------- Record tables as cards (phones and portrait tablets) ---------- */
+
+@media screen and (max-width: 1023.98px) {
+  /* Record tables become a stack of cards: one card per row, each value with its column name. */
+  .table-wrap[data-layout='cards'] {
+    overflow: visible;
+    background: transparent;
+    border: 0;
+    box-shadow: none;
+    border-radius: 0;
+  }
+  .table-wrap[data-layout='cards'] > table,
+  .table-wrap[data-layout='cards'] > table > tbody,
+  .table-wrap[data-layout='cards'] > table > tbody > tr,
+  .table-wrap[data-layout='cards'] > table > tbody > tr > td,
+  .table-wrap[data-layout='cards'] > table > tbody > tr > th {
+    display: block;
+    width: auto;
+  }
+  .table-wrap[data-layout='cards'] > table { background: transparent; }
+  .table-wrap[data-layout='cards'] > table > thead {
+    position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap;
+  }
+  .table-wrap[data-layout='cards'] > table > tbody > tr {
+    margin: 0 0 var(--space-3);
+    padding: var(--space-3) var(--space-4);
+    background: var(--color-surface);
+    border: 1px solid var(--color-border-soft);
+    border-radius: var(--radius-lg);
+    box-shadow: var(--shadow-card);
+  }
+  .table-wrap[data-layout='cards'] > table > tbody > tr.row-link:hover,
+  .table-wrap[data-layout='cards'] > table > tbody > tr.row-link:active { border-color: var(--area, var(--color-primary)); }
+  .table-wrap[data-layout='cards'] > table > tbody > tr > td,
+  .table-wrap[data-layout='cards'] > table > tbody > tr > th {
+    padding: var(--space-1) 0;
+    border: 0;
+    background: transparent;
+    text-align: left;
+    overflow-wrap: anywhere;
+  }
+  .table-wrap[data-layout='cards'] > table > tbody > tr:hover > td,
+  .table-wrap[data-layout='cards'] > table > tbody > tr:hover > th { background: transparent; }
+  /* Label left, value right. */
+  .table-wrap[data-layout='cards'] > table > tbody > tr > td[data-label] {
+    display: grid;
+    grid-template-columns: minmax(5.5rem, 36%) minmax(0, 1fr);
+    align-items: baseline;
+    justify-items: start;
+    column-gap: var(--space-3);
+  }
+  /* The label fills the first column, so everything in the cell lines up in the second. */
+  .table-wrap[data-layout='cards'] > table > tbody > tr > td[data-label]::before {
+    grid-column: 1;
+    grid-row: 1 / span 8;
+    content: attr(data-label);
+    /* Screen readers get the column from the table roles; do not read the label twice. */
+    content: attr(data-label) / "";
+    color: var(--color-text-muted);
+    font-size: var(--font-size-sm);
+    font-weight: 600;
+  }
+  /* The first value is the card's title (job number, name, registration). */
+  .table-wrap[data-layout='cards'] > table > tbody > tr > :first-child:is([data-label], th) { font-size: 1.0625rem; font-weight: 700; }
+  .table-wrap[data-layout='cards'] > table > tbody > tr > th[scope='row'] {
+    margin-bottom: var(--space-1);
+    padding-bottom: var(--space-2);
+    border-bottom: 1px solid var(--color-border-soft);
+  }
+  /* Nothing to show: no empty labelled line. */
+  .table-wrap[data-layout='cards'] > table > tbody > tr > td:empty { display: none; }
+  /* Buttons (actions, WhatsApp) sit in a row along the bottom of the card, without a label. */
+  .table-wrap[data-layout='cards'] > table > tbody > tr > td[data-label='Actions'],
+  .table-wrap[data-layout='cards'] > table > tbody > tr > td[data-label='WhatsApp'] {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
+    margin-top: var(--space-2);
+    padding-top: var(--space-2);
+    border-top: 1px solid var(--color-border-soft);
+  }
+  .table-wrap[data-layout='cards'] > table > tbody > tr > td[data-label='Actions']::before,
+  .table-wrap[data-layout='cards'] > table > tbody > tr > td[data-label='WhatsApp']::before { content: none; }
+  .table-wrap[data-layout='cards'] td.num { text-align: left; }
+  /* A full-width detail row (for example a customer's dues) under its card. */
+  .table-wrap[data-layout='cards'] > table > tbody > tr > td:not([data-label]) { padding: var(--space-2) 0; }
+
+}
+
+/* Portrait tablets: the cards two a row (one a row when nested inside another card). */
+@media screen and (min-width: 768px) and (max-width: 1023.98px) {
+  .table-wrap[data-layout='cards'] > table > tbody {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-3);
+    align-items: start;
+  }
+  .table-wrap[data-layout='cards'] > table > tbody > tr { margin: 0; }
+  /* A full-width detail row spans both columns. */
+  .table-wrap[data-layout='cards'] > table > tbody > tr:has(> td:not([data-label])) { grid-column: 1 / -1; }
+  .table-wrap[data-layout='cards'] .table-wrap[data-layout='cards'] > table > tbody { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* The smallest phones (360px): action buttons on their own line. */
+@media screen and (max-width: 480px) {
+  .page-head > .btn, .page-head > a.btn, .page-head .actions .btn { flex: 1 1 100%; }
+}
+
+@keyframes sheet-up { from { transform: translateY(100%); } to { transform: none; } }
+
+/* The bottom bar is for the screen only. */
+@media print {
+  .bottom-nav { display: none; }
+}

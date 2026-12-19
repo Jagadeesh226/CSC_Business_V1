@@ -205,10 +205,19 @@ export interface paths {
         put?: never;
         /**
          * Upload Document Read
-         * @description Read an Aadhaar or PAN before the customer exists, to fill the
-         *     new-customer form. Poll GET /document-reads/{id}; pass the id as
-         *     ``document_read_id`` when creating the customer. Unused reads are
-         *     deleted after 24 hours.
+         * @description Read a document before its customer or vehicle exists, to fill a
+         *     form. Poll GET /document-reads/{id}.
+         *
+         *     Customer form: any document (``auto``, the default, recognises Aadhaar,
+         *     PAN and driving licence and reads anything else with the generic
+         *     reader; ``aadhaar``/``pan`` read that card as before). Pass the id as
+         *     ``document_read_id`` when creating the customer.
+         *
+         *     Add-vehicle form: ``vehicle`` recognises an RC, insurance, PUC, permit,
+         *     fitness certificate, tax receipt or vehicle status screenshot (or name
+         *     the kind). Pass the id as ``document_read_id`` to POST /vehicles.
+         *
+         *     Unused reads are deleted after 24 hours.
          */
         post: operations["upload_document_read_api_v1_document_reads_post"];
         delete?: never;
@@ -1469,7 +1478,30 @@ export interface paths {
         /** List Vehicles */
         get: operations["list_vehicles_api_v1_vehicles_get"];
         put?: never;
-        /** Create Vehicle */
+        /**
+         * Create Vehicle
+         * @description ``document_read_id``: a read made with POST /document-reads in a
+         *     vehicle mode (``vehicle`` or a vehicle document's type); it becomes the
+         *     customer's document. A document recognised as a vehicle document whose
+         *     catalogue type has a vehicle role gets a finished vehicle reading for
+         *     this vehicle; one recognised as ``other`` is still accepted and filed
+         *     as "Other document", with no vehicle reading. 409 when the read was
+         *     already used for something else (the same request sent again returns
+         *     the vehicle it made); 422 when the read was made for the customer form
+         *     (``auto``, ``aadhaar``, ...), not in a vehicle mode.
+         *
+         *     ``expiries`` are recorded with the vehicle: source 'document' when the
+         *     date is the one read, else 'manual'.
+         *
+         *     When the registration number read from the document differs from
+         *     ``registration_number`` (staff may be correcting a misread), the
+         *     vehicle is still created as typed, but the document is not treated as
+         *     this vehicle's: every expiry is 'manual', its vehicle reading is left
+         *     to the normal matching by the number on the document (a mismatch or a
+         *     check), the difference is audited, and the response carries
+         *     ``document_registration_number`` (the number read) so the screen can
+         *     warn "The document says X; you typed Y".
+         */
         post: operations["create_vehicle_api_v1_vehicles_post"];
         delete?: never;
         options?: never;
@@ -1801,6 +1833,7 @@ export interface components {
         };
         /** Body_upload_document_read_api_v1_document_reads_post */
         Body_upload_document_read_api_v1_document_reads_post: {
+            /** @default auto */
             document_type: components["schemas"]["DocumentReadType"];
             /**
              * File
@@ -2342,6 +2375,7 @@ export interface components {
             /** Id */
             id: number;
             status: components["schemas"]["DocumentReadStatus"];
+            vehicle_fields?: components["schemas"]["VehicleReadFields"] | null;
         };
         /**
          * DocumentReadStatus
@@ -2350,9 +2384,21 @@ export interface components {
         DocumentReadStatus: "pending" | "done" | "failed";
         /**
          * DocumentReadType
+         * @description What to read (upload) and what was read (result).
+         *
+         *     Customer forms: ``auto`` (the default) recognises the document and
+         *     reads it; ``aadhaar`` and ``pan`` read that card exactly as before;
+         *     ``driving_licence`` and ``other`` fix the kind (``other``: any document,
+         *     read with the generic reader). Vehicle forms: ``vehicle`` recognises a
+         *     vehicle document; ``rc``, ``insurance``, ``puc``, ``permit``,
+         *     ``fitness``, ``tax_receipt`` and ``vehicle_status_screenshot`` fix it.
+         *
+         *     In a result, ``document_type`` is the kind recognised (``other`` when
+         *     none); while a recognising read is still pending (or failed) it is the
+         *     type asked for (``auto`` or ``vehicle``).
          * @enum {string}
          */
-        DocumentReadType: "aadhaar" | "pan";
+        DocumentReadType: "aadhaar" | "pan" | "auto" | "driving_licence" | "other" | "vehicle" | "rc" | "insurance" | "puc" | "permit" | "fitness" | "tax_receipt" | "vehicle_status_screenshot";
         /**
          * DocumentStatus
          * @enum {string}
@@ -2782,7 +2828,7 @@ export interface components {
          * @description What was read: the document type's vehicle role.
          * @enum {string}
          */
-        IntakeKind: "registration_certificate" | "vehicle_status_screenshot";
+        IntakeKind: "registration_certificate" | "vehicle_status_screenshot" | "insurance" | "puc" | "permit" | "fitness" | "tax_receipt";
         /** IntakePendingChange */
         IntakePendingChange: {
             /** Current */
@@ -3386,12 +3432,16 @@ export interface components {
          * ReadFields
          * @description null: not found (or not on this kind of document: PAN cards have no
          *     address or gender). date_of_birth is YYYY-MM-DD when a full date was
-         *     read; gender is male, female or other.
+         *     read (a year alone is returned as read); gender is male, female or
+         *     other. mobile is the 10-digit Indian mobile number, email lower case;
+         *     both are left out of the response when not found.
          */
         ReadFields: {
             address?: components["schemas"]["ReadField"] | null;
             date_of_birth?: components["schemas"]["ReadField"] | null;
+            email?: components["schemas"]["ReadField"] | null;
             gender?: components["schemas"]["ReadField"] | null;
+            mobile?: components["schemas"]["ReadField"] | null;
             name?: components["schemas"]["ReadField"] | null;
         };
         /**
@@ -4047,10 +4097,16 @@ export interface components {
             contact_phone?: string | null;
             /** Customer Id */
             customer_id: number;
+            /** Document Read Id */
+            document_read_id?: number | null;
             /** Emission Norm */
             emission_norm?: string | null;
             /** Engine Number */
             engine_number?: string | null;
+            /** Expiries */
+            expiries?: {
+                [key: string]: string;
+            } | null;
             /** Fuel Type */
             fuel_type?: string | null;
             /** Hypothecated */
@@ -4103,6 +4159,8 @@ export interface components {
              */
             created_at: string;
             customer: components["schemas"]["VehicleCustomerRef"];
+            /** Document Registration Number */
+            document_registration_number?: string | null;
             /** Emission Norm */
             emission_norm?: string | null;
             /** Engine Number */
@@ -4138,10 +4196,36 @@ export interface components {
             vehicle_status?: string | null;
         };
         /**
+         * VehicleReadFields
+         * @description What a vehicle document gave for the add-vehicle form; null: not
+         *     on it or not found. Dates YYYY-MM-DD; hypothecated "yes"/"no". The
+         *     owner name is never read from a vehicle status screenshot (it is
+         *     starred there) and no phone number is ever read.
+         */
+        VehicleReadFields: {
+            chassis_number?: components["schemas"]["ReadField"] | null;
+            emission_norm?: components["schemas"]["ReadField"] | null;
+            engine_number?: components["schemas"]["ReadField"] | null;
+            fitness_valid_until?: components["schemas"]["ReadField"] | null;
+            fuel_type?: components["schemas"]["ReadField"] | null;
+            hypothecated?: components["schemas"]["ReadField"] | null;
+            insurance_valid_until?: components["schemas"]["ReadField"] | null;
+            national_permit_valid_until?: components["schemas"]["ReadField"] | null;
+            owner_name?: components["schemas"]["ReadField"] | null;
+            permit_valid_until?: components["schemas"]["ReadField"] | null;
+            pucc_valid_until?: components["schemas"]["ReadField"] | null;
+            registering_authority?: components["schemas"]["ReadField"] | null;
+            registration_date?: components["schemas"]["ReadField"] | null;
+            registration_number?: components["schemas"]["ReadField"] | null;
+            tax_valid_until?: components["schemas"]["ReadField"] | null;
+            vehicle_class?: components["schemas"]["ReadField"] | null;
+            vehicle_status?: components["schemas"]["ReadField"] | null;
+        };
+        /**
          * VehicleRole
          * @enum {string}
          */
-        VehicleRole: "registration_certificate" | "vehicle_status_screenshot";
+        VehicleRole: "registration_certificate" | "vehicle_status_screenshot" | "insurance" | "puc" | "permit" | "fitness" | "tax_receipt";
         /**
          * VehicleUpdate
          * @description Partial update. Owner name, chassis, engine, contact phone and the
@@ -10478,7 +10562,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Customer not found */
+            /** @description Customer not found, or document_read_id not found (or not yours) */
             404: {
                 headers: {
                     [name: string]: unknown;

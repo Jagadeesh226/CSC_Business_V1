@@ -229,6 +229,49 @@ describe('services and categories', () => {
 })
 
 describe('document types', () => {
+  it('offers every vehicle role with its label', async () => {
+    setup({})
+    renderApp('/services?tab=document-types')
+    await user.click(await screen.findByRole('button', { name: 'Add document type' }))
+    const select = within(screen.getByRole('dialog')).getByLabelText('Vehicle role') as HTMLSelectElement
+    expect(within(select).getAllByRole('option').map((o) => [o.getAttribute('value'), o.textContent])).toEqual([
+      ['', 'None'],
+      ['registration_certificate', 'Registration certificate'],
+      ['vehicle_status_screenshot', 'Vehicle status screenshot'],
+      ['insurance', 'Insurance policy'],
+      ['puc', 'PUC certificate'],
+      ['permit', 'Permit'],
+      ['fitness', 'Fitness certificate'],
+      ['tax_receipt', 'Tax receipt'],
+    ])
+  })
+
+  it.each([
+    ['insurance', ['registration_number', 'insurance_valid_until']],
+    ['puc', ['registration_number', 'pucc_valid_until']],
+    ['permit', ['registration_number', 'permit_valid_until', 'national_permit_valid_until']],
+    ['fitness', ['registration_number', 'fitness_valid_until']],
+    ['tax_receipt', ['registration_number', 'tax_valid_until']],
+    ['vehicle_status_screenshot', ['registration_number']],
+  ])('choosing the %s role adds the fields it needs, and needs the number for every role', async (role, keys) => {
+    const fn = setup({ 'POST /api/v1/document-types': jsonResponse(201, docTypes[0]) })
+    renderApp('/services?tab=document-types')
+    await user.click(await screen.findByRole('button', { name: 'Add document type' }))
+    const dialog = screen.getByRole('dialog')
+    await user.selectOptions(within(dialog).getByLabelText('Vehicle role'), role)
+    keys.forEach((k, i) => expect((within(dialog).getByLabelText(`Field ${i + 1} key`) as HTMLInputElement).value).toBe(k))
+    expect(within(dialog).queryByLabelText(`Field ${keys.length + 1} key`)).toBeNull()
+    // Changing the role does not add a field twice, and an admin can still take the number away: then the rule is checked.
+    await user.selectOptions(within(dialog).getByLabelText('Vehicle role'), role)
+    expect(within(dialog).queryByLabelText(`Field ${keys.length + 1} key`)).toBeNull()
+    await user.type(within(dialog).getByLabelText('Name'), 'Doc')
+    await user.type(within(dialog).getByLabelText('Code'), 'DOC')
+    await user.click(within(dialog).getByRole('button', { name: 'Remove field 1' }))
+    await user.click(within(dialog).getByRole('button', { name: 'Add document type' }))
+    expect(await within(dialog).findByText(/needs a field with the key registration_number/)).toBeTruthy()
+    expect(calls(fn, 'POST', '/api/v1/document-types')).toHaveLength(0)
+  })
+
   it('checks OCR fields and the registration certificate rule before sending', async () => {
     const fn = setup({ 'POST /api/v1/document-types': jsonResponse(201, docTypes[0]) })
     renderApp('/services?tab=document-types')
@@ -237,6 +280,10 @@ describe('document types', () => {
     await user.type(within(dialog).getByLabelText('Name'), 'Licence')
     await user.type(within(dialog).getByLabelText('Code'), 'DL')
     await user.selectOptions(within(dialog).getByLabelText('Vehicle role'), 'registration_certificate')
+    // Choosing the role adds the registration_number field by itself.
+    expect((within(dialog).getByLabelText('Field 1 key') as HTMLInputElement).value).toBe('registration_number')
+    // Take it away again: the rule is still checked.
+    await user.click(within(dialog).getByRole('button', { name: 'Remove field 1' }))
     await user.click(within(dialog).getByRole('button', { name: 'Add field' }))
     await user.type(within(dialog).getByLabelText('Field 1 key'), 'Bad Key')
     await user.type(within(dialog).getByLabelText('Field 1 label'), 'Number')

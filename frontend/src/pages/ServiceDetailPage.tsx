@@ -12,6 +12,7 @@ import { Empty, ErrorNotice, Loading } from '../components/Status'
 import { StatusBadge } from '../components/StatusBadge'
 import { activeTone } from '../lib/statusTone'
 import { NotFoundPage } from './NotFoundPage'
+import { TableWrap } from '../components/TableWrap'
 
 type Acting = { kind: 'add' | 'edit-service' | 'deactivate-service' } | { kind: 'edit' | 'deactivate'; requirement: Requirement }
 
@@ -136,7 +137,7 @@ export function ServiceDetailPage() {
       {requirements.isError && <ErrorNotice error={requirements.error} onRetry={() => void requirements.refetch()} />}
       {requirements.data && items.length === 0 && <Empty>No documents are needed for this service yet.</Empty>}
       {items.length > 0 && (
-        <div className="table-wrap">
+        <TableWrap>
           <table>
             <caption className="visually-hidden">Documents needed for {s.name}</caption>
             <thead>
@@ -180,7 +181,7 @@ export function ServiceDetailPage() {
               ))}
             </tbody>
           </table>
-        </div>
+        </TableWrap>
       )}
 
       {acting?.kind === 'edit-service' && categories.data && (

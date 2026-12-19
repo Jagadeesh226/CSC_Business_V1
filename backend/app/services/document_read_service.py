@@ -15,6 +15,16 @@ Access: only the uploader, or an admin, sees or uses a read (404 for
 anyone else, audited when the read exists). Unused reads, and their
 files, are deleted after 24 hours by worker maintenance.
 
+Any document (client request, 14 Dec 2026): ``auto`` (the default)
+recognises the document from its text (``integration.document_kind``) and
+reads the customer form from it with that document's reader, or the
+generic one; ``vehicle`` does the same for a vehicle document and the
+add-vehicle form (``POST /vehicles`` with ``document_read_id``). Until
+recognised, the read's catalogue type is the 'Other document' type; once
+recognised, the catalogue's type for that kind when there is one. The
+legacy ``aadhaar`` and ``pan`` reads work exactly as before. A read is
+used by the form of its own kind only (customer or vehicle).
+
 Why a separate table (not a customer-less ``documents`` row): documents
 always belong to a customer, and every document rule (access, review
 queues, checklists, archive) relies on it. A read is a short-lived draft
@@ -27,6 +37,7 @@ import logging
 from datetime import timedelta
 
 from sqlalchemy import func, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.storage import get_storage, seal, unseal
@@ -39,6 +50,7 @@ from app.models import (
     DocumentVersion,
     OcrResult,
     User,
+    Vehicle,
 )
 from app.schemas.document import DocumentStatus
 from app.schemas.document_read import (
@@ -48,18 +60,31 @@ from app.schemas.document_read import (
     DocumentReadType,
     ReadField,
     ReadFields,
+    VehicleReadFields,
 )
 from app.services import audit_service, job_service, task_queue
 from app.services.errors import BusinessRuleError, ConflictError, NotFoundError
 from app.services.file_validation import CheckedFile
+from app.services.integration import document_kind, ocr_validators
 from app.services.integration import ocr as ocr_provider
-from app.services.integration import ocr_validators
-from app.services.integration.ocr_fields import canonical_type, normalize_gender
+from app.services.integration.ocr_fields import (
+    canonical_type,
+    is_masked,
+    normalize_gender,
+)
 
 TASK_TYPE = "document_read_ocr"
 KEEP_HOURS = 24
 NOT_FOUND = "Document read not found."
 ALREADY_USED = "This document read was already used for a customer."
+ALREADY_USED_VEHICLE = "This document read was already used for a vehicle."
+
+
+def already_used(read: DocumentRead) -> str:
+    """The 409 message, naming what the read was used for."""
+    return ALREADY_USED_VEHICLE if read.vehicle_id is not None else ALREADY_USED
+
+
 NO_OCR = "OCR is not set up; fill in the form by hand."
 # The values the new-customer form needs, per card, with a label for the
 # document's review screen when the document type does not list them.
@@ -76,7 +101,73 @@ FORM_FIELDS = {
     ),
 }
 CODES = {DocumentReadType.AADHAAR: "AADHAAR", DocumentReadType.PAN: "PAN"}
+LEGACY = (DocumentReadType.AADHAAR.value, DocumentReadType.PAN.value)
+WRONG_FORM = {
+    document_kind.PERSON: (
+        "This document read is of a vehicle document; use it when adding the vehicle."
+    ),
+    document_kind.VEHICLE: (
+        "This document read is not of a vehicle document; read it with "
+        "document_type 'vehicle' to add a vehicle."
+    ),
+}
+OTHER_CODE = "OTHER_DOCUMENT"
+# Read types -> the kind's canonical type code (None: to be recognised).
+KIND_CODES: dict[DocumentReadType, str] = {
+    DocumentReadType.AADHAAR: "AADHAAR",
+    DocumentReadType.PAN: "PAN",
+    DocumentReadType.DRIVING_LICENCE: "DRIVING_LICENCE",
+    DocumentReadType.OTHER: document_kind.OTHER,
+    DocumentReadType.RC: "RC",
+    DocumentReadType.INSURANCE: "INSURANCE_POLICY",
+    DocumentReadType.PUC: "PUC",
+    DocumentReadType.PERMIT: "PERMIT",
+    DocumentReadType.FITNESS: "FITNESS",
+    DocumentReadType.TAX_RECEIPT: "TAX",
+    DocumentReadType.VEHICLE_STATUS_SCREENSHOT: document_kind.SCREENSHOT,
+}
+CODE_KINDS = {code: kind for kind, code in KIND_CODES.items()}
+VEHICLE_TYPES = (
+    DocumentReadType.VEHICLE,
+    DocumentReadType.RC,
+    DocumentReadType.INSURANCE,
+    DocumentReadType.PUC,
+    DocumentReadType.PERMIT,
+    DocumentReadType.FITNESS,
+    DocumentReadType.TAX_RECEIPT,
+    DocumentReadType.VEHICLE_STATUS_SCREENSHOT,
+)
 log = logging.getLogger(__name__)
+
+
+def mode_of(read_type: str) -> str:
+    """'person' (the customer form) or 'vehicle' (the add-vehicle form)."""
+    return (
+        document_kind.VEHICLE
+        if DocumentReadType(read_type) in VEHICLE_TYPES
+        else document_kind.PERSON
+    )
+
+
+def provider_code(read: DocumentRead) -> str:
+    """The type code the OCR provider is given for this read."""
+    if read.document_type in LEGACY:
+        return CODES[DocumentReadType(read.document_type)]
+    return document_kind.form_code(
+        mode_of(read.document_type),
+        KIND_CODES.get(DocumentReadType(read.document_type)),
+    )
+
+
+def detected_kind(read: DocumentRead, code: str | None) -> DocumentReadType:
+    """The read type for a kind the provider recognised; a kind of the
+    other form, or none, is 'other'."""
+    if read.document_type in LEGACY:
+        return DocumentReadType(read.document_type)
+    kind = CODE_KINDS.get(code or "", DocumentReadType.OTHER)
+    if kind != DocumentReadType.OTHER and mode_of(kind) != mode_of(read.document_type):
+        return DocumentReadType.OTHER
+    return kind
 
 
 def idempotency_key(read_id: int) -> str:
@@ -119,6 +210,117 @@ def document_type_for(db: Session, kind: DocumentReadType) -> DocumentType:
     )
 
 
+def catalogue_type(db: Session, code: str | None) -> DocumentType | None:
+    """The active catalogue type for a recognised kind (canonical code). A
+    vehicle document: only the type with that vehicle role (owner decision,
+    14 Dec 2026: never by the code's name). A person's document: the first
+    type without a role whose code means this kind. None when there is none
+    (or for 'other')."""
+    if not code or code == document_kind.OTHER:
+        return None
+    types = list(
+        db.scalars(
+            select(DocumentType)
+            .where(DocumentType.is_active.is_(True))
+            .order_by(DocumentType.sort_order, DocumentType.id)
+        )
+    )
+    role = {
+        "RC": "registration_certificate",
+        document_kind.SCREENSHOT: "vehicle_status_screenshot",
+        "INSURANCE_POLICY": "insurance",
+        "PUC": "puc",
+        "PERMIT": "permit",
+        "FITNESS": "fitness",
+        "TAX": "tax_receipt",
+    }.get(code)
+    if role is not None:
+        for doc_type in types:
+            if doc_type.vehicle_role == role:
+                return doc_type
+        return None
+    for doc_type in types:
+        if doc_type.vehicle_role is None and canonical_type(doc_type.code) == code:
+            return doc_type
+    return None
+
+
+def other_type(db: Session) -> DocumentType:
+    """The 'Other document' type (OTHER_DOCUMENT) for documents that match
+    no type. Used even when the owner has made it inactive (it only hides
+    it from new checklists), and made again, exactly as the migration seeds
+    it, if it was deleted: reading any document never fails for want of
+    it (review N-4)."""
+    doc_type = db.scalar(select(DocumentType).where(DocumentType.code == OTHER_CODE))
+    if doc_type is None:
+        doc_type = DocumentType(
+            code=OTHER_CODE,
+            name="Other document",
+            description=(
+                "Any document that matches no other type (for example a "
+                "letter, a passbook or a bill read to fill the new-customer "
+                "form). Kept with the customer; not checked."
+            ),
+            sensitivity="normal",
+            ocr_fields=[],
+            needs_verification=False,
+            is_active=True,
+            sort_order=(
+                db.scalar(select(func.coalesce(func.max(DocumentType.sort_order), 0)))
+                + 1
+            ),
+        )
+        try:
+            with db.begin_nested():
+                db.add(doc_type)
+                db.flush()
+        except IntegrityError:
+            # Made at the same moment by another read: use that one.
+            return db.scalar(
+                select(DocumentType).where(DocumentType.code == OTHER_CODE)
+            )
+        audit_service.record(
+            db,
+            action="document_type_created",
+            entity_type="document_type",
+            entity_id=doc_type.id,
+            user_id=None,
+            details={"code": OTHER_CODE, "source": "document_read"},
+        )
+    return doc_type
+
+
+def _spec_rows(doc_type: DocumentType | None) -> list[dict]:
+    return [
+        {"key": f["key"], "label": f["label"], "sensitive": bool(f.get("sensitive"))}
+        for f in (doc_type.ocr_fields if doc_type else None) or []
+    ]
+
+
+def _form_specs(db: Session, mode: str, forced: str | None) -> list[dict]:
+    """A form read asks for the form's fields and for the fields of every
+    catalogue type it may turn out to be (so the document keeps the
+    reading of its own fields when it is attached)."""
+    specs = [
+        {"key": key, "label": label, "sensitive": False}
+        for key, label in document_kind.FORM_FIELDS[mode]
+    ]
+    kinds = (
+        [forced]
+        if forced
+        else document_kind.PERSON_KINDS
+        if mode == document_kind.PERSON
+        else document_kind.VEHICLE_KINDS
+    )
+    keys = {s["key"] for s in specs}
+    for code in kinds:
+        for spec in _spec_rows(catalogue_type(db, code)):
+            if spec["key"] not in keys:
+                keys.add(spec["key"])
+                specs.append(spec)
+    return specs
+
+
 def _specs(doc_type: DocumentType, kind: DocumentReadType) -> list[dict]:
     """The document type's OCR fields (so the document's own review works
     as for any upload), plus the form's fields it does not list."""
@@ -136,11 +338,20 @@ def _specs(doc_type: DocumentType, kind: DocumentReadType) -> list[dict]:
 def upload(
     db: Session, file: CheckedFile, kind: DocumentReadType, actor: User
 ) -> DocumentReadCreated:
-    doc_type = document_type_for(db, kind)
+    detected = None
+    if kind.value in LEGACY:
+        doc_type = document_type_for(db, kind)
+        specs = _specs(doc_type, kind)
+    else:
+        forced = KIND_CODES.get(kind)
+        doc_type = catalogue_type(db, forced) or other_type(db)
+        specs = _form_specs(db, mode_of(kind), forced)
+        detected = kind.value if forced else None
     configured = ocr_provider.configured()
     storage_key = get_storage().save(file.data)
     read = DocumentRead(
         document_type=kind.value,
+        detected_type=detected,
         document_type_id=doc_type.id,
         uploaded_by=actor.id,
         status=DocumentReadStatus.PENDING.value
@@ -152,7 +363,7 @@ def upload(
         size_bytes=file.size_bytes,
         sha256=file.sha256,
         page_count=file.page_count,
-        field_specs=_specs(doc_type, kind),
+        field_specs=specs,
         confidences={},
         failure_reason=None if configured else NO_OCR,
     )
@@ -217,27 +428,62 @@ def _form_value(key: str, value: str | None) -> str | None:
         return None
     if key == "gender":
         return normalize_gender(value)
-    if key == "date_of_birth":
+    if (
+        key == "date_of_birth"
+        or key == "registration_date"
+        or key.endswith("_valid_until")
+    ):
         # A full date in ISO form for the date input; a partial one (e.g.
         # only the year of birth) is returned as read.
         return ocr_validators.clean_date(value) or value
     return value
 
 
-def _fields(read: DocumentRead) -> ReadFields:
-    if read.status != DocumentReadStatus.DONE.value:
-        return ReadFields()
+def _person_keys(read: DocumentRead) -> set[str]:
+    """The customer form's keys this read may fill."""
+    if read.document_type in LEGACY:
+        return {key for key, _ in FORM_FIELDS[DocumentReadType(read.document_type)]}
+    keys = {key for key, _ in document_kind.PERSON_FIELDS}
+    if read.detected_type == DocumentReadType.PAN.value:
+        keys -= {"address", "gender"}  # not on a PAN card
+    return keys
+
+
+def _read_fields(read: DocumentRead, keys, model):
     values = extracted_values(read).get("fields", {})
-    wanted = {key for key, _ in FORM_FIELDS[DocumentReadType(read.document_type)]}
     out = {}
-    for key in ("name", "address", "date_of_birth", "gender"):
-        value = _form_value(key, values.get(key)) if key in wanted else None
+    for key in keys:
+        value = _form_value(key, values.get(key))
+        if is_masked(key, value):
+            value = None  # a masked value is never returned (review B-2)
         out[key] = (
             ReadField(value=value, confidence=read.confidences.get(key))
             if value
             else None
         )
-    return ReadFields(**out)
+    return model(**out)
+
+
+def _fields(read: DocumentRead) -> ReadFields:
+    if (
+        read.status != DocumentReadStatus.DONE.value
+        or mode_of(read.document_type) != document_kind.PERSON
+    ):
+        return ReadFields()
+    wanted = _person_keys(read)
+    keys = [k for k, _ in document_kind.PERSON_FIELDS if k in wanted]
+    return _read_fields(read, keys, ReadFields)
+
+
+def _vehicle_fields(read: DocumentRead) -> VehicleReadFields | None:
+    if mode_of(read.document_type) != document_kind.VEHICLE:
+        return None
+    if read.status != DocumentReadStatus.DONE.value:
+        return VehicleReadFields()
+    keys = [k for k, _ in document_kind.VEHICLE_FIELDS]
+    if read.detected_type == DocumentReadType.VEHICLE_STATUS_SCREENSHOT.value:
+        keys.remove("owner_name")  # starred there: never returned
+    return _read_fields(read, keys, VehicleReadFields)
 
 
 def get_read(db: Session, read_id: int, viewer: User) -> DocumentReadResult:
@@ -249,45 +495,104 @@ def get_read(db: Session, read_id: int, viewer: User) -> DocumentReadResult:
         db.commit()
     return DocumentReadResult(
         id=read.id,
-        document_type=DocumentReadType(read.document_type),
+        document_type=DocumentReadType(read.detected_type or read.document_type),
         status=DocumentReadStatus(read.status),
         fields=_fields(read),
+        vehicle_fields=_vehicle_fields(read),
     )
 
 
 # ---------- attaching to a new customer ----------
 
 
-def lock_for_attach(db: Session, read_id: int, actor: User) -> DocumentRead:
-    """Must be the caller's first write-related step: a refused attempt is
-    audited after rolling the session back (review N-6).
-
-    Lock the read for creating a customer with it: 404 if missing,
-    expired or not the actor's (admins may use any), 409 if already used."""
-    read = db.scalar(
+def _lock(db: Session, read_id: int) -> DocumentRead | None:
+    return db.scalar(
         select(DocumentRead)
         .where(DocumentRead.id == read_id)
         .with_for_update()
         .execution_options(populate_existing=True)
     )
-    read = _visible(db, read, actor)
+
+
+def lock_for_attach(
+    db: Session, read_id: int, actor: User, mode: str = document_kind.PERSON
+) -> DocumentRead:
+    """Must be the caller's first write-related step: a refused attempt is
+    audited after rolling the session back (review N-6).
+
+    Lock the read for creating a customer with it: 404 if missing,
+    expired or not the actor's (admins may use any), 409 if already used,
+    422 if it is a read for the other form (``mode``)."""
+    read = _visible(db, _lock(db, read_id), actor)
     if read.consumed_at is not None:
-        raise ConflictError(ALREADY_USED)
+        raise ConflictError(already_used(read))
+    if mode_of(read.document_type) != mode:
+        raise BusinessRuleError(WRONG_FORM[mode])
     return read
 
 
-def attach(db: Session, read: DocumentRead, customer: Customer, actor: User) -> int:
+def lock_for_vehicle(
+    db: Session, read_id: int, actor: User, registration_key: str
+) -> tuple[DocumentRead, Vehicle | None]:
+    """Lock a vehicle read for ``POST /vehicles`` (first step, as above).
+
+    Returns (read, None) to use it; (read, vehicle) when this read already
+    made the vehicle with this registration (the same request sent twice:
+    the vehicle is returned again, nothing is added); 409 when it was used
+    for anything else."""
+    from app.services import vehicle_service
+
+    read = _visible(db, _lock(db, read_id), actor)
+    if mode_of(read.document_type) != document_kind.VEHICLE:
+        raise BusinessRuleError(WRONG_FORM[document_kind.VEHICLE])
+    if read.consumed_at is None:
+        return read, None
+    vehicle = db.get(Vehicle, read.vehicle_id) if read.vehicle_id else None
+    if vehicle is not None and vehicle.registration_key == registration_key:
+        return read, vehicle_service.get_visible(db, vehicle.id, actor)
+    raise ConflictError(already_used(read))
+
+
+def _result_parts(
+    read: DocumentRead, doc_type: DocumentType | None
+) -> tuple[list[dict], dict, dict]:
+    """(field specs, confidences, extraction) for the document's OCR
+    result. A legacy read keeps everything; a form read keeps the
+    document type's own fields, plus (customer form) the form's fields."""
+    extraction = extracted_values(read)
+    if read.document_type in LEGACY:
+        return read.field_specs, read.confidences, extraction
+    specs = _spec_rows(doc_type)
+    if mode_of(read.document_type) == document_kind.PERSON:
+        keys = {s["key"] for s in specs}
+        wanted = _person_keys(read)
+        for key, label in document_kind.PERSON_FIELDS:
+            if key in wanted and key not in keys:
+                specs.append({"key": key, "label": label, "sensitive": False})
+    keys = [s["key"] for s in specs]
+    values = extraction.get("fields", {})
+    return (
+        specs,
+        {k: read.confidences.get(k) for k in keys},
+        {
+            "fields": {k: values[k] for k in keys if k in values},
+            "raw_text": extraction.get("raw_text", ""),
+        },
+    )
+
+
+def _store(db: Session, read: DocumentRead, customer_id: int, actor: User) -> Document:
     """Turn the read's file into the customer's document (version 1, same
     stored file), ending exactly as a normal upload of its type would: with
-    the OCR result attached (needs_review) when OCR finished and the type is
-    read by OCR; otherwise queued for the normal document OCR, or left
-    'uploaded' when no OCR is wanted. The caller commits.
-    Returns the new document's id."""
+    the OCR result attached when OCR finished and the type is read by OCR
+    (needs_review, or uploaded for a type that needs no check); otherwise
+    queued for the normal document OCR, or left 'uploaded' when no OCR is
+    wanted. The caller commits."""
     from app.services import document_service
     from app.workers import ocr_handler
 
     document = Document(
-        customer_id=customer.id,
+        customer_id=customer_id,
         job_id=None,
         document_type_id=read.document_type_id,
         uploaded_by=read.uploaded_by,
@@ -318,7 +623,9 @@ def attach(db: Session, read: DocumentRead, customer: Customer, actor: User) -> 
     if read.status == DocumentReadStatus.DONE.value and ocr_handler.wants_ocr(
         db, document
     ):
-        extraction = extracted_values(read)
+        specs, confidences, extraction = _result_parts(
+            read, db.get(DocumentType, read.document_type_id)
+        )
         db.add(
             OcrResult(
                 document_id=document.id,
@@ -329,24 +636,25 @@ def attach(db: Session, read: DocumentRead, customer: Customer, actor: User) -> 
                 status="completed",
                 provider=read.provider or "unknown",
                 provider_version=read.provider_version or "unknown",
-                field_specs=read.field_specs,
-                confidences=read.confidences,
+                field_specs=specs,
+                confidences=confidences,
                 extraction_sealed=seal(
                     json.dumps(extraction).encode(),
                     ocr_handler.sealed_context(document.id, 1, "extraction"),
                 ),
             )
         )
+        db.flush()
         # Read already, as a normal upload's OCR would have: it waits for a
-        # person's check.
-        document.status = DocumentStatus.NEEDS_REVIEW.value
+        # person's check (or not, for a type that needs none).
+        document.status = ocr_handler.read_status(db, document)
     else:
         # Exactly as a normal upload: queued for the document OCR if a
         # normal upload would be (status 'processing'), otherwise it stays
         # 'uploaded' (no OCR wanted, e.g. a type that needs no check).
         document_service.queue_ocr(db, document, actor)
     read.consumed_at = db.scalar(select(func.clock_timestamp()))
-    read.customer_id = customer.id
+    read.customer_id = customer_id
     read.document_id = document.id
     audit_service.record(
         db,
@@ -360,6 +668,13 @@ def attach(db: Session, read: DocumentRead, customer: Customer, actor: User) -> 
             "size_bytes": read.size_bytes,
         },
     )
+    return document
+
+
+def attach(db: Session, read: DocumentRead, customer: Customer, actor: User) -> int:
+    """The read becomes the new customer's document (see ``_store``). The
+    caller commits. Returns the new document's id."""
+    document = _store(db, read, customer.id, actor)
     _audit(
         db,
         "document_read_attached",
@@ -369,6 +684,70 @@ def attach(db: Session, read: DocumentRead, customer: Customer, actor: User) -> 
         document_id=document.id,
     )
     return document.id
+
+
+def read_registration(read: DocumentRead) -> str | None:
+    """The registration number OCR read from a finished vehicle read."""
+    if read.status != DocumentReadStatus.DONE.value:
+        return None
+    value = extracted_values(read).get("fields", {}).get("registration_number")
+    return " ".join(str(value).split()) or None if value else None
+
+
+def attach_to_vehicle(
+    db: Session,
+    read: DocumentRead,
+    vehicle: Vehicle,
+    actor: User,
+    number_differs: bool = False,
+) -> Document:
+    """The read becomes a document of the new vehicle's customer (see
+    ``_store``). When OCR has read it and its type has a vehicle role:
+
+    - the number read is the vehicle's: the person filled the form from
+      it, so its vehicle reading is recorded as finished, linked to the
+      vehicle (nothing waits in the vehicle readings queue);
+    - the number read differs (``number_differs``; owner decision B-1,
+      14 Dec 2026): nothing links it to this vehicle; it gets the normal
+      vehicle reading, matched by its own number (a mismatch or a check
+      for the right vehicle). An RC's number then waits for a person,
+      so no vehicle is made from it on its own.
+
+    A read not finished yet is read by the normal document OCR, whose
+    vehicle reading finds the vehicle by its number. The caller commits."""
+    from app.services import vehicle_intake
+
+    document = _store(db, read, vehicle.customer_id, actor)
+    read.vehicle_id = vehicle.id
+    doc_type = db.get(DocumentType, read.document_type_id)
+    kind = vehicle_intake.kind_for_type(doc_type)
+    if read.status == DocumentReadStatus.DONE.value and kind is not None:
+        values = dict(extracted_values(read).get("fields", {}))
+        if not number_differs:
+            vehicle_intake.record_from_form(db, document, kind, values, vehicle, actor)
+        else:
+            confidences = dict(read.confidences)
+            if kind == vehicle_intake.RC:
+                confidences["registration_number"] = 0.0  # a person confirms
+            vehicle_intake.process(
+                db,
+                document,
+                document.current_version,
+                values,
+                confidences,
+                read.uploaded_by,
+                kind=kind,
+            )
+    _audit(
+        db,
+        "document_read_attached",
+        read.id,
+        actor.id,
+        customer_id=vehicle.customer_id,
+        document_id=document.id,
+        vehicle_id=vehicle.id,
+    )
+    return document
 
 
 # ---------- background ----------

@@ -15,6 +15,13 @@ import { FillFromDocument } from './FillFromDocument'
 import { DobField, GenderField } from './PersonFields'
 import { ReadNote, type ReadValue } from './ReadNote'
 
+/** Which form field each value read from a document goes to. */
+const FORM_FIELD = { name: 'name', mobile: 'phone', email: 'email', address: 'address', date_of_birth: 'date_of_birth', gender: 'gender' } as const satisfies Record<ReadFieldKey, keyof CustomerFormValues>
+const lastTenDigits = (v: string) => {
+  const d = v.replace(/\D/g, '')
+  return d.length > 10 ? d.slice(-10) : d
+}
+
 const orNull = (v: string): string | null => (v.trim() === '' ? null : v.trim())
 
 /**
@@ -115,19 +122,21 @@ export function CustomerForm({
     },
   })
 
-  /** Puts what the card says into empty fields. A field with something typed in it is never overwritten. */
+  /** Puts what the document says into empty fields. A field with something typed in it is never overwritten. */
   const applyRead = (fields: ReadFields) => {
     const next: Partial<Record<ReadFieldKey, ReadValue>> = {}
-    const keys: ReadFieldKey[] = ['name', 'address', 'date_of_birth', 'gender']
+    const keys: ReadFieldKey[] = ['name', 'mobile', 'address', 'email', 'date_of_birth', 'gender']
     for (const key of keys) {
       const f = fields[key]
       if (!f || !f.value.trim()) continue
       const value = f.value.trim()
       if (key === 'gender' && !isGender(value)) continue
       if (key === 'date_of_birth' && !(isRealDate(value) && value <= todayInIndia())) continue
-      const current = (getValues(key) ?? '').trim()
+      if (key === 'mobile' && !/^\d{10}$/.test(value)) continue
+      const target = FORM_FIELD[key]
+      const current = (getValues(target) ?? '').trim()
       const applied = current === ''
-      if (applied) setValue(key, value, { shouldDirty: true, shouldValidate: true })
+      if (applied) setValue(target, value, { shouldDirty: true, shouldValidate: true })
       next[key] = { value, confidence: f.confidence, applied }
     }
     setReads(next)
@@ -141,7 +150,7 @@ export function CustomerForm({
       onUse={() => {
         const read = reads[key]
         if (!read) return
-        setValue(key, read.value, { shouldDirty: true, shouldValidate: true })
+        setValue(FORM_FIELD[key], read.value, { shouldDirty: true, shouldValidate: true })
         setReads((prev) => ({ ...prev, [key]: { ...read, applied: true } }))
       }}
     />
@@ -166,7 +175,7 @@ export function CustomerForm({
     if (cardProblem.kind === 'used') {
       return (
         <section role="alert" aria-labelledby="card-problem-heading" className="notice notice-warning">
-          <h3 id="card-problem-heading">This card was already saved with a customer</h3>
+          <h3 id="card-problem-heading">This document was already saved with a customer</h3>
           <p>
             The customer was probably already saved by the click a moment ago, and only the answer was lost. Please look for{' '}
             {cardProblem.values.name} before saving again, so there is no second copy.
@@ -182,14 +191,14 @@ export function CustomerForm({
     }
     return (
       <section role="alert" aria-labelledby="card-problem-heading" className="notice notice-warning">
-        <h3 id="card-problem-heading">The uploaded card can no longer be attached</h3>
+        <h3 id="card-problem-heading">The uploaded document can no longer be attached</h3>
         <p>
-          The card upload has expired. Nothing has been saved yet. You can save {cardProblem.values.name} without the card, or go back
+          The document upload has expired. Nothing has been saved yet. You can save {cardProblem.values.name} without the document, or go back
           and upload it again.
         </p>
         <div className="actions">
           <button type="button" className="btn btn-primary" disabled={create.isPending} onClick={saveWithoutCard}>
-            {create.isPending ? 'Saving...' : 'Save without the card'}
+            {create.isPending ? 'Saving...' : 'Save without the document'}
           </button>
           <button type="button" className="btn" disabled={create.isPending} onClick={goBack}>
             Go back and upload again
@@ -226,7 +235,7 @@ export function CustomerForm({
         {useExistingWarn && (
           <div role="alert" className="notice">
             <p style={{ margin: 0 }}>
-              The card you uploaded is not attached to {useExistingWarn.name}. Upload it again on that customer&apos;s page.
+              The document you uploaded is not attached to {useExistingWarn.name}. Upload it again on that customer&apos;s page.
             </p>
             <div className="actions" style={{ marginTop: 8 }}>
               <button type="button" className="btn btn-primary" onClick={() => onUseExisting(useExistingWarn)}>
@@ -281,6 +290,7 @@ export function CustomerForm({
       <Field label="Mobile number" error={errors.phone?.message}>
         {(p) => <input {...p} type="tel" inputMode="tel" autoComplete="off" {...register('phone')} />}
       </Field>
+      {note('mobile', 'mobile number', lastTenDigits(watched.phone ?? ''))}
       <Field label="Name" error={errors.name?.message}>
         {(p) => <input {...p} autoComplete="off" {...register('name')} />}
       </Field>
@@ -299,6 +309,7 @@ export function CustomerForm({
       <Field label="Email (optional)" error={errors.email?.message}>
         {(p) => <input {...p} type="email" autoComplete="off" {...register('email')} />}
       </Field>
+      {note('email', 'email', watched.email ?? '')}
       <Field label="Address (optional)" error={errors.address?.message}>
         {(p) => <textarea {...p} rows={2} {...register('address')} />}
       </Field>
@@ -312,7 +323,7 @@ export function CustomerForm({
         </button>
         {cardBusy && (
           <span id="wait-card" className="hint">
-            Wait for the card to finish reading.
+            Wait for the document to finish reading.
           </span>
         )}
         {onCancel && (

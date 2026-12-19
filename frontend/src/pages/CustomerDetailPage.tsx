@@ -6,7 +6,7 @@ import { ApiError, api } from '../lib/api'
 import { documentStatusText, reviewPath, uploadDocument } from '../lib/documents'
 import { ACCEPT, validateUpload } from '../lib/files'
 import { formatDate, formatDateTime, formatMoney, todayInIndia } from '../lib/format'
-import { expiryLabel } from '../lib/vehicles'
+import { expiryLabel, documentNumberWarning } from '../lib/vehicles'
 import { genderLabel, ageOn } from '../lib/people'
 import { whatsAppUrlFor } from '../lib/whatsapp'
 import { WhatsAppLink } from '../components/WhatsAppLink'
@@ -24,6 +24,8 @@ import { Empty, ErrorNotice, Loading } from '../components/Status'
 import { StatusBadge } from '../components/StatusBadge'
 import { documentStatusTone } from '../lib/statusTone'
 import { ClickableRow } from '../components/ClickableRow'
+import { TableWrap } from '../components/TableWrap'
+import { TakePhotoButton } from '../components/TakePhotoButton'
 
 type TabKey = 'overview' | 'jobs' | 'documents' | 'vehicles' | 'receipts' | 'activity'
 const TABS: { key: TabKey; label: string; adminOnly?: boolean }[] = [
@@ -260,7 +262,7 @@ function CustomerDocuments({ customerId }: { customerId: number }) {
       {docs.isError && <ErrorNotice error={docs.error} onRetry={() => void docs.refetch()} />}
       {docs.data && docs.data.length === 0 && <Empty>No documents uploaded yet.</Empty>}
       {docs.data && docs.data.length > 0 && (
-        <div className="table-wrap">
+        <TableWrap>
           <table>
             <caption className="visually-hidden">Documents</caption>
             <thead>
@@ -308,7 +310,7 @@ function CustomerDocuments({ customerId }: { customerId: number }) {
               ))}
             </tbody>
           </table>
-        </div>
+        </TableWrap>
       )}
     </div>
   )
@@ -383,6 +385,9 @@ function UploadDocument({ customerId }: { customerId: number }) {
           <input {...p} ref={input} type="file" accept={ACCEPT} disabled={busy !== ''} onChange={(e) => void onFile(e.currentTarget.files?.[0])} />
         )}
       </Field>
+      <div className="actions">
+        <TakePhotoButton onFile={(file) => void onFile(file)} disabled={busy !== ''} />
+      </div>
       {busy && (
         <p role="status" className="hint">
           Uploading {busy}...
@@ -423,7 +428,7 @@ function CustomerVehicles({ customer }: { customer: { id: number; name: string }
       {vehicles.isError && <ErrorNotice error={vehicles.error} onRetry={() => void vehicles.refetch()} />}
       {vehicles.data && vehicles.data.items.length === 0 && <Empty>No vehicles recorded for this customer.</Empty>}
       {vehicles.data && vehicles.data.items.length > 0 && (
-        <div className="table-wrap">
+        <TableWrap>
           <table>
             <caption className="visually-hidden">Vehicles</caption>
             <thead>
@@ -452,7 +457,7 @@ function CustomerVehicles({ customer }: { customer: { id: number; name: string }
               ))}
             </tbody>
           </table>
-        </div>
+        </TableWrap>
       )}
       {adding && (
         <VehicleFormDialog
@@ -462,7 +467,7 @@ function CustomerVehicles({ customer }: { customer: { id: number; name: string }
           onClose={() => setAdding(false)}
           onSaved={(v) => {
             void qc.invalidateQueries({ queryKey: ['vehicles'] })
-            navigate(`/vehicles/${v.id}`)
+            navigate(`/vehicles/${v.id}`, { state: { warning: documentNumberWarning(v) } })
           }}
         />
       )}
@@ -481,7 +486,7 @@ function CustomerReceipts({ customerId }: { customerId: number }) {
   if (receipts.data.items.length === 0) return <Empty>No receipts for this customer yet.</Empty>
   return (
     <>
-      <div className="table-wrap">
+      <TableWrap>
         <table>
           <caption className="visually-hidden">Receipts</caption>
           <thead>
@@ -511,7 +516,7 @@ function CustomerReceipts({ customerId }: { customerId: number }) {
             ))}
           </tbody>
         </table>
-      </div>
+      </TableWrap>
       <Pagination page={receipts.data.page} totalPages={receipts.data.total_pages} total={receipts.data.total} onPage={setPage} label="Receipt pages" />
     </>
   )
@@ -537,7 +542,7 @@ function CustomerActivity({ customerId }: { customerId: number }) {
   if (log.data.items.length === 0) return <Empty>No recorded activity.</Empty>
   return (
     <>
-      <div className="table-wrap">
+      <TableWrap>
         <table>
           <caption className="visually-hidden">Customer activity</caption>
           <thead>
@@ -573,7 +578,7 @@ function CustomerActivity({ customerId }: { customerId: number }) {
             })}
           </tbody>
         </table>
-      </div>
+      </TableWrap>
       <Pagination page={log.data.page} totalPages={log.data.total_pages} total={log.data.total} onPage={setPage} label="Activity pages" />
     </>
   )

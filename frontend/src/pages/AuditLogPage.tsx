@@ -10,6 +10,9 @@ import { JsonDetails } from '../components/JsonDetails'
 import { Pagination } from '../components/Pagination'
 import { Empty, ErrorNotice, Loading } from '../components/Status'
 import { ClickableRow } from '../components/ClickableRow'
+import { TableWrap } from '../components/TableWrap'
+import { MoreFilters } from '../components/MoreFilters'
+import { countActive } from '../lib/filters'
 
 type AuditQuery = NonNullable<GetQuery<'/api/v1/audit-logs'>>
 
@@ -113,6 +116,11 @@ export function AuditLogPage() {
         Who did what, newest first. Dates are the centre&apos;s calendar (India time).
       </p>
       <form className="filters card section" aria-label="Filter the audit log" onSubmit={(e) => e.preventDefault()}>
+        <MoreFilters
+          activeCount={countActive([actor, action, entityType, entityId, from, to])}
+          error={problem || undefined}
+          onClear={filtered ? () => setParams({}, { replace: true }) : undefined}
+        >
         <Field label="Who">
           {(p) => (
             <select {...p} value={actor ? String(actor) : ''} onChange={(e) => update({ user_id: e.target.value })}>
@@ -142,20 +150,14 @@ export function AuditLogPage() {
         <Field label="To date">
           {(p) => <input {...p} type="date" value={to} min={from || undefined} onChange={(e) => update({ to: e.target.value })} />}
         </Field>
-        {filtered && (
-          <div className="field">
-            <button type="button" className="btn" onClick={() => setParams({}, { replace: true })}>
-              Clear filters
-            </button>
-          </div>
-        )}
+        </MoreFilters>
       </form>
 
       {!problem && list.isPending && <Loading label="Loading the audit log..." />}
       {list.isError && <ErrorNotice error={list.error} onRetry={() => void list.refetch()} />}
       {list.data && items.length === 0 && <Empty>{filtered ? 'No entries match these filters.' : 'Nothing has been recorded yet.'}</Empty>}
       {items.length > 0 && (
-        <div className="table-wrap">
+        <TableWrap layout="scroll">
           <table>
             <caption className="visually-hidden">Audit log, newest first</caption>
             <thead>
@@ -190,7 +192,7 @@ export function AuditLogPage() {
               ))}
             </tbody>
           </table>
-        </div>
+        </TableWrap>
       )}
       {list.data && (
         <Pagination page={list.data.page} totalPages={list.data.total_pages} total={list.data.total} onPage={(p) => update({ page: String(p) })} label="Audit log pages" />

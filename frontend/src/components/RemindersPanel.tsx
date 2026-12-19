@@ -12,6 +12,7 @@ import { ReasonDialog } from './ReasonDialog'
 import { Empty, ErrorNotice, Loading } from './Status'
 import { WhatsAppLink } from './WhatsAppLink'
 import { ClickableRow } from './ClickableRow'
+import { TableWrap } from './TableWrap'
 
 const isOpen = (r: ReminderRead) => r.status === 'pending' || r.status === 'ready_to_send'
 
@@ -86,7 +87,7 @@ export function RemindersPanel({
       {list.isError && <ErrorNotice error={list.error} onRetry={() => void list.refetch()} />}
       {list.data && items.length === 0 && <Empty>No reminders match.</Empty>}
       {items.length > 0 && (
-        <div className="table-wrap">
+        <TableWrap>
           <table>
             <caption className="visually-hidden">Reminders, soonest first</caption>
             <thead>
@@ -149,7 +150,7 @@ export function RemindersPanel({
               ))}
             </tbody>
           </table>
-        </div>
+        </TableWrap>
       )}
       {list.data && <Pagination page={list.data.page} totalPages={list.data.total_pages} total={list.data.total} onPage={onPage} label="Reminder pages" />}
 

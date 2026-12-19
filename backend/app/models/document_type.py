@@ -32,7 +32,8 @@ class DocumentType(Base):
         ),
         CheckConstraint(
             "vehicle_role IS NULL OR vehicle_role IN ('registration_certificate', "
-            "'vehicle_status_screenshot')",
+            "'vehicle_status_screenshot', 'insurance', 'puc', 'permit', 'fitness', "
+            "'tax_receipt')",
             name="ck_document_types_vehicle_role",
         ),
     )

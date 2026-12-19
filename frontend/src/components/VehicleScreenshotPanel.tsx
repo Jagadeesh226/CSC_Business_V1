@@ -1,8 +1,10 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useMe } from '../auth/useAuth'
 import { ApiError, api } from '../lib/api'
 import { isProcessing, pollConfig, uploadDocument } from '../lib/documents'
+import { validateUpload, ACCEPT } from '../lib/files'
+import { UPLOAD_KINDS, readingKindLabel, typeForKind, type UploadKind } from '../lib/vehicles'
 import type { IntakeRead, Vehicle } from '../lib/types'
 import { VehicleIntakePanel } from './VehicleIntakePanel'
 import { ErrorNotice } from './Status'
@@ -20,23 +22,28 @@ function screenshotProblem(file: File): string | null {
   return null
 }
 
-/** One button on the vehicle page: upload the phone screenshot, then check and save what was read. */
+/** One button on the vehicle page: upload a vehicle document (RC, screenshot, insurance, ...), then check and save what was read. */
 export function VehicleScreenshotPanel({ vehicle }: { vehicle: Vehicle }) {
   const isAdmin = useMe().data?.role === 'admin'
   const input = useRef<HTMLInputElement>(null)
   const [busy, setBusy] = useState('')
   const [error, setError] = useState('')
   const [documentId, setDocumentId] = useState<number | null>(null)
+  const [kind, setKind] = useState<UploadKind>('registration_certificate')
+  const [sentKind, setSentKind] = useState<UploadKind>('registration_certificate')
+  const kindId = useId()
+  const screenshot = kind === 'vehicle_status_screenshot'
 
   const types = useQuery({
     queryKey: ['document-types', 'active'],
     queryFn: () => api.get('/api/v1/document-types', { query: { active: true } }),
   })
-  const typeId = types.data?.find((t) => t.vehicle_role === 'vehicle_status_screenshot')?.id
+  const typeId = typeForKind(types.data, kind)?.id
+  const kindLabel = UPLOAD_KINDS.find((k) => k.kind === kind)?.label ?? ''
 
   const onFile = async (file: File | undefined) => {
     if (!file) return
-    const problem = screenshotProblem(file)
+    const problem = screenshot ? screenshotProblem(file) : validateUpload(file)
     if (problem) {
       setError(problem)
       return
@@ -46,6 +53,7 @@ export function VehicleScreenshotPanel({ vehicle }: { vehicle: Vehicle }) {
     setBusy(file.name)
     try {
       const uploaded = await uploadDocument(file, { customerId: vehicle.customer.id, documentTypeId: typeId })
+      setSentKind(kind)
       setDocumentId(uploaded.id)
     } catch (err) {
       setError(err instanceof ApiError ? (err.kind === 'forbidden' && err.detail ? err.detail : err.message) : 'Something went wrong. Please try again.')
@@ -57,26 +65,40 @@ export function VehicleScreenshotPanel({ vehicle }: { vehicle: Vehicle }) {
 
   return (
     <section className="section" aria-labelledby="screenshot-heading">
-      <h2 id="screenshot-heading">Update dates from a phone screenshot</h2>
-      <p className="hint">Take a screenshot of the vehicle in your vehicle-search app, then upload it here. The dates are read for you to check.</p>
+      <h2 id="screenshot-heading">Update from a vehicle document</h2>
+      <p className="hint">
+        Upload the vehicle&apos;s RC, insurance, PUC, permit, fitness certificate or tax receipt, or a screenshot of the vehicle in your vehicle-search app. The
+        dates and details are read for you to check.
+      </p>
+      <div className="field">
+        <label htmlFor={kindId}>Document kind</label>
+        <select id={kindId} value={kind} disabled={busy !== ''} onChange={(e) => setKind(e.target.value as UploadKind)}>
+          {UPLOAD_KINDS.map((k) => (
+            <option key={k.kind} value={k.kind}>
+              {k.label}
+            </option>
+          ))}
+        </select>
+      </div>
       <div className="actions">
         <button type="button" className="btn btn-primary" disabled={busy !== '' || typeId === undefined} onClick={() => input.current?.click()}>
-          Upload status screenshot
+          Upload vehicle document
         </button>
         <input
           ref={input}
           type="file"
-          accept={SCREENSHOT_ACCEPT}
+          accept={screenshot ? SCREENSHOT_ACCEPT : ACCEPT}
           className="visually-hidden"
           tabIndex={-1}
-          aria-label="Status screenshot file (PNG or JPEG)"
+          aria-label={screenshot ? 'Vehicle document file (PNG or JPEG)' : 'Vehicle document file (PDF, PNG or JPEG)'}
           onChange={(e) => void onFile(e.currentTarget.files?.[0])}
         />
       </div>
       {types.isError && <ErrorNotice error={types.error} onRetry={() => void types.refetch()} />}
       {types.isSuccess && typeId === undefined && (
         <p className="hint">
-          Status screenshots are not set up yet.{isAdmin ? ' Add a document type with the vehicle role “Vehicle status screenshot” in Service catalogue.' : ' Ask an admin to set them up.'}
+          {kindLabel} documents are not set up yet.
+          {isAdmin ? ' Set the vehicle role on a document type in Service catalogue.' : ' Ask an admin to set them up.'}
         </p>
       )}
       {busy && <p role="status" className="hint">Uploading {busy}...</p>}
@@ -85,7 +107,7 @@ export function VehicleScreenshotPanel({ vehicle }: { vehicle: Vehicle }) {
           {error}
         </p>
       )}
-      {documentId !== null && <ScreenshotReading documentId={documentId} vehicleId={vehicle.id} />}
+      {documentId !== null && <ScreenshotReading documentId={documentId} vehicleId={vehicle.id} noun={sentKind === 'vehicle_status_screenshot' ? 'screenshot' : 'document'} />}
       <OpenReadings vehicle={vehicle} skip={documentId} />
     </section>
   )
@@ -93,7 +115,7 @@ export function VehicleScreenshotPanel({ vehicle }: { vehicle: Vehicle }) {
 
 const plain = (s: string | null | undefined) => (s ?? '').replace(/[^A-Za-z0-9]/g, '').toUpperCase()
 
-/** Unsaved readings (screenshots or RCs) of this customer that belong to this vehicle, still waiting for a person. */
+/** Unsaved readings (any vehicle document) of this customer that belong to this vehicle, still waiting for a person. */
 function OpenReadings({ vehicle, skip }: { vehicle: Vehicle; skip: number | null }) {
   const queue = useQuery({
     queryKey: ['review-queue', { readingsOf: vehicle.customer.id }],
@@ -129,10 +151,15 @@ function OpenReading({ documentId, vehicle }: { documentId: number; vehicle: Veh
   const number = r.check_fields.find((c) => c.key === 'registration_number')?.read_value
   const mine = r.vehicle ? r.vehicle.id === vehicle.id : !!number && plain(number) === plain(vehicle.registration_number)
   if (!mine || r.status === 'resolved' || r.status === 'no_changes' || r.status === 'mismatch') return null
-  return <ScreenshotReading documentId={documentId} vehicleId={vehicle.id} />
+  return (
+    <div>
+      <p className="hint">{readingKindLabel(r.kind)}</p>
+      <ScreenshotReading documentId={documentId} vehicleId={vehicle.id} noun={r.kind === 'vehicle_status_screenshot' ? 'screenshot' : 'document'} />
+    </div>
+  )
 }
 
-function ScreenshotReading({ documentId, vehicleId }: { documentId: number; vehicleId: number }) {
+function ScreenshotReading({ documentId, vehicleId, noun }: { documentId: number; vehicleId: number; noun: 'screenshot' | 'document' }) {
   const [started, setStarted] = useState(() => Date.now())
   const [timedOut, setTimedOut] = useState(false)
   useEffect(() => {
@@ -170,7 +197,7 @@ function ScreenshotReading({ documentId, vehicleId }: { documentId: number; vehi
     <div>
       {!done && !failed && !stillReading && (
         <p role="status" className="hint">
-          Reading the screenshot...
+          Reading the {noun}...
         </p>
       )}
       {stillReading && (
@@ -183,7 +210,7 @@ function ScreenshotReading({ documentId, vehicleId }: { documentId: number; vehi
       )}
       {failed && (
         <p role="alert" className="notice notice-error">
-          The screenshot could not be read{ocr.data?.failure_reason ? `: ${ocr.data.failure_reason}` : '.'} Try a clearer screenshot.
+          The {noun} could not be read{ocr.data?.failure_reason ? `: ${ocr.data.failure_reason}` : '.'} Try a clearer {noun === 'screenshot' ? 'screenshot' : 'photo or file'}.
         </p>
       )}
       {doc.data && <VehicleIntakePanel key={`${doc.data.id}-${doc.data.current_version}`} doc={doc.data} enabled={done} vehicleId={vehicleId} />}
