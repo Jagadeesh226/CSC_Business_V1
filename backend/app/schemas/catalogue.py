@@ -55,6 +55,7 @@ class CategoryTab(StrEnum):
     DEPARTMENTS = "departments"
     RTO_VAHAN = "rto_vahan"  # Vehicles tab, "RTO Vahan" panel
     RTO_SARTHI = "rto_sarthi"  # Vehicles tab, "RTO Sarthi" panel
+    VEHICLE_INSURANCE = "vehicle_insurance"  # Vehicles tab, "Vehicle Insurance"
 
 
 class CatalogueSort(StrEnum):
