@@ -1,11 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { adminUser, employeeUser, jsonResponse, renderApp, stubFetch } from '../test/utils'
 import { customer, makeExpiry, makeVehicle, page, service } from '../test/fixtures'
 import { expiryLabel } from '../lib/vehicles'
 import { pollConfig } from '../lib/documents'
-import { UNREADABLE, fileOf, stubPictureDecoding, stubUndecodable } from '../test/pictures'
+import { UNREADABLE, fileOf, stubPictureDecoding, stubSlowDecoding, stubUndecodable } from '../test/pictures'
 
 const user = userEvent.setup({ applyAccept: false })
 
@@ -443,7 +443,7 @@ describe('vehicle status screenshot', () => {
           .map(([, i]) => ((i as RequestInit).body as FormData).get('file') as File)
       await waitFor(() => expect(sentFiles()).toHaveLength(1))
       expect([sentFiles()[0].name, sentFiles()[0].type]).toEqual(['Screenshot_20261219.jpg', 'image/jpeg'])
-      expect((screen.getByLabelText(/Vehicle document file/) as HTMLInputElement).accept).toBe('image/*,.png,.jpg,.jpeg,.heic,.heif,.webp')
+      expect((screen.getByLabelText(/Vehicle document file/) as HTMLInputElement).accept).toBe('image/*,.png,.jpg,.jpeg,.webp')
     } finally {
       stub.restore()
     }
@@ -455,6 +455,30 @@ describe('vehicle status screenshot', () => {
     await uploadShot(fileOf('pdf', 'status.png', 'image/png'))
     expect((await screen.findByRole('alert')).textContent).toContain('PNG or JPEG')
     expect(fn.mock.calls.some(([u, i]) => String(u).endsWith('/documents') && (i as RequestInit).method === 'POST')).toBe(false)
+  })
+
+  it('locks the document kind and the upload button while a picture is being got ready', async () => {
+    const slow = stubSlowDecoding()
+    try {
+      const { fn } = vehicleSetup(reading)
+      renderApp('/vehicles/5')
+      await user.selectOptions(await screen.findByLabelText('Document kind'), 'vehicle_status_screenshot')
+      const button = (await screen.findByRole('button', { name: 'Upload vehicle document' })) as HTMLButtonElement
+      await waitFor(() => expect(button.disabled).toBe(false))
+      fireEvent.change(screen.getByLabelText(/Vehicle document file/), { target: { files: [fileOf('webp', 'shot.webp', 'image/webp')] } })
+      expect(await screen.findByText('Getting shot.webp ready...')).toBeTruthy()
+      expect((screen.getByLabelText('Document kind') as HTMLSelectElement).disabled).toBe(true)
+      expect(button.disabled).toBe(true)
+      fireEvent.change(screen.getByLabelText(/Vehicle document file/), { target: { files: [fileOf('webp', 'again.webp', 'image/webp')] } })
+      await act(async () => slow.finish())
+      const posts = () => fn.mock.calls.filter(([u, i]) => String(u).endsWith('/documents') && (i as RequestInit).method === 'POST')
+      await waitFor(() => expect(posts()).toHaveLength(1))
+      expect((((posts()[0][1] as RequestInit).body as FormData).get('file') as File).name).toBe('shot.jpg')
+      await act(async () => slow.finish())
+      expect(posts()).toHaveLength(1)
+    } finally {
+      slow.restore()
+    }
   })
 
   it('says a screenshot picture cannot be read, and sends nothing', async () => {

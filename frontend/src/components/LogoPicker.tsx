@@ -1,11 +1,15 @@
 import { useId, useState } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { ApiError, api } from '../lib/api'
+import { useAlive } from '../lib/hooks'
+import { LOGO_MAX_BYTES, prepareUpload } from '../lib/photo'
 import { Logo, type LogoKind } from './Logo'
 
-const MAX_BYTES = 2 * 1024 * 1024
+const MAX_BYTES = LOGO_MAX_BYTES
 const TYPES = ['image/png', 'image/jpeg', 'image/webp']
 const RULE = 'Use a PNG, JPEG or WebP picture up to 2 MB.'
+/** Any picture can be chosen: others are turned into PNG, and big ones are made smaller first. */
+const HINT = 'Any picture from the gallery or WhatsApp; big ones are made smaller.'
 
 function wording(err: unknown): string {
   if (err instanceof ApiError) {
@@ -57,11 +61,20 @@ export function LogoPicker({ kind, id, name, version }: { kind: LogoKind; id: nu
       setProblem(wording(err))
     },
   })
-  const busy = upload.isPending || remove.isPending
+  const [preparing, setPreparing] = useState(false)
+  const alive = useAlive()
+  const busy = upload.isPending || remove.isPending || preparing
 
-  const choose = (file: File | undefined) => {
-    if (!file) return
+  const choose = async (chosen: File | undefined) => {
+    if (!chosen || busy) return
     setDone('')
+    setProblem('')
+    setPreparing(true)
+    const prepared = await prepareUpload(chosen, 'logo')
+    if (!alive.current) return
+    setPreparing(false)
+    if (prepared.error !== undefined) return setProblem(`That picture can't be read. ${RULE}`)
+    const file = prepared.file
     if (!TYPES.includes(file.type)) return setProblem(`That file is not a PNG, JPEG or WebP picture. ${RULE}`)
     if (file.size > MAX_BYTES) return setProblem(`That picture is too big. ${RULE}`)
     setProblem('')
@@ -81,15 +94,15 @@ export function LogoPicker({ kind, id, name, version }: { kind: LogoKind; id: nu
           <input
             id={inputId}
             type="file"
-            accept="image/png,image/jpeg,image/webp"
+            accept="image/*"
             disabled={busy}
             onChange={(e) => {
-              choose(e.target.files?.[0])
+              void choose(e.target.files?.[0])
               e.target.value = ''
             }}
           />
           <p className="hint" style={{ margin: 0 }}>
-            {RULE} Pictures are saved straight away; Cancel does not undo them.
+            {HINT} Pictures are saved straight away; Cancel does not undo them.
           </p>
         </div>
         {current !== null && (
@@ -100,7 +113,7 @@ export function LogoPicker({ kind, id, name, version }: { kind: LogoKind; id: nu
       </div>
       {busy && (
         <p role="status" className="hint">
-          {upload.isPending ? 'Uploading...' : 'Removing...'}
+          {preparing ? 'Getting the picture ready...' : upload.isPending ? 'Uploading...' : 'Removing...'}
         </p>
       )}
       {problem && (

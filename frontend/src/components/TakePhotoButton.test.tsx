@@ -24,14 +24,17 @@ function stubCanvas({ width, height, outSize }: { width: number; height: number;
   const canvases: HTMLCanvasElement[] = []
   const getContext = vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(function (this: HTMLCanvasElement) {
     canvases.push(this)
-    return { drawImage } as unknown as CanvasRenderingContext2D
+    return { drawImage, fillRect: vi.fn() } as unknown as CanvasRenderingContext2D
   } as unknown as HTMLCanvasElement['getContext'])
-  const toBlob = vi.spyOn(HTMLCanvasElement.prototype, 'toBlob').mockImplementation((cb: BlobCallback) => {
+  // The size each canvas had when it was saved (the code frees the canvas right after).
+  const saved: [number, number][] = []
+  const toBlob = vi.spyOn(HTMLCanvasElement.prototype, 'toBlob').mockImplementation(function (this: HTMLCanvasElement, cb: BlobCallback) {
+    saved.push([this.width, this.height])
     // A real blob of that size, so the File made from it has the same size.
     cb(new Blob([new Uint8Array(outSize)], { type: 'image/jpeg' }))
   })
   spies.push(toBlob, getContext)
-  return { close, drawImage, canvases, toBlob }
+  return { close, drawImage, canvases, saved, toBlob }
 }
 
 afterEach(() => {
@@ -61,7 +64,7 @@ describe('TakePhotoButton', () => {
   })
 
   it('shrinks a big camera photo before handing it over', async () => {
-    const { canvases, toBlob } = stubCanvas({ width: 8000, height: 6000, outSize: 2 * MB })
+    const { canvases, saved, toBlob } = stubCanvas({ width: 8000, height: 6000, outSize: 2 * MB })
     const onFile = vi.fn()
     const { container } = render(<TakePhotoButton onFile={onFile} />)
     fireEvent.change(container.querySelector('input[type="file"]') as HTMLInputElement, { target: { files: [photo(14 * MB)] } })
@@ -70,7 +73,10 @@ describe('TakePhotoButton', () => {
     expect(sent.name).toBe('IMG_0001.jpg')
     expect(sent.type).toBe('image/jpeg')
     expect(sent.size).toBe(2 * MB)
-    expect([canvases[0].width, canvases[0].height]).toEqual([2500, 1875])
+    expect(canvases).toHaveLength(1)
+    expect(saved[0]).toEqual([2500, 1875])
+    // Freed once saved.
+    expect([canvases[0].width, canvases[0].height]).toEqual([0, 0])
     expect(toBlob.mock.calls[0].slice(1)).toEqual(['image/jpeg', 0.85])
   })
 
@@ -94,10 +100,10 @@ describe('shrinkPhoto', () => {
   })
 
   it('shrinks a photo under 10 MB that is larger than 2500 px', async () => {
-    const { canvases } = stubCanvas({ width: 3000, height: 4000, outSize: 1 * MB })
+    const { saved } = stubCanvas({ width: 3000, height: 4000, outSize: 1 * MB })
     const out = await shrinkPhoto(photo(4 * MB, 'scan.png'))
     expect(out.name).toBe('scan.jpg')
-    expect([canvases[0].width, canvases[0].height]).toEqual([1875, 2500])
+    expect(saved[0]).toEqual([1875, 2500])
   })
 
   it('returns the original when the picture cannot be read (the upload check then explains)', async () => {

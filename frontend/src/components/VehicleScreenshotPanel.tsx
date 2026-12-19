@@ -5,13 +5,14 @@ import { ApiError, api } from '../lib/api'
 import { isProcessing, pollConfig, uploadDocument } from '../lib/documents'
 import { validateUpload, ACCEPT } from '../lib/files'
 import { prepareUpload } from '../lib/photo'
+import { useAlive } from '../lib/hooks'
 import { UPLOAD_KINDS, readingKindLabel, typeForKind, type UploadKind } from '../lib/vehicles'
 import type { IntakeRead, Vehicle } from '../lib/types'
 import { VehicleIntakePanel } from './VehicleIntakePanel'
 import { ErrorNotice } from './Status'
 
 // Any picture (a gallery or WhatsApp screenshot); one that is not PNG or JPEG is turned into JPEG. No PDFs.
-const SCREENSHOT_ACCEPT = 'image/*,.png,.jpg,.jpeg,.heic,.heif,.webp'
+const SCREENSHOT_ACCEPT = 'image/*,.png,.jpg,.jpeg,.webp'
 const SCREENSHOT_TYPES = new Set(['image/png', 'image/jpeg'])
 const SCREENSHOT_NAME = /\.(png|jpe?g)$/i
 const MAX_BYTES = 10 * 1024 * 1024
@@ -43,19 +44,28 @@ export function VehicleScreenshotPanel({ vehicle }: { vehicle: Vehicle }) {
   const typeId = typeForKind(types.data, kind)?.id
   const kindLabel = UPLOAD_KINDS.find((k) => k.kind === kind)?.label ?? ''
 
+  const alive = useAlive()
+  // One file at a time, from the moment it is chosen; the kind select is locked meanwhile.
+  const working = useRef(false)
+
   const onFile = async (chosen: File | undefined) => {
-    if (!chosen) return
-    const prepared = await prepareUpload(chosen)
+    if (!chosen || working.current || typeId === undefined) return
+    working.current = true
+    setError('')
+    setBusy(`Getting ${chosen.name} ready...`)
+    // A status screenshot is read field by field: it is only made smaller when over 10 MB.
+    const prepared = await prepareUpload(chosen, screenshot ? 'screenshot' : 'document')
+    if (!alive.current) return
     const file = prepared.file
     const problem = prepared.error ?? (file ? (screenshot ? screenshotProblem(file) : validateUpload(file)) : null)
     if (problem || !file) {
+      working.current = false
+      setBusy('')
       setError(problem ?? '')
       if (input.current) input.current.value = ''
       return
     }
-    if (typeId === undefined) return
-    setError('')
-    setBusy(file.name)
+    setBusy(`Uploading ${file.name}...`)
     try {
       const uploaded = await uploadDocument(file, { customerId: vehicle.customer.id, documentTypeId: typeId })
       setSentKind(kind)
@@ -63,6 +73,7 @@ export function VehicleScreenshotPanel({ vehicle }: { vehicle: Vehicle }) {
     } catch (err) {
       setError(err instanceof ApiError ? (err.kind === 'forbidden' && err.detail ? err.detail : err.message) : 'Something went wrong. Please try again.')
     } finally {
+      working.current = false
       setBusy('')
       if (input.current) input.current.value = ''
     }
@@ -106,7 +117,7 @@ export function VehicleScreenshotPanel({ vehicle }: { vehicle: Vehicle }) {
           {isAdmin ? ' Set the vehicle role on a document type in Service catalogue.' : ' Ask an admin to set them up.'}
         </p>
       )}
-      {busy && <p role="status" className="hint">Uploading {busy}...</p>}
+      {busy && <p role="status" className="hint">{busy}</p>}
       {error && (
         <p role="alert" className="field-error">
           {error}

@@ -18,7 +18,7 @@ const PANELS: Record<Tab, { title: string; subtitle: string; icon: IconName }> =
 /** The service panels at the top of the Vehicles page: RTO Vahan, RTO Sarthi and Vehicle Insurance. */
 export function RtoServicePanels() {
   return (
-    <div className="rto-panels" id="vehicle-services">
+    <div className="rto-panels">
       <RtoPanel tab="rto_vahan" />
       <RtoPanel tab="rto_sarthi" />
       <RtoPanel tab="vehicle_insurance" />

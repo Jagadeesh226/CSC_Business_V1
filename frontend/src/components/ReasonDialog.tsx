@@ -1,6 +1,7 @@
 import { useId, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { ApiError } from '../lib/api'
-import { ACCEPT, validateUpload } from '../lib/files'
+import { ACCEPT, UPLOAD_HINT, validateUpload } from '../lib/files'
+import { useAlive } from '../lib/hooks'
 import { prepareUpload } from '../lib/photo'
 import { Dialog } from './Dialog'
 import { TakePhotoButton } from './TakePhotoButton'
@@ -41,15 +42,19 @@ export function ReasonDialog({
   // Gallery and WhatsApp pictures are got ready (right name, or turned into JPEG) as soon as they are chosen.
   const [preparing, setPreparing] = useState(false)
   const choice = useRef(0)
+  const alive = useAlive()
   const choose = async (chosen: File | undefined) => {
     const mine = ++choice.current
     if (!chosen) {
+      // The picker was opened again and cancelled: nothing is chosen, and nothing is being got ready.
       setFile(undefined)
+      setPreparing(false)
+      setProblem('')
       return
     }
     setPreparing(true)
     const prepared = await prepareUpload(chosen)
-    if (choice.current !== mine) return
+    if (choice.current !== mine || !alive.current) return
     setPreparing(false)
     setFile(prepared.file)
     setProblem(prepared.error ?? '')
@@ -103,13 +108,14 @@ export function ReasonDialog({
             />
             <TakePhotoButton onFile={(f) => f && setPhoto(f)} label="Take a new photo" />
             {photo && file === photo && <span className="hint" role="status">Photo taken: {photo.name}</span>}
+            {preparing && <span className="hint" role="status">Getting the picture ready...</span>}
             {problem ? (
               <span id={`${id}-file-error`} className="field-error" role="alert">
                 {problem}
               </span>
             ) : (
               <span id={`${id}-file-help`} className="hint">
-                JPEG, PNG or PDF, up to 10 MB.
+                {UPLOAD_HINT}
               </span>
             )}
           </div>

@@ -23,15 +23,22 @@ export function stubPictureDecoding({ width = 1200, height = 1600, outSize = 100
   const close = vi.fn()
   const decode = vi.fn(async () => ({ width, height, close }))
   vi.stubGlobal('createImageBitmap', decode)
+  const fillRect = vi.fn()
   const getContext = vi
     .spyOn(HTMLCanvasElement.prototype, 'getContext')
-    .mockImplementation((() => ({ drawImage: vi.fn() })) as unknown as HTMLCanvasElement['getContext'])
-  const toBlob = vi.spyOn(HTMLCanvasElement.prototype, 'toBlob').mockImplementation((cb: BlobCallback) => {
-    cb(new Blob([new Uint8Array([0xff, 0xd8, 0xff, 0xdb, ...new Array<number>(Math.max(0, outSize - 4)).fill(0)])], { type: 'image/jpeg' }))
+    .mockImplementation((() => ({ drawImage: vi.fn(), fillRect })) as unknown as HTMLCanvasElement['getContext'])
+  // The size of each canvas when it was saved (the code frees it right after).
+  const saved: [number, number][] = []
+  const toBlob = vi.spyOn(HTMLCanvasElement.prototype, 'toBlob').mockImplementation(function (this: HTMLCanvasElement, cb: BlobCallback, type?: string) {
+    saved.push([this.width, this.height])
+    const head = type === 'image/png' ? [0x89, 0x50, 0x4e, 0x47] : [0xff, 0xd8, 0xff, 0xdb]
+    cb(new Blob([new Uint8Array([...head, ...new Array<number>(Math.max(0, outSize - 4)).fill(0)])], { type: type ?? 'image/png' }))
   })
   return {
     decode,
     toBlob,
+    fillRect,
+    saved,
     restore: () => {
       getContext.mockRestore()
       toBlob.mockRestore()
@@ -52,4 +59,19 @@ export const UNREADABLE = "This picture can't be read. Send it as JPG or PNG, or
 /** The first bytes of a file, to check what was really sent. */
 export async function headOf(file: File, n = 4): Promise<number[]> {
   return Array.from(new Uint8Array(await file.slice(0, n).arrayBuffer()))
+}
+
+/**
+ * Like stubPictureDecoding, but every picture stays "being opened" until
+ * `finish()` is called: for checking what the screen shows meanwhile.
+ */
+export function stubSlowDecoding(opts?: Parameters<typeof stubPictureDecoding>[0]) {
+  const stub = stubPictureDecoding(opts)
+  const waiting: (() => void)[] = []
+  const quick = stub.decode.getMockImplementation()!
+  stub.decode.mockImplementation((...args: []) => new Promise((resolve) => waiting.push(() => resolve(quick(...args)))))
+  return {
+    ...stub,
+    finish: () => waiting.splice(0).forEach((go) => go()),
+  }
 }

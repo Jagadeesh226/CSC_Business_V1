@@ -3,7 +3,9 @@ import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { adminUser, employeeUser, jsonResponse, renderApp, stubFetch } from '../test/utils'
 import { makeChecklist, makeJob, page } from '../test/fixtures'
-import { SIGNATURES, UNREADABLE, fileOf, headOf, stubPictureDecoding, stubUndecodable } from '../test/pictures'
+import { SIGNATURES, UNREADABLE, fileOf, headOf, stubPictureDecoding, stubSlowDecoding, stubUndecodable } from '../test/pictures'
+import { act, fireEvent } from '@testing-library/react'
+import { UPLOAD_HINT } from '../lib/files'
 
 const user = userEvent.setup({ applyAccept: false })
 beforeEach(() => {
@@ -258,7 +260,7 @@ describe('checklist upload of a gallery or WhatsApp picture', () => {
     const sent = sentFiles()
     renderApp('/jobs/21')
     const input = (await screen.findByLabelText('Upload Passport-size photo')) as HTMLInputElement
-    expect(input.accept).toBe('image/*,application/pdf,.pdf,.png,.jpg,.jpeg,.heic,.heif,.webp')
+    expect(input.accept).toBe('image/*,application/pdf,.pdf,.png,.jpg,.jpeg,.webp')
     await user.upload(input, fileOf('jpeg', 'IMG-WA0011', ''))
     await waitFor(() => expect(sent).toHaveLength(1))
     expect([sent[0].name, sent[0].type]).toEqual(['IMG-WA0011.jpg', 'image/jpeg'])
@@ -266,6 +268,21 @@ describe('checklist upload of a gallery or WhatsApp picture', () => {
     await user.upload(await screen.findByLabelText('Upload Passport-size photo'), fileOf('webp', 'IMG-WA0012.webp', 'image/webp'))
     await waitFor(() => expect(sent).toHaveLength(2))
     expect([sent[1].name, sent[1].type]).toEqual(['IMG-WA0012.jpg', 'image/jpeg'])
+  })
+
+  it('shows "Getting ... ready" at once and hides the row upload controls, so one pick sends one file', async () => {
+    const slow = stubSlowDecoding()
+    restores.push(slow.restore)
+    const sent = sentFiles()
+    renderApp('/jobs/21')
+    const input = await screen.findByLabelText('Upload Passport-size photo')
+    expect(screen.getAllByText(UPLOAD_HINT).length).toBeGreaterThan(0)
+    fireEvent.change(input, { target: { files: [fileOf('webp', 'face.webp', 'image/webp')] } })
+    expect(await screen.findByText('Getting face.webp ready...')).toBeTruthy()
+    expect(screen.queryByLabelText('Upload Passport-size photo')).toBeNull()
+    await act(async () => slow.finish())
+    await waitFor(() => expect(sent).toHaveLength(1))
+    expect(sent[0].name).toBe('face.jpg')
   })
 
   it('says the picture cannot be read, and sends nothing', async () => {

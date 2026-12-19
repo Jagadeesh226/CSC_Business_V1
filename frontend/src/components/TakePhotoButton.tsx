@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react'
 import { MAX_UPLOAD_BYTES } from '../lib/files'
 import { prepareUpload } from '../lib/photo'
+import { useAlive } from '../lib/hooks'
 import { Icon } from './Icon'
 
 /** Photos from the camera. Any picture is taken: one that is not PNG or JPEG is turned into JPEG. */
@@ -26,6 +27,7 @@ export function TakePhotoButton({
   const input = useRef<HTMLInputElement>(null)
   const [preparing, setPreparing] = useState(false)
   const [problem, setProblem] = useState('')
+  const alive = useAlive()
   return (
     <span className="take-photo">
       <button type="button" className="btn" disabled={disabled || preparing} onClick={() => input.current?.click()}>
@@ -47,7 +49,8 @@ export function TakePhotoButton({
           setProblem('')
           if (!taken) return onFile(undefined)
           setPreparing(true)
-          const prepared = await prepareUpload(taken)
+          const prepared = await prepareUpload(taken, 'camera')
+          if (!alive.current) return
           setPreparing(false)
           if (prepared.error !== undefined) {
             setProblem(prepared.error)

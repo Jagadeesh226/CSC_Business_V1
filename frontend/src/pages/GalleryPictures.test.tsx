@@ -1,9 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { employeeUser, jsonResponse, renderApp, renderWithProviders, stubFetch } from '../test/utils'
 import { customer } from '../test/fixtures'
-import { SIGNATURES, UNREADABLE, fileOf, headOf, stubPictureDecoding, stubUndecodable } from '../test/pictures'
+import { SIGNATURES, UNREADABLE, fileOf, headOf, stubPictureDecoding, stubSlowDecoding, stubUndecodable } from '../test/pictures'
+import { LogoPicker } from '../components/LogoPicker'
+import { UPLOAD_HINT } from '../lib/files'
 import { FillFromDocument } from '../components/FillFromDocument'
 import { ReasonDialog } from '../components/ReasonDialog'
 import { TakePhotoButton } from '../components/TakePhotoButton'
@@ -18,6 +20,11 @@ const decoding = () => {
   restores.push(stub.restore)
   return stub
 }
+const slowDecoding = () => {
+  const stub = stubSlowDecoding()
+  restores.push(stub.restore)
+  return stub
+}
 
 beforeEach(() => {
   document.cookie = 'csc_csrf=tok'
@@ -27,7 +34,7 @@ afterEach(() => {
   restores.splice(0).forEach((r) => r())
 })
 
-const ACCEPT = 'image/*,application/pdf,.pdf,.png,.jpg,.jpeg,.heic,.heif,.webp'
+const ACCEPT = 'image/*,application/pdf,.pdf,.png,.jpg,.jpeg,.webp'
 
 describe('customer page: Upload a document', () => {
   function setup() {
@@ -187,5 +194,124 @@ describe('Take photo button', () => {
     fireEvent.change(container.querySelector('input[type="file"]') as HTMLInputElement, { target: { files: [fileOf('webp', 'x.webp', 'image/webp')] } })
     expect((await screen.findByRole('alert')).textContent).toBe(UNREADABLE)
     expect(onFile).not.toHaveBeenCalled()
+  })
+})
+
+describe('while a picture is being got ready (review S-2, S-3, N-9)', () => {
+  function customerSetup() {
+    const sent: File[] = []
+    const fn = stubFetch({
+      'GET /api/v1/auth/me': employeeUser,
+      'GET /api/v1/customers/7': customer,
+      'GET /api/v1/customers/7/documents': [],
+      'GET /api/v1/document-types': [],
+      'POST /api/v1/customers/7/documents': (_u: URL, init: RequestInit) => {
+        sent.push((init.body as FormData).get('file') as File)
+        return jsonResponse(201, { id: 1 })
+      },
+    })
+    return { fn, sent }
+  }
+
+  it('customer page: says so at once, locks the picker, and a second pick does not upload twice', async () => {
+    const slow = slowDecoding()
+    const { sent } = customerSetup()
+    renderApp('/customers/7?tab=documents')
+    const input = (await screen.findByLabelText('File')) as HTMLInputElement
+    expect(screen.getByText(UPLOAD_HINT)).toBeTruthy()
+    fireEvent.change(input, { target: { files: [fileOf('webp', 'one.webp', 'image/webp')] } })
+    expect(await screen.findByText('Getting one.webp ready...')).toBeTruthy()
+    expect(input.disabled).toBe(true)
+    fireEvent.change(input, { target: { files: [fileOf('webp', 'two.webp', 'image/webp')] } })
+    await act(async () => slow.finish())
+    await waitFor(() => expect(sent).toHaveLength(1))
+    expect(sent[0].name).toBe('one.jpg')
+    await act(async () => slow.finish())
+    expect(await screen.findByText('one.jpg was uploaded. It will be read automatically.')).toBeTruthy()
+    expect(sent).toHaveLength(1)
+    expect(input.disabled).toBe(false)
+  })
+
+  it('customer page: nothing is sent when the page is left while the picture is being got ready', async () => {
+    const slow = slowDecoding()
+    const { fn } = customerSetup()
+    const { unmount } = renderApp('/customers/7?tab=documents')
+    fireEvent.change(await screen.findByLabelText('File'), { target: { files: [fileOf('webp', 'one.webp', 'image/webp')] } })
+    await screen.findByText('Getting one.webp ready...')
+    unmount()
+    await act(async () => slow.finish())
+    await new Promise((r) => setTimeout(r, 20))
+    expect(fn.mock.calls.some(([, i]) => (i as RequestInit | undefined)?.method === 'POST')).toBe(false)
+  })
+
+  it('Replace file: cancelling the picker while a picture is being got ready leaves Replace usable', async () => {
+    slowDecoding()
+    render(
+      <ReasonDialog
+        title="Replace file"
+        intro="The old file is kept in the history."
+        reasonLabel="Why are you replacing it?"
+        submitLabel="Replace"
+        pendingLabel="Replacing..."
+        withFile
+        pending={false}
+        error={null}
+        onSubmit={() => {}}
+        onClose={() => {}}
+      />,
+    )
+    const input = screen.getByLabelText('New file') as HTMLInputElement
+    const replace = screen.getByRole('button', { name: 'Replace' }) as HTMLButtonElement
+    fireEvent.change(input, { target: { files: [fileOf('webp', 'slow.webp', 'image/webp')] } })
+    expect(await screen.findByText('Getting the picture ready...')).toBeTruthy()
+    expect(replace.disabled).toBe(true)
+    fireEvent.change(input, { target: { files: [] } }) // opened again and cancelled
+    await waitFor(() => expect(replace.disabled).toBe(false))
+    expect(screen.queryByText('Getting the picture ready...')).toBeNull()
+    expect(screen.getByText(UPLOAD_HINT)).toBeTruthy()
+  })
+
+  it('Take photo: hands over nothing when it is gone before the picture is ready', async () => {
+    const slow = slowDecoding()
+    const onFile = vi.fn()
+    const { container, unmount } = render(<TakePhotoButton onFile={onFile} />)
+    fireEvent.change(container.querySelector('input[type="file"]') as HTMLInputElement, { target: { files: [fileOf('webp', 'x.webp', 'image/webp')] } })
+    await screen.findByText('Preparing photo...')
+    unmount()
+    await act(async () => slow.finish())
+    await new Promise((r) => setTimeout(r, 20))
+    expect(onFile).not.toHaveBeenCalled()
+  })
+})
+
+describe('service and category picture (LogoPicker)', () => {
+  function setup() {
+    const sent: File[] = []
+    stubFetch({
+      'PUT /api/v1/services/3/logo': (_u: URL, init: RequestInit) => {
+        sent.push((init.body as FormData).get('file') as File)
+        return jsonResponse(200, { logo_version: 2 })
+      },
+    })
+    renderWithProviders(<LogoPicker kind="service" id={3} name="RC renewal" version={null} />)
+    return sent
+  }
+
+  it('offers any picture and turns a GIF into PNG before saving it', async () => {
+    decoding()
+    const sent = setup()
+    const input = screen.getByLabelText('Picture (optional)') as HTMLInputElement
+    expect(input.accept).toBe('image/*')
+    await user.upload(input, fileOf('gif', 'brand.gif', 'image/gif'))
+    expect(await screen.findByText('Picture saved.')).toBeTruthy()
+    expect([sent[0].name, sent[0].type]).toEqual(['brand.png', 'image/png'])
+  })
+
+  it('says a picture that cannot be opened cannot be read, and sends nothing', async () => {
+    stubUndecodable()
+    const sent = setup()
+    await user.upload(screen.getByLabelText('Picture (optional)'), fileOf('heic', 'IMG.HEIC', 'image/heic'))
+    expect((await screen.findByRole('alert')).textContent).toContain("That picture can't be read.")
+    expect(sent).toHaveLength(0)
   })
 })
