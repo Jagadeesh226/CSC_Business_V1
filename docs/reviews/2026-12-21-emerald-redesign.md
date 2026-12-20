@@ -103,3 +103,18 @@ All text and control pairs pass AA in both themes. The two bold rows are state i
 - **Dark mode surfaces.** Logos and the e-Challan CAPTCHA keep a white backing (`--logo-backing`). `color-scheme: dark` gives native selects, date pickers and autofill dark styling (I checked the date field on New job). PDF `<object>`s and receipt frames use the browser's own viewer. There are no charts.
 - **Layout.** There is no horizontal overflow on 19 routes at 375, 768 or 1280 in either theme while help is closed. Dialogs (z 60) and the palette (z 50) sit above the sticky nav (z 4) and the bottom bar (z 30). The phone header compacts to icons and keeps its accessible names.
 - **Security criteria (AGENTS.md).** No change to authorization, document access, exports or masking. The only new storage is the theme choice (no personal data), and no data goes into URLs beyond `new=1`. No dependencies were added. No contract change.
+
+## Resolution (owner, 21 Dec 2026)
+
+Fixed in `feat/frontend-emerald-redesign` commit f3dc329 (on e4a02c6).
+
+- B-1: help notes open rightwards from the "?", capped to the screen width and shifted left at the right edge; under 768 px they are a full-width sheet above the bottom bar. A Playwright sweep of every help on Reminders, Notifications, Service catalogue, Vehicles → Expiries, the vehicle page and the customer Vehicles tab at 375/768/1280 px in both themes found no note off screen and no sideways scroll. Positioning rules are tested in `Help.test.tsx`.
+- S-1: the current top tab, "More" and the selected page tab have a 3 px emerald underline (about 5:1 or more in both themes).
+- S-2: print uses the light colours in either theme and hides the top bar, tab row and help.
+- S-3: `?new=1` is read once, removed with a replace, and focus goes to the form's first field (tested).
+- S-4: Escape and outside click close a help note and return focus to the "?"; the note sits under the sticky tab row.
+- Nits fixed: heading wrapper, theme listener (one per query; Auto follows device changes on the sign-in page), Home quick links no longer repeat, today strip has no empty column for employees, "full mobile number" restored, table-edge fade in dark, unused CSS and tokens removed, tests for Help and the Home links.
+- Owner decision: Pending pills stay terracotta (the client's earlier rule: Pending red, Completed green, Cancelled grey).
+- Not done: Birthdays position on phones, recent-jobs filter counts.
+
+Checks: frontend 928 passed on f3dc329.
