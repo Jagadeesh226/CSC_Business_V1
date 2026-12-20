@@ -1,0 +1,339 @@
+"""The real e-Challan provider (Playwright) against local fixture pages.
+
+tests/fixtures/echallan/*.html imitate the structure of the government site
+(fake data). They are opened from file://: no test touches the internet.
+Skipped only when Chromium for Playwright is not installed on this machine
+(``uv run playwright install --only-shell chromium``).
+"""
+
+import time
+from datetime import datetime
+from decimal import Decimal
+from pathlib import Path
+
+import pytest
+
+from app.services.integration.challan import (
+    INDIA,
+    ChallanSiteError,
+    classify_message,
+    parse_amount,
+    parse_date,
+)
+from app.services.integration.challan_site import (
+    CAPTCHA_DOWN,
+    EChallanProvider,
+    RequestGuard,
+    decode_data_uri,
+)
+
+FIXTURES = Path(__file__).parent / "fixtures" / "echallan"
+ENTRY = (FIXTURES / "services.html").as_uri()
+PNG = b"\x89PNG\r\n\x1a\n"
+JPEG = b"\xff\xd8\xff"
+
+
+@pytest.fixture(scope="module")
+def provider():
+    site = EChallanProvider(ENTRY, timeout_ms=15_000)
+    try:
+        site._ensure_browser()
+    except Exception as exc:  # noqa: BLE001 - only a missing browser skips
+        site.shutdown()
+        pytest.skip(f"Chromium for Playwright is not installed ({type(exc).__name__})")
+    yield site
+    site.shutdown()
+
+
+def _expected_picture(page, label):
+    """The fixture draws each row's pictures from its challan number."""
+    src = page.page.evaluate("(l) => picture(l, 'image/jpeg')", label)
+    return decode_data_uri(src)
+
+
+def _sharing_browser(provider, **options):
+    site = EChallanProvider(ENTRY, timeout_ms=15_000, **options)
+    site._playwright, site._browser = provider._playwright, provider._browser
+    return site
+
+
+def test_found_after_wrong_captchas_with_pictures(provider):
+    page = provider.open("GA07AB1234")
+    try:
+        first = page.captcha()
+        assert first.startswith(PNG)
+        wrong = page.submit("WRONG")  # pop-up
+        assert wrong.outcome == "wrong_captcha"
+        second = page.captcha()
+        assert second.startswith(PNG) and second != first
+        third = page.new_captcha()
+        assert third != second
+        # A toast that stays on screen for 10 s...
+        assert page.submit("TWRONG").outcome == "wrong_captcha"
+        # ...is not taken as the answer to the next submits; a CAPTCHA that
+        # is just redrawn with no message is a wrong answer too.
+        assert page.submit("QUIET").outcome == "wrong_captcha"
+        # The fixture's CAPTCHAs: AB12C, XY34Z, QW56E, RT78Y, ZZ11A, ...
+        calls = []
+        result = page.submit("ZZ11A", between=lambda: calls.append(1))
+        assert result.outcome == "found", result
+        # Rows are drawn one by one: all three are read.
+        assert [i.challan_no for i in result.items] == [
+            "GA1234567890123456789",
+            "GA1234567890123456790",
+            "MH9876543210987654321",
+        ]
+        assert len(calls) == 3  # other checks are served between rows
+        first_item = result.items[0]
+        assert first_item.state == "GA"
+        assert first_item.department == "Traffic Police"
+        assert first_item.office == "Test Traffic Cell"
+        assert first_item.amount == Decimal("2000.00")
+        assert first_item.status == "Pending"
+        assert first_item.challan_date == datetime(2026, 11, 2, 10, 15, tzinfo=INDIA)
+        assert [i.amount for i in result.items] == [
+            Decimal("2000.00"),
+            Decimal("500.00"),
+            Decimal("1500.00"),
+        ]
+        assert result.items[2].state == "MH"  # on a hidden carousel slide
+        # Each picture belongs to its own row, although the viewer keeps
+        # showing the previous picture while the next one loads.
+        assert result.items[0].pictures == [
+            _expected_picture(page, "GA1234567890123456789 #1"),
+            _expected_picture(page, "GA1234567890123456789 #2"),
+        ]
+        assert result.items[1].pictures == []
+        assert result.items[2].pictures == [
+            _expected_picture(page, "MH9876543210987654321 #1")
+        ]
+        assert all(p.startswith(JPEG) for i in result.items for p in i.pictures)
+        # Read only: the pay button was never pressed.
+        assert page.page.evaluate("window.paid") is False
+    finally:
+        page.close()
+    # The page's request to a local address was blocked.
+    assert "127.0.0.1" in provider.guard.blocked
+
+
+def test_picture_budget_keeps_the_challans(provider):
+    site = _sharing_browser(provider, picture_budget_bytes=1)
+    page = site.open("GA07AB1234")
+    try:
+        result = page.submit("AB12C")
+        assert result.outcome == "found"
+        assert len(result.items) == 3
+        assert [i.pictures for i in result.items] == [[], [], []]
+    finally:
+        page.close()
+
+
+def test_site_that_never_answers(provider):
+    site = _sharing_browser(provider, answer_timeout_ms=2_000)
+    page = site.open("GA07AB1238")
+    try:
+        with pytest.raises(ChallanSiteError, match="did not respond. Try again"):
+            page.submit("AB12C")
+    finally:
+        page.close()
+
+
+def test_no_records(provider):
+    page = provider.open("GA07AB1230")
+    try:
+        result = page.submit("AB12C")
+        assert result.outcome == "no_records"
+        assert result.items == []
+    finally:
+        page.close()
+
+
+def test_site_error_message_is_kept(provider):
+    page = provider.open("GA07AB1239")
+    try:
+        result = page.submit("AB12C")
+        assert result.outcome == "failed"
+        assert result.message == "Service temporarily unavailable"
+    finally:
+        page.close()
+
+
+def test_unreachable_site_is_a_safe_error(provider):
+    missing = EChallanProvider((FIXTURES / "missing.html").as_uri(), timeout_ms=5_000)
+    missing._playwright, missing._browser = provider._playwright, provider._browser
+    with pytest.raises(ChallanSiteError, match="did not respond"):
+        missing.open("GA07AB1234")
+
+
+def test_a_page_without_the_form_is_reported_as_changed(provider):
+    other = EChallanProvider((FIXTURES / "services.html").as_uri(), timeout_ms=3_000)
+    other._playwright, other._browser = provider._playwright, provider._browser
+    other.entry_url = (FIXTURES / "blank.html").as_uri()
+    with pytest.raises(ChallanSiteError, match="did not show what was expected"):
+        other.open("GA07AB1234")
+
+
+# ---------- the site's CAPTCHA not working ----------
+
+
+def _form_page(provider, mode, timeout_ms=3_000):
+    site = EChallanProvider(
+        (FIXTURES / "challan.html").as_uri() + "#" + mode, timeout_ms=timeout_ms
+    )
+    site._playwright, site._browser = provider._playwright, provider._browser
+    return site
+
+
+def test_form_without_a_captcha_picture(provider):
+    site = _form_page(provider, "captcha-down")
+    with pytest.raises(ChallanSiteError) as error:
+        site.open("GA07AB1234")
+    assert str(error.value) == CAPTCHA_DOWN
+    assert CAPTCHA_DOWN == (
+        "The e-Challan site is not working right now (its CAPTCHA picture did "
+        "not load). Please try again later."
+    )
+
+
+def test_new_captcha_that_never_loads(provider):
+    site = _form_page(provider, "captcha-stops")
+    page = site.open("GA07AB1234")
+    try:
+        assert page.captcha().startswith(PNG)
+        with pytest.raises(ChallanSiteError) as error:
+            page.new_captcha()
+        assert str(error.value) == CAPTCHA_DOWN
+    finally:
+        page.close()
+
+
+def test_wrong_answer_then_no_new_captcha(provider):
+    site = _form_page(provider, "captcha-stops")
+    page = site.open("GA07AB1234")
+    try:
+        # A wrong answer: the site shows a message, but no new CAPTCHA comes.
+        with pytest.raises(ChallanSiteError) as error:
+            page.submit("TWRONG")
+        assert str(error.value) == CAPTCHA_DOWN
+    finally:
+        page.close()
+
+
+def test_failed_captcha_request_ends_the_wait_early(provider):
+    site = _form_page(provider, "captcha-stops", timeout_ms=60_000)
+    page = site.open("GA07AB1234")
+    try:
+
+        class Response:
+            status = 500
+            url = "https://echallan.parivahan.nic.in/euser/init/captchaGenerating"
+
+        page._click("img.refresh-captcha-img")
+        page._on_response(Response())
+        started = time.monotonic()
+        with pytest.raises(ChallanSiteError, match="CAPTCHA picture did not load"):
+            page._captcha_or_down(page._captcha_src(), 60_000)
+        assert time.monotonic() - started < 10  # not the full minute
+    finally:
+        page.close()
+
+
+def test_only_captcha_requests_count(provider):
+    page = provider.open("GA07AB1234")
+    try:
+
+        class Thing:
+            def __init__(self, url, status=200):
+                self.url, self.status = url, status
+
+        page._on_response(Thing("https://echallan.parivahan.nic.in/api/x", 500))
+        page._on_response(Thing("https://echallan.parivahan.nic.in/captcha", 200))
+        assert page._captcha_request_failed is False
+        page._on_request_failed(Thing("https://echallan.parivahan.nic.in/captchaGen"))
+        assert page._captcha_request_failed is True
+    finally:
+        page.close()
+
+
+# ---------- where the browser may go ----------
+
+
+def _guard(addresses=("164.100.1.1",)):
+    return RequestGuard(
+        ["parivahan.nic.in", "parivahan.gov.in"], resolve=lambda host: list(addresses)
+    )
+
+
+@pytest.mark.parametrize(
+    "url, allowed",
+    [
+        ("https://echallan.parivahan.nic.in/challan/challan-services", True),
+        ("https://parivahan.gov.in/x.js", True),
+        ("data:image/png;base64,AAAA", True),
+        ("http://api:8000/api/v1/health", False),
+        ("http://redis:6379/", False),
+        ("https://parivahan.nic.in.example.com/", False),
+        ("https://evilparivahan.nic.in/", False),
+        ("http://127.0.0.1:9/pixel.gif", False),
+        ("http://10.0.0.5/", False),
+        ("http://[::1]/", False),
+        ("file:///etc/passwd", False),
+        ("ftp://parivahan.nic.in/", False),
+    ],
+)
+def test_request_guard(url, allowed):
+    assert _guard().allows(url) is allowed
+
+
+@pytest.mark.parametrize("address", ["127.0.0.1", "10.1.2.3", "169.254.169.254", "::1"])
+def test_request_guard_refuses_allowed_names_on_private_addresses(address):
+    assert _guard([address]).allows("https://echallan.parivahan.nic.in/") is False
+
+
+def test_entry_url_is_checked_in_production(monkeypatch):
+    from pydantic import ValidationError
+
+    from app.core.config import Settings
+
+    good = "https://echallan.parivahan.nic.in/challan/challan-services"
+    assert Settings(app_env="production", challan_entry_url=good)
+    for bad in (
+        "http://echallan.parivahan.nic.in/challan",
+        "https://example.com/challan",
+        "file:///tmp/challan.html",
+    ):
+        with pytest.raises(ValidationError, match="CHALLAN_ENTRY_URL"):
+            Settings(app_env="production", challan_entry_url=bad)
+    with pytest.raises(ValidationError, match="CHALLAN_ENTRY_URL"):
+        Settings(app_env="development", challan_entry_url="javascript:alert(1)")
+
+
+# ---------- text helpers (no browser) ----------
+
+
+@pytest.mark.parametrize(
+    "text, outcome",
+    [
+        ("Invalid Captcha", "wrong_captcha"),
+        ("Please enter valid captcha", "wrong_captcha"),
+        ("No record(s) found.", "no_records"),
+        ("No Records Found", "no_records"),
+        ("Invalid Vehicle Number", "failed"),
+        ("Something went wrong", "failed"),
+    ],
+)
+def test_classify_message(text, outcome):
+    assert classify_message(text) == outcome
+
+
+def test_parsers():
+    assert parse_amount("₹2,000") == Decimal("2000.00")
+    assert parse_amount("Rs. 1,250.50") == Decimal("1250.50")
+    assert parse_amount("") is None
+    assert parse_date("2026-11-02 10:15:00") == datetime(
+        2026, 11, 2, 10, 15, tzinfo=INDIA
+    )
+    assert parse_date("02-11-2026") == datetime(2026, 11, 2, tzinfo=INDIA)
+    assert parse_date("soon") is None
+    assert decode_data_uri("data:image/png;base64,iVBORw0KGgo=") == PNG
+    assert decode_data_uri("https://example.invalid/x.png") is None
