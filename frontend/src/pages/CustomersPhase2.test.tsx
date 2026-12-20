@@ -550,14 +550,16 @@ describe('customers list and detail', () => {
     expect(router.state.location.search).not.toContain('sort')
   })
 
-  it('shows Visits and Last visit, and a WhatsApp button that does not open the customer', async () => {
+  it('shows Visits (no Last visit column), a WhatsApp button that does not open the customer, and a Documents button', async () => {
     stubFetch({ 'GET /api/v1/auth/me': employeeUser, 'GET /api/v1/customers': page([regular, other]) })
     const { router } = renderApp('/customers')
     const row = await screen.findByRole('row', { name: /Ravi Kumar/ })
-    expect(screen.getAllByRole('columnheader').map((h) => h.textContent)).toEqual(['Customer ID', 'Name', 'Mobile number', 'Visits', 'Last visit', 'Balance', 'Actions'])
+    expect(screen.getAllByRole('columnheader').map((h) => h.textContent)).toEqual(['Customer ID', 'Name', 'Mobile number', 'Visits', 'Balance', 'Actions'])
     const cells = within(row).getAllByRole('cell').map((c) => c.textContent)
     expect(cells[3]).toBe('12')
-    expect(cells[4]).toBe('10-12-2026')
+    expect(cells.join(' ')).not.toContain('10-12-2026')
+    const docs = within(row).getByRole('link', { name: 'Documents: Ravi Kumar' })
+    expect(docs.getAttribute('href')).toMatch(/^\/customers\/\d+\?tab=documents$/)
     const wa = within(row).getByRole('link', { name: /WhatsApp/ })
     expect(wa.getAttribute('href')).toBe('https://wa.me/919876543210')
     expect(wa.getAttribute('target')).toBe('_blank')

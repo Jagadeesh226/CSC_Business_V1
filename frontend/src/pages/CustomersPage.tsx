@@ -2,7 +2,7 @@ import { Fragment, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { api } from '../lib/api'
-import { formatDate, formatMoney } from '../lib/format'
+import { formatMoney } from '../lib/format'
 import { KEEP_INPUT, debounceConfig, useDebounced, useTypedText } from '../lib/hooks'
 import { CustomerForm } from '../components/CustomerForm'
 import { hasBalance } from '../lib/dues'
@@ -132,7 +132,6 @@ export function CustomersPage() {
                   <th scope="col">Name</th>
                   <th scope="col">Mobile number</th>
                   <th scope="col" className="num">Visits</th>
-                  <th scope="col">Last visit</th>
                   <th scope="col">Balance</th>
                   <th scope="col">Actions</th>
                 </tr>
@@ -150,7 +149,6 @@ export function CustomersPage() {
                         </td>
                         <td>{c.phone ?? c.phone_masked ?? '-'}</td>
                         <td className="num">{c.visit_count}</td>
-                        <td>{formatDate(c.last_visit_at)}</td>
                         <td>
                           {due && (
                             <span className="due-cell">
@@ -178,12 +176,15 @@ export function CustomersPage() {
                           />{' '}
                           <Link className="btn btn-quiet" to={`/jobs/new?customer_id=${c.id}`}>
                             New job<span className="visually-hidden">: {c.name}</span>
+                          </Link>{' '}
+                          <Link className="btn btn-quiet" to={`/customers/${c.id}?tab=documents`}>
+                            Documents<span className="visually-hidden">: {c.name}</span>
                           </Link>
                         </td>
                       </ClickableRow>
                       {expanded && (
                         <tr id={`due-row-${c.id}`}>
-                          <td colSpan={8}>
+                          <td colSpan={6}>
                             <CustomerDueJobs customerId={c.id} name={c.name} />
                           </td>
                         </tr>
