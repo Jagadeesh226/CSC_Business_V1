@@ -241,3 +241,15 @@ td .wa-cell a, td a.btn-whatsapp { white-space: nowrap; }
 .remark-text { overflow-wrap: anywhere; white-space: pre-wrap; }
 .cancel-zone { margin-top: var(--space-5); }
 .label-required::after { content: " (required)"; font-weight: 400; color: var(--color-text-muted); }
+
+/* e-Challan check */
+.challan-btn { display: inline-flex; align-items: center; gap: var(--space-2); white-space: nowrap; }
+.challan-captcha { display: block; width: 100%; max-width: 20rem; height: auto; image-rendering: pixelated; background: #fff; border: 1px solid var(--color-border); border-radius: var(--radius-md, 6px); margin: var(--space-3) 0; }
+.challan-wrong { color: var(--color-danger); font-weight: 600; }
+.challan-big { font-size: 1.5rem; font-weight: 700; margin: 0 0 var(--space-1); }
+.challan-total { background: var(--color-success-bg); color: var(--color-success); border-radius: var(--radius-md, 6px); padding: var(--space-3) var(--space-4); margin-bottom: var(--space-3); }
+.challan-total p { margin: 0; }
+.challan-ok { text-align: center; padding: var(--space-4) 0; }
+.challan-wait { padding: var(--space-4) 0; }
+.challan-picture { display: flex; justify-content: center; align-items: center; min-height: 8rem; margin-bottom: var(--space-3); }
+.challan-picture img { max-width: 100%; max-height: 60vh; object-fit: contain; }
