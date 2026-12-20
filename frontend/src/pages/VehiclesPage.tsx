@@ -20,6 +20,7 @@ import { ClickableRow } from '../components/ClickableRow'
 import { TableWrap } from '../components/TableWrap'
 import { MoreFilters } from '../components/MoreFilters'
 import { countActive } from '../lib/filters'
+import { Help } from '../components/Help'
 
 type View = 'vehicles' | 'expiries'
 type VehicleQuery = NonNullable<GetQuery<'/api/v1/vehicles'>>
@@ -306,9 +307,12 @@ function ExpiriesView() {
   const filtered = !!(get('bucket') || get('type'))
   return (
     <div>
-      <p className="hint">
-        Employees are reminded about dates within the next 30 days. Dates that have already passed are listed as expired and do not send a new reminder.
-      </p>
+      <div className="help-line">
+        <span className="hint">Next 30 days, and expired</span>
+        <Help label="About these dates">
+          <p>Employees are reminded about dates within the next 30 days. Dates that have already passed are listed as expired and do not send a new reminder.</p>
+        </Help>
+      </div>
       <form className="filters card section" aria-label="Filter expiries" onSubmit={(e) => e.preventDefault()}>
         <MoreFilters
           activeCount={countActive([query.bucket, query.expiry_type])}
@@ -442,13 +446,12 @@ function DownloadExcel() {
   return (
     <section className="section card" aria-labelledby="xlsx-heading">
       <h2 id="xlsx-heading">Vehicles Excel</h2>
-      <p className="hint">All vehicles you may see, with their validity dates.</p>
       <div className="field">
         <label className="check">
           <input type="checkbox" checked={whatsapp} onChange={(e) => setWhatsapp(e.target.checked)} />
           Include the WhatsApp link column
         </label>
-        <span className="hint">The links contain the customer&apos;s full mobile number. Share the file carefully.</span>
+        <span className="hint">Links include the customer&apos;s mobile number. Share carefully.</span>
       </div>
       <button type="button" className="btn" disabled={busy} onClick={() => void download()}>
         {busy ? 'Preparing...' : 'Download vehicles Excel'}

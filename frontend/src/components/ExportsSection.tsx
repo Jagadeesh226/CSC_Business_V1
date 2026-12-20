@@ -9,6 +9,7 @@ import { Pagination } from './Pagination'
 import { Empty, ErrorNotice, Loading } from './Status'
 import { TableWrap } from './TableWrap'
 import { MoreFilters } from './MoreFilters'
+import { Help } from './Help'
 
 /** How often exports that are still being made are checked. */
 export const EXPORT_POLL_MS = 5_000
@@ -78,11 +79,15 @@ export function ExportsSection() {
   const items = list.data?.items ?? []
   return (
     <section className="section card" aria-labelledby="exports-heading">
-      <h2 id="exports-heading">Request an export</h2>
-      <p className="hint">
-        An Excel file is built in the background with what you may see. Limits: 3 exports waiting at a
-        time, 20 a day, 50,000 rows each. You are notified when it is ready; the file is kept for 24 hours, then deleted. Only you can download it.
-      </p>
+      <div className="title-help">
+        <h2 id="exports-heading">Request an export</h2>
+        <Help label="About exports">
+          <p>
+            An Excel file is built in the background with what you may see. Limits: 3 exports waiting at a
+            time, 20 a day, 50,000 rows each. You are notified when it is ready; the file is kept for 24 hours, then deleted. Only you can download it.
+          </p>
+        </Help>
+      </div>
       <RequestForm onRequested={requested} />
       {notice && (
         <div ref={noticeRef} tabIndex={-1} role="status" className="notice">
@@ -231,7 +236,7 @@ function RequestForm({ onRequested }: { onRequested: (e: ExportRead) => void }) 
               <input type="checkbox" checked={whatsapp} onChange={(e) => setWhatsapp(e.target.checked)} />
               Include the WhatsApp link column
             </label>
-            <span className="hint">The links contain the customer&apos;s full mobile number. Share the file carefully.</span>
+            <span className="hint">Links include the customer&apos;s mobile number. Share carefully.</span>
           </div>
         </>
       ) : (

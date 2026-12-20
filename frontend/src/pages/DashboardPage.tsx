@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Link, useLocation } from 'react-router-dom'
 import { api } from '../lib/api'
@@ -26,6 +26,12 @@ interface TileData {
   done?: boolean
   /** The list this number counts, using a filter that list already supports. */
   to?: string
+  /** A colour by meaning (forest, slate, amber); otherwise picked by the icon. */
+  tone?: string
+  /** A one-word pill on the card (Home's four big cards). */
+  pill?: string
+  /** Marks follow-ups, which are amber rather than terracotta when they need attention. */
+  kind?: string
 }
 
 /** A soft colour for each kind of tile, picked by its icon. */
@@ -43,33 +49,39 @@ const TONES: Partial<Record<IconName, string>> = {
 function Tile({ t }: { t: TileData }) {
   const { shown, counting } = useCountUp(t.value)
   const attention = t.attention && t.value > 0
-  const tone = attention ? 'attention' : t.done ? 'green' : (TONES[t.icon] ?? 'blue')
+  const tone = attention ? 'attention' : t.done ? 'green' : (t.tone ?? TONES[t.icon] ?? 'blue')
   return (
-    <li className={attention ? 'tile tile-attention' : t.done ? 'tile tile-done' : 'tile tile-work'} data-tone={tone}>
-      <span className="value" aria-hidden={counting || undefined}>
-        {shown}
-      </span>
-      {counting && <span className="visually-hidden">{t.value}</span>}
-      <span className="tile-icon">
-        <Icon name={t.icon} />
-      </span>
+    <li className={attention ? 'tile tile-attention' : t.done ? 'tile tile-done' : 'tile tile-work'} data-tone={tone} data-kind={t.kind}>
       <span className="label">
+        <span className="dot" aria-hidden="true" />
         {t.to ? (
           <Link to={t.to} aria-label={`${t.label}: ${t.value}${attention ? ', needs attention' : ''}`}>
             {t.label}
           </Link>
         ) : (
-          t.label
+          <span>{t.label}</span>
         )}
       </span>
-      {attention && <span className="label"> (needs attention)</span>}
+      <span className="value" aria-hidden={counting || undefined}>
+        {shown}
+      </span>
+      {counting && <span className="visually-hidden">{t.value}</span>}
+      <span className="tile-icon" aria-hidden="true">
+        <Icon name={t.icon} />
+      </span>
+      {t.pill && (
+        <span className="tile-pill" aria-hidden="true">
+          {t.pill}
+        </span>
+      )}
+      {attention && <span className="visually-hidden"> (needs attention)</span>}
     </li>
   )
 }
 
-function Tiles({ tiles }: { tiles: TileData[] }) {
+function Tiles({ tiles, className = 'tiles' }: { tiles: TileData[]; className?: string }) {
   return (
-    <ul className="tiles">
+    <ul className={className}>
       {tiles.map((t) => (
         <Tile key={t.label} t={t} />
       ))}
@@ -77,17 +89,34 @@ function Tiles({ tiles }: { tiles: TileData[] }) {
   )
 }
 
-/** "Good morning, Asha" and today's date, both by the time in India. */
+/** "Good morning, Asha", today's date (both by the time in India) and a few quick buttons. */
 function Greeting() {
   const name = useMe().data?.name
   const now = new Date()
   return (
     <div className="home-hero">
-      <h1 className="home-title">Dashboard</h1>
-      <p className="greeting">{greetingFor(name, now)}</p>
-      <p className="today">
-        <time dateTime={todayInIndia(now)}>{longDateInIndia(now)}</time>
-      </p>
+      <h1 className="visually-hidden">Dashboard</h1>
+      <div className="home-hero-text">
+        <p className="greeting">{greetingFor(name, now)}</p>
+        <p className="today">
+          <Icon name="calendar" />
+          <time dateTime={todayInIndia(now)}>{longDateInIndia(now)}</time>
+        </p>
+      </div>
+      <div className="home-quick">
+        <Link className="btn" to="/customers?new=1">
+          <Icon name="user-plus" />
+          New customer
+        </Link>
+        <Link className="btn" to="/vehicles?view=expiries">
+          <Icon name="vehicle" />
+          Renewals due
+        </Link>
+        <Link className="btn" to="/documents">
+          <Icon name="documents" />
+          Review documents
+        </Link>
+      </div>
     </div>
   )
 }
@@ -103,72 +132,131 @@ export function DashboardPage() {
   })
 
   return (
-    <div>
+    <div className="home">
       <Greeting />
 
-      <BirthdaysCard />
-
-      <section className="section" aria-labelledby="jobs-heading">
-        <h2 id="jobs-heading">Jobs</h2>
+      <section aria-labelledby="jobs-heading">
+        <h2 id="jobs-heading" className="visually-hidden">Jobs</h2>
         {dashboard.isPending && <Loading label="Loading jobs..." />}
         {dashboard.isError && <ErrorNotice error={dashboard.error} onRetry={() => void dashboard.refetch()} />}
-        {dashboard.data && <JobsSection data={dashboard.data} />}
+        {dashboard.data && <JobCounts data={dashboard.data} />}
       </section>
 
-      <section className="section" aria-labelledby="queue-heading">
-        <h2 id="queue-heading">Work to do</h2>
-        {queue.isPending && <Loading label="Loading work queue..." />}
-        {queue.isError && <ErrorNotice error={queue.error} onRetry={() => void queue.refetch()} />}
-        {queue.data && (
-          <Tiles
-            tiles={[
-              { label: 'Documents to review', value: queue.data.documents_to_review, icon: 'documents', to: '/documents' },
-              { label: 'Reminders to send', value: queue.data.reminders_to_send, icon: 'reminders', to: '/reminders' },
-              { label: 'Unread notifications', value: queue.data.unread_notifications, icon: 'bell', to: '/notifications' },
-              { label: 'Jobs missing documents', value: queue.data.jobs_missing_documents, icon: 'jobs', to: '/jobs?readiness=missing_documents' },
-              { label: 'Jobs with all documents ready', value: queue.data.jobs_ready_to_submit, icon: 'jobs', to: '/jobs?readiness=ready_to_submit' },
-              { label: 'Jobs with balance due', value: queue.data.jobs_with_balance_due, icon: 'receipts', to: '/jobs?payment=due' },
-              // Readings to check open in the documents list (the Vehicle readings tab).
-              { label: 'Vehicle readings to check', value: queue.data.vehicle_readings_to_check, icon: 'vehicle', to: '/documents?view=readings' },
-              ...(queue.data.unassigned_jobs != null
-                ? [{ label: 'Unassigned jobs', value: queue.data.unassigned_jobs, icon: 'users' as const, to: '/jobs?unassigned=1' }]
-                : []),
-              ...(queue.data.jobs_overpaid != null
-                ? [{ label: 'Overpaid jobs', value: queue.data.jobs_overpaid, icon: 'receipts' as const, to: '/jobs?payment=overpaid' }]
-                : []),
-            ]}
-          />
-        )}
-      </section>
+      <div className="home-grid">
+        <div className="home-main">
+          {dashboard.data && <RecentJobs data={dashboard.data} />}
+
+          <section className="card home-card" aria-labelledby="queue-heading">
+            <div className="home-card-head">
+              <h2 id="queue-heading">Work to do</h2>
+            </div>
+            {queue.isPending && <Loading label="Loading work queue..." />}
+            {queue.isError && <ErrorNotice error={queue.error} onRetry={() => void queue.refetch()} />}
+            {queue.data && (
+              <Tiles
+                className="tiles tiles-small"
+                tiles={[
+                  { label: 'Documents to review', value: queue.data.documents_to_review, icon: 'documents', to: '/documents' },
+                  { label: 'Reminders to send', value: queue.data.reminders_to_send, icon: 'reminders', to: '/reminders' },
+                  { label: 'Unread notifications', value: queue.data.unread_notifications, icon: 'bell', to: '/notifications' },
+                  { label: 'Jobs missing documents', value: queue.data.jobs_missing_documents, icon: 'jobs', to: '/jobs?readiness=missing_documents' },
+                  { label: 'Jobs with all documents ready', value: queue.data.jobs_ready_to_submit, icon: 'jobs', to: '/jobs?readiness=ready_to_submit' },
+                  { label: 'Jobs with balance due', value: queue.data.jobs_with_balance_due, icon: 'receipts', to: '/jobs?payment=due' },
+                  // Readings to check open in the documents list (the Vehicle readings tab).
+                  { label: 'Vehicle readings to check', value: queue.data.vehicle_readings_to_check, icon: 'vehicle', to: '/documents?view=readings' },
+                  ...(queue.data.unassigned_jobs != null
+                    ? [{ label: 'Unassigned jobs', value: queue.data.unassigned_jobs, icon: 'users' as const, to: '/jobs?unassigned=1' }]
+                    : []),
+                  ...(queue.data.jobs_overpaid != null
+                    ? [{ label: 'Overpaid jobs', value: queue.data.jobs_overpaid, icon: 'receipts' as const, to: '/jobs?payment=overpaid' }]
+                    : []),
+                ]}
+              />
+            )}
+          </section>
+
+          {dashboard.data?.workload && <Workload workload={dashboard.data.workload} />}
+        </div>
+
+        <div className="home-side">
+          <BirthdaysCard />
+          <QuickActions />
+        </div>
+      </div>
     </div>
   )
 }
 
-function JobsSection({ data }: { data: DashboardData }) {
+/** Four big cards (pending, overdue, follow-ups, unassigned) and a thin strip of today's numbers. */
+function JobCounts({ data }: { data: DashboardData }) {
   const open = data.jobs.open
+  const unassigned = data.unassigned_open_jobs
+  const dueToday: TileData = { label: 'Due today', value: data.jobs.due_today, icon: 'calendar', to: '/jobs?due=today', tone: 'forest', pill: 'Today' }
   return (
     <>
-      <p className="hint">
-        {data.scope === 'mine' ? 'Showing your own jobs.' : 'Showing all jobs.'} As of {formatDate(data.as_of)}.
-      </p>
       <Tiles
+        className="tiles tiles-hero"
         tiles={[
-          // Created today and the completed counts have no matching list filter, so they are not links.
-          { label: statusLabel('pending'), value: open.pending, icon: 'jobs', to: '/jobs?status=pending' },
-          { label: 'Follow-ups due', value: data.jobs.follow_ups_due, icon: 'reminders', attention: true, to: '/jobs?follow_up_due=true' },
-          { label: 'Due today', value: data.jobs.due_today, icon: 'reminders', to: '/jobs?due=today' },
-          { label: 'Overdue', value: data.jobs.overdue, icon: 'reminders', attention: true, to: '/jobs?due=overdue' },
+          { label: statusLabel('pending'), value: open.pending, icon: 'clock', to: '/jobs?status=pending', tone: 'forest', pill: 'Open' },
+          { label: 'Overdue', value: data.jobs.overdue, icon: 'alert', attention: true, to: '/jobs?due=overdue', tone: 'forest', pill: data.jobs.overdue > 0 ? 'Urgent' : 'Clear' },
+          { label: 'Follow-ups due', value: data.jobs.follow_ups_due, icon: 'phone-call', attention: true, to: '/jobs?follow_up_due=true', tone: 'amber', pill: 'Call', kind: 'follow-up' },
+          unassigned != null
+            ? { label: 'Unassigned open jobs', value: unassigned, icon: 'user-x', attention: true, to: '/jobs?unassigned=1', tone: 'slate', pill: 'Assign', kind: 'unassigned' }
+            : dueToday,
+        ]}
+      />
+      {/* Created today and the completed counts have no matching list filter, so they are not links. */}
+      <Tiles
+        className="today-strip"
+        tiles={[
+          ...(unassigned != null ? [{ ...dueToday, pill: undefined }] : []),
           { label: 'Created today', value: data.jobs.created_today, icon: 'plus' },
           { label: 'Completed today', value: data.jobs.completed_today, icon: 'audit', done: true },
           { label: 'Completed this month', value: data.jobs.completed_this_month, icon: 'audit', done: true },
-          ...(data.unassigned_open_jobs != null
-            ? [{ label: 'Unassigned open jobs', value: data.unassigned_open_jobs, icon: 'users' as const, attention: true, to: '/jobs?unassigned=1' }]
-            : []),
         ]}
       />
-      <h3>Recent jobs</h3>
-      {data.recent_jobs.length === 0 ? (
+    </>
+  )
+}
+
+const FILTERS = [
+  ['all', 'All'],
+  ['pending', 'Pending'],
+  ['completed', 'Completed'],
+  ['cancelled', 'Cancelled'],
+] as const
+
+/** The latest jobs, with quick status filter pills. */
+function RecentJobs({ data }: { data: DashboardData }) {
+  const [filter, setFilter] = useState<(typeof FILTERS)[number][0]>('all')
+  const jobs = data.recent_jobs
+  const shown = filter === 'all' ? jobs : jobs.filter((j) => j.status === filter)
+  return (
+    <section className="card home-card" aria-labelledby="recent-heading">
+      <div className="home-card-head">
+        <h2 id="recent-heading">Recent jobs</h2>
+        <Link className="link-arrow" to="/jobs">
+          View all jobs
+          <Icon name="arrow-right" />
+        </Link>
+      </div>
+      {jobs.length > 0 && (
+        <div className="pills" role="group" aria-label="Show">
+          {FILTERS.map(([key, label]) => {
+            const n = key === 'all' ? jobs.length : jobs.filter((j) => j.status === key).length
+            return (
+              <button key={key} type="button" className="pill" aria-pressed={filter === key} onClick={() => setFilter(key)}>
+                {label}
+                <span className="pill-count">{n}</span>
+              </button>
+            )
+          })}
+        </div>
+      )}
+      {jobs.length === 0 ? (
         <Empty>No jobs yet.</Empty>
+      ) : shown.length === 0 ? (
+        <Empty>None here.</Empty>
       ) : (
         <TableWrap>
           <table>
@@ -183,7 +271,7 @@ function JobsSection({ data }: { data: DashboardData }) {
               </tr>
             </thead>
             <tbody>
-              {data.recent_jobs.map((j) => (
+              {shown.map((j) => (
                 <ClickableRow key={j.id} to={`/jobs/${j.id}`}>
                   <td>
                     <Link to={`/jobs/${j.id}`}>{j.job_number}</Link>
@@ -200,40 +288,78 @@ function JobsSection({ data }: { data: DashboardData }) {
           </table>
         </TableWrap>
       )}
+      <p className="card-foot">
+        {data.scope === 'mine' ? 'Showing your own jobs.' : 'Showing all jobs.'} As of {formatDate(data.as_of)}.
+      </p>
+    </section>
+  )
+}
 
-      {data.workload && (
-        <>
-          <h3>Team workload</h3>
-          {data.workload.length === 0 ? (
-            <Empty>No staff to show.</Empty>
-          ) : (
-            <TableWrap layout="scroll">
-              <table>
-                <caption className="visually-hidden">Team workload</caption>
-                <thead>
-                  <tr>
-                    <th scope="col">Employee</th>
-                    <th scope="col" className="num">Open jobs</th>
-                    <th scope="col" className="num">Overdue</th>
-                    <th scope="col" className="num">Completed this month</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {data.workload.map((w) => (
-                    <tr key={w.user.id}>
-                      <th scope="row">{w.user.name}</th>
-                      <td className="num">{w.open_jobs}</td>
-                      <td className="num">{w.overdue}</td>
-                      <td className="num">{w.completed_this_month}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </TableWrap>
-          )}
-        </>
+function Workload({ workload }: { workload: NonNullable<DashboardData['workload']> }) {
+  return (
+    <section className="card home-card" aria-labelledby="workload-heading">
+      <div className="home-card-head">
+        <h2 id="workload-heading">Team workload</h2>
+      </div>
+      {workload.length === 0 ? (
+        <Empty>No staff to show.</Empty>
+      ) : (
+        <TableWrap layout="scroll">
+          <table>
+            <caption className="visually-hidden">Team workload</caption>
+            <thead>
+              <tr>
+                <th scope="col">Employee</th>
+                <th scope="col" className="num">Open jobs</th>
+                <th scope="col" className="num">Overdue</th>
+                <th scope="col" className="num">Completed this month</th>
+              </tr>
+            </thead>
+            <tbody>
+              {workload.map((w) => (
+                <tr key={w.user.id}>
+                  <th scope="row">{w.user.name}</th>
+                  <td className="num">{w.open_jobs}</td>
+                  <td className="num">{w.overdue}</td>
+                  <td className="num">{w.completed_this_month}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </TableWrap>
       )}
-    </>
+    </section>
+  )
+}
+
+const QUICK: { to: string; label: string; icon: IconName }[] = [
+  { to: '/vehicles?view=expiries', label: 'Vehicle renewals', icon: 'vehicle' },
+  { to: '/customers?new=1', label: 'New customer', icon: 'user-plus' },
+  { to: '/receipts', label: 'Payments', icon: 'rupee' },
+  { to: '/departments', label: 'Departments', icon: 'services' },
+]
+
+/** The usual first steps, one tap each (New Job is the button in the top bar, so it is not repeated here). */
+function QuickActions() {
+  return (
+    <section className="card home-card" aria-labelledby="quick-heading">
+      <div className="home-card-head">
+        <h2 id="quick-heading">Quick actions</h2>
+      </div>
+      <ul className="quick-list">
+        {QUICK.map((q, i) => (
+          <li key={q.to}>
+            <Link className={i === 0 ? 'quick-row quick-row-primary' : 'quick-row'} to={q.to}>
+              <Icon name={q.icon} />
+              <span>{q.label}</span>
+              <span className="chev" aria-hidden="true">
+                <Icon name="chevron-right" />
+              </span>
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </section>
   )
 }
 
@@ -256,19 +382,28 @@ function BirthdaysCard() {
   const items = birthdays.data?.items ?? []
   if (birthdays.data && items.length === 0) {
     return (
-      <section id="birthdays" className="section" aria-labelledby="birthdays-heading">
-        <h2 id="birthdays-heading" ref={heading} tabIndex={-1}>
-          Birthdays today
-        </h2>
-        <p className="hint">No birthdays today.</p>
+      <section id="birthdays" className="card home-card" aria-labelledby="birthdays-heading">
+        <div className="home-card-head">
+          <h2 id="birthdays-heading" ref={heading} tabIndex={-1}>
+            Birthdays today
+          </h2>
+        </div>
+        <p className="soft-row">
+          <span className="soft-row-icon" aria-hidden="true">
+            <Icon name="gift" />
+          </span>
+          <span className="hint">No birthdays today.</span>
+        </p>
       </section>
     )
   }
   return (
-    <section id="birthdays" className="card section" aria-labelledby="birthdays-heading">
-      <h2 id="birthdays-heading" ref={heading} tabIndex={-1}>
-        Birthdays today
-      </h2>
+    <section id="birthdays" className="card home-card" aria-labelledby="birthdays-heading">
+      <div className="home-card-head">
+        <h2 id="birthdays-heading" ref={heading} tabIndex={-1}>
+          Birthdays today
+        </h2>
+      </div>
       {birthdays.isPending && <Loading label="Loading birthdays..." />}
       {birthdays.isError && <ErrorNotice error={birthdays.error} onRetry={() => void birthdays.refetch()} />}
       {items.length > 0 && (

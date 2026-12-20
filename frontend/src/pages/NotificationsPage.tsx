@@ -10,6 +10,7 @@ import { errorText } from '../lib/vehicles'
 import { Pagination } from '../components/Pagination'
 import { Empty, ErrorNotice, Loading } from '../components/Status'
 import { isPlainRowClick } from '../lib/rowClick'
+import { Help } from '../components/Help'
 
 export function NotificationsPage() {
   const [params, setParams] = useSearchParams()
@@ -77,15 +78,17 @@ export function NotificationsPage() {
   return (
     <div>
       <div className="page-head">
-        <h1>Notifications</h1>
+        <span className="title-help">
+          <h1>Notifications</h1>
+          <Help label="About notifications">
+            <p>Notifications tell you what has happened in the system. Reminders are vehicle dates you need to chase with the customer.</p>
+            <p>Notifications appear here only; nothing is sent by SMS or email. They are marked as read, never deleted.</p>
+          </Help>
+        </span>
         <button type="button" className="btn" disabled={markAll.isPending || unread === 0} onClick={() => markAll.mutate()}>
           {markAll.isPending ? 'Marking...' : 'Mark all as read'}
         </button>
       </div>
-      <p className="hint">Notifications tell you what has happened in the system. Reminders are vehicle dates you need to chase with the customer.</p>
-      <p className="hint">
-        Notifications appear here only; nothing is sent by SMS or email. They are marked as read, never deleted.
-      </p>
       <form className="filters card section" aria-label="Filter notifications" onSubmit={(e) => e.preventDefault()}>
         <div className="field">
           <label htmlFor="notif-show">Show</label>

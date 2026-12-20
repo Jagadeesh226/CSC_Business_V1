@@ -5,6 +5,7 @@ import { Field } from '../components/Field'
 import { RemindersPanel } from '../components/RemindersPanel'
 import { MoreFilters } from '../components/MoreFilters'
 import { countActive } from '../lib/filters'
+import { Help } from '../components/Help'
 
 export function RemindersPage() {
   const [params, setParams] = useSearchParams()
@@ -27,15 +28,17 @@ export function RemindersPage() {
   return (
     <div>
       <div className="page-head">
-        <h1>Reminders</h1>
+        <span className="title-help">
+          <h1>Reminders</h1>
+          <Help label="About reminders">
+            <p>Reminders are vehicle dates you need to chase with the customer. Notifications tell you what has happened in the system.</p>
+            <p>
+              You are reminded when a validity date is within 30 days. Open the WhatsApp link to write to the customer (nothing is sent until you press Send in
+              WhatsApp), then mark the reminder done. Dates that have already passed are on the Expiries list of Vehicles.
+            </p>
+          </Help>
+        </span>
       </div>
-      <p className="hint">
-        Reminders are vehicle dates you need to chase with the customer. Notifications tell you what has happened in the system.
-      </p>
-      <p className="hint">
-        You are reminded when a validity date is within 30 days. Open the WhatsApp link to write to the customer (nothing is sent until you press Send in
-        WhatsApp), then mark the reminder done. Dates that have already passed are on the Expiries list of Vehicles.
-      </p>
       <form className="filters card section" aria-label="Filter reminders" onSubmit={(e) => e.preventDefault()}>
         <MoreFilters
           activeCount={countActive([status !== 'open', type])}

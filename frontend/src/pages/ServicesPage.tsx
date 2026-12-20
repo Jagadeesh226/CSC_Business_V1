@@ -17,6 +17,7 @@ import { ClickableRow } from '../components/ClickableRow'
 import { TableWrap } from '../components/TableWrap'
 import { MoreFilters } from '../components/MoreFilters'
 import { countActive } from '../lib/filters'
+import { Help } from '../components/Help'
 
 type TabKey = 'services' | 'categories' | 'document-types'
 const TABS: { key: TabKey; label: string }[] = [
@@ -171,7 +172,12 @@ export function ServicesPage() {
   return (
     <div>
       <div className="page-head">
-        <h1>Service catalogue</h1>
+        <span className="title-help">
+          <h1>Service catalogue</h1>
+          <Help label="About changes">
+            <p>Changes here apply to new jobs only. Existing jobs keep the checklist and fees they were created with. Nothing is deleted: deactivate what is no longer offered.</p>
+          </Help>
+        </span>
         <button
           type="button"
           className="btn btn-primary"
@@ -180,7 +186,6 @@ export function ServicesPage() {
           {tab === 'services' ? 'Add service' : tab === 'categories' ? 'Add category' : 'Add document type'}
         </button>
       </div>
-      <p className="hint">Changes here apply to new jobs only. Existing jobs keep the checklist and fees they were created with. Nothing is deleted: deactivate what is no longer offered.</p>
       <Tabs label="Catalogue" tabs={TABS} active={tab} onSelect={(key) => update({ tab: key === 'services' ? '' : key, active: '', category: '' })} />
       <div role="tabpanel" id={`panel-${tab}`} aria-labelledby={`tab-${tab}`} className="tabpanel">
         {stateFilter}

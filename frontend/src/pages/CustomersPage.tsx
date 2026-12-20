@@ -34,7 +34,8 @@ export function CustomersPage() {
   const sort = asSort(params.get('sort'))
   const [text, setText] = useTypedText()
   const urlSearch = useDebounced(text.trim(), debounceConfig.ms)
-  const [creating, setCreating] = useState(false)
+  // Home's "New customer" button opens the form straight away (/customers?new=1).
+  const [creating, setCreating] = useState(() => params.get('new') === '1')
   const [openDue, setOpenDue] = useState<number | null>(null)
 
   const list = useQuery({
