@@ -1,6 +1,7 @@
 from functools import lru_cache
+from urllib.parse import urlsplit
 
-from pydantic import Field, field_validator
+from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 APP_ENVS = ("development", "test", "production")
@@ -62,6 +63,34 @@ class Settings(BaseSettings):
         "https://echallan.parivahan.nic.in/challan/challan-services"
     )
     challan_max_open: int = Field(3, ge=1, le=10)
+    # Hosts the check's browser may reach (and their subdomains),
+    # comma-separated (CHALLAN_ALLOWED_HOSTS). Private addresses never.
+    challan_allowed_hosts: str = "parivahan.nic.in,parivahan.gov.in"
+
+    @property
+    def challan_allowed_host_list(self) -> list[str]:
+        return [
+            h.strip().lower().strip(".")
+            for h in self.challan_allowed_hosts.split(",")
+            if h.strip()
+        ]
+
+    @model_validator(mode="after")
+    def safe_challan_entry_url(self) -> "Settings":
+        parts = urlsplit(self.challan_entry_url.strip())
+        host = (parts.hostname or "").lower()
+        if self.app_env == "production":
+            allowed = self.challan_allowed_host_list
+            if parts.scheme != "https" or not any(
+                host == h or host.endswith("." + h) for h in allowed
+            ):
+                raise ValueError(
+                    "CHALLAN_ENTRY_URL must be an https address on one of "
+                    "CHALLAN_ALLOWED_HOSTS in production."
+                )
+        elif parts.scheme not in ("https", "http", "file"):
+            raise ValueError("CHALLAN_ENTRY_URL must be an http(s) address.")
+        return self
 
     @field_validator("challan_provider")
     @classmethod

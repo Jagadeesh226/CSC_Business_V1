@@ -499,3 +499,105 @@ def test_run_forever_works_then_stops(client, runner, make_vehicle, provider):
     assert "interrupted" in check["message"]
     assert runner.pages == {}
     assert provider.opened[0].closed is True
+
+
+# ---------- a stuck worker cannot hold checks (review B-1, S-1, S-6, N-10) ----------
+
+
+def test_hung_answer_frees_its_place_under_the_limit(
+    client, runner, make_vehicle, db_session
+):
+    ids = [make_vehicle(f"GA07AB{n}111")["id"] for n in range(1, 5)]
+    checks = [started(client, runner, vehicle_id) for vehicle_id in ids[:3]]
+    # The answer is sent, but the worker's page call hangs: the runner
+    # never comes back to it (no further steps), while its lease is kept.
+    answer(client, checks[0]["id"])
+    assert start(client, ids[3]).status_code == 429
+    _backdate(db_session, checks[0]["id"], updated_at="7 minutes")
+    response = start(client, ids[3])
+    assert response.status_code == 202, response.text
+    hung = get(client, checks[0]["id"])
+    assert hung["status"] == "failed"
+    assert hung["message"] == "The e-Challan site did not respond. Try again."
+
+
+def test_claimed_start_and_total_deadlines(client, runner, make_vehicle, db_session):
+    first = make_vehicle("GA07AB1111")
+    check = start(client, first["id"]).json()
+    db_session.execute(
+        update(ChallanCheck)
+        .where(ChallanCheck.id == check["id"])
+        .values(
+            runner_id="other",
+            lease_expires_at=text("clock_timestamp() + interval '1 minute'"),
+            updated_at=text("clock_timestamp() - interval '4 minutes'"),
+        )
+    )
+    assert get(client, check["id"])["status"] == "failed"
+
+    second = started(client, runner, make_vehicle("GA07AB2222")["id"])
+    _backdate(db_session, second["id"], created_at="21 minutes")
+    assert get(client, second["id"])["status"] == "failed"
+
+
+def test_leases_are_not_renewed_while_the_runner_is_stuck(runner, db_session):
+    stopped = []
+    runner._on_stuck = lambda: stopped.append(True)
+    runner._last_progress -= 300  # 5 minutes without progress
+    assert runner.renew() is False
+    assert stopped == []
+    runner._last_progress -= 400  # over 10 minutes: the worker is stopped
+    assert runner.renew() is False
+    assert runner.renew() is False
+    assert stopped == [True]
+    runner.progress()
+    assert runner.renew() is True
+
+
+def test_lease_not_renewed_by_a_stuck_runner_expires_the_check(
+    client, runner, make_vehicle, db_session
+):
+    vehicle = make_vehicle()
+    check = started(client, runner, vehicle["id"])
+    runner._last_progress -= 300
+    _backdate(db_session, check["id"], lease_expires_at="1 second")
+    assert runner.renew() is False
+    assert get(client, check["id"])["status"] == "failed"
+
+
+def test_other_checks_are_served_while_pictures_are_read(
+    client, runner, make_vehicle, db_session
+):
+    a = started(client, runner, make_vehicle("GA07AB1111")["id"])
+    b = started(client, runner, make_vehicle("GA07AB2222")["id"])
+    answer(client, a["id"])
+    answer(client, b["id"])
+    runner.step()
+    a_row = db_session.get(ChallanCheck, a["id"])
+    b_row = db_session.get(ChallanCheck, b["id"])
+    assert a_row.status == b_row.status == "done"
+    # B was finished between A's rows, before A itself.
+    assert b_row.finished_at < a_row.finished_at
+
+
+def test_answer_while_a_new_captcha_is_loading_is_refused(client, runner, make_vehicle):
+    vehicle = make_vehicle()
+    check = started(client, runner, vehicle["id"])
+    client.post(f"{API}/challan-checks/{check['id']}/new-captcha")
+    refused = answer(client, check["id"])
+    assert refused.status_code == 409
+    assert refused.json()["detail"] == "A new picture is loading; type the new letters."
+    runner.step()
+    assert answer(client, check["id"]).status_code == 202
+
+
+def test_polling_one_check_ends_only_that_check(
+    client, runner, make_vehicle, db_session
+):
+    a = started(client, runner, make_vehicle("GA07AB1111")["id"])
+    b = started(client, runner, make_vehicle("GA07AB2222")["id"])
+    _backdate(db_session, a["id"], captcha_at="6 minutes")
+    _backdate(db_session, b["id"], captcha_at="6 minutes")
+    assert get(client, a["id"])["status"] == "expired"
+    db_session.expire_all()
+    assert db_session.get(ChallanCheck, b["id"]).status == "waiting_captcha"

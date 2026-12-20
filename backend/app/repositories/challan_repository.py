@@ -105,11 +105,22 @@ def end_overdue(
     *,
     captcha_ttl: timedelta,
     start_timeout: timedelta,
+    claimed_start_deadline: timedelta,
+    checking_deadline: timedelta,
+    total_deadline: timedelta,
     expired_message: str,
     unclaimed_message: str,
     interrupted_message: str,
+    no_answer_message: str,
+    check_id: int | None = None,
 ) -> int:
-    """Close checks nobody can finish any more. Returns how many."""
+    """Close checks nobody can finish any more (only ``check_id`` when
+    given). Returns how many.
+
+    Besides the CAPTCHA time limit and lost leases, every open check has an
+    absolute deadline, so even a worker that keeps its lease while stuck
+    cannot hold a check (and a place under the open-checks limit) for long.
+    """
     now = func.clock_timestamp()
     common = {
         "captcha_png": None,
@@ -118,33 +129,62 @@ def end_overdue(
         "finished_at": now,
         "updated_at": now,
     }
+    rules = [
+        (
+            "expired",
+            expired_message,
+            and_(
+                ChallanCheck.status == "waiting_captcha",
+                ChallanCheck.captcha_at < _ago(captcha_ttl),
+            ),
+        ),
+        (
+            "failed",
+            unclaimed_message,
+            and_(
+                ChallanCheck.status == "starting",
+                ChallanCheck.runner_id.is_(None),
+                ChallanCheck.created_at < _ago(start_timeout),
+            ),
+        ),
+        (
+            "failed",
+            interrupted_message,
+            and_(
+                ChallanCheck.status.in_(OPEN_CHALLAN_STATUSES),
+                ChallanCheck.runner_id.is_not(None),
+                ChallanCheck.lease_expires_at < now,
+            ),
+        ),
+        (
+            "failed",
+            no_answer_message,
+            or_(
+                and_(
+                    ChallanCheck.status == "starting",
+                    ChallanCheck.runner_id.is_not(None),
+                    ChallanCheck.updated_at < _ago(claimed_start_deadline),
+                ),
+                and_(
+                    ChallanCheck.status == "checking",
+                    ChallanCheck.updated_at < _ago(checking_deadline),
+                ),
+                and_(
+                    ChallanCheck.status.in_(OPEN_CHALLAN_STATUSES),
+                    ChallanCheck.created_at < _ago(total_deadline),
+                ),
+            ),
+        ),
+    ]
     changed = 0
-    changed += db.execute(
-        update(ChallanCheck)
-        .where(
-            ChallanCheck.status == "waiting_captcha",
-            ChallanCheck.captcha_at < _ago(captcha_ttl),
-        )
-        .values(status="expired", message=expired_message, **common)
-    ).rowcount
-    changed += db.execute(
-        update(ChallanCheck)
-        .where(
-            ChallanCheck.status == "starting",
-            ChallanCheck.runner_id.is_(None),
-            ChallanCheck.created_at < _ago(start_timeout),
-        )
-        .values(status="failed", message=unclaimed_message, **common)
-    ).rowcount
-    changed += db.execute(
-        update(ChallanCheck)
-        .where(
-            ChallanCheck.status.in_(OPEN_CHALLAN_STATUSES),
-            ChallanCheck.runner_id.is_not(None),
-            ChallanCheck.lease_expires_at < now,
-        )
-        .values(status="failed", message=interrupted_message, **common)
-    ).rowcount
+    for status, message, condition in rules:
+        if check_id is not None:
+            condition = and_(condition, ChallanCheck.id == check_id)
+        changed += db.execute(
+            update(ChallanCheck)
+            .where(condition)
+            .values(status=status, message=message, **common)
+        ).rowcount
     return changed
 
 

@@ -40,7 +40,11 @@ from app.services.errors import (
 
 MAX_TRIES = 3
 CAPTCHA_TTL = timedelta(minutes=5)
-START_TIMEOUT = timedelta(minutes=3)
+START_TIMEOUT = timedelta(minutes=3)  # not picked up by any worker
+# Absolute deadlines (a stuck worker cannot hold a check for long):
+CLAIMED_START_DEADLINE = timedelta(minutes=3)  # opening the site
+CHECKING_DEADLINE = timedelta(minutes=6)  # reading the answer and pictures
+TOTAL_DEADLINE = timedelta(minutes=20)  # anything, all tries included
 RETRY_AFTER_SECONDS = 30
 
 CHECK_NOT_FOUND = "Challan check not found."
@@ -55,17 +59,25 @@ INTERRUPTED_MESSAGE = (
 NO_REGISTRATION = "This vehicle has no registration number to check."
 TOO_MANY_OPEN = "{n} challan checks are already open. Please try again in a minute."
 NO_CAPTCHA_WAITING = "No CAPTCHA is waiting for this check."
+NEW_CAPTCHA_LOADING = "A new picture is loading; type the new letters."
+NO_ANSWER_MESSAGE = "The e-Challan site did not respond. Try again."
 
 
-def end_overdue(db: Session) -> int:
-    """Expire unanswered CAPTCHAs and fail checks nobody can finish."""
+def end_overdue(db: Session, check_id: int | None = None) -> int:
+    """Expire unanswered CAPTCHAs and fail checks nobody can finish (all
+    of them, or only ``check_id``: the cheap form for polling)."""
     return repo.end_overdue(
         db,
         captcha_ttl=CAPTCHA_TTL,
         start_timeout=START_TIMEOUT,
+        claimed_start_deadline=CLAIMED_START_DEADLINE,
+        checking_deadline=CHECKING_DEADLINE,
+        total_deadline=TOTAL_DEADLINE,
         expired_message=EXPIRED_MESSAGE,
         unclaimed_message=UNCLAIMED_MESSAGE,
         interrupted_message=INTERRUPTED_MESSAGE,
+        no_answer_message=NO_ANSWER_MESSAGE,
+        check_id=check_id,
     )
 
 
@@ -143,7 +155,9 @@ def _visible_check(
 
 def get_check(db: Session, check_id: int, viewer: User) -> ChallanCheckRead:
     check = _visible_check(db, check_id, viewer)
-    if check.status in ("starting", "waiting_captcha", "checking") and end_overdue(db):
+    if check.status in ("starting", "waiting_captcha", "checking") and end_overdue(
+        db, check.id
+    ):
         db.commit()
         db.refresh(check)
     return _read(db, check)
@@ -163,7 +177,7 @@ def captcha_image(db: Session, check_id: int, viewer: User) -> bytes:
     if check.status != "waiting_captcha" or check.captcha_png is None:
         raise NotFoundError(NO_CAPTCHA_WAITING)
     if check.captcha_at is not None and check.captcha_at + CAPTCHA_TTL < _now(db):
-        end_overdue(db)
+        end_overdue(db, check.id)
         db.commit()
         raise NotFoundError(NO_CAPTCHA_WAITING)
     return check.captcha_png
@@ -246,14 +260,18 @@ def start_check(
 
 
 def answer(db: Session, check_id: int, captcha: str, actor: User) -> ChallanCheckRead:
-    check = _visible_check(db, check_id, actor, for_update=True)
-    now = _now(db)
-    if check.status == "waiting_captcha" and check.captcha_at + CAPTCHA_TTL < now:
-        end_overdue(db)
+    _visible_check(db, check_id, actor)
+    # Before taking the row lock (lock order: one row at a time).
+    if end_overdue(db, check_id):
         db.commit()
-        db.refresh(check)
+    check = repo.get(db, check_id)
+    db.refresh(check, with_for_update=True)  # fresh values, row locked
+    now = _now(db)
     if check.status != "waiting_captcha" or check.captcha_png is None:
         raise ConflictError(NO_CAPTCHA_WAITING)
+    if check.refresh_requested:
+        # The answer would be typed into the new picture.
+        raise ConflictError(NEW_CAPTCHA_LOADING)
     check.captcha_answer = captcha
     check.tries += 1
     check.status = "checking"

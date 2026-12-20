@@ -30,9 +30,12 @@ COPY --from=build /opt/venv /opt/venv
 # Playwright's headless Chromium shell (not full Chromium, no Firefox or
 # WebKit), at the build pinned by the playwright version in uv.lock, plus
 # the system libraries it needs. About 110 MB of browser download plus the
-# libraries; nothing is downloaded when the container runs.
+# libraries; nothing is downloaded when the container runs. Playwright's
+# bundled node needs libatomic1 before it can install anything.
 ENV PLAYWRIGHT_BROWSERS_PATH=/opt/ms-playwright
-RUN python -m playwright install --with-deps --only-shell chromium \
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends libatomic1 \
+    && python -m playwright install --with-deps --only-shell chromium \
     && rm -rf /var/lib/apt/lists/* /var/cache/apt/archives/*
 
 WORKDIR /app

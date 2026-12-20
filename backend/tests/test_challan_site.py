@@ -19,7 +19,11 @@ from app.services.integration.challan import (
     parse_amount,
     parse_date,
 )
-from app.services.integration.challan_site import EChallanProvider, decode_data_uri
+from app.services.integration.challan_site import (
+    EChallanProvider,
+    RequestGuard,
+    decode_data_uri,
+)
 
 FIXTURES = Path(__file__).parent / "fixtures" / "echallan"
 ENTRY = (FIXTURES / "services.html").as_uri()
@@ -39,25 +43,45 @@ def provider():
     site.shutdown()
 
 
-def test_found_with_wrong_captcha_first_and_pictures(provider):
+def _expected_picture(page, label):
+    """The fixture draws each row's pictures from its challan number."""
+    src = page.page.evaluate("(l) => picture(l, 'image/jpeg')", label)
+    return decode_data_uri(src)
+
+
+def _sharing_browser(provider, **options):
+    site = EChallanProvider(ENTRY, timeout_ms=15_000, **options)
+    site._playwright, site._browser = provider._playwright, provider._browser
+    return site
+
+
+def test_found_after_wrong_captchas_with_pictures(provider):
     page = provider.open("GA07AB1234")
     try:
         first = page.captcha()
         assert first.startswith(PNG)
-        wrong = page.submit("WRONG")
+        wrong = page.submit("WRONG")  # pop-up
         assert wrong.outcome == "wrong_captcha"
         second = page.captcha()
         assert second.startswith(PNG) and second != first
         third = page.new_captcha()
         assert third != second
-        # The fixture's CAPTCHAs come in order: AB12C, XY34Z, QW56E.
-        result = page.submit("QW56E")
+        # A toast that stays on screen for 10 s...
+        assert page.submit("TWRONG").outcome == "wrong_captcha"
+        # ...is not taken as the answer to the next submits; a CAPTCHA that
+        # is just redrawn with no message is a wrong answer too.
+        assert page.submit("QUIET").outcome == "wrong_captcha"
+        # The fixture's CAPTCHAs: AB12C, XY34Z, QW56E, RT78Y, ZZ11A, ...
+        calls = []
+        result = page.submit("ZZ11A", between=lambda: calls.append(1))
         assert result.outcome == "found", result
+        # Rows are drawn one by one: all three are read.
         assert [i.challan_no for i in result.items] == [
             "GA1234567890123456789",
             "GA1234567890123456790",
             "MH9876543210987654321",
         ]
+        assert len(calls) == 3  # other checks are served between rows
         first_item = result.items[0]
         assert first_item.state == "GA"
         assert first_item.department == "Traffic Police"
@@ -71,11 +95,43 @@ def test_found_with_wrong_captcha_first_and_pictures(provider):
             Decimal("1500.00"),
         ]
         assert result.items[2].state == "MH"  # on a hidden carousel slide
-        assert [len(i.pictures) for i in result.items] == [2, 0, 1]
+        # Each picture belongs to its own row, although the viewer keeps
+        # showing the previous picture while the next one loads.
+        assert result.items[0].pictures == [
+            _expected_picture(page, "GA1234567890123456789 #1"),
+            _expected_picture(page, "GA1234567890123456789 #2"),
+        ]
+        assert result.items[1].pictures == []
+        assert result.items[2].pictures == [
+            _expected_picture(page, "MH9876543210987654321 #1")
+        ]
         assert all(p.startswith(JPEG) for i in result.items for p in i.pictures)
-        assert result.items[0].pictures[0] != result.items[0].pictures[1]
         # Read only: the pay button was never pressed.
         assert page.page.evaluate("window.paid") is False
+    finally:
+        page.close()
+    # The page's request to a local address was blocked.
+    assert "127.0.0.1" in provider.guard.blocked
+
+
+def test_picture_budget_keeps_the_challans(provider):
+    site = _sharing_browser(provider, picture_budget_bytes=1)
+    page = site.open("GA07AB1234")
+    try:
+        result = page.submit("AB12C")
+        assert result.outcome == "found"
+        assert len(result.items) == 3
+        assert [i.pictures for i in result.items] == [[], [], []]
+    finally:
+        page.close()
+
+
+def test_site_that_never_answers(provider):
+    site = _sharing_browser(provider, answer_timeout_ms=2_000)
+    page = site.open("GA07AB1238")
+    try:
+        with pytest.raises(ChallanSiteError, match="did not respond. Try again"):
+            page.submit("AB12C")
     finally:
         page.close()
 
@@ -105,6 +161,67 @@ def test_unreachable_site_is_a_safe_error(provider):
     missing._playwright, missing._browser = provider._playwright, provider._browser
     with pytest.raises(ChallanSiteError, match="did not respond"):
         missing.open("GA07AB1234")
+
+
+def test_a_page_without_the_form_is_reported_as_changed(provider):
+    other = EChallanProvider((FIXTURES / "services.html").as_uri(), timeout_ms=3_000)
+    other._playwright, other._browser = provider._playwright, provider._browser
+    other.entry_url = (FIXTURES / "blank.html").as_uri()
+    with pytest.raises(ChallanSiteError, match="did not show what was expected"):
+        other.open("GA07AB1234")
+
+
+# ---------- where the browser may go ----------
+
+
+def _guard(addresses=("164.100.1.1",)):
+    return RequestGuard(
+        ["parivahan.nic.in", "parivahan.gov.in"], resolve=lambda host: list(addresses)
+    )
+
+
+@pytest.mark.parametrize(
+    "url, allowed",
+    [
+        ("https://echallan.parivahan.nic.in/challan/challan-services", True),
+        ("https://parivahan.gov.in/x.js", True),
+        ("data:image/png;base64,AAAA", True),
+        ("http://api:8000/api/v1/health", False),
+        ("http://redis:6379/", False),
+        ("https://parivahan.nic.in.example.com/", False),
+        ("https://evilparivahan.nic.in/", False),
+        ("http://127.0.0.1:9/pixel.gif", False),
+        ("http://10.0.0.5/", False),
+        ("http://[::1]/", False),
+        ("file:///etc/passwd", False),
+        ("ftp://parivahan.nic.in/", False),
+    ],
+)
+def test_request_guard(url, allowed):
+    assert _guard().allows(url) is allowed
+
+
+@pytest.mark.parametrize("address", ["127.0.0.1", "10.1.2.3", "169.254.169.254", "::1"])
+def test_request_guard_refuses_allowed_names_on_private_addresses(address):
+    assert _guard([address]).allows("https://echallan.parivahan.nic.in/") is False
+
+
+def test_entry_url_is_checked_in_production(monkeypatch):
+    from pydantic import ValidationError
+
+    from app.core.config import Settings
+
+    good = "https://echallan.parivahan.nic.in/challan/challan-services"
+    assert Settings(app_env="production", challan_entry_url=good)
+    for bad in (
+        "http://echallan.parivahan.nic.in/challan",
+        "https://example.com/challan",
+        "file:///tmp/challan.html",
+    ):
+        with pytest.raises(ValidationError, match="CHALLAN_ENTRY_URL"):
+            Settings(app_env="production", challan_entry_url=bad)
+    with pytest.raises(ValidationError, match="CHALLAN_ENTRY_URL"):
+        Settings(app_env="development", challan_entry_url="javascript:alert(1)")
 
 
 # ---------- text helpers (no browser) ----------

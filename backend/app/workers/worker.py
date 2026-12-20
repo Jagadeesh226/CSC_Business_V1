@@ -481,7 +481,10 @@ def main() -> None:
     signal.signal(signal.SIGINT, worker.stop)
     # e-Challan checks keep browser pages open between requests: they run
     # in their own thread of this process (app/workers/challan_runner.py).
-    challans = challan_runner.start_thread(factory, worker._stop.is_set)
+    # A runner stuck for long stops the worker; its supervisor restarts it.
+    challans = challan_runner.start_thread(
+        factory, worker._stop.is_set, on_stuck=worker.stop
+    )
     worker.run_forever()
     challans.join(timeout=15)  # lets it close the browser
 

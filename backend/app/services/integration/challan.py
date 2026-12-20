@@ -13,6 +13,7 @@ CHALLAN_PROVIDER picks one:
 
 import io
 import re
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import datetime
 from decimal import Decimal, InvalidOperation
@@ -56,9 +57,13 @@ class ChallanSession(Protocol):
     def new_captcha(self) -> bytes:
         """Ask the site for another CAPTCHA picture and return it."""
 
-    def submit(self, answer: str) -> ChallanResult:
+    def submit(
+        self, answer: str, between: Callable[[], None] | None = None
+    ) -> ChallanResult:
         """Type the person's answer and read the result. After
-        ``wrong_captcha`` the page shows a new CAPTCHA (``captcha``)."""
+        ``wrong_captcha`` the page shows a new CAPTCHA (``captcha``).
+        ``between`` is called between challan rows while pictures are read,
+        so the caller can serve other checks meanwhile."""
 
     def close(self) -> None: ...
 
@@ -175,7 +180,9 @@ class FakeChallanSession:
         self.rounds += 1
         return self.captcha()
 
-    def submit(self, answer: str) -> ChallanResult:
+    def submit(
+        self, answer: str, between: Callable[[], None] | None = None
+    ) -> ChallanResult:
         if answer.strip().upper() == FAKE_WRONG_ANSWER:
             self.rounds += 1
             return ChallanResult("wrong_captcha", "Invalid Captcha")
@@ -184,6 +191,8 @@ class FakeChallanSession:
             return ChallanResult("no_records", "No Records Found")
         if last == "9":
             return ChallanResult("failed", "Service temporarily unavailable")
+        if between is not None:
+            between()  # as the real site does between rows
         return ChallanResult(
             "found",
             items=[
@@ -233,5 +242,8 @@ def make_provider() -> ChallanProvider:
     if settings.challan_provider == "echallan":
         from app.services.integration.challan_site import EChallanProvider
 
-        return EChallanProvider(settings.challan_entry_url)
+        return EChallanProvider(
+            settings.challan_entry_url,
+            allowed_hosts=settings.challan_allowed_host_list,
+        )
     return FakeChallanProvider()

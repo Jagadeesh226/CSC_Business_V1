@@ -12,9 +12,14 @@ and the runner meet in the database:
 - the API saves the person's answer (``checking``); the runner owning the
   page types it in and saves the result, or a new CAPTCHA after a wrong
   answer (3 tries);
-- a heartbeat thread keeps the runner's leases fresh; if the worker dies,
+- a heartbeat thread keeps the runner's leases fresh, but only while the
+  runner thread shows progress. If the worker dies or the thread is stuck,
   the lease runs out and the check is failed ("interrupted") by whoever
-  looks next. The page is gone with the process.
+  looks next; every open check also has an absolute deadline
+  (challan_service). A runner stuck for long asks the worker to stop, so
+  its supervisor starts a fresh one;
+- while one check's pictures are read, other checks' answers and new
+  CAPTCHA requests are served between rows.
 
 Unanswered CAPTCHAs expire after 5 minutes and their pages are closed.
 The browser is shut down after a few idle minutes to free memory.
@@ -48,6 +53,11 @@ log = logging.getLogger("app.challan_runner")
 
 LEASE = timedelta(seconds=90)
 HEARTBEAT_SECONDS = 20.0
+# No progress for this long: leases are no longer renewed.
+STALL_SECONDS = 240.0
+# No progress for this long: the worker is asked to stop (and is restarted).
+STUCK_SECONDS = 600.0
+SWEEP_SECONDS = 5.0  # how often the runner ends overdue checks
 IDLE_BROWSER_SECONDS = 300.0
 UNEXPECTED = "The e-Challan check failed unexpectedly. Please try again."
 WRONG_CAPTCHA = "The CAPTCHA was wrong. Please type the new one."
@@ -78,8 +88,14 @@ class ChallanRunner:
         *,
         runner_id: str | None = None,
         max_open: int = 3,
+        on_stuck: Callable[[], None] | None = None,
     ) -> None:
         self._scope = session_scope
+        self._on_stuck = on_stuck
+        self._last_progress = time.monotonic()
+        self._stuck_reported = False
+        self._last_sweep = 0.0
+        self._busy: set[int] = set()
         self.provider = provider
         self.runner_id = runner_id or (
             f"{socket.gethostname()[:60]}:{os.getpid()}:{secrets.token_hex(3)}"
@@ -91,11 +107,20 @@ class ChallanRunner:
 
     # ---------- one pass ----------
 
+    def progress(self) -> None:
+        self._last_progress = time.monotonic()
+
+    def stalled_for(self) -> float:
+        return time.monotonic() - self._last_progress
+
     def step(self) -> int:
         """Do all pending work once. Returns how many actions were taken."""
+        self.progress()
         done = 0
         with self._scope() as db:
-            challan_service.end_overdue(db)
+            if time.monotonic() - self._last_sweep >= SWEEP_SECONDS:
+                challan_service.end_overdue(db)
+                self._last_sweep = time.monotonic()
             repo.renew_leases(db, self.runner_id, LEASE)
             db.commit()
             open_ids = {c.id for c in repo.owned_open(db, self.runner_id)}
@@ -105,10 +130,22 @@ class ChallanRunner:
         self._maybe_stop_browser()
         return done
 
-    def renew(self) -> None:
+    def renew(self) -> bool:
+        """Called by the heartbeat thread. Leases are renewed only while
+        the runner thread makes progress; returns whether they were."""
+        stalled = self.stalled_for()
+        if stalled >= STALL_SECONDS:
+            log.error("Challan runner shows no progress for %.0f s.", stalled)
+            if stalled >= STUCK_SECONDS and not self._stuck_reported:
+                self._stuck_reported = True
+                if self._on_stuck is not None:
+                    log.error("Challan runner is stuck; stopping the worker.")
+                    self._on_stuck()
+            return False
         with self._scope() as db:
             repo.renew_leases(db, self.runner_id, LEASE)
             db.commit()
+        return True
 
     def _close_pages(self, check_ids: set[int]) -> None:
         for check_id in check_ids:
@@ -120,16 +157,20 @@ class ChallanRunner:
                     log.warning("Page close failed (%s).", type(exc).__name__)
 
     def _start_new(self) -> int:
-        free = self.max_open - len(self.pages)
-        if free <= 0:
-            return 0
-        with self._scope() as db:
-            claimed = repo.claim_starting(db, self.runner_id, free, LEASE)
-            pending = [(c.id, c.registration_key) for c in claimed]
-            db.commit()
-        for check_id, registration in pending:
-            self._open(check_id, registration)
-        return len(pending)
+        opened = 0
+        while len(self.pages) < self.max_open:
+            with self._scope() as db:
+                # One at a time: a claimed check is opened at once (its
+                # deadline runs from the claim).
+                claimed = repo.claim_starting(db, self.runner_id, 1, LEASE)
+                pending = [(c.id, c.registration_key) for c in claimed]
+                db.commit()
+            if not pending:
+                break
+            for check_id, registration in pending:
+                self._open(check_id, registration)
+            opened += len(pending)
+        return opened
 
     def _open(self, check_id: int, registration: str) -> None:
         self._browser_used = True
@@ -146,25 +187,35 @@ class ChallanRunner:
             )
             self._finish(check_id, "failed", message=UNEXPECTED)
             return
+        self.progress()
         self.pages[check_id] = page
         if not self._save_captcha(check_id, png, from_status="starting"):
             self._close_pages({check_id})
 
-    def _work(self) -> int:
+    def _next_work(self, handled: set[int]):
+        """The next owned check needing work, read fresh each time (another
+        may have been served meanwhile between rows)."""
         with self._scope() as db:
-            todo = [
-                (c.id, c.status, c.captcha_answer, c.tries)
-                for c in repo.needing_work(db, self.runner_id)
-            ]
-        for check_id, status, answer, tries in todo:
+            for c in repo.needing_work(db, self.runner_id):
+                if c.id not in handled and c.id not in self._busy:
+                    return c.id, c.status, c.captcha_answer, c.tries
+        return None
+
+    def _work(self, nested: bool = False) -> int:
+        handled: set[int] = set()
+        while (todo := self._next_work(handled)) is not None:
+            check_id, status, answer, tries = todo
+            handled.add(check_id)
+            self.progress()
             page = self.pages.get(check_id)
             if page is None:
                 # Owned but no page (should not happen): end it cleanly.
                 self._finish(check_id, "failed", message=UNEXPECTED)
                 continue
+            self._busy.add(check_id)
             try:
                 if status == "checking":
-                    self._submit(check_id, page, answer, tries)
+                    self._submit(check_id, page, answer, tries, nested)
                 else:
                     png = page.new_captcha()
                     self._save_captcha(check_id, png, from_status="waiting_captcha")
@@ -173,10 +224,31 @@ class ChallanRunner:
             except Exception as exc:  # noqa: BLE001 - one check must not stop others
                 log.error("Challan check %s failed (%s).", check_id, type(exc).__name__)
                 self._finish(check_id, "failed", message=UNEXPECTED)
-        return len(todo)
+            finally:
+                self._busy.discard(check_id)
+                self.progress()
+        return len(handled)
 
-    def _submit(self, check_id: int, page: ChallanSession, answer: str, tries: int):
-        result = page.submit(answer)
+    def _between(self) -> None:
+        """Between challan rows of one check: serve the others (one level
+        deep: their own picture reading does not serve others again)."""
+        self.progress()
+        try:
+            self._work(nested=True)
+        except Exception as exc:  # noqa: BLE001 - the outer check goes on
+            log.error("Challan runner error between rows (%s).", type(exc).__name__)
+        self.progress()
+
+    def _submit(
+        self,
+        check_id: int,
+        page: ChallanSession,
+        answer: str,
+        tries: int,
+        nested: bool = False,
+    ):
+        result = page.submit(answer, between=None if nested else self._between)
+        self.progress()
         log.info("Challan check %s: %s.", check_id, result.outcome)
         if result.outcome == "wrong_captcha":
             if tries >= challan_service.MAX_TRIES:
@@ -339,28 +411,50 @@ class ChallanRunner:
                     failures += 1
                     worked = 0
                     log.error("Challan runner error (%s).", type(exc).__name__)
-                time.sleep(0.1 if worked else min(interval * 2**failures, 30.0))
+                self._sleep(
+                    0.1 if worked else min(interval * 2**failures, 30.0), should_stop
+                )
         finally:
             self.shutdown()
             log.info("Challan runner %s stopped.", self.runner_id)
 
+    @staticmethod
+    def _sleep(seconds: float, should_stop: Callable[[], bool]) -> None:
+        """Sleeps in short slices, so stopping is never held up."""
+        deadline = time.monotonic() + seconds
+        while not should_stop():
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                return
+            time.sleep(min(0.2, remaining))
+
     def _heartbeats(self, should_stop: Callable[[], bool]) -> None:
         while not should_stop():
-            time.sleep(HEARTBEAT_SECONDS)
+            self._sleep(HEARTBEAT_SECONDS, should_stop)
+            if should_stop():
+                return
             try:
                 self.renew()
             except Exception as exc:  # noqa: BLE001 - tried again shortly
                 log.warning("Challan leases not renewed (%s).", type(exc).__name__)
 
 
-def start_thread(session_scope: SessionScope, should_stop: Callable[[], bool]):
-    """Run a challan runner beside the worker loop (worker.main)."""
+def start_thread(
+    session_scope: SessionScope,
+    should_stop: Callable[[], bool],
+    on_stuck: Callable[[], None] | None = None,
+):
+    """Run a challan runner beside the worker loop (worker.main).
+    ``on_stuck`` stops the worker when the runner hangs for long."""
     from app.core.config import get_settings
     from app.services.integration.challan import make_provider
 
     settings = get_settings()
     runner = ChallanRunner(
-        session_scope, make_provider(), max_open=settings.challan_max_open
+        session_scope,
+        make_provider(),
+        max_open=settings.challan_max_open,
+        on_stuck=on_stuck,
     )
     thread = threading.Thread(
         target=runner.run_forever,
