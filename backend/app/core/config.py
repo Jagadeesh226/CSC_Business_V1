@@ -53,6 +53,24 @@ class Settings(BaseSettings):
     retention_read_notifications_days: int = Field(90, ge=7, le=3650)
     retention_ended_sessions_days: int = Field(30, ge=7, le=3650)
 
+    # e-Challan check (View challan on a vehicle). CHALLAN_PROVIDER=fake
+    # (default: canned answers, no internet) or echallan (the government
+    # site, opened in a headless browser by the background worker; the
+    # worker image needs Chromium). CHALLAN_MAX_OPEN: checks open at once.
+    challan_provider: str = "fake"
+    challan_entry_url: str = (
+        "https://echallan.parivahan.nic.in/challan/challan-services"
+    )
+    challan_max_open: int = Field(3, ge=1, le=10)
+
+    @field_validator("challan_provider")
+    @classmethod
+    def known_challan_provider(cls, value: str) -> str:
+        cleaned = value.strip().lower()
+        if cleaned not in ("fake", "echallan"):
+            raise ValueError("CHALLAN_PROVIDER must be fake or echallan.")
+        return cleaned
+
     @field_validator("app_env")
     @classmethod
     def known_app_env(cls, value: str) -> str:

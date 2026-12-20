@@ -14,6 +14,7 @@ dependencies = [
     # Catalogue logo thumbnails. Already installed (fpdf2, rapidocr need it);
     # declared because the app now imports it directly.
     "pillow>=12.0",
+    "playwright>=1.65,<1.66",
     "psycopg[binary]>=3.3.6",
     "pydantic-settings>=2.16.0",
     "pypdf>=5.1.0",

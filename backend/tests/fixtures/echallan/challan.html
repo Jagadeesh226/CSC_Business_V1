@@ -1,0 +1,111 @@
+<!doctype html>
+<!-- Test fixture imitating the e-Challan "Pay Challan" page (fake data, offline).
+     Vehicle numbers: ending 0 -> "No Records Found" toast; ending 9 -> site
+     error pop-up; otherwise 3 challans in 2 states (GA visible, MH on a hidden
+     carousel slide). CAPTCHAs in order: AB12C, XY34Z, QW56E, RT78Y. -->
+<html><head><meta charset="utf-8"><title>Fake e-Challan</title>
+<style>
+  .carousel-slide { display: none; } .carousel-slide.active { display: block; }
+  .viewer { display: none; } .viewer.open { display: block; }
+  .swal2-popup { display: none; } .swal2-popup.show { display: block; }
+  #number { display: none; }
+</style></head>
+<body>
+  <label><input type="radio" name="kind" id="CHLN"> Challan Number</label>
+  <label><input type="radio" name="kind" id="RC"> Vehicle Number</label>
+  <label><input type="radio" name="kind" id="DL"> DL Number</label>
+  <input id="number" placeholder="Enter Vehicle Number" maxlength="12">
+  <div><img class="captcha-image" alt="captcha">
+    <img class="refresh-captcha-img" alt="refresh" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7"></div>
+  <input id="answer" placeholder="Enter Captcha Here" maxlength="6">
+  <button class="get-details-btn" type="button">Get Details</button>
+  <div id="results"></div>
+  <div class="swal2-popup"><h2 class="swal2-title"></h2><button class="swal2-confirm">OK</button></div>
+  <div class="viewer"><span class="viewer-title"></span><img class="viewer-img" alt="picture">
+    <button class="nav-btn next-btn">Next</button><button class="viewer-close-btn">x</button></div>
+<script>
+const CAPTCHAS = ['AB12C', 'XY34Z', 'QW56E', 'RT78Y'];
+let round = 0;
+window.paid = false;
+function picture(text, type) {
+  const c = document.createElement('canvas'); c.width = 200; c.height = 80;
+  const g = c.getContext('2d'); g.fillStyle = '#dde'; g.fillRect(0, 0, 200, 80);
+  g.fillStyle = '#124'; g.font = '24px sans-serif'; g.fillText(text, 15, 50);
+  return c.toDataURL(type);
+}
+function drawCaptcha() {
+  document.querySelector('.captcha-image').src = picture(CAPTCHAS[round % 4], 'image/png');
+}
+function swal(text) {
+  const p = document.querySelector('.swal2-popup');
+  p.querySelector('.swal2-title').textContent = text; p.classList.add('show');
+}
+document.querySelector('.swal2-confirm').onclick = () =>
+  document.querySelector('.swal2-popup').classList.remove('show');
+document.getElementById('RC').addEventListener('change', () => {
+  document.getElementById('number').style.display = 'inline';
+  setTimeout(drawCaptcha, 50);
+});
+document.querySelector('.refresh-captcha-img').onclick = () => {
+  round++; setTimeout(drawCaptcha, 50);
+};
+const HEAD = '<thead><tr><th><input type="checkbox"></th><th>VIOLATOR NAME</th>' +
+  '<th>CHALLAN NO</th><th>DEPARTMENT</th><th>RTO / CIRCLE</th><th>CHALLAN DATE</th>' +
+  '<th>AMOUNT</th><th>STATUS</th><th>VIEW IMAGE</th><th>PAYMENT</th></tr></thead>';
+function row(no, dept, office, date, amount, pics) {
+  return '<tr><td><input type="checkbox"></td><td>T*** U***R</td><td>' + no + '</td><td>' +
+    dept + '</td><td>' + office + '</td><td>' + date + '</td><td class="amount-cell">' +
+    amount + '</td><td>Pending</td><td><button type="button" class="view-btn" title="Challan Image" ' +
+    'data-pics="' + pics + '">eye</button></td><td><button type="button" class="status-btn-fleet" ' +
+    'onclick="window.paid = true">Pay Now</button></td></tr>';
+}
+function slide(state, rows, active) {
+  return '<div class="carousel-slide' + (active ? ' active' : '') + '"><div class="state-container">' +
+    '<h4>STATE : ' + state + '&nbsp; ' + rows.length + ' Challans</h4><div class="table-wrapper"><form><table>' +
+    HEAD + '<tbody>' + rows.join('') + '</tbody></table></form></div></div></div>';
+}
+function results() {
+  document.getElementById('results').innerHTML =
+    '<div class="results-table-for-fleet"><p>Total : 3 Challans across 2 State</p>' +
+    slide('GA', [
+      row('GA1234567890123456789', 'Traffic Police', 'Test Traffic Cell', '2026-11-02<br>10:15:00', '₹2,000', 2),
+      row('GA1234567890123456790', 'Transport', 'Test RTO', '2026-12-01<br>18:40:05', '₹500', 0),
+    ], true) +
+    slide('MH', [row('MH9876543210987654321', 'Traffic Police', 'Test Circle', '2025-06-30<br>08:00:00', '₹1,500', 1)], false) +
+    '</div>';
+}
+let shown = 0, count = 0;
+function showPicture() {
+  const v = document.querySelector('.viewer');
+  v.querySelector('.viewer-title').textContent = 'Vehicle-Image (' + (shown + 1) + ' / ' + count + ')';
+  v.querySelector('.viewer-img').src = picture('Picture ' + (shown + 1), 'image/jpeg');
+  v.classList.add('open');
+}
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('button.view-btn');
+  if (!b) return;
+  count = +b.dataset.pics; shown = 0;
+  setTimeout(() => count ? showPicture() : swal('No record(s) found.'), 80);
+});
+document.querySelector('.next-btn').onclick = () => {
+  if (shown + 1 < count) { shown++; setTimeout(showPicture, 50); }
+};
+document.querySelector('.viewer-close-btn').onclick = () => {
+  const v = document.querySelector('.viewer'); v.classList.remove('open');
+  v.querySelector('.viewer-img').removeAttribute('src');
+};
+document.querySelector('.get-details-btn').onclick = () => setTimeout(() => {
+  const answer = document.getElementById('answer').value;
+  const number = document.getElementById('number').value;
+  if (answer !== CAPTCHAS[round % 4]) {
+    swal('Invalid Captcha'); round++; drawCaptcha(); return;
+  }
+  if (number.endsWith('0')) {
+    const t = document.createElement('div'); t.className = 'toast-message';
+    t.textContent = 'No Records Found'; document.body.appendChild(t); return;
+  }
+  if (number.endsWith('9')) { swal('Service temporarily unavailable'); return; }
+  results();
+}, 150);
+</script>
+</body></html>

@@ -3,6 +3,7 @@ from fastapi import APIRouter
 from app.api.v1.routes import (
     auth,
     catalogue,
+    challans,
     customers,
     dashboard,
     document_reads,
@@ -42,5 +43,6 @@ api_router.include_router(reports.router)
 api_router.include_router(settings.router)
 api_router.include_router(exports.router)
 api_router.include_router(vehicles.router)
+api_router.include_router(challans.router)
 api_router.include_router(vehicle_intake.router)
 api_router.include_router(reminders.router)

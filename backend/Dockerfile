@@ -1,7 +1,7 @@
 # CSC Business CRM backend image (Phase 6.7 step 7.4).
 # One image runs the API (default), the background worker and migrations:
 #   API:         python -m app.serve
-#   worker:      python -m app.workers.worker
+#   worker:      python -m app.workers.worker (also runs e-Challan checks)
 #   migrations:  alembic upgrade head
 #   first admin: python -m app.cli create-admin ... --password-env NAME
 
@@ -25,6 +25,16 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     DOCUMENT_STORAGE_DIR=/data/documents
 
 COPY --from=build /opt/venv /opt/venv
+
+# e-Challan checks (CHALLAN_PROVIDER=echallan, run by the worker): only
+# Playwright's headless Chromium shell (not full Chromium, no Firefox or
+# WebKit), at the build pinned by the playwright version in uv.lock, plus
+# the system libraries it needs. About 110 MB of browser download plus the
+# libraries; nothing is downloaded when the container runs.
+ENV PLAYWRIGHT_BROWSERS_PATH=/opt/ms-playwright
+RUN python -m playwright install --with-deps --only-shell chromium \
+    && rm -rf /var/lib/apt/lists/* /var/cache/apt/archives/*
+
 WORKDIR /app
 COPY alembic.ini ./
 COPY migrations ./migrations
