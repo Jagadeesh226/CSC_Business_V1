@@ -283,6 +283,8 @@ describe('checklist upload of a gallery or WhatsApp picture', () => {
     expect(screen.getAllByText(UPLOAD_HINT).length).toBeGreaterThan(0)
     fireEvent.change(input, { target: { files: [fileOf('webp', 'face.webp', 'image/webp')] } })
     expect(await screen.findByText('Getting the picture ready...')).toBeTruthy()
+    // The row's picker is locked while the picture is prepared, so one pick makes one page.
+    expect((input as HTMLInputElement).disabled).toBe(true)
     await act(async () => slow.finish())
     const upload = await screen.findByRole('button', { name: 'Upload' })
     expect(sent).toHaveLength(0)

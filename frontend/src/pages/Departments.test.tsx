@@ -297,7 +297,7 @@ describe('Departments: search', () => {
     renderApp('/departments')
     await user.type(await box(), '  TENANT ')
     await waitFor(() => expect(tiles()).toEqual(['Police']))
-    const matches = screen.getByRole('list', { name: 'Matching services' })
+    const matches = screen.getByRole('list', { name: /^Matching services/ })
     const link = within(matches).getByRole('link', { name: 'Police Form/Tenant Verification' })
     expect(link.getAttribute('href')).toBe('/jobs/new?service_id=51')
     expect(within(matches).queryByText('Character certificate')).toBeNull()
@@ -322,7 +322,7 @@ describe('Departments: search', () => {
     renderApp('/departments')
     await user.type(await box(), 'refund')
     await waitFor(() => expect(tiles()).toEqual(['Income Tax']))
-    expect(screen.queryByRole('list', { name: 'Matching services' })).toBeNull()
+    expect(screen.queryByRole('list', { name: /^Matching services/ })).toBeNull()
   })
 
   it('shows the Vehicle Insurance & RTO tile for its services and for words like RTO or vahan', async () => {
@@ -335,7 +335,7 @@ describe('Departments: search', () => {
     await user.clear(input)
     await user.type(input, 'vahan')
     await waitFor(() => expect(tiles()).toEqual(['Vehicle Insurance & RTO']))
-    expect(screen.queryByRole('list', { name: 'Matching services' })).toBeNull()
+    expect(screen.queryByRole('list', { name: /^Matching services/ })).toBeNull()
   })
 
   it('says nothing matches, with a Clear button that brings every tile back; Escape clears too', async () => {
@@ -346,8 +346,7 @@ describe('Departments: search', () => {
     await user.type(input, 'zzzz')
     expect(await screen.findByText(/No department or service matches/)).toBeTruthy()
     expect(screen.getByText(/zzzz/)).toBeTruthy()
-    const status = screen.getByRole('status')
-    await user.click(within(status).getByRole('button', { name: 'Clear search' }))
+    await user.click(screen.getAllByRole('button', { name: 'Clear search' }).at(-1) as HTMLElement)
     expect(input.value).toBe('')
     await waitFor(() => expect(tiles()).toHaveLength(4))
     await user.type(input, 'bank{Escape}')
@@ -363,8 +362,39 @@ describe('Departments: search', () => {
     })
     renderApp('/departments')
     await user.type(await box(), 'form')
-    const list = await screen.findByRole('list', { name: 'Matching services' })
+    const list = await screen.findByRole('list', { name: /^Matching services/ })
     expect(within(list).getAllByRole('link')).toHaveLength(3)
     expect(within(list).getByText('and 2 more')).toBeTruthy()
+  })
+
+  it('does not say nothing matches while the services are still loading, and announces the count', async () => {
+    let release: () => void = () => {}
+    const gate = new Promise<void>((r) => (release = r))
+    setup(employeeUser, {
+      'GET /api/v1/service-categories': [tax, banking, police],
+      'GET /api/v1/services': async (url: URL) => {
+        if (url.searchParams.get('tab') === 'departments') await gate
+        return jsonResponse(200, url.searchParams.get('tab') === 'departments' ? [...taxServices, ...policeServices] : [])
+      },
+    })
+    renderApp('/departments')
+    await user.type(await box(), 'tenant')
+    await new Promise((r) => setTimeout(r, 50))
+    expect(screen.queryByText(/No department or service matches/)).toBeNull()
+    release()
+    await waitFor(() => expect(tiles()).toEqual(['Police']))
+    expect(screen.getByRole('status').textContent).toBe('1 match')
+    expect(screen.getByRole('list', { name: 'Matching services in Police' })).toBeTruthy()
+  })
+
+  it('shows an error when the vehicle services cannot be loaded', async () => {
+    setup(employeeUser, {
+      'GET /api/v1/service-categories': [tax],
+      'GET /api/v1/services': (url: URL) => (url.searchParams.get('tab') === 'departments' ? jsonResponse(200, taxServices) : jsonResponse(500, { detail: 'boom' })),
+    })
+    renderApp('/departments')
+    await user.type(await box(), 'pan')
+    expect(await screen.findByRole('alert')).toBeTruthy()
+    expect(tiles()).toEqual(['Income Tax'])
   })
 })

@@ -3,16 +3,19 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import userEvent from '@testing-library/user-event'
 import { PagePicker } from './PagePicker'
 import { MAX_PAGES, PAGES_HINT, PDF_MIX, pageLabel } from '../lib/pages'
-import { fakeJpegBlob, fileOf, stubPictureDecoding } from '../test/pictures'
+import { fakeJpegBlob, fileOf, stubPictureDecoding, stubSlowDecoding } from '../test/pictures'
 
 const user = userEvent.setup({ applyAccept: false })
 const restores: (() => void)[] = []
 let created = 0
 const revoked: string[] = []
 
+let saved: [number, number][] = []
 beforeEach(() => {
   const stub = stubPictureDecoding()
+  saved = stub.saved
   stub.toBlob.mockImplementation(function (this: HTMLCanvasElement, cb: BlobCallback) {
+    saved.push([this.width, this.height])
     cb(fakeJpegBlob(this.width, this.height))
   })
   restores.push(stub.restore)
@@ -153,5 +156,57 @@ describe('PagePicker', () => {
     await user.upload(input(), new File(['x'], 'notes.txt', { type: 'text/plain' }))
     expect((await screen.findByRole('alert')).textContent).toContain('"notes.txt" is not allowed')
     expect(within(document.body).queryByRole('group', { name: 'Pages of this document' })).toBeNull()
+  })
+
+  it('shows small thumbnails, not the original picture', async () => {
+    setup()
+    await user.upload(input(), jpg('big.jpg'))
+    await waitFor(() => expect(document.querySelector('.page-thumb img')).not.toBeNull())
+    expect(document.querySelector('.page-thumb img')?.getAttribute('src')).toMatch(/^blob:/)
+    // The stubbed picture is 1200 x 1600; the thumbnail is drawn at 240 x 320.
+    expect(saved).toContainEqual([240, 320])
+  })
+
+  it('waits for a camera photo that is still being prepared before Upload, and keeps it as the next page', async () => {
+    const onSubmit = setup() as ReturnType<typeof vi.fn>
+    await user.upload(input(), jpg('front.jpg'))
+    await screen.findByRole('group', { name: 'Pages of this document' })
+    restores.pop()?.()
+    const slow = stubSlowDecoding()
+    slow.toBlob.mockImplementation(function (this: HTMLCanvasElement, cb: BlobCallback) {
+      cb(fakeJpegBlob(this.width, this.height))
+    })
+    restores.push(slow.restore)
+    fireEvent.change(document.querySelector('input[capture]') as HTMLInputElement, { target: { files: [jpg('back.jpg')] } })
+    expect(await screen.findByText('Preparing photo...')).toBeTruthy()
+    expect((screen.getByRole('button', { name: 'Upload' }) as HTMLButtonElement).disabled).toBe(true)
+    expect((screen.getByRole('button', { name: 'Add another page' }) as HTMLButtonElement).disabled).toBe(true)
+    await user.click(screen.getByRole('button', { name: 'Upload' }))
+    expect(onSubmit).not.toHaveBeenCalled()
+    await act(async () => slow.finish())
+    await waitFor(() => expect(thumbs()).toHaveLength(2))
+    await act(async () => slow.finish())
+    await waitFor(() => expect((screen.getByRole('button', { name: 'Upload' }) as HTMLButtonElement).disabled).toBe(false))
+  })
+
+  it('never goes past 5 pages when several picks finish together', async () => {
+    setup()
+    await user.upload(input(), [jpg('a.jpg'), jpg('b.jpg'), jpg('c.jpg'), jpg('d.jpg')])
+    await waitFor(() => expect(thumbs()).toHaveLength(4))
+    const camera = document.querySelector('input[capture]') as HTMLInputElement
+    fireEvent.change(input(), { target: { files: [jpg('e.jpg'), jpg('f.jpg')] } })
+    fireEvent.change(camera, { target: { files: [jpg('g.jpg')] } })
+    await waitFor(() => expect(screen.getByRole('alert').textContent).toContain('Up to 5'))
+    await new Promise((r) => setTimeout(r, 50))
+    expect(thumbs()).toHaveLength(MAX_PAGES)
+  })
+
+  it('moves focus into the tray when it opens and back when it closes, and says what is happening', async () => {
+    setup()
+    await user.upload(input(), jpg('a.jpg'))
+    const tray = await screen.findByRole('group', { name: 'Pages of this document' })
+    await waitFor(() => expect(document.activeElement).toBe(tray))
+    await user.click(screen.getByRole('button', { name: 'Cancel' }))
+    await waitFor(() => expect(document.activeElement).toBe(input()))
   })
 })

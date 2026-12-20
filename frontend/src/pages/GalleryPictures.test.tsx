@@ -115,6 +115,17 @@ describe('Fill from a document (new customer and add vehicle)', () => {
     expect([sent[0].name, sent[0].type]).toEqual(['IMG_0042.jpg', 'image/jpeg'])
   })
 
+  it('keeps the pictures in the tray when sending fails, so nothing has to be photographed again', async () => {
+    decoding()
+    stubFetch({ 'POST /api/v1/document-reads': jsonResponse(503, { detail: 'Try again later.' }) })
+    renderWithProviders(<FillFromDocument onRead={() => {}} onDiscard={() => {}} />)
+    await user.upload(screen.getByLabelText('Choose the document file'), fileOf('png', 'front.png', 'image/png'))
+    await user.click(await screen.findByRole('button', { name: 'Read the document' }))
+    expect(await screen.findByText(/Try again later|Something went wrong/)).toBeTruthy()
+    expect(screen.getByRole('group', { name: 'Pages of this document' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Read the document' })).toBeTruthy()
+  })
+
   it('renames a PNG that came with a .jpg name', async () => {
     decoding()
     const sent = setup()
@@ -217,7 +228,7 @@ describe('while a picture is being got ready (review S-2, S-3, N-9)', () => {
     return { fn, sent }
   }
 
-  it('customer page: says so at once, locks the picker, and a second pick does not upload twice', async () => {
+  it('customer page: says so at once, locks the picker, and a second pick becomes page 2 instead of uploading by itself', async () => {
     const slow = slowDecoding()
     const { sent } = customerSetup()
     renderApp('/customers/7?tab=documents')
@@ -228,15 +239,13 @@ describe('while a picture is being got ready (review S-2, S-3, N-9)', () => {
     expect(input.disabled).toBe(true)
     fireEvent.change(input, { target: { files: [fileOf('webp', 'two.webp', 'image/webp')] } })
     await act(async () => slow.finish())
-    // The first picture is in the tray (the second pick was ignored); nothing is sent until Upload.
-    expect(await screen.findByRole('group', { name: 'Pages of this document' })).toBeTruthy()
-    expect(screen.getAllByRole('listitem').filter((li) => li.className === 'page-thumb')).toHaveLength(1)
+    await waitFor(() => expect(document.querySelectorAll('.page-thumb')).toHaveLength(1))
+    await act(async () => slow.finish())
+    await waitFor(() => expect(document.querySelectorAll('.page-thumb')).toHaveLength(2))
+    await act(async () => slow.finish())
+    // Nothing is sent until Upload.
     expect(sent).toHaveLength(0)
-    await user.click(screen.getByRole('button', { name: 'Upload' }))
-    expect(await screen.findByText('one.jpg was uploaded. It will be read automatically.')).toBeTruthy()
-    expect(sent).toHaveLength(1)
-    expect(sent[0].name).toBe('one.jpg')
-    expect(input.disabled).toBe(false)
+    expect(screen.getByText('Page 2 (back)', { selector: '.page-thumb-label' })).toBeTruthy()
   })
 
   it('customer page: nothing is sent when the page is left while the picture is being got ready', async () => {

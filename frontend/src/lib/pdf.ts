@@ -1,8 +1,12 @@
 import { MAX_UPLOAD_BYTES } from './files'
 import { toPageJpeg } from './photo'
+import { pageLabel } from './pages'
 
-/** A page is 595 pt wide (A4); its height follows the picture's shape. */
-const PAGE_WIDTH = 595
+/**
+ * A page is as big in points as the picture is in pixels at 200 dpi (px x 72 / 200): the server
+ * renders PDF pages at 200 dpi, so it sees the picture at its own pixel size.
+ */
+const pt = (pixels: number) => Number(((pixels * 72) / 200).toFixed(2))
 
 export const PDF_TOO_LARGE = 'These pictures are still larger than 10 MB together. Take them at a lower camera resolution, or leave a page out.'
 
@@ -94,12 +98,13 @@ export async function imagesToPdf(jpegs: Blob[], name = pdfName()): Promise<File
   object(2, `<< /Type /Pages /Kids [${kids}] /Count ${images.length} >>`)
   images.forEach((img, k) => {
     const page = 3 + k * 3
-    const height = Math.max(1, Math.round((PAGE_WIDTH * img.height) / img.width))
+    const width = pt(img.width)
+    const height = pt(img.height)
     const space = img.components === 1 ? '/DeviceGray' : img.components === 4 ? '/DeviceCMYK' : '/DeviceRGB'
-    const content = `q ${PAGE_WIDTH} 0 0 ${height} 0 0 cm /Im0 Do Q`
+    const content = `q ${width} 0 0 ${height} 0 0 cm /Im0 Do Q`
     object(
       page,
-      `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${PAGE_WIDTH} ${height}] /Resources << /XObject << /Im0 ${page + 2} 0 R >> >> /Contents ${page + 1} 0 R >>`,
+      `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${width} ${height}] /Resources << /XObject << /Im0 ${page + 2} 0 R >> >> /Contents ${page + 1} 0 R >>`,
     )
     object(page + 1, `<< /Length ${content.length} >>\nstream\n${content}\nendstream`)
     object(
@@ -119,7 +124,7 @@ export async function imagesToPdf(jpegs: Blob[], name = pdfName()): Promise<File
 
 /** Size and quality tried in turn until the PDF fits under the upload limit. */
 const ATTEMPTS: [side: number, quality: number][] = [
-  [2000, 0.85],
+  [2500, 0.85],
   [2000, 0.7],
   [1600, 0.6],
   [1200, 0.5],
@@ -133,7 +138,13 @@ const ATTEMPTS: [side: number, quality: number][] = [
 export async function picturesToPdf(files: File[]): Promise<File> {
   for (const [side, quality] of ATTEMPTS) {
     const jpegs: Blob[] = []
-    for (const file of files) jpegs.push(await toPageJpeg(file, side, quality))
+    for (const [i, file] of files.entries()) {
+      try {
+        jpegs.push(await toPageJpeg(file, side, quality))
+      } catch {
+        throw new Error(`${pageLabel(i)} can't be read. Remove it and add the picture again.`)
+      }
+    }
     const pdf = await imagesToPdf(jpegs)
     if (pdf.size <= MAX_UPLOAD_BYTES) return pdf
   }

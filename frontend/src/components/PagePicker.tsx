@@ -1,7 +1,7 @@
-import { useEffect, useId, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { ACCEPT, validateUpload } from '../lib/files'
 import { useAlive } from '../lib/hooks'
-import { prepareUpload } from '../lib/photo'
+import { prepareUpload, toPageJpeg } from '../lib/photo'
 import { picturesToPdf } from '../lib/pdf'
 import { TakePhotoButton } from './TakePhotoButton'
 import { MAX_PAGES, PAGES_HINT, PDF_MIX, READ_PAGES, pageLabel } from '../lib/pages'
@@ -9,10 +9,12 @@ import { MAX_PAGES, PAGES_HINT, PDF_MIX, READ_PAGES, pageLabel } from '../lib/pa
 interface Page {
   key: number
   file: File
+  /** A small picture of the page (not the original, which can be many megapixels). */
   url: string | undefined
 }
 
-const makeUrl = (file: File) => (typeof URL.createObjectURL === 'function' ? URL.createObjectURL(file) : undefined)
+const THUMB_SIDE = 320
+const makeUrl = (blob: Blob) => (typeof URL.createObjectURL === 'function' ? URL.createObjectURL(blob) : undefined)
 const dropUrl = (url: string | undefined) => {
   if (url && typeof URL.revokeObjectURL === 'function') URL.revokeObjectURL(url)
 }
@@ -54,15 +56,22 @@ export function PagePicker({
   const [pages, setPages] = useState<Page[]>([])
   const [problem, setProblem] = useState('')
   const [working, setWorking] = useState('')
+  const [cameraBusy, setCameraBusy] = useState(false)
   const alive = useAlive()
   const input = useRef<HTMLInputElement>(null)
+  const triggerButton = useRef<HTMLButtonElement>(null)
+  const trayRef = useRef<HTMLDivElement>(null)
   const nextKey = useRef(1)
-  const busy = useRef(false)
+  // Sending (combining and handing over) is one at a time; so is getting pictures ready, in the order they came.
+  const sending = useRef(false)
+  const adding = useRef(0)
+  const queue = useRef<Promise<void>>(Promise.resolve())
+  // Always the current pages, also inside code that started before the last render.
   const live = useRef<Page[]>([])
-  const trayId = useId()
-  useEffect(() => {
-    live.current = pages
-  })
+  const commit = (next: Page[]) => {
+    live.current = next
+    setPages(next)
+  }
   // Thumbnails of pages still shown when the component goes away.
   useEffect(
     () => () => {
@@ -71,25 +80,44 @@ export function PagePicker({
     [],
   )
 
+  const tray = pages.length > 0
+  // Focus follows the tray: into it when it opens, back to where the person started when it closes.
+  const wasTray = useRef(false)
+  useEffect(() => {
+    if (tray && !wasTray.current) trayRef.current?.focus()
+    if (!tray && wasTray.current) (triggerButton.current ?? input.current)?.focus()
+    wasTray.current = tray
+  }, [tray])
+
   const clear = () => {
-    pages.forEach((p) => dropUrl(p.url))
-    setPages([])
+    live.current.forEach((p) => dropUrl(p.url))
+    commit([])
     setProblem('')
   }
 
   const hand = async (file: File): Promise<boolean> => {
-    busy.current = true
+    sending.current = true
     try {
       return (await onSubmit(file)) !== false
     } finally {
-      busy.current = false
+      sending.current = false
     }
   }
 
-  const add = async (chosen: File[]) => {
-    if (chosen.length === 0 || busy.current) return
+  /** Makes the small picture for a page; dropped when the page was removed meanwhile. */
+  const thumbnail = async (page: Page) => {
+    try {
+      const url = makeUrl(await toPageJpeg(page.file, THUMB_SIDE, 0.7))
+      if (!alive.current || !live.current.some((p) => p.key === page.key)) return dropUrl(url)
+      commit(live.current.map((p) => (p.key === page.key ? { ...p, url } : p)))
+    } catch {
+      // No thumbnail: the page is still listed and sent.
+    }
+  }
+
+  const addNow = async (chosen: File[]) => {
+    adding.current += 1
     setProblem('')
-    busy.current = true
     setWorking('Getting the picture ready...')
     try {
       const prepared: File[] = []
@@ -98,53 +126,58 @@ export function PagePicker({
         const p = await prepareUpload(f)
         if (!alive.current) return
         const message = p.error ?? validateUpload(p.file)
-        if (message || !p.file) problems.push(message ?? '')
+        if (message || !p.file) problems.push(message ?? 'A picture could not be added.')
         else prepared.push(p.file)
       }
       const pdfs = prepared.filter((f) => f.type === 'application/pdf')
       if (pdfs.length > 0) {
-        if (prepared.length === 1 && pages.length === 0 && problems.length === 0) {
-          busy.current = false
+        if (prepared.length === 1 && live.current.length === 0 && problems.length === 0 && !sending.current) {
           setWorking('')
           await hand(prepared[0])
           return
         }
-        setProblem(PDF_MIX)
+        problems.push(PDF_MIX)
+        setProblem(problems.join(' '))
         return
       }
-      const room = MAX_PAGES - pages.length
-      const taken = prepared.slice(0, room)
+      const room = Math.max(0, MAX_PAGES - live.current.length)
+      const taken = prepared.slice(0, room).map((file) => ({ key: nextKey.current++, file, url: undefined }) as Page)
       if (prepared.length > room) problems.push(`Up to ${MAX_PAGES} pictures can be added to one document.`)
       if (taken.length > 0) {
-        setPages((old) => [...old, ...taken.map((file) => ({ key: nextKey.current++, file, url: makeUrl(file) }))])
+        commit([...live.current, ...taken])
+        taken.forEach((page) => void thumbnail(page))
       }
       if (problems.length > 0) setProblem(problems.join(' '))
     } finally {
-      busy.current = false
-      if (alive.current) setWorking('')
+      adding.current -= 1
+      if (alive.current && adding.current === 0) setWorking('')
     }
   }
 
+  const add = (chosen: File[]) => {
+    if (chosen.length === 0 || sending.current) return
+    queue.current = queue.current.then(() => addNow(chosen)).catch(() => {})
+  }
+
   const remove = (key: number) => {
-    setPages((old) => {
-      old.filter((p) => p.key === key).forEach((p) => dropUrl(p.url))
-      return old.filter((p) => p.key !== key)
-    })
+    live.current.filter((p) => p.key === key).forEach((p) => dropUrl(p.url))
+    commit(live.current.filter((p) => p.key !== key))
     setProblem('')
   }
 
   const finish = async () => {
-    if (busy.current || pages.length === 0) return
-    busy.current = true
+    const current = live.current
+    if (sending.current || adding.current > 0 || current.length === 0) return
+    sending.current = true
     setProblem('')
     try {
       let file: File
-      if (pages.length === 1) {
-        file = pages[0].file
+      if (current.length === 1) {
+        file = current[0].file
       } else {
-        setWorking(`Combining ${pages.length} pictures into one document...`)
+        setWorking(`Combining ${current.length} pictures into one document...`)
         try {
-          file = await picturesToPdf(pages.map((p) => p.file))
+          file = await picturesToPdf(current.map((p) => p.file))
         } catch (e) {
           if (alive.current) setProblem(e instanceof Error ? e.message : 'The pictures could not be combined.')
           return
@@ -153,20 +186,20 @@ export function PagePicker({
         }
       }
       if (!alive.current) return
-      busy.current = false
+      sending.current = false
       const ok = await hand(file)
       if (ok && alive.current) clear()
     } finally {
-      busy.current = false
+      sending.current = false
     }
   }
 
-  const tray = pages.length > 0
-  const off = disabled || working !== ''
+  const off = disabled || working !== '' || cameraBusy
+  const full = pages.length >= MAX_PAGES
   return (
     <div className="page-picker">
       {trigger && !tray && (
-        <button type="button" className={triggerClassName} disabled={off} onClick={() => input.current?.click()}>
+        <button ref={triggerButton} type="button" className={triggerClassName} disabled={off} onClick={() => input.current?.click()}>
           {trigger}
         </button>
       )}
@@ -185,17 +218,17 @@ export function PagePicker({
         onChange={(e) => {
           const files = Array.from(e.currentTarget.files ?? [])
           e.currentTarget.value = ''
-          void add(files)
+          add(files)
         }}
       />
-      {!tray && <TakePhotoButton disabled={off} label={cameraLabel} onFile={(f) => f && void add([f])} />}
+      {!tray && <TakePhotoButton disabled={off} label={cameraLabel} onPreparing={setCameraBusy} onFile={(f) => f && add([f])} />}
       {!tray && hint && <span className="hint page-picker-hint">{PAGES_HINT}</span>}
       {tray && (
-        <div className="page-tray" role="group" aria-label="Pages of this document">
-          <ol className="page-tray-list" id={trayId}>
+        <div className="page-tray" role="group" aria-label="Pages of this document" tabIndex={-1} ref={trayRef}>
+          <ol className="page-tray-list">
             {pages.map((p, i) => (
               <li key={p.key} className="page-thumb">
-                {p.url ? <img src={p.url} alt={`${pageLabel(i)} picture`} /> : <span className="page-thumb-blank" aria-hidden="true" />}
+                {p.url ? <img src={p.url} alt={`${pageLabel(i)} picture`} decoding="async" /> : <span className="page-thumb-blank" aria-hidden="true" />}
                 <span className="page-thumb-label">{pageLabel(i)}</span>
                 <button type="button" className="btn btn-quiet" aria-label={`Remove ${pageLabel(i)}`} disabled={off} onClick={() => remove(p.key)}>
                   Remove
@@ -211,21 +244,20 @@ export function PagePicker({
             <button type="button" className="btn btn-primary" disabled={off} onClick={() => void finish()}>
               {submitLabel}
             </button>
-            <button type="button" className="btn" disabled={off || pages.length >= MAX_PAGES} onClick={() => input.current?.click()}>
+            <button type="button" className="btn" disabled={off || full} onClick={() => input.current?.click()}>
               Add another page
             </button>
-            <TakePhotoButton disabled={off || pages.length >= MAX_PAGES} label="Take photo of the next page" onFile={(f) => f && void add([f])} />
-            <button type="button" className="btn btn-quiet" disabled={working !== ''} onClick={clear}>
+            <TakePhotoButton disabled={off || full} label="Take photo of the next page" onPreparing={setCameraBusy} onFile={(f) => f && add([f])} />
+            <button type="button" className="btn btn-quiet" disabled={working !== '' || cameraBusy} onClick={clear}>
               Cancel
             </button>
           </div>
         </div>
       )}
-      {working && (
-        <p role="status" className="hint">
-          {working}
-        </p>
-      )}
+      {/* Always in the page, so a screen reader announces the text put into it. */}
+      <p role="status" className="hint page-status">
+        {working}
+      </p>
       {problem && (
         <p role="alert" className="field-error">
           {problem}

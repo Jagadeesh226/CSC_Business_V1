@@ -258,3 +258,4 @@ td .wa-cell a, td a.btn-whatsapp { white-space: nowrap; }
 .search-box input[type='search'] { flex: 1 1 16rem; max-width: 32rem; }
 .dept-matches { list-style: none; margin: var(--space-1) 0 0; padding: 0 var(--space-2); display: grid; gap: var(--space-1); font-size: var(--font-size-sm); }
 .dept-matches a { display: inline-block; min-height: 2rem; padding: 0.25rem 0; }
+.page-status { margin: 0; }

@@ -1,9 +1,17 @@
-/** Lower case, punctuation and extra spaces removed: "Police Form/Tenant  Verification" -> "police form tenant verification". */
+/**
+ * Text to compare: lower case, accents folded on Latin letters only (other scripts keep their
+ * marks), hyphens, dots and apostrophes joined ("e-KYC" -> "ekyc"), other punctuation and extra spaces
+ * turned into single spaces ("Police Form/Tenant  Verification" -> "police form tenant verification").
+ */
 export function normalizeText(text: string | null | undefined): string {
   return (text ?? '')
+    .normalize('NFD')
+    .replace(/(\p{Script=Latin})\p{M}+/gu, '$1')
+    .normalize('NFC')
     .toLowerCase()
     .replace(/&/g, ' and ')
-    .replace(/[^\p{L}\p{N}]+/gu, ' ')
+    .replace(/[-.'\u2019]+/g, '')
+    .replace(/[^\p{L}\p{N}\p{M}]+/gu, ' ')
     .trim()
 }
 
@@ -37,6 +45,7 @@ export function matchDepartment<S extends Searchable>(words: string[], departmen
   // Services are listed for the words the department's own text does not hold.
   const rest = words.filter((w) => !has(own, w))
   if (rest.length === 0) return { services: [] }
-  const matched = services.filter((_, i) => rest.some((w) => has(texts[i], w)))
-  return { services: matched }
+  // Services holding every leftover word come first; only when none does, those holding any of them.
+  const all = services.filter((_, i) => rest.every((w) => has(texts[i], w)))
+  return { services: all.length > 0 ? all : services.filter((_, i) => rest.some((w) => has(texts[i], w))) }
 }

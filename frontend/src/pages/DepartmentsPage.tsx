@@ -43,7 +43,8 @@ export function DepartmentsPage() {
     return match ? [{ d, match }] : []
   })
   const vehicleMatch = matchDepartment(words, VEHICLE_TILE, vehicleServices.data ?? [])
-  const nothing = searching && departments.isSuccess && shown.length === 0 && !vehicleMatch && !vehicleServices.isPending
+  const nothing = searching && departments.isSuccess && services.isSuccess && shown.length === 0 && !vehicleMatch && !vehicleServices.isPending
+  const matches = shown.length + (vehicleMatch ? 1 : 0)
   const clear = () => setTerm('')
 
   const counts = new Map<number, number>()
@@ -83,8 +84,13 @@ export function DepartmentsPage() {
       {departments.isError && <ErrorNotice error={departments.error} onRetry={() => void departments.refetch()} />}
       {services.isError && <ErrorNotice error={services.error} onRetry={() => void services.refetch()} />}
       {departments.data && departments.data.length === 0 && !searching && <Empty>No departments yet.</Empty>}
+      {/* Always present, so the number of results is announced as the person types. */}
+      <p role="status" className="visually-hidden">
+        {searching && !nothing && departments.isSuccess && services.isSuccess ? `${matches} ${matches === 1 ? 'match' : 'matches'}` : ''}
+      </p>
+      {searching && vehicleServices.isError && <ErrorNotice error={vehicleServices.error} onRetry={() => void vehicleServices.refetch()} />}
       {nothing && (
-        <div role="status">
+        <div>
           <Empty>No department or service matches &ldquo;{term.trim()}&rdquo;.</Empty>
           <button type="button" className="btn" onClick={clear}>
             Clear search
@@ -99,7 +105,7 @@ export function DepartmentsPage() {
               <ServiceTile kind="category" id={d.id} name={d.name} logoVersion={d.logo_version} subtitle={d.description} to={`/departments/${d.id}`} accentClass={accentClass(d.id)}>
                 <span className="dept-count">{n === undefined ? (services.isSuccess ? '0 services' : '') : n === 1 ? '1 service' : `${n} services`}</span>
               </ServiceTile>
-              <MatchedServices services={match.services} />
+              <MatchedServices label={d.name} services={match.services} />
             </li>
           )
         })}
@@ -113,7 +119,7 @@ export function DepartmentsPage() {
             <span className="dept-name">Vehicle Insurance &amp; RTO</span>
             <span className="dept-meta">RTO Vahan, RTO Sarthi and vehicle insurance</span>
           </Link>
-          {vehicleMatch && <MatchedServices services={vehicleMatch.services} />}
+          {vehicleMatch && <MatchedServices label={VEHICLE_TILE.name} services={vehicleMatch.services} />}
         </li>
         )}
       </ul>
@@ -122,11 +128,11 @@ export function DepartmentsPage() {
 }
 
 /** The services that matched the search (at most 3), each starting a job like the department page's tiles do. */
-function MatchedServices({ services }: { services: { id: number; name: string }[] }) {
+function MatchedServices({ label, services }: { label: string; services: { id: number; name: string }[] }) {
   if (services.length === 0) return null
   const more = services.length - 3
   return (
-    <ul className="dept-matches" aria-label="Matching services">
+    <ul className="dept-matches" aria-label={`Matching services in ${label}`}>
       {services.slice(0, 3).map((sv) => (
         <li key={sv.id}>
           <Link to={`/jobs/new?service_id=${sv.id}`}>{sv.name}</Link>

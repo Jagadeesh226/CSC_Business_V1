@@ -30,8 +30,8 @@ describe('imagesToPdf', () => {
     expect(text.trimEnd().endsWith('%%EOF')).toBe(true)
     expect(text).toContain('/Count 2')
     expect(text.match(/\/Type \/Page /g)).toHaveLength(2)
-    expect(text).toContain('/MediaBox [0 0 595 1190]')
-    expect(text).toContain('/MediaBox [0 0 595 298]')
+    expect(text).toContain('/MediaBox [0 0 360 720]')
+    expect(text).toContain('/MediaBox [0 0 720 360]')
     expect(text.match(/\/Filter \/DCTDecode/g)).toHaveLength(2)
     expect(text).toContain('/Width 1000 /Height 2000')
     expect(text).toContain('/Size 9 /Root 1 0 R')
@@ -86,5 +86,16 @@ describe('picturesToPdf', () => {
     })
     await expect(picturesToPdf([fileOf('jpeg', 'a.jpg', 'image/jpeg'), fileOf('jpeg', 'b.jpg', 'image/jpeg')])).rejects.toThrow(PDF_TOO_LARGE)
     expect(stub.toBlob).toHaveBeenCalledTimes(8)
+  })
+
+  it('names the page that cannot be read', async () => {
+    const stub = stubPictureDecoding()
+    restores.push(stub.restore)
+    stub.decode.mockImplementationOnce(async () => ({ width: 100, height: 100, close: vi.fn() }))
+    stub.decode.mockImplementationOnce(() => Promise.reject(new DOMException('no', 'InvalidStateError')))
+    stub.toBlob.mockImplementation(function (this: HTMLCanvasElement, cb: BlobCallback) {
+      cb(fakeJpeg(this.width, this.height))
+    })
+    await expect(picturesToPdf([fileOf('jpeg', 'a.jpg', 'image/jpeg'), fileOf('heic', 'b.heic', 'image/heic')])).rejects.toThrow("Page 2 (back) can't be read")
   })
 })

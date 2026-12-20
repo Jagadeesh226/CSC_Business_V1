@@ -29,4 +29,22 @@ describe('department search', () => {
     expect(matchDepartment(searchWords('pol'), police, policeServices)?.services).toEqual([])
     expect(matchDepartment([], police, policeServices)?.services).toEqual([])
   })
+
+  it('folds accents and joins hyphens and dots, so "ekyc", "e kyc" and "e-KYC" all find e-KYC', () => {
+    const dept = { name: 'Aadhaar', description: null }
+    const services = [{ id: 1, name: 'e-KYC update', description: null }, { id: 2, name: 'Café permit', description: null }]
+    for (const typed of ['ekyc', 'e kyc', 'E-KYC', 'e.kyc']) expect(matchDepartment(searchWords(typed), dept, services)?.services.map((s) => s.id)).toEqual([1])
+    expect(matchDepartment(searchWords('cafe'), dept, services)?.services.map((s) => s.id)).toEqual([2])
+    expect(normalizeText('ಕನ್ನಡ ಸೇವೆ')).toBe('ಕನ್ನಡ ಸೇವೆ')
+  })
+
+  it('lists the services that hold every leftover word first, and any-word ones only when none does', () => {
+    const services = [
+      { id: 1, name: 'Tenant form', description: null },
+      { id: 2, name: 'Form 16', description: null },
+      { id: 3, name: 'Tenant verification', description: null },
+    ]
+    expect(matchDepartment(searchWords('tenant form'), police, services)?.services.map((s) => s.id)).toEqual([1])
+    expect(matchDepartment(searchWords('verification form'), police, services)?.services.map((s) => s.id)).toEqual([1, 2, 3])
+  })
 })

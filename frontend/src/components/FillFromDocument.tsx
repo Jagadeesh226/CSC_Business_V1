@@ -41,9 +41,10 @@ export function FillFromDocument({
     return () => onBusyChange?.(false)
   }, [busy, onBusyChange])
 
+  // False when the upload did not go through: the pictures then stay in the tray for another try.
   const chosen = (file: File) => {
     onStart?.()
-    void start(file, vehicle ? 'vehicle' : undefined)
+    return start(file, vehicle ? 'vehicle' : undefined)
   }
 
   return (
