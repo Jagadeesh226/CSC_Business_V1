@@ -9,6 +9,7 @@ import { RemindersPanel } from '../components/RemindersPanel'
 import { ErrorNotice, Loading } from '../components/Status'
 import { VehicleExpiriesPanel } from '../components/VehicleExpiriesPanel'
 import { VehicleScreenshotPanel } from '../components/VehicleScreenshotPanel'
+import { ChallanButton, ChallanSummaryLine } from '../components/ChallanCheck'
 import { VehicleFormDialog } from '../components/VehicleFormDialog'
 
 const DETAIL_ROWS = [
@@ -149,7 +150,9 @@ function VehicleDetail() {
           <Link className="btn" to={`/jobs/new?customer_id=${v.customer.id}`}>
             New job for this customer
           </Link>
+          <ChallanButton vehicleId={v.id} registration={v.registration_number} />
         </div>
+        <ChallanSummaryLine vehicleId={v.id} />
       </header>
 
       <VehicleScreenshotPanel vehicle={v} />

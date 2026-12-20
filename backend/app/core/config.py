@@ -1,6 +1,7 @@
 from functools import lru_cache
+from urllib.parse import urlsplit
 
-from pydantic import Field, field_validator
+from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 APP_ENVS = ("development", "test", "production")
@@ -52,6 +53,52 @@ class Settings(BaseSettings):
     retention_failed_tasks_days: int = Field(90, ge=7, le=3650)
     retention_read_notifications_days: int = Field(90, ge=7, le=3650)
     retention_ended_sessions_days: int = Field(30, ge=7, le=3650)
+
+    # e-Challan check (View challan on a vehicle). CHALLAN_PROVIDER=fake
+    # (default: canned answers, no internet) or echallan (the government
+    # site, opened in a headless browser by the background worker; the
+    # worker image needs Chromium). CHALLAN_MAX_OPEN: checks open at once.
+    challan_provider: str = "fake"
+    challan_entry_url: str = (
+        "https://echallan.parivahan.nic.in/challan/challan-services"
+    )
+    challan_max_open: int = Field(3, ge=1, le=10)
+    # Hosts the check's browser may reach (and their subdomains),
+    # comma-separated (CHALLAN_ALLOWED_HOSTS). Private addresses never.
+    challan_allowed_hosts: str = "parivahan.nic.in,parivahan.gov.in"
+
+    @property
+    def challan_allowed_host_list(self) -> list[str]:
+        return [
+            h.strip().lower().strip(".")
+            for h in self.challan_allowed_hosts.split(",")
+            if h.strip()
+        ]
+
+    @model_validator(mode="after")
+    def safe_challan_entry_url(self) -> "Settings":
+        parts = urlsplit(self.challan_entry_url.strip())
+        host = (parts.hostname or "").lower()
+        if self.app_env == "production":
+            allowed = self.challan_allowed_host_list
+            if parts.scheme != "https" or not any(
+                host == h or host.endswith("." + h) for h in allowed
+            ):
+                raise ValueError(
+                    "CHALLAN_ENTRY_URL must be an https address on one of "
+                    "CHALLAN_ALLOWED_HOSTS in production."
+                )
+        elif parts.scheme not in ("https", "http", "file"):
+            raise ValueError("CHALLAN_ENTRY_URL must be an http(s) address.")
+        return self
+
+    @field_validator("challan_provider")
+    @classmethod
+    def known_challan_provider(cls, value: str) -> str:
+        cleaned = value.strip().lower()
+        if cleaned not in ("fake", "echallan"):
+            raise ValueError("CHALLAN_PROVIDER must be fake or echallan.")
+        return cleaned
 
     @field_validator("app_env")
     @classmethod
