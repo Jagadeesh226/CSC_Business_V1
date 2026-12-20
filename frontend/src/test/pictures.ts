@@ -75,3 +75,10 @@ export function stubSlowDecoding(opts?: Parameters<typeof stubPictureDecoding>[0
     finish: () => waiting.splice(0).forEach((go) => go()),
   }
 }
+
+/** A tiny fake JPEG with a real frame header (size and channels), for code that reads it. */
+export function fakeJpegBlob(width: number, height: number, components = 3, extra = 20): Blob {
+  const sof = [0xff, 0xc0, 0x00, 0x11, 0x08, height >> 8, height & 255, width >> 8, width & 255, components, ...new Array<number>(14).fill(0)]
+  const app0 = [0xff, 0xe0, 0x00, 0x04, 0x4a, 0x46]
+  return new Blob([new Uint8Array([0xff, 0xd8, ...app0, ...sof, ...new Array<number>(extra).fill(7), 0xff, 0xd9])], { type: 'image/jpeg' })
+}

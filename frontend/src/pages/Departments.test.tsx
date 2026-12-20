@@ -261,3 +261,140 @@ describe('Departments tab in the navigation', () => {
     }
   })
 })
+
+describe('Departments: search', () => {
+  const police = { ...category, id: 3, name: 'Police', description: null }
+  const policeServices = [
+    { ...service, id: 51, name: 'Police Form/Tenant Verification', category: { id: 3, name: 'Police', code: 'PL', tab: 'departments' } },
+    { ...service, id: 52, name: 'Character certificate', category: { id: 3, name: 'Police', code: 'PL', tab: 'departments' } },
+  ]
+  const vehicleService = { ...service, id: 61, name: 'Third-party insurance renewal', category: { id: 9, name: 'Insurance', code: 'IN', tab: 'vehicle_insurance' } }
+
+  function searchSetup() {
+    return setup(employeeUser, {
+      'GET /api/v1/service-categories': [tax, banking, police],
+      'GET /api/v1/services': (url: URL) => {
+        const tab = url.searchParams.get('tab')
+        if (tab === 'departments') return jsonResponse(200, [...taxServices, ...policeServices, { ...service, id: 41, name: 'Account opening', category: { id: 2, name: 'Banking', code: 'BK', tab: 'departments' } }])
+        return jsonResponse(200, tab === 'vehicle_insurance' ? [vehicleService] : [])
+      },
+    })
+  }
+  const box = () => screen.findByRole('searchbox', { name: 'Search departments or services' })
+  const tiles = () => Array.from(document.querySelectorAll('.dept-grid > li')).map((li) => li.querySelector('.dept-name')?.textContent)
+
+  it('shows every tile until something is typed, and does not fetch vehicle services yet', async () => {
+    const fn = searchSetup()
+    renderApp('/departments')
+    await box()
+    await screen.findByRole('link', { name: /Police/ })
+    expect(tiles()).toEqual(['Income Tax', 'Banking', 'Police', 'Vehicle Insurance & RTO'])
+    expect(calls(fn, '/api/v1/services').every((u) => u.searchParams.get('tab') === 'departments')).toBe(true)
+  })
+
+  it('typing "tenant" shows only Police, with the matching service as a link that starts the job', async () => {
+    searchSetup()
+    renderApp('/departments')
+    await user.type(await box(), '  TENANT ')
+    await waitFor(() => expect(tiles()).toEqual(['Police']))
+    const matches = screen.getByRole('list', { name: /^Matching services/ })
+    const link = within(matches).getByRole('link', { name: 'Police Form/Tenant Verification' })
+    expect(link.getAttribute('href')).toBe('/jobs/new?service_id=51')
+    expect(within(matches).queryByText('Character certificate')).toBeNull()
+  })
+
+  it('"pan" shows Income Tax; every typed word must match, punctuation is ignored', async () => {
+    searchSetup()
+    renderApp('/departments')
+    const input = await box()
+    await user.type(input, 'pan')
+    await waitFor(() => expect(tiles()).toEqual(['Income Tax']))
+    await user.clear(input)
+    await user.type(input, 'police, verification')
+    await waitFor(() => expect(tiles()).toEqual(['Police']))
+    await user.clear(input)
+    await user.type(input, 'police pan')
+    expect(await screen.findByText(/No department or service matches/)).toBeTruthy()
+  })
+
+  it('matches a department by its name and description too', async () => {
+    setup(employeeUser, { 'GET /api/v1/service-categories': [{ ...tax, description: 'Returns and refunds' }, banking] })
+    renderApp('/departments')
+    await user.type(await box(), 'refund')
+    await waitFor(() => expect(tiles()).toEqual(['Income Tax']))
+    expect(screen.queryByRole('list', { name: /^Matching services/ })).toBeNull()
+  })
+
+  it('shows the Vehicle Insurance & RTO tile for its services and for words like RTO or vahan', async () => {
+    searchSetup()
+    renderApp('/departments')
+    const input = await box()
+    await user.type(input, 'third party')
+    await waitFor(() => expect(tiles()).toEqual(['Vehicle Insurance & RTO']))
+    expect(screen.getByRole('link', { name: 'Third-party insurance renewal' }).getAttribute('href')).toBe('/jobs/new?service_id=61')
+    await user.clear(input)
+    await user.type(input, 'vahan')
+    await waitFor(() => expect(tiles()).toEqual(['Vehicle Insurance & RTO']))
+    expect(screen.queryByRole('list', { name: /^Matching services/ })).toBeNull()
+  })
+
+  it('says nothing matches, with a Clear button that brings every tile back; Escape clears too', async () => {
+    searchSetup()
+    renderApp('/departments')
+    const input = (await box()) as HTMLInputElement
+    await screen.findByRole('link', { name: /Police/ })
+    await user.type(input, 'zzzz')
+    expect(await screen.findByText(/No department or service matches/)).toBeTruthy()
+    expect(screen.getByText(/zzzz/)).toBeTruthy()
+    await user.click(screen.getAllByRole('button', { name: 'Clear search' }).at(-1) as HTMLElement)
+    expect(input.value).toBe('')
+    await waitFor(() => expect(tiles()).toHaveLength(4))
+    await user.type(input, 'bank{Escape}')
+    expect(input.value).toBe('')
+    await waitFor(() => expect(tiles()).toHaveLength(4))
+  })
+
+  it('lists at most 3 matching services and says how many more', async () => {
+    const many = [1, 2, 3, 4, 5].map((n) => ({ ...service, id: 70 + n, name: `Form ${n}`, category: { id: 3, name: 'Police', code: 'PL', tab: 'departments' } }))
+    setup(employeeUser, {
+      'GET /api/v1/service-categories': [police],
+      'GET /api/v1/services': (url: URL) => jsonResponse(200, url.searchParams.get('tab') === 'departments' ? many : []),
+    })
+    renderApp('/departments')
+    await user.type(await box(), 'form')
+    const list = await screen.findByRole('list', { name: /^Matching services/ })
+    expect(within(list).getAllByRole('link')).toHaveLength(3)
+    expect(within(list).getByText('and 2 more')).toBeTruthy()
+  })
+
+  it('does not say nothing matches while the services are still loading, and announces the count', async () => {
+    let release: () => void = () => {}
+    const gate = new Promise<void>((r) => (release = r))
+    setup(employeeUser, {
+      'GET /api/v1/service-categories': [tax, banking, police],
+      'GET /api/v1/services': async (url: URL) => {
+        if (url.searchParams.get('tab') === 'departments') await gate
+        return jsonResponse(200, url.searchParams.get('tab') === 'departments' ? [...taxServices, ...policeServices] : [])
+      },
+    })
+    renderApp('/departments')
+    await user.type(await box(), 'tenant')
+    await new Promise((r) => setTimeout(r, 50))
+    expect(screen.queryByText(/No department or service matches/)).toBeNull()
+    release()
+    await waitFor(() => expect(tiles()).toEqual(['Police']))
+    expect(screen.getByRole('status').textContent).toBe('1 match')
+    expect(screen.getByRole('list', { name: 'Matching services in Police' })).toBeTruthy()
+  })
+
+  it('shows an error when the vehicle services cannot be loaded', async () => {
+    setup(employeeUser, {
+      'GET /api/v1/service-categories': [tax],
+      'GET /api/v1/services': (url: URL) => (url.searchParams.get('tab') === 'departments' ? jsonResponse(200, taxServices) : jsonResponse(500, { detail: 'boom' })),
+    })
+    renderApp('/departments')
+    await user.type(await box(), 'pan')
+    expect(await screen.findByRole('alert')).toBeTruthy()
+    expect(tiles()).toEqual(['Income Tax'])
+  })
+})

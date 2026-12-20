@@ -19,10 +19,13 @@ export function TakePhotoButton({
   onFile,
   disabled = false,
   label = 'Take photo',
+  onPreparing,
 }: {
   onFile: (file: File | undefined) => void
   disabled?: boolean
   label?: string
+  /** Told when a photo starts and stops being prepared (so a caller can wait for it). */
+  onPreparing?: (preparing: boolean) => void
 }) {
   const input = useRef<HTMLInputElement>(null)
   const [preparing, setPreparing] = useState(false)
@@ -49,7 +52,9 @@ export function TakePhotoButton({
           setProblem('')
           if (!taken) return onFile(undefined)
           setPreparing(true)
+          onPreparing?.(true)
           const prepared = await prepareUpload(taken, 'camera')
+          onPreparing?.(false)
           if (!alive.current) return
           setPreparing(false)
           if (prepared.error !== undefined) {
