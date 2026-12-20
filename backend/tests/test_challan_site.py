@@ -6,6 +6,7 @@ Skipped only when Chromium for Playwright is not installed on this machine
 (``uv run playwright install --only-shell chromium``).
 """
 
+import time
 from datetime import datetime
 from decimal import Decimal
 from pathlib import Path
@@ -20,6 +21,7 @@ from app.services.integration.challan import (
     parse_date,
 )
 from app.services.integration.challan_site import (
+    CAPTCHA_DOWN,
     EChallanProvider,
     RequestGuard,
     decode_data_uri,
@@ -169,6 +171,88 @@ def test_a_page_without_the_form_is_reported_as_changed(provider):
     other.entry_url = (FIXTURES / "blank.html").as_uri()
     with pytest.raises(ChallanSiteError, match="did not show what was expected"):
         other.open("GA07AB1234")
+
+
+# ---------- the site's CAPTCHA not working ----------
+
+
+def _form_page(provider, mode, timeout_ms=3_000):
+    site = EChallanProvider(
+        (FIXTURES / "challan.html").as_uri() + "#" + mode, timeout_ms=timeout_ms
+    )
+    site._playwright, site._browser = provider._playwright, provider._browser
+    return site
+
+
+def test_form_without_a_captcha_picture(provider):
+    site = _form_page(provider, "captcha-down")
+    with pytest.raises(ChallanSiteError) as error:
+        site.open("GA07AB1234")
+    assert str(error.value) == CAPTCHA_DOWN
+    assert CAPTCHA_DOWN == (
+        "The e-Challan site is not working right now (its CAPTCHA picture did "
+        "not load). Please try again later."
+    )
+
+
+def test_new_captcha_that_never_loads(provider):
+    site = _form_page(provider, "captcha-stops")
+    page = site.open("GA07AB1234")
+    try:
+        assert page.captcha().startswith(PNG)
+        with pytest.raises(ChallanSiteError) as error:
+            page.new_captcha()
+        assert str(error.value) == CAPTCHA_DOWN
+    finally:
+        page.close()
+
+
+def test_wrong_answer_then_no_new_captcha(provider):
+    site = _form_page(provider, "captcha-stops")
+    page = site.open("GA07AB1234")
+    try:
+        # A wrong answer: the site shows a message, but no new CAPTCHA comes.
+        with pytest.raises(ChallanSiteError) as error:
+            page.submit("TWRONG")
+        assert str(error.value) == CAPTCHA_DOWN
+    finally:
+        page.close()
+
+
+def test_failed_captcha_request_ends_the_wait_early(provider):
+    site = _form_page(provider, "captcha-stops", timeout_ms=60_000)
+    page = site.open("GA07AB1234")
+    try:
+
+        class Response:
+            status = 500
+            url = "https://echallan.parivahan.nic.in/euser/init/captchaGenerating"
+
+        page._click("img.refresh-captcha-img")
+        page._on_response(Response())
+        started = time.monotonic()
+        with pytest.raises(ChallanSiteError, match="CAPTCHA picture did not load"):
+            page._captcha_or_down(page._captcha_src(), 60_000)
+        assert time.monotonic() - started < 10  # not the full minute
+    finally:
+        page.close()
+
+
+def test_only_captcha_requests_count(provider):
+    page = provider.open("GA07AB1234")
+    try:
+
+        class Thing:
+            def __init__(self, url, status=200):
+                self.url, self.status = url, status
+
+        page._on_response(Thing("https://echallan.parivahan.nic.in/api/x", 500))
+        page._on_response(Thing("https://echallan.parivahan.nic.in/captcha", 200))
+        assert page._captcha_request_failed is False
+        page._on_request_failed(Thing("https://echallan.parivahan.nic.in/captchaGen"))
+        assert page._captcha_request_failed is True
+    finally:
+        page.close()
 
 
 # ---------- where the browser may go ----------

@@ -81,6 +81,10 @@ PNG = b"\x89PNG\r\n\x1a\n"
 JPEG = b"\xff\xd8\xff"
 
 NOT_RESPONDED = "The e-Challan site did not respond. Try again."
+CAPTCHA_DOWN = (
+    "The e-Challan site is not working right now (its CAPTCHA picture did "
+    "not load). Please try again later."
+)
 PAGE_CHANGED = (
     "The e-Challan website did not show what was expected (it may have "
     "changed). Please check on the website directly."
@@ -465,12 +469,27 @@ class EChallanSession:
         answer_timeout_ms: int = ANSWER_TIMEOUT_MS,
         picture_budget_seconds: float = PICTURE_BUDGET_SECONDS,
         picture_budget_bytes: int = PICTURE_BUDGET_BYTES,
+        captcha_timeout_ms: int = PAGE_TIMEOUT_MS,
     ) -> None:
         self._context = context
         self.page = page
         self.answer_timeout_ms = answer_timeout_ms
         self.picture_budget_seconds = picture_budget_seconds
         self.picture_budget_bytes = picture_budget_bytes
+        self.captcha_timeout_ms = captcha_timeout_ms
+        # Set when the site's CAPTCHA request fails (e.g. its
+        # captchaGenerating call answers 500).
+        self._captcha_request_failed = False
+        page.on("response", self._on_response)
+        page.on("requestfailed", self._on_request_failed)
+
+    def _on_response(self, response) -> None:
+        if response.status >= 500 and "captcha" in response.url.lower():
+            self._captcha_request_failed = True
+
+    def _on_request_failed(self, request) -> None:
+        if "captcha" in request.url.lower():
+            self._captcha_request_failed = True
 
     # ---------- talking to the page, always with a time limit ----------
 
@@ -513,13 +532,44 @@ class EChallanSession:
             number = page.get_by_placeholder("Enter Vehicle Number")
             number.wait_for(state="visible", timeout=STEP_TIMEOUT_MS)
             number.fill(registration, timeout=STEP_TIMEOUT_MS)
-            self._wait_new_captcha(None, timeout=timeout_ms)
         except PlaywrightError as exc:
             # The site answered but its page is not as mapped (or very slow).
             log.warning("e-Challan form not found (%s).", type(exc).__name__)
             raise ChallanSiteError(PAGE_CHANGED) from None
+        # The form is there; a CAPTCHA that never comes means the site
+        # itself is not working (seen 20 Dec 2026: captchaGenerating 500).
+        self._captcha_or_down(None, timeout_ms)
 
     # ---------- CAPTCHA ----------
+
+    def _captcha_or_down(self, previous: str | None, timeout_ms: int) -> None:
+        """Wait for a new CAPTCHA picture. If it does not come (or the
+        site's CAPTCHA request failed), the site is not working."""
+        deadline = time.monotonic() + timeout_ms / 1000
+        failed_seen = False
+        while True:
+            remaining = int((deadline - time.monotonic()) * 1000)
+            try:
+                self._wait_new_captcha(previous, timeout=max(1, min(2_000, remaining)))
+                return
+            except PlaywrightTimeout:
+                pass
+            if self._captcha_request_failed:
+                if failed_seen:  # one more moment after the failure, then stop
+                    break
+                failed_seen = True
+            elif time.monotonic() >= deadline:
+                break
+        log.warning(
+            "e-Challan CAPTCHA picture did not load (request failed: %s).",
+            self._captcha_request_failed,
+        )
+        raise ChallanSiteError(CAPTCHA_DOWN)
+
+    def _refresh_captcha(self, previous: str | None) -> None:
+        self._captcha_request_failed = False
+        self._click("img.refresh-captcha-img")
+        self._captcha_or_down(previous, self.captcha_timeout_ms)
 
     def _captcha_src(self) -> str | None:
         return self._eval(_ATTR_JS, ["img.captcha-image", "src"])
@@ -546,8 +596,7 @@ class EChallanSession:
     @_site_errors
     def new_captcha(self) -> bytes:
         previous = self._captcha_src()
-        self._click("img.refresh-captcha-img")
-        self._wait_new_captcha(previous, timeout=PAGE_TIMEOUT_MS)
+        self._refresh_captcha(previous)
         self._clear_answer()
         return self.captcha()
 
@@ -618,8 +667,7 @@ class EChallanSession:
             self._wait_new_captcha(previous, timeout=3_000)
         except PlaywrightTimeout:
             # The site did not refresh it itself.
-            self._click("img.refresh-captcha-img")
-            self._wait_new_captcha(previous, timeout=PAGE_TIMEOUT_MS)
+            self._refresh_captcha(previous)
         self._clear_answer()
 
     # ---------- results ----------
@@ -855,6 +903,7 @@ class EChallanProvider:
                 answer_timeout_ms=self.answer_timeout_ms,
                 picture_budget_seconds=self.picture_budget_seconds,
                 picture_budget_bytes=self.picture_budget_bytes,
+                captcha_timeout_ms=self.timeout_ms,
             )
             session.start(self.entry_url, registration, self.timeout_ms)
         except ChallanSiteError:

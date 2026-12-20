@@ -41,7 +41,17 @@ function picture(text, type) {
   g.fillStyle = '#124'; g.font = '20px sans-serif'; g.fillText(text, 10, 50);
   return c.toDataURL(type);
 }
+// #captcha-down: the CAPTCHA never loads (like the real site on 20 Dec 2026,
+// when its captchaGenerating call answered 500); #captcha-stops: the first
+// CAPTCHA loads, a new one never does.
+const MODE = location.hash.slice(1);
+let draws = 0;
 function drawCaptcha() {
+  draws++;
+  if (MODE === 'captcha-down' || (MODE === 'captcha-stops' && draws > 1)) {
+    fetch('euser/init/captchaGenerating', {method: 'POST'}).catch(() => {});
+    return;
+  }
   document.querySelector('.captcha-image').src = picture(CAPTCHAS[round % CAPTCHAS.length], 'image/png');
 }
 function swal(text) {
