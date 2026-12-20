@@ -21,6 +21,7 @@ import { hasBalance } from '../lib/dues'
 import { Field } from '../components/Field'
 import { JobsTable } from '../components/JobsTable'
 import { Pagination } from '../components/Pagination'
+import { ChallanButton } from '../components/ChallanCheck'
 import { VehicleFormDialog } from '../components/VehicleFormDialog'
 import { Empty, ErrorNotice, Loading } from '../components/Status'
 import { StatusBadge } from '../components/StatusBadge'
@@ -451,6 +452,7 @@ function CustomerVehicles({ customer }: { customer: { id: number; name: string }
                 <th scope="col">Registration</th>
                 <th scope="col">Owner</th>
                 <th scope="col">Expiries</th>
+                <th scope="col">Challan</th>
               </tr>
             </thead>
             <tbody>
@@ -467,6 +469,9 @@ function CustomerVehicles({ customer }: { customer: { id: number; name: string }
                           .filter((e) => e.valid_until)
                           .map((e) => `${expiryLabel(e.expiry_type)}: ${formatDate(e.valid_until)}`)
                           .join(', ')}
+                  </td>
+                  <td>
+                    <ChallanButton vehicleId={v.id} registration={v.registration_number} />
                   </td>
                 </ClickableRow>
               ))}

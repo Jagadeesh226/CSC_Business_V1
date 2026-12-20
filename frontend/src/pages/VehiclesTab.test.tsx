@@ -590,7 +590,7 @@ describe('upload a vehicle document', () => {
 })
 
 describe('vehicle page details', () => {
-  it('shows the new details, no challans and no lookup controls', async () => {
+  it('shows the new details and no CAPTCHA or lookup controls', async () => {
     stubFetch({
       'GET /api/v1/auth/me': employeeUser,
       'GET /api/v1/vehicles/5': makeVehicle({
@@ -611,7 +611,6 @@ describe('vehicle page details', () => {
     for (const text of ['Motor cycle', 'Petrol', '15-01-2020', 'RTO Panaji', 'BS6', 'Active']) expect(screen.getByText(text)).toBeTruthy()
     expect(screen.getByText('Hypothecated').nextElementSibling?.textContent).toBe('No')
     expect(screen.getByRole('rowheader', { name: 'National permit' })).toBeTruthy()
-    expect(screen.queryByText(/Challan/i)).toBeNull()
     expect(screen.queryByText(/CAPTCHA/i)).toBeNull()
     expect(screen.queryByRole('button', { name: /lookup/i })).toBeNull()
   })
