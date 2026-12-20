@@ -163,7 +163,7 @@ td .wa-cell a, td a.btn-whatsapp { white-space: nowrap; }
 .logo-lg { width: 5rem; height: 5rem; font-size: 1.75rem; }
 .dept-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr)); gap: var(--space-3); margin: 0 0 var(--space-5); padding: 0; list-style: none; }
 .dept-card {
-  display: grid; justify-items: center; align-content: start; gap: var(--space-2); min-height: 11rem; padding: var(--space-4) var(--space-3); text-align: center;
+  min-width: 0; display: grid; justify-items: center; align-content: start; gap: var(--space-2); min-height: 11rem; padding: var(--space-4) var(--space-3); text-align: center;
   color: inherit; text-decoration: none; background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--radius-lg); box-shadow: var(--shadow-card);
 }
 .dept-card:hover { border-color: var(--color-primary); }
@@ -216,7 +216,7 @@ td .wa-cell a, td a.btn-whatsapp { white-space: nowrap; }
 .accent-6 { --accent: var(--accent-6); --accent-bg: var(--accent-6-bg); --accent-border: var(--accent-6-border); }
 .accent-7 { --accent: var(--accent-7); --accent-bg: var(--accent-7-bg); --accent-border: var(--accent-7-border); }
 .accent-8 { --accent: var(--accent-8); --accent-bg: var(--accent-8-bg); --accent-border: var(--accent-8-border); }
-.tile-compact .dept-name { font-size: 0.9375rem; line-height: 1.25; overflow-wrap: break-word; hyphens: auto; }
+.tile-compact .dept-name { font-size: 0.9375rem; line-height: 1.25; overflow-wrap: anywhere; hyphens: auto; max-width: 100%; min-width: 0; }
 .tile-compact .dept-meta { font-size: 0.8125rem; line-height: 1.3; overflow-wrap: anywhere; }
 /* The fixed "Vehicle Insurance & RTO" tile on Departments: a built-in icon in place of a logo. */
 .tile-compact .tile-icon .icon { width: 1.5rem; height: 1.5rem; }
