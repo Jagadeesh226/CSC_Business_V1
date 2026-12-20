@@ -4,7 +4,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useMe } from '../auth/useAuth'
 import { ApiError, api } from '../lib/api'
 import { documentStatusText, reviewPath, uploadDocument } from '../lib/documents'
-import { ACCEPT, UPLOAD_HINT, validateUpload } from '../lib/files'
+import { UPLOAD_HINT, validateUpload } from '../lib/files'
 import { useAlive } from '../lib/hooks'
 import { prepareUpload } from '../lib/photo'
 import { formatDate, formatDateTime, formatMoney, todayInIndia } from '../lib/format'
@@ -27,7 +27,7 @@ import { StatusBadge } from '../components/StatusBadge'
 import { documentStatusTone } from '../lib/statusTone'
 import { ClickableRow } from '../components/ClickableRow'
 import { TableWrap } from '../components/TableWrap'
-import { TakePhotoButton } from '../components/TakePhotoButton'
+import { PagePicker } from '../components/PagePicker'
 
 type TabKey = 'overview' | 'jobs' | 'documents' | 'vehicles' | 'receipts' | 'activity'
 const TABS: { key: TabKey; label: string; adminOnly?: boolean }[] = [
@@ -335,43 +335,41 @@ function UploadDocument({ customerId }: { customerId: number }) {
   const [busy, setBusy] = useState('')
   const [error, setError] = useState('')
   const [done, setDone] = useState('')
-  const input = useRef<HTMLInputElement>(null)
-
   const alive = useAlive()
   // One file at a time, from the moment it is chosen (getting a big picture ready can take a second).
   const working = useRef(false)
 
-  const onFile = async (chosen: File | undefined) => {
-    if (!chosen || working.current) return
+  const onFile = async (chosen: File): Promise<boolean> => {
+    if (working.current) return false
     working.current = true
     setDone('')
     setError('')
     setBusy(`Getting ${chosen.name} ready...`)
     const prepared = await prepareUpload(chosen)
-    if (!alive.current) return
+    if (!alive.current) return false
     const file = prepared.file
     const problem = prepared.error ?? (file ? validateUpload(file) : null)
     if (problem || !file) {
       working.current = false
       setBusy('')
       setError(problem ?? '')
-      if (input.current) input.current.value = ''
-      return
+      return false
     }
     setBusy(`Uploading ${file.name}...`)
     try {
       await uploadDocument(file, { customerId, documentTypeId: typeId ? Number(typeId) : undefined })
       setDone(`${file.name} was uploaded. It will be read automatically.`)
       void qc.invalidateQueries({ queryKey: ['customer', customerId, 'documents'] })
+      return true
     } catch (err) {
       // A refusal here has a specific reason from the server (for example the assignment rule).
       setError(
         err instanceof ApiError ? (err.kind === 'forbidden' && err.detail ? err.detail : err.message) : 'Something went wrong. Please try again.',
       )
+      return false
     } finally {
       working.current = false
       setBusy('')
-      if (input.current) input.current.value = ''
     }
   }
 
@@ -396,13 +394,8 @@ function UploadDocument({ customerId }: { customerId: number }) {
         )}
       </Field>
       <Field label="File" hint={UPLOAD_HINT}>
-        {(p) => (
-          <input {...p} ref={input} type="file" accept={ACCEPT} disabled={busy !== ''} onChange={(e) => void onFile(e.currentTarget.files?.[0])} />
-        )}
+        {(p) => <PagePicker inputId={p.id} describedBy={p['aria-describedby']} submitLabel="Upload" disabled={busy !== ''} onSubmit={onFile} />}
       </Field>
-      <div className="actions">
-        <TakePhotoButton onFile={(file) => void onFile(file)} disabled={busy !== ''} />
-      </div>
       {busy && (
         <p role="status" className="hint">
           {busy}

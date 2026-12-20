@@ -1,6 +1,5 @@
-import { useEffect, useRef, useState } from 'react'
-import { TakePhotoButton } from './TakePhotoButton'
-import { ACCEPT } from '../lib/files'
+import { useEffect, useState } from 'react'
+import { PagePicker } from './PagePicker'
 import { isLowConfidence, readKindLabel, useDocumentRead, type ReadResult } from '../lib/documentRead'
 
 /**
@@ -36,19 +35,15 @@ export function FillFromDocument({
     const shown = onRead(read)
     setNeedCheck(typeof shown === 'number' ? shown : values.filter((x) => x && x.value.trim() && isLowConfidence(x.confidence)).length)
   })
-  const pick = useRef<HTMLInputElement>(null)
   const busy = state.phase === 'uploading' || state.phase === 'reading'
   useEffect(() => {
     onBusyChange?.(busy)
     return () => onBusyChange?.(false)
   }, [busy, onBusyChange])
 
-  const chosen = (file: File | undefined, input?: HTMLInputElement) => {
-    if (input) input.value = ''
-    if (file) {
-      onStart?.()
-      void start(file, vehicle ? 'vehicle' : undefined)
-    }
+  const chosen = (file: File) => {
+    onStart?.()
+    void start(file, vehicle ? 'vehicle' : undefined)
   }
 
   return (
@@ -59,20 +54,13 @@ export function FillFromDocument({
           ? 'Upload the RC, insurance, PUC, permit, fitness certificate, tax receipt or a vehicle status screenshot (a photo or a PDF). The vehicle details and expiry dates found on it are filled in for you.'
           : 'Upload any document of the customer (a photo or a PDF) and the name, mobile number, address, email, gender and date of birth are filled in for you when they are found on it.'}
       </p>
-      <div className="actions">
-        <button type="button" className="btn btn-primary" disabled={busy} onClick={() => pick.current?.click()}>
-          {vehicle ? 'Upload a vehicle document to fill' : 'Upload a document to fill'}
-        </button>
-        <TakePhotoButton disabled={busy} label={`Take a photo of the ${noun}`} onFile={(file) => chosen(file)} />
-      </div>
-      <input
-        ref={pick}
-        type="file"
-        className="visually-hidden"
-        tabIndex={-1}
-        accept={ACCEPT}
-        aria-label={`Choose the ${noun} file`}
-        onChange={(e) => chosen(e.target.files?.[0], e.target)}
+      <PagePicker
+        trigger={vehicle ? 'Upload a vehicle document to fill' : 'Upload a document to fill'}
+        inputLabel={`Choose the ${noun} file`}
+        cameraLabel={`Take a photo of the ${noun}`}
+        submitLabel="Read the document"
+        disabled={busy}
+        onSubmit={(file) => chosen(file)}
       />
       <div role="status" aria-live="polite">
         {state.phase === 'uploading' && (

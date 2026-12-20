@@ -12,13 +12,13 @@ import {
   reviewPath,
   uploadDocument,
 } from '../lib/documents'
-import { ACCEPT, UPLOAD_HINT, validateUpload } from '../lib/files'
+import { UPLOAD_HINT, validateUpload } from '../lib/files'
 import { useAlive } from '../lib/hooks'
 import { prepareUpload } from '../lib/photo'
 import type { ChecklistItem, ChecklistResponse, DocumentRead } from '../lib/types'
 import { ErrorNotice, Loading } from './Status'
 import { VerifiedTick } from './Toast'
-import { TakePhotoButton } from './TakePhotoButton'
+import { PagePicker } from './PagePicker'
 import { StatusBadge } from './StatusBadge'
 import { checklistStateTone, documentStatusTone } from '../lib/statusTone'
 
@@ -116,14 +116,14 @@ export function ChecklistPanel({ jobId, customerId, canChange, onBusyChange }: P
     void qc.invalidateQueries({ queryKey: ['customer', customerId, 'documents'] })
   }
 
-  const upload = async (item: ChecklistItem, chosen: File | undefined) => {
-    if (!chosen || sending.current.has(item.id)) return
+  const upload = async (item: ChecklistItem, chosen: File | undefined): Promise<boolean> => {
+    if (!chosen || sending.current.has(item.id)) return false
     setErrors((e) => ({ ...e, [item.id]: '' }))
     sending.current.add(item.id)
     // Shown (and the row's upload controls hidden) from the moment the file is chosen.
     setUploading((u) => ({ ...u, [item.id]: `Getting ${chosen.name} ready...` }))
     const prepared = await prepareUpload(chosen)
-    if (!alive.current) return
+    if (!alive.current) return false
     const file = prepared.file
     const problem = prepared.error ?? (file ? validateUpload(file) : null)
     if (problem || !file) {
@@ -134,7 +134,7 @@ export function ChecklistPanel({ jobId, customerId, canChange, onBusyChange }: P
         return rest
       })
       setErrors((e) => ({ ...e, [item.id]: problem ?? '' }))
-      return
+      return false
     }
     setUploading((u) => ({ ...u, [item.id]: `Uploading ${file.name}...` }))
     try {
@@ -147,8 +147,10 @@ export function ChecklistPanel({ jobId, customerId, canChange, onBusyChange }: P
       setAttempt((n) => n + 1)
       await qc.invalidateQueries({ queryKey: ['job', jobId, 'checklist'] })
       refresh()
+      return true
     } catch (err) {
       setErrors((e) => ({ ...e, [item.id]: messageOf(err) }))
+      return false
     } finally {
       sending.current.delete(item.id)
       setUploading((u) => {
@@ -220,7 +222,7 @@ export function ChecklistPanel({ jobId, customerId, canChange, onBusyChange }: P
             error={errors[item.id]}
             candidates={reuseCandidates(item, customerDocs.data ?? [])}
             linking={link.isPending && link.variables?.itemId === item.id}
-            onUpload={(file) => void upload(item, file)}
+            onUpload={(file) => upload(item, file)}
             onReuse={(documentId) => link.mutate({ itemId: item.id, documentId })}
           />
         ))}
@@ -245,7 +247,7 @@ function ChecklistRow({
   error?: string
   candidates: DocumentRead[]
   linking: boolean
-  onUpload: (file: File | undefined) => void
+  onUpload: (file: File) => Promise<boolean>
   onReuse: (documentId: number) => void
 }) {
   const id = useId()
@@ -300,24 +302,20 @@ function ChecklistRow({
         </p>
       )}
 
-      {(canAdd || canChangeFile) && !uploadingStatus && (
-        <div className="checklist-actions">
+      {(canAdd || canChangeFile) && (
+        // Hidden (not removed) while a file is being sent, so the pages already chosen are kept if the upload fails.
+        <div className="checklist-actions" hidden={!!uploadingStatus}>
           <div className="field">
             <label htmlFor={`${id}-file`}>
               {canChangeFile ? `Upload a different ${item.document_type_name}` : `Upload ${item.document_type_name}`}
             </label>
-            <input
-              id={`${id}-file`}
-              type="file"
-              accept={ACCEPT}
-              aria-describedby={`${id}-help`}
-              onChange={(e) => {
-                const file = e.currentTarget.files?.[0]
-                onUpload(file)
-                e.currentTarget.value = ''
-              }}
+            <PagePicker
+              inputId={`${id}-file`}
+              describedBy={`${id}-help`}
+              cameraLabel={`Take photo of ${item.document_type_name}`}
+              submitLabel="Upload"
+              onSubmit={onUpload}
             />
-            <TakePhotoButton onFile={onUpload} label={`Take photo of ${item.document_type_name}`} />
             <span id={`${id}-help`} className="hint">
               {UPLOAD_HINT}
               {canChangeFile && ' Other jobs that use the current photo keep it.'}

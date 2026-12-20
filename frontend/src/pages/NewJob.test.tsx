@@ -371,6 +371,7 @@ describe('upload validation', () => {
     renderApp('/jobs/new')
     await fillAndCreate()
     await user.upload(await screen.findByLabelText('Upload Aadhaar card'), new File(['x'], 'a.png', { type: 'image/png' }))
+    await user.click(await screen.findByRole('button', { name: 'Upload' }))
     expect(await screen.findByText('File too large.')).toBeTruthy()
   })
 
@@ -804,6 +805,7 @@ describe('document reading', () => {
     renderApp('/jobs/new')
     await fillAndCreate()
     await user.upload(await screen.findByLabelText('Upload Aadhaar card'), new File(['x'], 'a.png', { type: 'image/png' }))
+    await user.click(await screen.findByRole('button', { name: 'Upload' }))
     await waitFor(() => expect(state.uploaded).toBeInstanceOf(FormData))
     const [, init] = callsTo(fetchMock, 'POST', '/api/v1/customers/7/documents')[0]
     const headers = ((init as RequestInit).headers ?? {}) as Record<string, string>

@@ -79,6 +79,8 @@ test('employee takes a job from customer to paid receipt, admin audits it, emplo
       mimeType: 'image/png',
       buffer: fakeScan(),
     })
+    // The picture waits in the pages tray (front, back...) until it is sent.
+    await page.getByRole('button', { name: 'Upload', exact: true }).click()
     // The worker reads it in the background; the page polls until it is ready.
     await expect(page.getByRole('link', { name: /^Review/ })).toBeVisible({ timeout: 60_000 })
   })

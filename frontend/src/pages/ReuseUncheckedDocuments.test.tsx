@@ -187,6 +187,7 @@ describe('reuse an earlier document', () => {
       const beforeChecklist = checklistReads
       const beforeDocs = docReads
       await user.upload(input, new File(['x'], 'new.jpg', { type: 'image/jpeg' }))
+      await user.click(await screen.findByRole('button', { name: 'Upload' }))
       await waitFor(() => expect(form).toBeDefined())
       expect(form?.get('job_id')).toBe('21')
       expect(form?.get('checklist_item_id')).toBe('32')
@@ -204,6 +205,7 @@ describe('reuse an earlier document', () => {
       )
       renderApp('/jobs/21')
       await user.upload(await screen.findByLabelText('Upload a different Passport-size photo'), new File(['x'], 'new.jpg', { type: 'image/jpeg' }))
+      await user.click(await screen.findByRole('button', { name: 'Upload' }))
       expect(await screen.findByText('This job is closed.')).toBeTruthy()
     })
 
@@ -262,15 +264,17 @@ describe('checklist upload of a gallery or WhatsApp picture', () => {
     const input = (await screen.findByLabelText('Upload Passport-size photo')) as HTMLInputElement
     expect(input.accept).toBe('image/*,application/pdf,.pdf,.png,.jpg,.jpeg,.webp')
     await user.upload(input, fileOf('jpeg', 'IMG-WA0011', ''))
+    await user.click(await screen.findByRole('button', { name: 'Upload' }))
     await waitFor(() => expect(sent).toHaveLength(1))
     expect([sent[0].name, sent[0].type]).toEqual(['IMG-WA0011.jpg', 'image/jpeg'])
     expect(await headOf(sent[0])).toEqual([...SIGNATURES.jpeg])
     await user.upload(await screen.findByLabelText('Upload Passport-size photo'), fileOf('webp', 'IMG-WA0012.webp', 'image/webp'))
+    await user.click(await screen.findByRole('button', { name: 'Upload' }))
     await waitFor(() => expect(sent).toHaveLength(2))
     expect([sent[1].name, sent[1].type]).toEqual(['IMG-WA0012.jpg', 'image/jpeg'])
   })
 
-  it('shows "Getting ... ready" at once and hides the row upload controls, so one pick sends one file', async () => {
+  it('shows "Getting the picture ready" at once, keeps the pick in the pages tray, and one Upload sends one file', async () => {
     const slow = stubSlowDecoding()
     restores.push(slow.restore)
     const sent = sentFiles()
@@ -278,9 +282,11 @@ describe('checklist upload of a gallery or WhatsApp picture', () => {
     const input = await screen.findByLabelText('Upload Passport-size photo')
     expect(screen.getAllByText(UPLOAD_HINT).length).toBeGreaterThan(0)
     fireEvent.change(input, { target: { files: [fileOf('webp', 'face.webp', 'image/webp')] } })
-    expect(await screen.findByText('Getting face.webp ready...')).toBeTruthy()
-    expect(screen.queryByLabelText('Upload Passport-size photo')).toBeNull()
+    expect(await screen.findByText('Getting the picture ready...')).toBeTruthy()
     await act(async () => slow.finish())
+    const upload = await screen.findByRole('button', { name: 'Upload' })
+    expect(sent).toHaveLength(0)
+    await user.click(upload)
     await waitFor(() => expect(sent).toHaveLength(1))
     expect(sent[0].name).toBe('face.jpg')
   })

@@ -1,0 +1,157 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { PagePicker } from './PagePicker'
+import { MAX_PAGES, PAGES_HINT, PDF_MIX, pageLabel } from '../lib/pages'
+import { fakeJpegBlob, fileOf, stubPictureDecoding } from '../test/pictures'
+
+const user = userEvent.setup({ applyAccept: false })
+const restores: (() => void)[] = []
+let created = 0
+const revoked: string[] = []
+
+beforeEach(() => {
+  const stub = stubPictureDecoding()
+  stub.toBlob.mockImplementation(function (this: HTMLCanvasElement, cb: BlobCallback) {
+    cb(fakeJpegBlob(this.width, this.height))
+  })
+  restores.push(stub.restore)
+  created = 0
+  revoked.length = 0
+  vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: () => `blob:page-${++created}`, revokeObjectURL: (u: string) => revoked.push(u) }))
+})
+afterEach(() => {
+  vi.unstubAllGlobals()
+  restores.splice(0).forEach((r) => r())
+})
+
+const jpg = (name: string) => fileOf('jpeg', name, 'image/jpeg')
+const input = () => screen.getByLabelText('Choose the file') as HTMLInputElement
+const setup = (onSubmit: (f: File) => void | boolean | Promise<void | boolean> = vi.fn()) => {
+  render(<PagePicker inputLabel="Choose the file" submitLabel="Upload" cameraLabel="Take photo" onSubmit={onSubmit} />)
+  return onSubmit
+}
+const thumbs = () => document.querySelectorAll('.page-thumb')
+const readText = (f: File) =>
+  new Promise<string>((resolve) => {
+    const r = new FileReader()
+    r.onload = () => resolve(Array.from(new Uint8Array(r.result as ArrayBuffer), (c) => String.fromCharCode(c)).join(''))
+    r.readAsArrayBuffer(f)
+  })
+
+describe('PagePicker', () => {
+  it('labels pages front, back, then by number', () => {
+    expect([0, 1, 2, 3].map(pageLabel)).toEqual(['Page 1 (front)', 'Page 2 (back)', 'Page 3', 'Page 4'])
+  })
+
+  it('offers several pictures at once, and says front and back are saved as one document', () => {
+    setup()
+    expect(input().multiple).toBe(true)
+    expect(screen.getByText(PAGES_HINT)).toBeTruthy()
+  })
+
+  it('one picture: shows it in the tray and sends that picture as it is, not a PDF', async () => {
+    const onSubmit = setup() as ReturnType<typeof vi.fn>
+    await user.upload(input(), jpg('front.jpg'))
+    expect(await screen.findByRole('group', { name: 'Pages of this document' })).toBeTruthy()
+    expect(thumbs()).toHaveLength(1)
+    expect(screen.getByAltText('Page 1 (front) picture')).toBeTruthy()
+    expect(onSubmit).not.toHaveBeenCalled()
+    await user.click(screen.getByRole('button', { name: 'Upload' }))
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1))
+    const sent = onSubmit.mock.calls[0][0] as File
+    expect([sent.name, sent.type]).toEqual(['front.jpg', 'image/jpeg'])
+    await waitFor(() => expect(screen.queryByRole('group', { name: 'Pages of this document' })).toBeNull())
+  })
+
+  it('several pictures: front and back chosen together become ONE PDF with two pages', async () => {
+    const onSubmit = setup() as ReturnType<typeof vi.fn>
+    await user.upload(input(), [jpg('front.jpg'), jpg('back.jpg')])
+    await screen.findByText('Page 2 (back)', { selector: '.page-thumb-label' })
+    expect(thumbs()).toHaveLength(2)
+    await user.click(screen.getByRole('button', { name: 'Upload' }))
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1))
+    const sent = onSubmit.mock.calls[0][0] as File
+    expect(sent.type).toBe('application/pdf')
+    expect(sent.name).toMatch(/^document-\d{8}-\d{4}\.pdf$/)
+    expect(await readText(sent)).toContain('/Count 2')
+  })
+
+  it('adds another page one by one, and removes a page', async () => {
+    setup()
+    await user.upload(input(), jpg('one.jpg'))
+    await screen.findByRole('group', { name: 'Pages of this document' })
+    await user.upload(input(), jpg('two.jpg'))
+    await waitFor(() => expect(thumbs()).toHaveLength(2))
+    await user.upload(input(), jpg('three.jpg'))
+    await waitFor(() => expect(thumbs()).toHaveLength(3))
+    expect(screen.getByText('Page 3', { selector: '.page-thumb-label' })).toBeTruthy()
+    await user.click(screen.getByRole('button', { name: 'Remove Page 2 (back)' }))
+    expect(thumbs()).toHaveLength(2)
+    expect(revoked).toEqual(['blob:page-2'])
+    expect(screen.getByRole('button', { name: 'Add another page' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Take photo of the next page' })).toBeTruthy()
+  })
+
+  it('Cancel empties the tray and frees every thumbnail; so does leaving the page', async () => {
+    const { unmount } = render(<PagePicker inputLabel="Choose the file" submitLabel="Upload" onSubmit={() => {}} />)
+    await user.upload(input(), [jpg('a.jpg'), jpg('b.jpg')])
+    await waitFor(() => expect(thumbs()).toHaveLength(2))
+    await user.click(screen.getByRole('button', { name: 'Cancel' }))
+    expect(thumbs()).toHaveLength(0)
+    expect(revoked.sort()).toEqual(['blob:page-1', 'blob:page-2'])
+    await user.upload(input(), jpg('c.jpg'))
+    await waitFor(() => expect(thumbs()).toHaveLength(1))
+    unmount()
+    expect(revoked).toContain('blob:page-3')
+  })
+
+  it(`takes at most ${MAX_PAGES} pictures and says so`, async () => {
+    setup()
+    await user.upload(input(), Array.from({ length: 6 }, (_, i) => jpg(`p${i}.jpg`)))
+    await waitFor(() => expect(thumbs()).toHaveLength(MAX_PAGES))
+    expect((await screen.findByRole('alert')).textContent).toContain('Up to 5 pictures')
+    expect((screen.getByRole('button', { name: 'Add another page' }) as HTMLButtonElement).disabled).toBe(true)
+    expect(screen.getByText(/first 3 pages are read/)).toBeTruthy()
+  })
+
+  it('a PDF on its own is handed over at once; a PDF cannot be mixed with pictures', async () => {
+    const onSubmit = setup() as ReturnType<typeof vi.fn>
+    await user.upload(input(), fileOf('pdf', 'card.pdf', 'application/pdf'))
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1))
+    expect((onSubmit.mock.calls[0][0] as File).type).toBe('application/pdf')
+    expect(thumbs()).toHaveLength(0)
+
+    await user.upload(input(), [jpg('a.jpg'), fileOf('pdf', 'b.pdf', 'application/pdf')])
+    expect((await screen.findByRole('alert')).textContent).toBe(PDF_MIX)
+    expect(onSubmit).toHaveBeenCalledTimes(1)
+
+    await user.upload(input(), jpg('a.jpg'))
+    await waitFor(() => expect(thumbs()).toHaveLength(1))
+    await user.upload(input(), fileOf('pdf', 'b.pdf', 'application/pdf'))
+    await waitFor(() => expect(screen.getByRole('alert').textContent).toBe(PDF_MIX))
+    expect(thumbs()).toHaveLength(1)
+  })
+
+  it('keeps the pages when the upload fails, and does not send twice on a double click', async () => {
+    let finish: (ok: boolean) => void = () => {}
+    const onSubmit = vi.fn(() => new Promise<boolean>((resolve) => (finish = resolve)))
+    setup(onSubmit)
+    await user.upload(input(), jpg('a.jpg'))
+    const upload = await screen.findByRole('button', { name: 'Upload' })
+    fireEvent.click(upload)
+    fireEvent.click(upload)
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1))
+    await act(async () => finish(false))
+    expect(await screen.findByRole('button', { name: 'Upload' })).toBeTruthy()
+    expect(thumbs()).toHaveLength(1)
+    expect(onSubmit).toHaveBeenCalledTimes(1)
+  })
+
+  it('refuses a file that is not a picture or PDF, naming it', async () => {
+    setup()
+    await user.upload(input(), new File(['x'], 'notes.txt', { type: 'text/plain' }))
+    expect((await screen.findByRole('alert')).textContent).toContain('"notes.txt" is not allowed')
+    expect(within(document.body).queryByRole('group', { name: 'Pages of this document' })).toBeNull()
+  })
+})
