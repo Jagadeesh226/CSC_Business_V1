@@ -121,6 +121,9 @@ CENTRE_PHONE='<phone printed on receipts>'
 
 # --- OCR (runs on this server; nothing is sent out) ---
 OCR_PROVIDER=local
+
+# --- View challan (the worker opens the e-Challan site; staff type the CAPTCHA) ---
+CHALLAN_PROVIDER=echallan
 ```
 
 Optional settings and their defaults:
@@ -128,6 +131,8 @@ Optional settings and their defaults:
 | Setting | Default | Meaning |
 |---|---|---|
 | `LOG_FORMAT` / `LOG_LEVEL` | `json` / `INFO` | Log lines |
+| `CHALLAN_MAX_OPEN` | `3` | e-Challan checks open at once (1-10); same value for the API and the worker |
+| `CHALLAN_ENTRY_URL` | the e-Challan services page | Where View challan starts |
 | `WEB_CONCURRENCY` | `2` | API processes |
 | `SESSION_TTL_HOURS` | `12` | How long a sign-in lasts |
 | `LOGIN_MAX_FAILURES_PER_EMAIL_ADDRESS` / `_PER_EMAIL` / `_PER_IP` | `5` / `20` / `100` | Sign-in lockout (15 minutes) |
