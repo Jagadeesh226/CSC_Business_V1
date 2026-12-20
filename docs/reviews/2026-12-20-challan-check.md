@@ -339,3 +339,20 @@ Fix:
 - **Dependency**: `playwright>=1.65,<1.66` is justified (headless browser for
   the DOM-only site). It is pinned through `uv.lock`, and the browser build is
   fixed by that version.
+
+## Resolution (owner, 20 Dec 2026)
+
+Fixed in `feat/backend-challan-check` commit 2d0ca08 (on d6ed244); no contract change.
+
+- B-1: leases renew only while the runner makes progress (4 min); after 10 min stuck the worker stops and Docker restarts it. Absolute deadlines: claimed start 3 min, checking 6 min after the answer, any open check 20 min. Every page call goes through `wait_for_function` with a timeout. Tested (a hung answer frees its cap slot).
+- S-1: per-check picture budget (45 s, 5 MB, 30 pictures); other checks' answers are served between rows. Tested.
+- S-2: a row's first picture must differ from the last one read; the viewer must close before the next row. Fixture now keeps the old picture while loading and draws per-row pictures; test compares stored bytes per row.
+- S-3: messages visible before submit are ignored. S-4: rows are read when they match "Total : N" or stop changing for 1 s; zero rows are "no records" only when the site says so.
+- S-5: timeouts give "The e-Challan site did not respond. Try again."; a silent CAPTCHA redraw counts as a wrong answer.
+- S-6: answering while a new CAPTCHA loads → 409.
+- S-7: owner branch `owner/challan-contract` 6d5e49e installs headless Chromium in the backend CI job when Playwright is present.
+- S-8: all browser requests go through `context.route`: only http/https to `CHALLAN_ALLOWED_HOSTS` (default parivahan.nic.in, parivahan.gov.in) that resolve to public addresses, plus data:/blob:; production requires an https entry URL on those hosts. Watch the worker log for "blocked a request to …" on the first real lookup.
+- N-1, N-2, N-4, N-5, N-7, N-10 fixed. N-3 (covered by S-1), N-6, N-8 (container smoke test was run by hand: Chromium launches as the `crm` user), N-9, N-11 not done.
+- Docker: `libatomic1` added (the arm64 build failed without it). The backend image grows from about 0.5 GB to about 2 GB on disk; splitting a worker-only image is left to the owner.
+
+Checks on the combined build (main + owner/challan-contract + both feature branches + feat/frontend-multipage-upload): backend 2332 passed, frontend 914 passed, e2e passed.
