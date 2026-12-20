@@ -81,23 +81,23 @@ export function useDocumentRead(onDone: (read: ReadResult) => number | void) {
   }, [stop])
 
   const start = useCallback(
-    async (chosen: File, type?: CardType) => {
-      if (!alive.current) return
+    async (chosen: File, type?: CardType): Promise<boolean> => {
+      if (!alive.current) return false
       stop()
       const mine = ticket.current
       setState({ phase: 'uploading' })
       // Gallery and WhatsApp pictures: the right name for PNG and JPEG, other pictures turned into JPEG.
       const prepared = await prepareUpload(chosen)
-      if (ticket.current !== mine || !alive.current) return
+      if (ticket.current !== mine || !alive.current) return false
       if (prepared.error !== undefined) {
         setState({ phase: 'error', message: prepared.error })
-        return
+        return false
       }
       const file = prepared.file
       const problem = validateUpload(file)
       if (problem) {
         setState({ phase: 'error', message: problem })
-        return
+        return false
       }
       const form = new FormData()
       form.append('file', file)
@@ -106,11 +106,11 @@ export function useDocumentRead(onDone: (read: ReadResult) => number | void) {
       try {
         id = (await api.postForm('/api/v1/document-reads', { form })).id
       } catch (err) {
-        if (ticket.current !== mine) return
+        if (ticket.current !== mine) return false
         setState({ phase: 'error', message: err instanceof ApiError ? err.message : 'Something went wrong. Please try again.' })
-        return
+        return false
       }
-      if (ticket.current !== mine) return
+      if (ticket.current !== mine) return false
       setState({ phase: 'reading' })
       let waited = 0
       let failures = 0
@@ -148,6 +148,8 @@ export function useDocumentRead(onDone: (read: ReadResult) => number | void) {
         timer.current = setTimeout(() => void poll(), readPollConfig.ms)
       }
       timer.current = setTimeout(() => void poll(), readPollConfig.ms)
+      // The document reached the server: whatever the reading says, the pictures are no longer needed.
+      return true
     },
     [stop],
   )

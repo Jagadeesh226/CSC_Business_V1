@@ -339,6 +339,7 @@ describe('customer documents upload', () => {
     expect(await screen.findByText(/while you are assigned to one of their open jobs/)).toBeTruthy()
     await userEvent.selectOptions(await screen.findByLabelText('Document type (optional)'), 'Aadhaar card')
     await userEvent.upload(screen.getByLabelText('File'), file())
+    await userEvent.click(await screen.findByRole('button', { name: 'Upload' }))
     await waitFor(() => expect(form).toBeInstanceOf(FormData))
     expect(form?.get('document_type_id')).toBe('11')
     expect(form?.has('job_id')).toBe(false)
@@ -351,6 +352,7 @@ describe('customer documents upload', () => {
     })
     renderApp('/customers/7?tab=documents')
     await userEvent.upload(await screen.findByLabelText('File'), file())
+    await userEvent.click(await screen.findByRole('button', { name: 'Upload' }))
     expect(await screen.findByText('You are not assigned to an open job for this customer.')).toBeTruthy()
   })
 

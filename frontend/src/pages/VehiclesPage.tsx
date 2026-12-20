@@ -13,6 +13,7 @@ import { Pagination } from '../components/Pagination'
 import { Empty, ErrorNotice, Loading } from '../components/Status'
 import { Tabs } from '../components/Tabs'
 import { RtoServicePanels } from '../components/RtoServicePanels'
+import { ChallanButton } from '../components/ChallanCheck'
 import { VehicleFormDialog } from '../components/VehicleFormDialog'
 import { WhatsAppLink } from '../components/WhatsAppLink'
 import { ClickableRow } from '../components/ClickableRow'
@@ -237,6 +238,7 @@ function VehiclesView() {
                   <th scope="col">Engine</th>
                   <th scope="col">Responsible</th>
                   <th scope="col">Validity dates</th>
+                  <th scope="col">Challan</th>
                 </tr>
               </thead>
               <tbody>
@@ -265,6 +267,9 @@ function VehiclesView() {
                                 {e.days_left !== null && e.days_left < 0 && <span className="status-cancelled"> Expired</span>}
                               </div>
                             ))}
+                    </td>
+                    <td>
+                      <ChallanButton vehicleId={v.id} registration={v.registration_number} />
                     </td>
                   </ClickableRow>
                 ))}

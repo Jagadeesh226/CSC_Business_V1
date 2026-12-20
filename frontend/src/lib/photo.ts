@@ -53,7 +53,7 @@ async function decode(file: File): Promise<Picture> {
 type Output = 'image/jpeg' | 'image/png'
 
 /** Redraws a decoded picture at `scale` (at most 1). Null when the canvas cannot. */
-async function redraw(picture: Picture, scale: number, type: Output): Promise<Blob | null> {
+async function redraw(picture: Picture, scale: number, type: Output, quality = PHOTO_QUALITY): Promise<Blob | null> {
   const canvas = document.createElement('canvas')
   canvas.width = Math.max(1, Math.round(picture.width * Math.min(1, scale)))
   canvas.height = Math.max(1, Math.round(picture.height * Math.min(1, scale)))
@@ -66,7 +66,7 @@ async function redraw(picture: Picture, scale: number, type: Output): Promise<Bl
       ctx.fillRect(0, 0, canvas.width, canvas.height)
     }
     ctx.drawImage(picture.source, 0, 0, canvas.width, canvas.height)
-    return await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, type, type === 'image/jpeg' ? PHOTO_QUALITY : undefined))
+    return await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, type, type === 'image/jpeg' ? quality : undefined))
   } finally {
     // Free the canvas memory at once (Safari limits the total).
     canvas.width = 0
@@ -159,6 +159,27 @@ async function convert(file: File, type: Output, scaleOf: (p: Picture) => number
  */
 export function convertToJpeg(file: File): Promise<File> {
   return convert(file, 'image/jpeg', (p) => byPixels(p, SHRUNK_PIXELS))
+}
+
+/**
+ * One page of a combined document: any picture the browser can open, redrawn as
+ * JPEG with the phone's EXIF turn applied, at most `maxSide` on its long side.
+ * Throws UNREADABLE_PICTURE when it cannot be read.
+ */
+export async function toPageJpeg(file: File, maxSide: number, quality: number): Promise<Blob> {
+  let picture: Picture
+  try {
+    picture = await decode(file)
+  } catch {
+    throw new Error(UNREADABLE_PICTURE)
+  }
+  try {
+    const blob = await redraw(picture, bySide(picture, maxSide), 'image/jpeg', quality)
+    if (!blob) throw new Error(UNREADABLE_PICTURE)
+    return blob
+  } finally {
+    picture.done()
+  }
 }
 
 // ---------- getting any chosen file ready to upload ----------
