@@ -79,3 +79,16 @@ The temporary checkout and the test script I added to it have been removed.
 ## Requests outside the frontend
 
 - Backend (S-4): read a single-image PDF page at the embedded image's resolution, or raise the render scale for such pages, so a combined front-and-back PDF reads as well as separate photos (QR included).
+
+## Resolution (owner, 20 Dec 2026)
+
+Fixed in `feat/frontend-multipage-upload` commit cf85011 (on top of e41c414):
+
+- S-1: `useDocumentRead().start` resolves true/false; FillFromDocument keeps the tray when sending fails (test with a 503).
+- S-2: TakePhotoButton reports `onPreparing`; submit, add and cancel wait for it; picks are queued and free slots come from current pages, so never more than 5 (tests).
+- S-3: thumbnails are 320 px JPEGs, revoked on remove, cancel, unmount and late completion.
+- S-4: PDF pages are sized pixels × 72/200 pt, so the backend's 200 dpi render reads each picture at its own size; the size ladder starts at 2500 px / 0.85. No backend change needed.
+- N-2 to N-9 fixed as suggested (N-7: Latin accents folded, other scripts kept, hyphens and dots joined).
+- Not done: N-1 (pages are always re-encoded through a canvas, so CMYK never reaches the writer), N-10 (owner told about the extra tap), N-11 (upload idempotency for documents; existing behaviour, left for later).
+
+Checks on cf85011: `bash scripts/check.sh frontend` passed (895 tests); `bash scripts/check.sh e2e` passed.
