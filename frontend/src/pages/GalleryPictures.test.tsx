@@ -63,6 +63,7 @@ describe('customer page: Upload a document', () => {
     const { sent } = setup()
     renderApp('/customers/7?tab=documents')
     await user.upload(await screen.findByLabelText('File'), fileOf('jpeg', 'IMG-20261219-WA0003', ''))
+    await user.click(await screen.findByRole('button', { name: 'Upload' }))
     await waitFor(() => expect(sent).toHaveLength(1))
     expect([sent[0].name, sent[0].type]).toEqual(['IMG-20261219-WA0003.jpg', 'image/jpeg'])
     expect(await headOf(sent[0])).toEqual([...SIGNATURES.jpeg])
@@ -74,6 +75,7 @@ describe('customer page: Upload a document', () => {
     const { sent } = setup()
     renderApp('/customers/7?tab=documents')
     await user.upload(await screen.findByLabelText('File'), fileOf('webp', 'IMG-WA0009.webp', 'image/webp'))
+    await user.click(await screen.findByRole('button', { name: 'Upload' }))
     await waitFor(() => expect(sent).toHaveLength(1))
     expect([sent[0].name, sent[0].type]).toEqual(['IMG-WA0009.jpg', 'image/jpeg'])
   })
@@ -108,8 +110,20 @@ describe('Fill from a document (new customer and add vehicle)', () => {
     const pick = screen.getByLabelText(mode === 'vehicle' ? 'Choose the vehicle document file' : 'Choose the document file') as HTMLInputElement
     expect(pick.accept).toBe(ACCEPT)
     await user.upload(pick, fileOf('heic', 'IMG_0042.HEIC', 'image/heic'))
+    await user.click(await screen.findByRole('button', { name: 'Read the document' }))
     await waitFor(() => expect(sent).toHaveLength(1))
     expect([sent[0].name, sent[0].type]).toEqual(['IMG_0042.jpg', 'image/jpeg'])
+  })
+
+  it('keeps the pictures in the tray when sending fails, so nothing has to be photographed again', async () => {
+    decoding()
+    stubFetch({ 'POST /api/v1/document-reads': jsonResponse(503, { detail: 'Try again later.' }) })
+    renderWithProviders(<FillFromDocument onRead={() => {}} onDiscard={() => {}} />)
+    await user.upload(screen.getByLabelText('Choose the document file'), fileOf('png', 'front.png', 'image/png'))
+    await user.click(await screen.findByRole('button', { name: 'Read the document' }))
+    expect(await screen.findByText(/Try again later|Something went wrong/)).toBeTruthy()
+    expect(screen.getByRole('group', { name: 'Pages of this document' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Read the document' })).toBeTruthy()
   })
 
   it('renames a PNG that came with a .jpg name', async () => {
@@ -117,6 +131,7 @@ describe('Fill from a document (new customer and add vehicle)', () => {
     const sent = setup()
     renderWithProviders(<FillFromDocument onRead={() => {}} onDiscard={() => {}} />)
     await user.upload(screen.getByLabelText('Choose the document file'), fileOf('png', 'Screenshot.jpg', 'image/jpeg'))
+    await user.click(await screen.findByRole('button', { name: 'Read the document' }))
     await waitFor(() => expect(sent).toHaveLength(1))
     expect([sent[0].name, sent[0].type]).toEqual(['Screenshot.png', 'image/png'])
   })
@@ -213,23 +228,24 @@ describe('while a picture is being got ready (review S-2, S-3, N-9)', () => {
     return { fn, sent }
   }
 
-  it('customer page: says so at once, locks the picker, and a second pick does not upload twice', async () => {
+  it('customer page: says so at once, locks the picker, and a second pick becomes page 2 instead of uploading by itself', async () => {
     const slow = slowDecoding()
     const { sent } = customerSetup()
     renderApp('/customers/7?tab=documents')
     const input = (await screen.findByLabelText('File')) as HTMLInputElement
     expect(screen.getByText(UPLOAD_HINT)).toBeTruthy()
     fireEvent.change(input, { target: { files: [fileOf('webp', 'one.webp', 'image/webp')] } })
-    expect(await screen.findByText('Getting one.webp ready...')).toBeTruthy()
+    expect(await screen.findByText('Getting the picture ready...')).toBeTruthy()
     expect(input.disabled).toBe(true)
     fireEvent.change(input, { target: { files: [fileOf('webp', 'two.webp', 'image/webp')] } })
     await act(async () => slow.finish())
-    await waitFor(() => expect(sent).toHaveLength(1))
-    expect(sent[0].name).toBe('one.jpg')
+    await waitFor(() => expect(document.querySelectorAll('.page-thumb')).toHaveLength(1))
     await act(async () => slow.finish())
-    expect(await screen.findByText('one.jpg was uploaded. It will be read automatically.')).toBeTruthy()
-    expect(sent).toHaveLength(1)
-    expect(input.disabled).toBe(false)
+    await waitFor(() => expect(document.querySelectorAll('.page-thumb')).toHaveLength(2))
+    await act(async () => slow.finish())
+    // Nothing is sent until Upload.
+    expect(sent).toHaveLength(0)
+    expect(screen.getByText('Page 2 (back)', { selector: '.page-thumb-label' })).toBeTruthy()
   })
 
   it('customer page: nothing is sent when the page is left while the picture is being got ready', async () => {
@@ -237,7 +253,7 @@ describe('while a picture is being got ready (review S-2, S-3, N-9)', () => {
     const { fn } = customerSetup()
     const { unmount } = renderApp('/customers/7?tab=documents')
     fireEvent.change(await screen.findByLabelText('File'), { target: { files: [fileOf('webp', 'one.webp', 'image/webp')] } })
-    await screen.findByText('Getting one.webp ready...')
+    await screen.findByText('Getting the picture ready...')
     unmount()
     await act(async () => slow.finish())
     await new Promise((r) => setTimeout(r, 20))

@@ -2,6 +2,13 @@ from app.models.app_setting import AppSetting
 from app.models.audit_log import AuditLog
 from app.models.background_task import TASK_TYPES, BackgroundTask
 from app.models.catalogue_image import CatalogueImage
+from app.models.challan_check import (
+    CHALLAN_CHECK_STATUSES,
+    OPEN_CHALLAN_STATUSES,
+    ChallanCheck,
+    ChallanCheckItem,
+    ChallanPicture,
+)
 from app.models.customer import Customer
 from app.models.document import Document
 from app.models.document_read import DocumentRead
@@ -38,9 +45,11 @@ from app.models.worker_heartbeat import WorkerHeartbeat
 
 __all__ = [
     "CATEGORY_TABS",
+    "CHALLAN_CHECK_STATUSES",
     "EXPIRY_TYPES",
     "EXPORT_KINDS",
     "JOB_UPDATE_OUTCOMES",
+    "OPEN_CHALLAN_STATUSES",
     "PAYMENT_METHODS",
     "TASK_TYPES",
     "VEHICLE_CATEGORIES",
@@ -48,6 +57,9 @@ __all__ = [
     "AuditLog",
     "BackgroundTask",
     "CatalogueImage",
+    "ChallanCheck",
+    "ChallanCheckItem",
+    "ChallanPicture",
     "Customer",
     "DailyRun",
     "Document",

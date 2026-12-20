@@ -214,6 +214,8 @@ def test_once_a_day_and_audited_with_counts(db_session, employee_user):
         "user_sessions": 0,
         "daily_runs": 0,
         "login_failures": 0,
+        "challan_pictures": 0,
+        "challan_captchas": 0,
         "finished": True,
     }
     assert db_session.scalar(

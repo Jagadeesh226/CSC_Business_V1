@@ -41,6 +41,13 @@ export function formatTime(value: string | null | undefined): string {
 }
 
 // Timestamps without an offset are treated as UTC.
+/** A timestamp string (with or without a zone; none means UTC) as epoch milliseconds, or null. */
+export function timestampMs(value: string | null | undefined): number | null {
+  if (!value) return null
+  const t = new Date(hasZone(value) ? value : `${value}Z`).getTime()
+  return Number.isNaN(t) ? null : t
+}
+
 function hasZone(value: string): boolean {
   return /(Z|[+-]\d{2}:?\d{2})$/.test(value)
 }

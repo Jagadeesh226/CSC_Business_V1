@@ -1,0 +1,147 @@
+<!doctype html>
+<!-- Test fixture imitating the e-Challan "Pay Challan" page (fake data, offline).
+     Vehicle numbers: ending 0 -> "No Records Found" toast; ending 9 -> site
+     error pop-up; ending 8 -> the site never answers; otherwise 3 challans in
+     2 states (GA visible, MH on a hidden carousel slide), drawn row by row.
+     CAPTCHAs in order: AB12C, XY34Z, QW56E, RT78Y, ... A wrong answer starting
+     with T shows a toast that stays 10 s; QUIET just redraws the CAPTCHA; any
+     other wrong answer shows a pop-up. The page also shows a permanent
+     notice and tries to load a picture from a local address (must be
+     blocked). The picture viewer keeps the last picture while the next one
+     loads, and every row has its own pictures. -->
+<html><head><meta charset="utf-8"><title>Fake e-Challan</title>
+<style>
+  .carousel-slide { display: none; } .carousel-slide.active { display: block; }
+  .viewer { display: none; } .viewer.open { display: block; }
+  .swal2-popup { display: none; } .swal2-popup.show { display: block; }
+  #number { display: none; }
+</style></head>
+<body>
+  <div class="alert-warning" role="alert">Beware of fake websites. Challan not found? Ask your RTO.</div>
+  <img alt="" src="http://127.0.0.1:9/pixel.gif" width="1" height="1">
+  <label><input type="radio" name="kind" id="CHLN"> Challan Number</label>
+  <label><input type="radio" name="kind" id="RC"> Vehicle Number</label>
+  <label><input type="radio" name="kind" id="DL"> DL Number</label>
+  <input id="number" placeholder="Enter Vehicle Number" maxlength="12">
+  <div><img class="captcha-image" alt="captcha">
+    <img class="refresh-captcha-img" alt="refresh" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7"></div>
+  <input id="answer" placeholder="Enter Captcha Here" maxlength="6">
+  <button class="get-details-btn" type="button">Get Details</button>
+  <div id="results"></div>
+  <div class="swal2-popup"><h2 class="swal2-title"></h2><button class="swal2-confirm">OK</button></div>
+  <div class="viewer"><span class="viewer-title"></span><img class="viewer-img" alt="picture">
+    <button class="nav-btn next-btn">Next</button><button class="viewer-close-btn">x</button></div>
+<script>
+const CAPTCHAS = ['AB12C', 'XY34Z', 'QW56E', 'RT78Y', 'ZZ11A', 'YY22B', 'XX33C', 'WW44D'];
+let round = 0;
+window.paid = false;
+function picture(text, type) {
+  const c = document.createElement('canvas'); c.width = 420; c.height = 80;
+  const g = c.getContext('2d'); g.fillStyle = '#dde'; g.fillRect(0, 0, 420, 80);
+  g.fillStyle = '#124'; g.font = '20px sans-serif'; g.fillText(text, 10, 50);
+  return c.toDataURL(type);
+}
+// #captcha-down: the CAPTCHA never loads (like the real site on 20 Dec 2026,
+// when its captchaGenerating call answered 500); #captcha-stops: the first
+// CAPTCHA loads, a new one never does.
+const MODE = location.hash.slice(1);
+let draws = 0;
+function drawCaptcha() {
+  draws++;
+  if (MODE === 'captcha-down' || (MODE === 'captcha-stops' && draws > 1)) {
+    fetch('euser/init/captchaGenerating', {method: 'POST'}).catch(() => {});
+    return;
+  }
+  document.querySelector('.captcha-image').src = picture(CAPTCHAS[round % CAPTCHAS.length], 'image/png');
+}
+function swal(text) {
+  const p = document.querySelector('.swal2-popup');
+  p.querySelector('.swal2-title').textContent = text; p.classList.add('show');
+}
+document.querySelector('.swal2-confirm').onclick = () =>
+  document.querySelector('.swal2-popup').classList.remove('show');
+document.getElementById('RC').addEventListener('change', () => {
+  document.getElementById('number').style.display = 'inline';
+  setTimeout(drawCaptcha, 50);
+});
+document.querySelector('.refresh-captcha-img').onclick = () => {
+  round++; setTimeout(drawCaptcha, 50);
+};
+const HEAD = '<thead><tr><th><input type="checkbox"></th><th>VIOLATOR NAME</th>' +
+  '<th>CHALLAN NO</th><th>DEPARTMENT</th><th>RTO / CIRCLE</th><th>CHALLAN DATE</th>' +
+  '<th>AMOUNT</th><th>STATUS</th><th>VIEW IMAGE</th><th>PAYMENT</th></tr></thead>';
+function row(no, dept, office, date, amount, pics) {
+  return '<tr><td><input type="checkbox"></td><td>T*** U***R</td><td>' + no + '</td><td>' +
+    dept + '</td><td>' + office + '</td><td>' + date + '</td><td class="amount-cell">' +
+    amount + '</td><td>Pending</td><td><button type="button" class="view-btn" title="Challan Image" ' +
+    'data-pics="' + pics + '" data-no="' + no + '">eye</button></td><td><button type="button" class="status-btn-fleet" ' +
+    'onclick="window.paid = true">Pay Now</button></td></tr>';
+}
+function slide(state, rows, active) {
+  return '<div class="carousel-slide' + (active ? ' active' : '') + '"><div class="state-container">' +
+    '<h4>STATE : ' + state + '&nbsp; ' + rows.length + ' Challans</h4><div class="table-wrapper"><form><table>' +
+    HEAD + '<tbody>' + rows.join('') + '</tbody></table></form></div></div></div>';
+}
+const GA = [
+  row('GA1234567890123456789', 'Traffic Police', 'Test Traffic Cell', '2026-11-02<br>10:15:00', '₹2,000', 2),
+  row('GA1234567890123456790', 'Transport', 'Test RTO', '2026-12-01<br>18:40:05', '₹500', 0),
+];
+const MH = [row('MH9876543210987654321', 'Traffic Police', 'Test Circle', '2025-06-30<br>08:00:00', '₹1,500', 1)];
+function results() {
+  // Like a slow Angular page: the total first, then the rows one by one.
+  const draw = (ga, mh) => {
+    document.getElementById('results').innerHTML =
+      '<div class="results-table-for-fleet"><p>Total : 3 Challans across 2 State</p>' +
+      slide('GA', ga, true) + slide('MH', mh, false) + '</div>';
+  };
+  draw([], []);
+  setTimeout(() => draw(GA.slice(0, 1), []), 300);
+  setTimeout(() => draw(GA, []), 600);
+  setTimeout(() => draw(GA, MH), 900);
+}
+let shown = 0, count = 0, current = '';
+function showPicture() {
+  // The viewer opens at once with whatever picture it had; the right one
+  // arrives a little later.
+  const v = document.querySelector('.viewer');
+  v.querySelector('.viewer-title').textContent = 'Vehicle-Image (' + (shown + 1) + ' / ' + count + ')';
+  v.classList.add('open');
+  const label = current + ' #' + (shown + 1);
+  setTimeout(() => { v.querySelector('.viewer-img').src = picture(label, 'image/jpeg'); }, 150);
+}
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('button.view-btn');
+  if (!b) return;
+  count = +b.dataset.pics; shown = 0; current = b.dataset.no;
+  setTimeout(() => count ? showPicture() : swal('No record(s) found.'), 80);
+});
+document.querySelector('.next-btn').onclick = () => {
+  if (shown + 1 < count) { shown++; setTimeout(showPicture, 50); }
+};
+document.querySelector('.viewer-close-btn').onclick = () => {
+  document.querySelector('.viewer').classList.remove('open');  // keeps its src
+};
+document.querySelector('.get-details-btn').onclick = () => setTimeout(() => {
+  const answer = document.getElementById('answer').value;
+  const number = document.getElementById('number').value;
+  if (number.endsWith('8')) return;  // the site never answers
+  if (answer !== CAPTCHAS[round % CAPTCHAS.length]) {
+    round++; drawCaptcha();
+    if (answer === 'QUIET') return;
+    if (answer.startsWith('T')) {
+      const t = document.createElement('div'); t.className = 'toast-message';
+      t.textContent = 'Invalid Captcha'; document.body.appendChild(t);
+      setTimeout(() => t.remove(), 10000);
+      return;
+    }
+    swal('Invalid Captcha'); return;
+  }
+  if (number.endsWith('0')) {
+    const t = document.createElement('div'); t.className = 'toast-message';
+    t.textContent = 'No Records Found'; document.body.appendChild(t); return;
+  }
+  if (number.endsWith('9')) { swal('Service temporarily unavailable'); return; }
+  results();
+}, 150);
+</script>
+</body></html>

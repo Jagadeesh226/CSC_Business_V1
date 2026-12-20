@@ -106,7 +106,11 @@ describe('fill from document', () => {
       ...over,
     }
   }
-  const upload = async (file = card()) => user.upload(screen.getByLabelText('Choose the document file'), file)
+  // A picture waits in the pages tray until "Read the document"; a PDF and a refused file do not.
+  const upload = async (file = card(), tray = file.type.startsWith('image/') && file.type !== 'image/gif') => {
+    await user.upload(screen.getByLabelText('Choose the document file'), file)
+    if (tray) await user.click(await screen.findByRole('button', { name: 'Read the document' }))
+  }
 
   it('offers one clear button, the card type, and a camera option that accepts photos and PDFs', async () => {
     stubFetch(routes())
