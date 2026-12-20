@@ -122,18 +122,107 @@ describe('View challan', () => {
     expect(JSON.parse(String(count(fn, 'POST', '/api/v1/challan-checks/3/answer')[1][1]?.body))).toEqual({ captcha: 'AbC12' })
   })
 
-  it('asks for a new picture', async () => {
+  it('asks for a new picture, waits for it, and only then lets the employee answer', async () => {
+    let version = 1
     const fn = stubFetch(
       base({
         'POST /api/v1/vehicles/5/challan-checks': () => jsonResponse(202, waiting()),
-        'GET /api/v1/challan-checks/3': () => jsonResponse(200, waiting()),
-        'POST /api/v1/challan-checks/3/new-captcha': () => jsonResponse(202, waiting({ captcha_version: 4 })),
+        'GET /api/v1/challan-checks/3': () => jsonResponse(200, waiting({ captcha_version: version })),
+        // The real server answers with the same version; the runner bumps it a little later.
+        'POST /api/v1/challan-checks/3/new-captcha': () => jsonResponse(202, waiting()),
       }),
     )
     await open()
     await user.click(await screen.findByRole('button', { name: 'New picture' }))
+    expect(await screen.findByText('Loading a new picture…')).toBeTruthy()
+    expect((screen.getByLabelText(/Type the letters/) as HTMLInputElement).disabled).toBe(true)
+    expect((screen.getByRole('button', { name: 'Get details' }) as HTMLButtonElement).disabled).toBe(true)
+    expect(screen.queryByAltText('CAPTCHA picture')).toBeNull()
+    version = 4
+    await tick(1600)
     await waitFor(() => expect(screen.getByAltText('CAPTCHA picture').getAttribute('src')).toContain('v=4'))
+    expect((screen.getByLabelText(/Type the letters/) as HTMLInputElement).disabled).toBe(false)
+    expect(document.activeElement).toBe(screen.getByLabelText(/Type the letters/))
     expect(count(fn, 'POST', '/api/v1/challan-checks/3/new-captcha')).toHaveLength(1)
+  })
+
+  it('focuses the CAPTCHA box without a click, also after a wrong answer', async () => {
+    let state = check()
+    stubFetch(
+      base({
+        'POST /api/v1/vehicles/5/challan-checks': () => jsonResponse(202, check()),
+        'GET /api/v1/challan-checks/3': () => jsonResponse(200, state),
+        'POST /api/v1/challan-checks/3/answer': () => jsonResponse(202, waiting({ tries: 1, captcha_version: 2, message: 'Wrong.' })),
+      }),
+    )
+    await open()
+    state = waiting()
+    await tick(1600)
+    const input = await screen.findByLabelText(/Type the letters/)
+    expect(document.activeElement).toBe(input)
+    await user.type(input, 'abc{Enter}')
+    await screen.findByText('Wrong.')
+    expect(document.activeElement).toBe(screen.getByLabelText(/Type the letters/))
+  })
+
+  it('on a 409 from the answer says a new picture is loading and keeps polling', async () => {
+    let version = 1
+    const fn = stubFetch(
+      base({
+        'POST /api/v1/vehicles/5/challan-checks': () => jsonResponse(202, waiting()),
+        'GET /api/v1/challan-checks/3': () => jsonResponse(200, waiting({ captcha_version: version })),
+        'POST /api/v1/challan-checks/3/answer': () => jsonResponse(409, { detail: 'A new picture is being fetched.' }),
+      }),
+    )
+    await open()
+    await user.type(await screen.findByLabelText(/Type the letters/), 'abc{Enter}')
+    expect(await screen.findByText('A new picture is loading; type the new letters.')).toBeTruthy()
+    const n = count(fn, 'GET', '/api/v1/challan-checks/3').length
+    version = 2
+    await tick(1600)
+    await waitFor(() => expect(screen.getByAltText('CAPTCHA picture').getAttribute('src')).toContain('v=2'))
+    expect(count(fn, 'GET', '/api/v1/challan-checks/3').length).toBeGreaterThan(n)
+  })
+
+  it('does not let a poll that was already on its way overwrite the answer', async () => {
+    let release: (r: Response) => void = () => {}
+    let slowGet = false
+    stubFetch(
+      base({
+        'POST /api/v1/vehicles/5/challan-checks': () => jsonResponse(202, waiting()),
+        'GET /api/v1/challan-checks/3': () => (slowGet ? new Promise<Response>((r) => (release = r)) : jsonResponse(200, waiting())),
+        'POST /api/v1/challan-checks/3/answer': () => jsonResponse(202, check({ status: 'checking' })),
+      }),
+    )
+    await open()
+    const input = await screen.findByLabelText(/Type the letters/)
+    slowGet = true
+    await tick(1600) // a poll is now waiting for the server
+    await user.type(input, 'abc{Enter}')
+    expect(await screen.findByText(/this can take up to a minute/)).toBeTruthy()
+    await act(async () => release(jsonResponse(200, waiting())))
+    await tick(100)
+    expect(screen.getByText(/this can take up to a minute/)).toBeTruthy()
+    expect(screen.queryByLabelText(/Type the letters/)).toBeNull()
+  })
+
+  it('shows a fallback when the CAPTCHA picture will not load, and stops answers at 0:00', async () => {
+    const expires = new Date(Date.now() + 2000).toISOString()
+    stubFetch(
+      base({
+        'POST /api/v1/vehicles/5/challan-checks': () => jsonResponse(202, waiting({ captcha_expires_at: expires })),
+        'GET /api/v1/challan-checks/3': () => jsonResponse(200, waiting({ captcha_expires_at: expires })),
+      }),
+    )
+    await open()
+    const img = await screen.findByAltText('CAPTCHA picture')
+    await user.type(screen.getByLabelText(/Type the letters/), 'abc')
+    await tick(3000)
+    expect(await screen.findByText(/The picture has expired/)).toBeTruthy()
+    expect((screen.getByRole('button', { name: 'Get details' }) as HTMLButtonElement).disabled).toBe(true)
+    act(() => void img.dispatchEvent(new Event('error')))
+    expect(await screen.findByText(/The picture is not available/)).toBeTruthy()
+    expect((screen.getByRole('button', { name: 'New picture' }) as HTMLButtonElement).disabled).toBe(false)
   })
 
   it('says no pending challans', async () => {
@@ -164,6 +253,7 @@ describe('View challan', () => {
     expect((screen.getByRole('button', { name: 'Next' }) as HTMLButtonElement).disabled).toBe(true)
     await user.click(screen.getByRole('button', { name: 'Close picture' }))
     expect(screen.getByText('₹2,500.00 to be paid')).toBeTruthy()
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'View picture for challan GA123456' }))
   })
 
   it.each([
@@ -211,7 +301,25 @@ describe('View challan', () => {
     expect(count(fn, 'GET', '/api/v1/challan-checks/3').length).toBe(n)
   })
 
-  it('stops after about three minutes of checking', async () => {
+  it('gives up on a check that never starts after 3.5 minutes', async () => {
+    const fn = stubFetch(
+      base({
+        'POST /api/v1/vehicles/5/challan-checks': () => jsonResponse(202, check()),
+        'GET /api/v1/challan-checks/3': () => jsonResponse(200, check()),
+      }),
+    )
+    await open()
+    await screen.findByText('Opening the e-Challan site…')
+    await tick(200_000)
+    expect(screen.queryByText(/taking too long/)).toBeNull()
+    await tick(11_000)
+    expect(await screen.findByText(/taking too long/)).toBeTruthy()
+    const n = count(fn, 'GET', '/api/v1/challan-checks/3').length
+    await tick(6000)
+    expect(count(fn, 'GET', '/api/v1/challan-checks/3').length).toBe(n)
+  })
+
+  it('keeps reading for up to 9 minutes, says it is still reading after 1, and slows the polling', async () => {
     const fn = stubFetch(
       base({
         'POST /api/v1/vehicles/5/challan-checks': () => jsonResponse(202, check({ status: 'checking' })),
@@ -220,11 +328,27 @@ describe('View challan', () => {
     )
     await open()
     await screen.findByText(/this can take up to a minute/)
-    await tick(181_000)
+    await tick(61_000)
+    expect(await screen.findByText(/Still reading the challans/)).toBeTruthy()
+    const before = count(fn, 'GET', '/api/v1/challan-checks/3').length
+    await tick(30_000)
+    expect(count(fn, 'GET', '/api/v1/challan-checks/3').length - before).toBeLessThanOrEqual(11)
+    await tick(5 * 60_000)
+    expect(screen.queryByText(/taking too long/)).toBeNull()
+    await tick(3 * 60_000 + 5000)
     expect(await screen.findByText(/taking too long/)).toBeTruthy()
-    const n = count(fn, 'GET', '/api/v1/challan-checks/3').length
-    await tick(6000)
-    expect(count(fn, 'GET', '/api/v1/challan-checks/3').length).toBe(n)
+  })
+
+  it('offers Try again when the first poll fails', async () => {
+    stubFetch(
+      base({
+        'POST /api/v1/vehicles/5/challan-checks': () => jsonResponse(202, check()),
+        'GET /api/v1/challan-checks/3': () => jsonResponse(500, { detail: 'Server broke.' }),
+      }),
+    )
+    await open()
+    expect(await within(await screen.findByRole('dialog')).findByText('Server broke.')).toBeTruthy()
+    expect(dlg().getByRole('button', { name: 'Try again' })).toBeTruthy()
   })
 
   it('shows the last check on the vehicle page', async () => {
@@ -238,5 +362,30 @@ describe('View challan', () => {
     renderApp('/vehicles/5')
     expect(await screen.findByText(/₹2,500.00 pending \(2 challans\)/)).toBeTruthy()
     expect(within(document.body).getByText(/^Last checked 01-12-2026/)).toBeTruthy()
+  })
+
+  it('keeps showing the last finished check while a newer one is open', async () => {
+    stubFetch(
+      base({
+        'GET /api/v1/vehicles/5/challan-checks': [
+          check({ id: 9, status: 'checking' }),
+          check({ status: 'no_records', checked_at: '2026-12-01T10:05:00Z' }),
+        ],
+      }),
+    )
+    renderApp('/vehicles/5')
+    expect(await screen.findByText('Last checked 01-12-2026 15:35: no pending challans')).toBeTruthy()
+    expect(screen.queryByRole('table', { name: /challan/i })).toBeNull()
+    expect(screen.getAllByRole('button', { name: 'View challan for KA01AB1234' })).toHaveLength(1)
+  })
+
+  it('is on the customer vehicles tab', async () => {
+    stubFetch({
+      'GET /api/v1/auth/me': employeeUser,
+      'GET /api/v1/customers/7': { id: 7, name: 'Ravi Kumar', phone: '9876543210', created_at: '2026-11-01T00:00:00Z' },
+      'GET /api/v1/vehicles': page([makeVehicle()]),
+    })
+    renderApp('/customers/7?tab=vehicles')
+    expect(await screen.findByRole('button', { name: 'View challan for KA01AB1234' })).toBeTruthy()
   })
 })

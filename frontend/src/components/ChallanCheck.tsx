@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { components } from '../api/schema'
 import { ApiError, api, apiUrl, getBlob } from '../lib/api'
-import { formatDateTime, formatDate, formatMoney } from '../lib/format'
+import { formatDateTime, formatDate, formatMoney, timestampMs } from '../lib/format'
 import { Dialog } from './Dialog'
 import { Icon } from './Icon'
 import { Loading } from './Status'
@@ -13,8 +13,13 @@ type Item = components['schemas']['ChallanItemRead']
 
 /** How often the server is asked how the check is going. */
 export const CHALLAN_POLL_MS = 1500
-/** After this long of "opening" or "reading" the dialog gives up waiting. */
-export const CHALLAN_GIVE_UP_MS = 3 * 60 * 1000
+/** The server ends a check that never starts at 3 minutes; the dialog waits a little longer to show its message. */
+export const CHALLAN_START_GIVE_UP_MS = 3.5 * 60 * 1000
+/** After this long of reading, say "still reading" and poll more slowly. */
+export const CHALLAN_SLOW_AFTER_MS = 60 * 1000
+export const CHALLAN_SLOW_POLL_MS = 3000
+/** The server's limit for one check is about 8 minutes. */
+export const CHALLAN_READ_GIVE_UP_MS = 9 * 60 * 1000
 const FINAL = ['done', 'no_records', 'failed', 'expired']
 const NO_PICTURE = 'This picture is no longer kept (pictures are kept 7 days).'
 
@@ -49,13 +54,14 @@ export function ChallanButton({ vehicleId, registration }: { vehicleId: number; 
 export function ChallanSummaryLine({ vehicleId }: { vehicleId: number }) {
   const q = useQuery({
     queryKey: summaryKey(vehicleId),
-    queryFn: () => api.get('/api/v1/vehicles/{vehicle_id}/challan-checks', { params: { vehicle_id: vehicleId }, query: { limit: 1 } }),
+    queryFn: () => api.get('/api/v1/vehicles/{vehicle_id}/challan-checks', { params: { vehicle_id: vehicleId }, query: { limit: 5 } }),
   })
-  const last = q.data?.[0]
+  // A check that is still open must not hide the last finished one.
+  const last = q.data?.find((c) => FINAL.includes(c.status))
   if (!last) return null
   const when = last.checked_at ?? last.created_at
   let text: string
-  if (last.status === 'no_records') text = `Last checked ${formatDate(when)}: no pending challans`
+  if (last.status === 'no_records') text = `Last checked ${formatDateTime(when)}: no pending challans`
   else if (last.status === 'done') {
     const n = last.total_count ?? 0
     text = `Last checked ${formatDateTime(when)}: ${formatMoney(last.total_amount)} pending (${n} ${n === 1 ? 'challan' : 'challans'})`
@@ -77,7 +83,11 @@ function ChallanDialog({ vehicleId, registration, onClose }: { vehicleId: number
   const qc = useQueryClient()
   const [checkId, setCheckId] = useState<number | null>(null)
   const [startError, setStartError] = useState<unknown>(null)
-  const [stalled, setStalled] = useState(false)
+  // "<check>:<status>" the give-up timers fired for; a new check or status makes them stale by itself.
+  const [stalledFor, setStalledFor] = useState('')
+  const [slowFor, setSlowFor] = useState('')
+  const returnFocusId = useRef<number | null>(null)
+  const closeRef = useRef<HTMLButtonElement>(null)
   const [viewing, setViewing] = useState<{ item: Item; n: number } | null>(null)
 
   const start = useMutation({
@@ -97,30 +107,49 @@ function ChallanDialog({ vehicleId, registration, onClose }: { vehicleId: number
     startRef.current()
   }, [])
 
+  const stateKey = (id: number | null, st: string | undefined) => `${id}:${st}`
   const query = useQuery({
     queryKey: checkKey(checkId),
     queryFn: () => api.get('/api/v1/challan-checks/{check_id}', { params: { check_id: checkId as number } }),
     enabled: checkId !== null,
-    refetchInterval: (q) => (stalled || (q.state.data && FINAL.includes(q.state.data.status)) ? false : CHALLAN_POLL_MS),
+    refetchInterval: (q) => {
+      const st = q.state.data?.status
+      if ((st && FINAL.includes(st)) || stalledFor === stateKey(checkId, st)) return false
+      return slowFor === stateKey(checkId, st) ? CHALLAN_SLOW_POLL_MS : CHALLAN_POLL_MS
+    },
   })
   const check = query.data
   const status = check?.status
+  const stalled = stalledFor === stateKey(checkId, status)
+  const slow = slowFor === stateKey(checkId, status)
 
-  // Give up after a few minutes of "opening" or "reading".
+  // Give up: on "starting" a little after the server does; on "checking" after the server's own limit.
   useEffect(() => {
     if (status !== 'starting' && status !== 'checking') return
-    const t = setTimeout(() => setStalled(true), CHALLAN_GIVE_UP_MS)
-    return () => clearTimeout(t)
+    const key = stateKey(checkId, status)
+    const t = setTimeout(() => setStalledFor(key), status === 'starting' ? CHALLAN_START_GIVE_UP_MS : CHALLAN_READ_GIVE_UP_MS)
+    const slowTimer = status === 'checking' ? setTimeout(() => setSlowFor(key), CHALLAN_SLOW_AFTER_MS) : undefined
+    return () => {
+      clearTimeout(t)
+      clearTimeout(slowTimer)
+    }
   }, [status, checkId])
 
   useEffect(() => {
     if (status && FINAL.includes(status)) void qc.invalidateQueries({ queryKey: summaryKey(vehicleId) })
   }, [status, qc, vehicleId])
 
+  // Focus must never fall to the page behind: Escape and Tab only work from inside the dialog.
+  useEffect(() => {
+    const box = closeRef.current?.closest('[role="dialog"]')
+    if (!box || box.contains(document.activeElement)) return
+    const back = !viewing && returnFocusId.current !== null ? box.querySelector<HTMLElement>(`[data-item-id="${returnFocusId.current}"]`) : null
+    ;(back ?? closeRef.current)?.focus()
+  })
+
   const tryAgain = () => {
     setViewing(null)
     setStartError(null)
-    setStalled(false)
     setCheckId(null)
     start.mutate()
   }
@@ -154,12 +183,21 @@ function ChallanDialog({ vehicleId, registration, onClose }: { vehicleId: number
         </div>
       </>
     )
+  } else if (query.isError && !(check && FINAL.includes(check.status))) {
+    body = (
+      <>
+        <p role="alert" className="notice notice-error">
+          {query.error instanceof ApiError ? query.error.message : 'Something went wrong. Please try again.'}
+        </p>
+        <div className="actions">
+          <button type="button" className="btn btn-primary" onClick={tryAgain}>
+            Try again
+          </button>
+        </div>
+      </>
+    )
   } else if (!check) {
-    body = query.isError ? (
-      <p role="alert" className="notice notice-error">
-        {query.error instanceof ApiError ? query.error.message : 'Something went wrong. Please try again.'}
-      </p>
-    ) : (
+    body = (
       <p className="challan-wait">
         <Loading label="Opening the e-Challan site…" visible />
       </p>
@@ -175,7 +213,7 @@ function ChallanDialog({ vehicleId, registration, onClose }: { vehicleId: number
   } else if (check.status === 'checking') {
     body = (
       <p className="challan-wait">
-        <Loading label="Reading the challans… this can take up to a minute." visible />
+        <Loading label={slow ? 'Still reading the challans… please keep this open.' : 'Reading the challans… this can take up to a minute.'} visible />
       </p>
     )
   } else if (check.status === 'no_records') {
@@ -191,7 +229,13 @@ function ChallanDialog({ vehicleId, registration, onClose }: { vehicleId: number
     body = viewing ? (
       <PictureViewer checkId={check.id} item={viewing.item} start={viewing.n} onClose={() => setViewing(null)} />
     ) : (
-      <Results check={check} onView={(item) => setViewing({ item, n: 1 })} />
+      <Results
+        check={check}
+        onView={(item) => {
+          returnFocusId.current = item.id
+          setViewing({ item, n: 1 })
+        }}
+      />
     )
   } else {
     body = (
@@ -208,21 +252,17 @@ function ChallanDialog({ vehicleId, registration, onClose }: { vehicleId: number
     )
   }
 
-  const announce = startError
-    ? ''
-    : stalled
-      ? 'Still no answer from the site.'
+  // Only states that have no visible status or alert of their own are announced here.
+  const announce =
+    startError || stalled
+      ? ''
       : status === 'waiting_captcha'
         ? 'Type the letters from the picture.'
-        : status === 'checking'
-          ? 'Reading the challans.'
-          : status === 'done'
-            ? 'The results are ready.'
-            : status === 'no_records'
-              ? 'Nothing is pending.'
-              : status === 'failed' || status === 'expired'
-                ? 'The check did not finish.'
-                : 'Opening the e-Challan site.'
+        : status === 'done'
+          ? 'The results are ready.'
+          : status === 'no_records'
+            ? 'Nothing is pending.'
+            : ''
 
   return (
     <Dialog title={`Challans for ${registration}`} onClose={onClose} className="dialog-wide challan-dialog">
@@ -231,7 +271,7 @@ function ChallanDialog({ vehicleId, registration, onClose }: { vehicleId: number
       </p>
       {body}
       <div className="actions">
-        <button type="button" className="btn" onClick={onClose}>
+        <button ref={closeRef} type="button" className="btn" onClick={onClose}>
           Close
         </button>
       </div>
@@ -240,9 +280,8 @@ function ChallanDialog({ vehicleId, registration, onClose }: { vehicleId: number
 }
 
 function secondsLeft(expires: string | null, now: number): number | null {
-  if (!expires) return null
-  const t = new Date(/[zZ]|[+-]\d{2}:?\d{2}$/.test(expires) ? expires : `${expires}Z`).getTime()
-  return Number.isNaN(t) ? null : Math.max(0, Math.round((t - now) / 1000))
+  const t = timestampMs(expires)
+  return t === null ? null : Math.max(0, Math.round((t - now) / 1000))
 }
 
 function CaptchaStep({ check, registration }: { check: Check; registration: string }) {
@@ -250,40 +289,71 @@ function CaptchaStep({ check, registration }: { check: Check; registration: stri
   const [text, setText] = useState('')
   const [error, setError] = useState<unknown>(null)
   const [now, setNow] = useState(() => Date.now())
+  // After "New picture" (or a 409) the old picture is stale until the version changes; the key then remounts this step.
+  const [loadingNew, setLoadingNew] = useState(false)
+  const [broken, setBroken] = useState(false)
+  const inputRef = useRef<HTMLInputElement>(null)
+  useEffect(() => inputRef.current?.focus(), [])
   useEffect(() => {
     const t = setInterval(() => setNow(Date.now()), 1000)
     return () => clearInterval(t)
   }, [])
+
+  const key = checkKey(check.id)
+  // Stop a poll that is already on its way: its older answer must not overwrite this one.
   const onDone = (c: Check) => {
     setError(null)
-    qc.setQueryData(checkKey(c.id), c)
+    qc.setQueryData(key, c)
   }
   const answer = useMutation({
     mutationFn: (captcha: string) => api.post('/api/v1/challan-checks/{check_id}/answer', { params: { check_id: check.id }, body: { captcha } }),
+    onMutate: () => qc.cancelQueries({ queryKey: key }),
     onSuccess: onDone,
-    onError: setError,
+    onError: (e) => {
+      if (e instanceof ApiError && e.status === 409) setLoadingNew(true)
+      else setError(e)
+    },
   })
   const fresh = useMutation({
     mutationFn: () => api.post('/api/v1/challan-checks/{check_id}/new-captcha', { params: { check_id: check.id } }),
-    onSuccess: onDone,
+    onMutate: () => qc.cancelQueries({ queryKey: key }),
+    onSuccess: (c) => {
+      onDone(c)
+      setLoadingNew(true)
+    },
     onError: setError,
   })
-  const busy = answer.isPending || fresh.isPending
   const left = secondsLeft(check.captcha_expires_at, now)
+  const expired = left === 0
+  const busy = answer.isPending || fresh.isPending || loadingNew
   const submit = (e: FormEvent) => {
     e.preventDefault()
-    if (!busy && text.trim()) answer.mutate(text.trim())
+    if (!busy && !expired && text.trim()) answer.mutate(text.trim())
   }
   return (
     <form onSubmit={submit} aria-label="CAPTCHA">
       <p>
         Vehicle <strong>{registration}</strong>
       </p>
-      <img
-        className="challan-captcha"
-        src={apiUrl(`/api/v1/challan-checks/${check.id}/captcha?v=${check.captcha_version}`)}
-        alt="CAPTCHA picture"
-      />
+      {loadingNew ? (
+        <p className="challan-wait">
+          <Loading label="Loading a new picture…" visible />
+        </p>
+      ) : broken ? (
+        <p role="alert" className="challan-wrong">
+          The picture is not available. Press "New picture".
+        </p>
+      ) : (
+        <img
+          className="challan-captcha"
+          src={apiUrl(`/api/v1/challan-checks/${check.id}/captcha?v=${check.captcha_version}`)}
+          alt="CAPTCHA picture"
+          onError={() => setBroken(true)}
+        />
+      )}
+      {loadingNew && error === null && (
+        <p className="hint">A new picture is loading; type the new letters.</p>
+      )}
       {check.message && (
         <p role="alert" className="challan-wrong">
           {check.message}
@@ -294,11 +364,12 @@ function CaptchaStep({ check, registration }: { check: Check; registration: stri
           {error instanceof ApiError ? error.message : 'Something went wrong. Please try again.'}
         </p>
       )}
+      {expired && <p className="challan-wrong">The picture has expired. Waiting for the site…</p>}
       <div className="field">
         <label htmlFor="challan-captcha-input">Type the letters in the picture (capital and small letters matter)</label>
         <input
+          ref={inputRef}
           id="challan-captcha-input"
-          data-autofocus
           type="text"
           value={text}
           onChange={(e) => setText(e.target.value)}
@@ -306,6 +377,7 @@ function CaptchaStep({ check, registration }: { check: Check; registration: stri
           autoCapitalize="off"
           spellCheck={false}
           maxLength={6}
+          disabled={loadingNew}
         />
       </div>
       <p className="hint">
@@ -313,10 +385,10 @@ function CaptchaStep({ check, registration }: { check: Check; registration: stri
         {left !== null && ` · Time left: ${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`}
       </p>
       <div className="actions">
-        <button type="submit" className="btn btn-primary" disabled={busy || !text.trim()}>
+        <button type="submit" className="btn btn-primary" disabled={busy || expired || !text.trim()}>
           {answer.isPending ? 'Sending…' : 'Get details'}
         </button>
-        <button type="button" className="btn" disabled={busy} onClick={() => fresh.mutate()}>
+        <button type="button" className="btn" disabled={answer.isPending || fresh.isPending || loadingNew} onClick={() => fresh.mutate()}>
           New picture
         </button>
       </div>
@@ -329,7 +401,7 @@ function Results({ check, onView }: { check: Check; onView: (item: Item) => void
   return (
     <div>
       <div className="challan-total" role="group" aria-label="Total to be paid">
-        <p className="challan-big">{formatMoney(check.total_amount)} to be paid</p>
+        <p className="challan-big">{check.total_amount ? `${formatMoney(check.total_amount)} to be paid` : 'Amount not shown'}</p>
         <p>
           {n} pending {n === 1 ? 'challan' : 'challans'} · Checked {formatDateTime(check.checked_at)}
         </p>
@@ -339,27 +411,27 @@ function Results({ check, onView }: { check: Check; onView: (item: Item) => void
           <caption className="visually-hidden">Pending challans</caption>
           <thead>
             <tr>
+              <th scope="col">Challan number</th>
               <th scope="col">Date</th>
               <th scope="col">Amount</th>
               <th scope="col">Status</th>
               <th scope="col">Department</th>
               <th scope="col">Office</th>
-              <th scope="col">Challan number</th>
               <th scope="col">Picture</th>
             </tr>
           </thead>
           <tbody>
             {check.items.map((it) => (
               <tr key={it.id}>
+                <th scope="row">{it.challan_no}</th>
                 <td>{formatDate(it.challan_date)}</td>
                 <td>{formatMoney(it.amount)}</td>
                 <td>{it.status ?? '-'}</td>
                 <td>{it.department ?? '-'}</td>
                 <td>{it.office ?? '-'}</td>
-                <th scope="row">{it.challan_no}</th>
                 <td>
                   {it.picture_count > 0 ? (
-                    <button type="button" className="btn" aria-label={`View picture for challan ${it.challan_no}`} onClick={() => onView(it)}>
+                    <button type="button" className="btn" data-item-id={it.id} aria-label={`View picture for challan ${it.challan_no}`} onClick={() => onView(it)}>
                       View picture
                     </button>
                   ) : (
