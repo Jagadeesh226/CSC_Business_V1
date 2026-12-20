@@ -463,7 +463,10 @@ def main() -> None:
     from app.core.logging import configure_logging
     from app.core.startup_checks import check_production
     from app.db.session import get_engine
-    from app.workers import handlers  # noqa: F401 - registers task handlers
+    from app.workers import (
+        challan_runner,
+        handlers,  # noqa: F401 - registers task handlers
+    )
 
     settings = get_settings()
     configure_logging(settings.effective_log_format, settings.log_level)
@@ -476,7 +479,14 @@ def main() -> None:
     )
     signal.signal(signal.SIGTERM, worker.stop)
     signal.signal(signal.SIGINT, worker.stop)
+    # e-Challan checks keep browser pages open between requests: they run
+    # in their own thread of this process (app/workers/challan_runner.py).
+    # A runner stuck for long stops the worker; its supervisor restarts it.
+    challans = challan_runner.start_thread(
+        factory, worker._stop.is_set, on_stuck=worker.stop
+    )
     worker.run_forever()
+    challans.join(timeout=15)  # lets it close the browser
 
 
 if __name__ == "__main__":
