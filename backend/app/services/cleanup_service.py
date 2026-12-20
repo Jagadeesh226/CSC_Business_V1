@@ -12,7 +12,9 @@ worker only), rows past their retention period are removed:
 - sign-in sessions that expired or were signed out over
   RETENTION_ENDED_SESSIONS_DAYS ago (30);
 - daily-run markers over 180 days old;
-- failed sign-ins over a day old (they only matter for the lockout window).
+- failed sign-ins over a day old (they only matter for the lockout window);
+- e-Challan pictures and CAPTCHA pictures over 7 days old (the check's
+  summary and its list of challans stay).
 
 Never touched: audit logs, customers, jobs, documents and their files,
 OCR results, payments, receipts, vehicles and their dates, reminders,
@@ -40,6 +42,7 @@ from app.models import (
     UserSession,
     VehicleReminder,
 )
+from app.repositories import challan_repository
 from app.repositories.readiness_repository import business_today
 from app.services import audit_service, login_guard
 
@@ -47,6 +50,7 @@ DAILY_JOB = "data_cleanup"
 BATCH = 5000
 KEEP_DAILY_RUNS_DAYS = 180
 KEEP_LOGIN_FAILURES_DAYS = 1
+KEEP_CHALLAN_PICTURES_DAYS = 7
 STATEMENT_TIMEOUT_MS = 60_000
 log = logging.getLogger(__name__)
 
@@ -138,6 +142,12 @@ def run_daily(db: Session) -> int:
         "login_failures": login_guard.delete_older_than(
             db, _days_ago(KEEP_LOGIN_FAILURES_DAYS), BATCH
         ),
+        "challan_pictures": challan_repository.delete_old_pictures(
+            db, KEEP_CHALLAN_PICTURES_DAYS, BATCH
+        ),
+        "challan_captchas": challan_repository.clear_old_captchas(
+            db, KEEP_CHALLAN_PICTURES_DAYS
+        ),
     }
     unfinished = [
         name
@@ -146,6 +156,7 @@ def run_daily(db: Session) -> int:
             "notifications",
             "user_sessions",
             "login_failures",
+            "challan_pictures",
         )
         if counts[name] >= BATCH
     ]
