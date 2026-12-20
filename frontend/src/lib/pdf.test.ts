@@ -82,9 +82,11 @@ describe('picturesToPdf', () => {
     const stub = stubPictureDecoding({ width: 3000, height: 4000 })
     restores.push(stub.restore)
     stub.toBlob.mockImplementation(function (this: HTMLCanvasElement, cb: BlobCallback) {
-      cb(fakeJpeg(this.width, this.height, 3, 6 * 1024 * 1024))
+      // Each page is 60% of the limit, so two never fit. A small limit keeps
+      // the test fast (12 MB PDFs took over 5 s on the CI runner).
+      cb(fakeJpeg(this.width, this.height, 3, 60 * 1024))
     })
-    await expect(picturesToPdf([fileOf('jpeg', 'a.jpg', 'image/jpeg'), fileOf('jpeg', 'b.jpg', 'image/jpeg')])).rejects.toThrow(PDF_TOO_LARGE)
+    await expect(picturesToPdf([fileOf('jpeg', 'a.jpg', 'image/jpeg'), fileOf('jpeg', 'b.jpg', 'image/jpeg')], 100 * 1024)).rejects.toThrow(PDF_TOO_LARGE)
     expect(stub.toBlob).toHaveBeenCalledTimes(8)
   })
 

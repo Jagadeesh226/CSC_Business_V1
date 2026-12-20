@@ -134,8 +134,9 @@ const ATTEMPTS: [side: number, quality: number][] = [
  * Several pictures (any the browser can open) combined into one PDF under the
  * upload limit: each is turned upright and redrawn as JPEG, with a lower size
  * and quality tried when the first result is too big. Throws PDF_TOO_LARGE.
+ * `maxBytes` is the upload limit; tests pass a small one to stay fast.
  */
-export async function picturesToPdf(files: File[]): Promise<File> {
+export async function picturesToPdf(files: File[], maxBytes: number = MAX_UPLOAD_BYTES): Promise<File> {
   for (const [side, quality] of ATTEMPTS) {
     const jpegs: Blob[] = []
     for (const [i, file] of files.entries()) {
@@ -146,7 +147,7 @@ export async function picturesToPdf(files: File[]): Promise<File> {
       }
     }
     const pdf = await imagesToPdf(jpegs)
-    if (pdf.size <= MAX_UPLOAD_BYTES) return pdf
+    if (pdf.size <= maxBytes) return pdf
   }
   throw new Error(PDF_TOO_LARGE)
 }
