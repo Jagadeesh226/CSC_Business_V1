@@ -1,4 +1,4 @@
-import { Fragment, useState } from 'react'
+import { Fragment, useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { api } from '../lib/api'
@@ -35,7 +35,23 @@ export function CustomersPage() {
   const [text, setText] = useTypedText()
   const urlSearch = useDebounced(text.trim(), debounceConfig.ms)
   // Home's "New customer" button opens the form straight away (/customers?new=1).
-  const [creating, setCreating] = useState(() => params.get('new') === '1')
+  const [fromLink] = useState(() => params.get('new') === '1')
+  const [creating, setCreating] = useState(fromLink)
+  const newFormRef = useRef<HTMLElement>(null)
+  // Read ?new=1 once, then take it out of the address (so Back or a reload does not reopen the
+  // form), and put the cursor in the form's first field.
+  useEffect(() => {
+    if (!fromLink) return
+    setParams(
+      (prev) => {
+        const next = new URLSearchParams(prev)
+        next.delete('new')
+        return next
+      },
+      { replace: true, state: KEEP_INPUT },
+    )
+    newFormRef.current?.querySelector<HTMLElement>('input, select, textarea')?.focus()
+  }, [fromLink, setParams])
   const [openDue, setOpenDue] = useState<number | null>(null)
 
   const list = useQuery({
@@ -86,7 +102,7 @@ export function CustomersPage() {
       </div>
 
       {creating && (
-        <section className="card section" aria-labelledby="new-customer-heading">
+        <section className="card section" aria-labelledby="new-customer-heading" ref={newFormRef}>
           <h2 id="new-customer-heading">New customer</h2>
           <CustomerForm
             onDone={(c) => navigate(`/customers/${c.id}`)}

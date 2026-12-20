@@ -37,12 +37,12 @@
 .table-frame[data-more-right]::after {
   right: 1px;
   border-radius: 0 var(--radius-lg) var(--radius-lg) 0;
-  background: linear-gradient(to left, rgba(20, 30, 26, 0.16), rgba(20, 30, 26, 0));
+  background: linear-gradient(to left, var(--color-edge-fade), transparent);
 }
 .table-frame[data-more-left]::before {
   left: 1px;
   border-radius: var(--radius-lg) 0 0 var(--radius-lg);
-  background: linear-gradient(to right, rgba(20, 30, 26, 0.16), rgba(20, 30, 26, 0));
+  background: linear-gradient(to right, var(--color-edge-fade), transparent);
 }
 .table-wrap { -webkit-overflow-scrolling: touch; }
 .table-wrap:focus-visible { box-shadow: var(--focus-ring); }
@@ -144,7 +144,8 @@
   .tiles-hero .tile .value { font-size: 2rem; }
   .tiles-hero .tile .label { font-size: var(--font-size-sm); }
   .tile .tile-pill { display: none; }
-  .today-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .today-strip { grid-auto-flow: row; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .today-strip > li.tile:last-child:nth-child(odd) { grid-column: 1 / -1; }
   .today-strip > li.tile { padding: var(--space-3) var(--space-4); justify-content: space-between; }
   .today-strip > li.tile + li.tile { border-left: 0; }
   .today-strip > li.tile:nth-child(even) { border-left: 1px solid var(--color-border-soft); }
@@ -461,4 +462,33 @@
 @media screen and (min-width: 768px) and (max-width: 1279.98px) {
   .tiles.tiles-hero { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .home-hero-text { width: 100%; }
+}
+
+/* Paper is light: whatever theme is on screen, print with the light colours and without the bars. */
+@media print {
+  :root, :root[data-theme='dark'] {
+    color-scheme: light;
+    --color-bg: #ffffff;
+    --color-surface: #ffffff;
+    --color-surface-muted: #f3f2ee;
+    --color-surface-sunk: #efede7;
+    --color-border: #d9d5cc;
+    --color-border-soft: #e4e1da;
+    --color-text: #1f2a26;
+    --color-text-muted: #5f625c;
+    --color-link: #2f746f;
+    --color-primary: #2f746f;
+    --color-primary-text: #ffffff;
+    --color-mint: #e9f2ef;
+    --color-mint-ink: #1d3c34;
+    --color-danger: #b14b25; --color-danger-bg: #fff1e8;
+    --color-warning: #9a5410; --color-warning-bg: #fff4e5;
+    --color-success: #256b45; --color-success-bg: #e8f4ec;
+    --color-info: #1d3c34; --color-info-bg: #e9f2ef;
+    --color-neutral: #4e5d6c; --color-neutral-bg: #eef1f4;
+    --color-table-head: #f3f2ee;
+    --shadow-card: none;
+  }
+  .header, .nav, .help { display: none; }
+  *, *::before, *::after { transition: none !important; animation: none !important; }
 }

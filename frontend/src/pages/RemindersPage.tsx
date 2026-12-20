@@ -28,7 +28,7 @@ export function RemindersPage() {
   return (
     <div>
       <div className="page-head">
-        <span className="title-help">
+        <div className="title-help">
           <h1>Reminders</h1>
           <Help label="About reminders">
             <p>Reminders are vehicle dates you need to chase with the customer. Notifications tell you what has happened in the system.</p>
@@ -37,7 +37,7 @@ export function RemindersPage() {
               WhatsApp), then mark the reminder done. Dates that have already passed are on the Expiries list of Vehicles.
             </p>
           </Help>
-        </span>
+        </div>
       </div>
       <form className="filters card section" aria-label="Filter reminders" onSubmit={(e) => e.preventDefault()}>
         <MoreFilters

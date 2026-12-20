@@ -67,26 +67,31 @@ export function setThemeChoice(choice: ThemeChoice) {
   emit()
 }
 
+// While following the device, a change of the device setting re-applies the theme.
+// One stable listener per media list, added once and kept for the life of the page, so
+// it never leaks and also works on pages with no switch on screen (the sign-in page).
+function onSystemChange() {
+  if (read() === 'system') {
+    applyTheme('system')
+    emit()
+  }
+}
+const watched = new WeakSet<MediaQueryList>()
+
+/** Starts following device light/dark changes (safe to call more than once). */
+export function watchSystemTheme() {
+  const list = darkList()
+  if (!list || watched.has(list)) return
+  watched.add(list)
+  if (typeof list.addEventListener === 'function') list.addEventListener('change', onSystemChange)
+  else list.addListener?.(onSystemChange)
+}
+
 function subscribe(onChange: () => void) {
   listeners.add(onChange)
-  const list = darkList()
-  // While following the device, a change of the device setting re-applies the theme.
-  const onSystem = () => {
-    if (read() === 'system') {
-      applyTheme('system')
-      emit()
-    }
-  }
-  if (list && listeners.size === 1) {
-    if (typeof list.addEventListener === 'function') list.addEventListener('change', onSystem)
-    else list.addListener?.(onSystem)
-  }
+  watchSystemTheme()
   return () => {
     listeners.delete(onChange)
-    if (list && listeners.size === 0) {
-      if (typeof list.removeEventListener === 'function') list.removeEventListener('change', onSystem)
-      else list.removeListener?.(onSystem)
-    }
   }
 }
 

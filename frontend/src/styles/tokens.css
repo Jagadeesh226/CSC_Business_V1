@@ -72,12 +72,10 @@
   --gradient-vehicle-insurance: linear-gradient(135deg, #2f5d53 0%, #2b6a86 100%);
 
   --color-table-head: #f3f2ee;
+  --color-edge-fade: rgba(20, 30, 26, 0.16); /* the shadow at a table edge that scrolls */
   --color-row-hover: #f7f6f2;
   --color-skeleton: #ebe8e1;
   --color-skeleton-shine: #f6f5f1;
-
-  /* Every area of the app now shares the emerald accent: one calm look. */
-  --area-home: var(--color-primary); --area-home-ink: var(--color-mint-ink); --area-home-bg: var(--color-mint); --area-home-border: var(--color-mint-2);
 
   /*
    * Catalogue tile accents (departments by id): fill, light tint, edge tint.
@@ -163,6 +161,7 @@
   --shadow-primary: 0 1px 2px rgba(0, 0, 0, 0.4);
 
   --color-table-head: #1a2722;
+  --color-edge-fade: rgba(0, 0, 0, 0.55);
   --color-row-hover: #1b2823;
   --color-skeleton: #22302a;
   --color-skeleton-shine: #2b3b35;

@@ -63,7 +63,8 @@ td input[aria-invalid='true'] { border-color: var(--color-danger); }
   border: 0;
   cursor: pointer;
 }
-.tabs [role='tab'][aria-selected='true'] { color: var(--color-mint-ink); background: var(--color-surface); box-shadow: var(--shadow-card), 0 0 0 1px var(--color-border); }
+/* Selected: a white pill with a 3px emerald underline (5:1 or more against the track, both themes). */
+.tabs [role='tab'][aria-selected='true'] { color: var(--color-mint-ink); background: var(--color-surface); box-shadow: inset 0 -3px 0 var(--color-primary), 0 0 0 1px var(--color-border); }
 .tabs [role='tab']:hover { color: var(--color-text); }
 .tabs [role='tab'] { border-radius: calc(var(--radius-md) - 3px); transition: background-color var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease), border-color var(--dur-fast) var(--ease); }
 .tabpanel { padding: var(--space-4) 0; }
@@ -114,7 +115,6 @@ label.check input { width: 1.25rem; height: 1.25rem; }
 .status-cancelled { color: var(--color-danger); font-weight: 700; }
 .totals-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr)); gap: var(--space-4); }
 
-.bell-count { font-weight: 700; }
 .notification-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-3); }
 .notification-list li { border: 1px solid var(--color-border); border-radius: var(--radius-lg); padding: var(--space-3) var(--space-4); background: var(--color-surface); box-shadow: var(--shadow-card); }
 .notification-list li[data-unread='true'] { border-left: 3px solid var(--color-primary); background: linear-gradient(90deg, var(--color-mint), var(--color-surface) 40%); }

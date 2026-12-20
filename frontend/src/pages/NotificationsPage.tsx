@@ -78,13 +78,13 @@ export function NotificationsPage() {
   return (
     <div>
       <div className="page-head">
-        <span className="title-help">
+        <div className="title-help">
           <h1>Notifications</h1>
           <Help label="About notifications">
             <p>Notifications tell you what has happened in the system. Reminders are vehicle dates you need to chase with the customer.</p>
             <p>Notifications appear here only; nothing is sent by SMS or email. They are marked as read, never deleted.</p>
           </Help>
-        </span>
+        </div>
         <button type="button" className="btn" disabled={markAll.isPending || unread === 0} onClick={() => markAll.mutate()}>
           {markAll.isPending ? 'Marking...' : 'Mark all as read'}
         </button>

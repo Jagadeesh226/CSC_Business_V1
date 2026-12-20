@@ -236,7 +236,7 @@ function RequestForm({ onRequested }: { onRequested: (e: ExportRead) => void }) 
               <input type="checkbox" checked={whatsapp} onChange={(e) => setWhatsapp(e.target.checked)} />
               Include the WhatsApp link column
             </label>
-            <span className="hint">Links include the customer&apos;s mobile number. Share carefully.</span>
+            <span className="hint">Links include the customer&apos;s full mobile number. Share carefully.</span>
           </div>
         </>
       ) : (

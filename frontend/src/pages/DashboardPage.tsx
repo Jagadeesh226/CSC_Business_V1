@@ -332,24 +332,27 @@ function Workload({ workload }: { workload: NonNullable<DashboardData['workload'
   )
 }
 
-const QUICK: { to: string; label: string; icon: IconName }[] = [
-  { to: '/vehicles?view=expiries', label: 'Vehicle renewals', icon: 'vehicle' },
-  { to: '/customers?new=1', label: 'New customer', icon: 'user-plus' },
-  { to: '/receipts', label: 'Payments', icon: 'rupee' },
-  { to: '/departments', label: 'Departments', icon: 'services' },
-]
-
-/** The usual first steps, one tap each (New Job is the button in the top bar, so it is not repeated here). */
+/**
+ * Other everyday pages, one tap each. The buttons by the greeting already cover New customer,
+ * renewals and documents, and New Job is the button in the top bar, so none of those repeat here.
+ */
 function QuickActions() {
+  const isAdmin = useMe().data?.role === 'admin'
+  const quick: { to: string; label: string; icon: IconName }[] = [
+    { to: '/reminders', label: 'Reminders', icon: 'reminders' },
+    { to: '/receipts', label: 'Payments', icon: 'rupee' },
+    { to: '/departments', label: 'Departments', icon: 'services' },
+    { to: '/reports', label: isAdmin ? 'Reports & Exports' : 'Exports', icon: 'reports' },
+  ]
   return (
     <section className="card home-card" aria-labelledby="quick-heading">
       <div className="home-card-head">
         <h2 id="quick-heading">Quick actions</h2>
       </div>
       <ul className="quick-list">
-        {QUICK.map((q, i) => (
+        {quick.map((q) => (
           <li key={q.to}>
-            <Link className={i === 0 ? 'quick-row quick-row-primary' : 'quick-row'} to={q.to}>
+            <Link className="quick-row" to={q.to}>
               <Icon name={q.icon} />
               <span>{q.label}</span>
               <span className="chev" aria-hidden="true">

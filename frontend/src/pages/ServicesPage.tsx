@@ -172,12 +172,12 @@ export function ServicesPage() {
   return (
     <div>
       <div className="page-head">
-        <span className="title-help">
+        <div className="title-help">
           <h1>Service catalogue</h1>
           <Help label="About changes">
             <p>Changes here apply to new jobs only. Existing jobs keep the checklist and fees they were created with. Nothing is deleted: deactivate what is no longer offered.</p>
           </Help>
-        </span>
+        </div>
         <button
           type="button"
           className="btn btn-primary"

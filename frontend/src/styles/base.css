@@ -323,9 +323,10 @@ td a:hover, th a:hover { text-decoration: underline; }
 .nav-more-toggle { white-space: nowrap; }
 .nav-more-toggle .icon { transition: transform var(--dur) var(--ease); }
 .nav-more-toggle[aria-expanded='true'] .icon { transform: rotate(180deg); }
-.nav-more-toggle[data-current] { background: var(--color-mint); color: var(--color-mint-ink); font-weight: 650; }
+/* Current tab: mint pill plus a 3px emerald underline (5:1 or more against the tab row, both themes). */
+.nav-more-toggle[data-current] { background: var(--color-mint); color: var(--color-mint-ink); font-weight: 650; box-shadow: inset 0 -3px 0 var(--color-primary); }
 .nav a:hover, .nav-more-toggle:hover { background: var(--color-surface-muted); color: var(--color-text); }
-.nav a[aria-current='page'] { background: var(--color-mint); color: var(--color-mint-ink); font-weight: 650; }
+.nav a[aria-current='page'] { background: var(--color-mint); color: var(--color-mint-ink); font-weight: 650; box-shadow: inset 0 -3px 0 var(--color-primary); }
 .nav-more { position: relative; }
 .nav-more-list {
   position: absolute; right: 0; top: calc(100% + var(--space-2)); z-index: 20; min-width: 15rem;
@@ -396,7 +397,7 @@ td a:hover, th a:hover { text-decoration: underline; }
 .home-hero { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3) var(--space-4); margin-bottom: var(--space-5); }
 .home-hero-text { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); margin-right: auto; min-width: 0; }
 .greeting { margin: 0; font-size: 1.75rem; font-weight: 750; line-height: 1.2; letter-spacing: -0.025em; color: var(--color-text); }
-.today, .chip-date {
+.today {
   display: inline-flex; align-items: center; gap: 0.375rem; margin: 0;
   padding: 0.25rem 0.75rem; border-radius: var(--radius-pill);
   font-size: var(--font-size-sm); color: var(--color-text-muted);
@@ -405,7 +406,6 @@ td a:hover, th a:hover { text-decoration: underline; }
 .today .icon { width: 0.9375rem; height: 0.9375rem; }
 .home-quick { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 .home-quick .btn { min-height: 2.5rem; font-size: var(--font-size-sm); padding: 0 var(--space-3); }
-.home-scope { margin: 0 0 var(--space-3); }
 
 /* Stat cards: a coloured left edge, a dot, a big number, an icon chip and a little pill. */
 .tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr)); gap: var(--space-3); margin: 0 0 var(--space-5); padding: 0; list-style: none; }
@@ -453,11 +453,11 @@ td a:hover, th a:hover { text-decoration: underline; }
 .tile-attention { --tone: var(--color-danger); --tone-ink: var(--color-danger); --tone-bg: var(--color-danger-bg); }
 .section { margin-bottom: var(--space-5); }
 .status-text { font-weight: 600; }
-.link-quiet { font-weight: 600; }
 
 /* "Today" strip: four small numbers in one thin card. */
 .today-strip {
-  display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0;
+  /* One equal column per number: four for admins, three for employees (no empty quarter). */
+  display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 0;
   margin: 0 0 var(--space-5); padding: 0; list-style: none;
   background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--radius-lg); box-shadow: var(--shadow-card);
 }
@@ -514,7 +514,6 @@ td a:hover, th a:hover { text-decoration: underline; }
 .quick-row:hover { background: var(--color-mint); border-color: var(--color-mint-2); color: var(--color-mint-ink); }
 .quick-row:hover .chev { transform: translateX(3px); color: var(--color-mint-ink); }
 .quick-row:active { transform: scale(0.99); }
-.quick-row-primary { background: var(--color-mint); border-color: var(--color-mint-2); color: var(--color-mint-ink); }
 
 .home-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0 var(--space-5); }
 @media (min-width: 1100px) {
@@ -582,8 +581,7 @@ tr.row-link:hover td, tr.row-link:hover th { background: var(--color-row-hover);
 .toast .tick-green .icon { width: 1.75rem; height: 1.75rem; }
 @keyframes toast-in { from { opacity: 0; transform: translateY(-0.75rem) scale(0.97); } to { opacity: 1; transform: none; } }
 
-/* ---------- Areas: one shared accent now (the attribute stays for tests and future use). ---------- */
-:root { --area: var(--color-primary); --area-ink: var(--color-mint-ink); --area-bg: var(--color-mint); }
+/* data-area on the shell and tabs is kept on purpose (AppShell tests use it); every area now shares the emerald accent, so no CSS reads it. */
 
 /* Page headings: clean and bold, no bar. */
 .content h1 { font-size: var(--font-size-xl); }
@@ -621,7 +619,10 @@ tr.row-link:hover td, tr.row-link:hover th { background: var(--color-row-hover);
 .empty-art-tray { fill: var(--color-surface); stroke: var(--color-primary); }
 .empty-art-line { stroke: var(--color-primary); }
 
-/* Folded help: a small "?" that opens a short note. */
+/* Folded help: a small "?" that opens a short note (components/Help.tsx).
+   The note always stays on screen: it opens to the right of the "?" (left: 0), is never wider
+   than the window less 2rem, and Help.tsx nudges it left if it would pass the right edge.
+   z-index 3 keeps it under the sticky tab row (4). On phones it is a sheet above the bottom bar. */
 .help { display: inline-block; position: relative; vertical-align: middle; }
 .help > summary {
   display: inline-grid; place-items: center; width: 2rem; height: 2rem; list-style: none; cursor: pointer;
@@ -632,15 +633,25 @@ tr.row-link:hover td, tr.row-link:hover th { background: var(--color-row-hover);
 .help > summary:hover, .help[open] > summary { background: var(--color-mint); color: var(--color-mint-ink); }
 .help > summary .icon { width: 1.125rem; height: 1.125rem; }
 .help-body {
-  position: absolute; z-index: 15; top: calc(100% + var(--space-1)); left: 0; width: max-content; max-width: min(22rem, 80vw);
-  padding: var(--space-3) var(--space-4); font-size: var(--font-size-sm); line-height: 1.5; color: var(--color-text);
+  position: absolute; z-index: 3; top: calc(100% + var(--space-1)); left: 0;
+  width: max-content; max-width: min(22rem, calc(100vw - 2rem));
+  transform: translateX(var(--help-shift, 0px));
+  padding: var(--space-3) var(--space-4); font-size: var(--font-size-sm); font-weight: 400; line-height: 1.5; letter-spacing: normal; color: var(--color-text);
   background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--radius-md); box-shadow: var(--shadow-md);
-  animation: pop-in var(--dur) var(--ease);
+  white-space: normal; overflow-wrap: break-word;
+  animation: fade-in var(--dur) var(--ease);
 }
 .help-body p { margin: 0 0 var(--space-2); }
 .help-body p:last-child { margin: 0; }
-.page-head .help-body, .help-end .help-body { left: auto; right: 0; }
-.title-help { display: inline-flex; align-items: center; gap: var(--space-1); }
+@media screen and (max-width: 767.98px) {
+  .help-body {
+    position: fixed; z-index: 35; top: auto; left: var(--space-4); right: var(--space-4);
+    bottom: calc(var(--bottom-bar-h) + env(safe-area-inset-bottom) + var(--space-3));
+    width: auto; max-width: none; transform: none;
+    max-height: 60vh; overflow-y: auto; padding: var(--space-4); border-radius: var(--radius-lg);
+  }
+}
+.title-help { display: flex; align-items: center; gap: var(--space-1); min-width: 0; }
 
 /* Each page fades and rises in on every route change (AppShell keys .page on the path). Only on
    arrival, so nothing moves while typing. */
@@ -689,9 +700,9 @@ tr.row-link:hover td, tr.row-link:hover th { background: var(--color-row-hover);
 .soft-row-icon { display: inline-grid; place-items: center; width: 2.25rem; height: 2.25rem; flex: none; border-radius: var(--radius-md); color: var(--color-danger); background: var(--color-surface); border: 1px solid var(--color-border); }
 .soft-row-icon .icon { width: 1.125rem; height: 1.125rem; }
 .title-help h1, .title-help h2 { margin: 0; }
-div.title-help { display: flex; margin-bottom: var(--space-3); }
+.title-help:not(.page-head > .title-help) { margin-bottom: var(--space-3); }
 .help-line { display: flex; align-items: center; gap: var(--space-1); margin: 0 0 var(--space-2); }
 /* Dark: a hairline keeps the forest bar apart from the page. */
 :root[data-theme='dark'] .header { border-bottom: 1px solid var(--color-border); }
-.customers-filters, .filters-customers { align-items: start; }
+.filters-customers { align-items: start; }
 .home-card td:last-child { white-space: nowrap; }
