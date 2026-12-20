@@ -304,3 +304,7 @@ td .wa-cell a, td a.btn-whatsapp { white-space: nowrap; }
 /* Checklists and job panels: soft separators. */
 .checklist-item { border-bottom-color: var(--color-border-soft); }
 .due-customer, .apply-row { border-top-color: var(--color-border-soft); }
+/* The challan list gets room for its columns on computers. */
+.dialog:has(.challan-dialog) { max-width: 60rem; }
+.dialog-wide.challan-dialog { max-width: none; }
+.challan-dialog td { white-space: nowrap; }
