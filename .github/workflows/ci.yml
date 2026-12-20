@@ -165,6 +165,15 @@ jobs:
         working-directory: backend
         run: uv sync --locked
 
+      # The e-Challan provider tests drive a real headless Chromium against
+      # local fixture pages (no internet); without it they would skip.
+      - name: Install headless Chromium for the e-Challan tests
+        working-directory: backend
+        run: |
+          if uv run python -c "import playwright" 2>/dev/null; then
+            uv run playwright install --with-deps --only-shell chromium
+          fi
+
       - name: Lint backend
         working-directory: backend
         run: uv run ruff check app tests

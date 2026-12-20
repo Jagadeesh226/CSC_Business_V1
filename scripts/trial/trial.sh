@@ -73,6 +73,8 @@ CENTRE_ADDRESS='Trial only - not a real address'
 CENTRE_PHONE='0000000000'
 # OCR runs on this computer (local engine, nothing is sent out).
 OCR_PROVIDER=local
+# "View challan" opens the real e-Challan site; staff type the CAPTCHA.
+CHALLAN_PROVIDER=echallan
 EOF
     chmod 600 "$ENV_FILE"
     echo "Created $ENV_FILE (readable only by you). Next: bash scripts/trial/trial.sh up"
@@ -90,8 +92,19 @@ use_local_ocr() {
     fi
 }
 
+# Trials created before "View challan" have no CHALLAN_PROVIDER line (so the
+# test provider would answer); add the real one once. Only appends that line.
+use_real_challan() {
+    [ -f "$ENV_FILE" ] || return 0
+    if ! grep -q '^CHALLAN_PROVIDER=' "$ENV_FILE"; then
+        printf '%s\n' '# "View challan" opens the real e-Challan site; staff type the CAPTCHA.' 'CHALLAN_PROVIDER=echallan' >> "$ENV_FILE"
+        echo "View challan now uses the real e-Challan site."
+    fi
+}
+
 cmd_up() {
     use_local_ocr
+    use_real_challan
     compose up -d --build
     echo "Waiting for the site..."
     local i
