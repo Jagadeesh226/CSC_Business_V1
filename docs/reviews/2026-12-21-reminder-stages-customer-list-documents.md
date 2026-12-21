@@ -71,3 +71,15 @@ None.
 - **Customer list**: `open_job_count` and `vehicle_registration` are correlated scalar subqueries in the same page query (`list_customers`) and one extra query for `summaries()`; no N+1. Explicit `.correlate(Customer)` avoids accidental correlation with outer filters. Employee scope matches existing rules: jobs only where actively assigned (as `balance_due`), vehicles via `vehicle_repository.visible_to` (responsible, or customer with an open assigned job); admins (`dues_visible_to` = None) see all. Unmasked registration follows the owner decision of 12 Dec 2026. Indexes exist on `jobs.customer_id`, `vehicles.customer_id`, `job_assignments.job_id/user_id`.
 - **API compatibility**: all new fields are optional with defaults (`open_job_count: 0`, `vehicle_registration: null`, `ReminderRead.stage: null`); nothing removed or renamed. Regenerated contract is byte-identical to the backend's export.
 - **Loader safety**: only GET/POST/PATCH; no DELETE and no deactivation; requirements not in the catalogue are reported as "extra … kept"; `allow_multiple` is never turned off and site-written notes are never cleared; inactive types/requirements are switched back on rather than duplicated (list endpoints return inactive rows when `active` is omitted); RTO-panel services are matched by code or name within their tab and never created; ambiguous matches are skipped; dry run writes nothing. Sensitive flag set on BANK_PASSBOOK, PASSPORT, VOTER_ID, LEARNER_LICENCE, INCOME_PROOF, UAN_DETAILS, PENSION_ORDER. The `httpx` import moved into `Api.__init__` so the tests need only the standard library; no new dependency.
+
+## Resolution (owner, 21 Dec 2026)
+
+- S-1: fixed in `owner/catalogue-required-documents` 6277dd0: New Vehicle Insurance has RC optional ("Existing vehicle") and the sale invoice optional ("Brand-new vehicle"); applied to the trial.
+- N-1: fixed in `feat/backend-customer-list-reminder-stages` cbbb29b: older open stages are superseded on every check, including the conflict path; test `test_two_open_stages_are_repaired_on_the_next_check`.
+- N-2: owner confirmed 20, 10 and 5 days. A dismissed stage does not stop later stages (kept; same as done).
+- N-3, N-4: accepted as documented.
+- N-5: stage replacement now reads "Replaced by the N-day reminder", distinct from "Date changed" (test added).
+- N-6: RATION_CARD set to sensitive in the catalogue (the trial's existing type is unchanged by the loader).
+- N-7: Travel Insurance now requires Aadhaar; passport optional for international trips.
+
+Checks: backend 2366 passed (cbbb29b); catalogue tests 6 OK.
