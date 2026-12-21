@@ -109,3 +109,15 @@ No assertion was weakened to hide a bug. Every removed or changed assertion foll
 - **Layouts**: from the author's screenshots, 375, 768 and 1280 look right in both themes. Phone customers use the card layout with actions in reach. Tablet stat cards are two per row. The Home grid goes to two columns only at 1280px or wider.
 - **Unchanged pages**: Jobs, Departments, Documents and Payments have no source changes in this diff. Vehicles and Reminders have only the 20/10/5 copy and the stage pill. Unchanged pages are hit only by B-1 and S-2 above (plus the intended nav restyle).
 - **No new dependencies.** The contract change is the owner's (`owner/contract-customer-list-reminder-stages`); `schema.d.ts` matches it.
+
+## Resolution (owner, 21 Dec 2026)
+
+Fixed in `feat/frontend-home-customers-layout` c623044.
+
+- B-1: Vehicles uses 20 days for "no link yet"; test at 25 days.
+- S-1: every Recent jobs tab shows at most 6 rows; Pending, Overdue (most overdue first) and Follow-ups use the jobs list and show the real total; All shows "Showing N jobs"; empty footer while loading.
+- S-2: `.title-help` heading margins restored.
+- S-3: pressing inside the open service list keeps it open (test fails without the fix).
+- Nits N-1 to N-6 and N-8 fixed; N-7 kept (role still in the user menu); N-9 listed in the PR.
+
+Checks: frontend 947 passed.
