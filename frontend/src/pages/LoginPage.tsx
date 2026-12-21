@@ -6,6 +6,7 @@ import { z } from 'zod'
 import { safeReturnPath, signOutRequest, useLogin, useMe, type LoginState, type User } from '../auth/useAuth'
 import { ApiError } from '../lib/api'
 import { CENTRE_NAME } from '../config'
+import { Icon } from '../components/Icon'
 
 const schema = z.object({
   email: z.string().trim().min(1, 'Enter your email address.').pipe(z.email('Enter a valid email address.')),
@@ -89,7 +90,10 @@ export function LoginPage() {
 
   return (
     <div className="centered-page">
-      <main className="card">
+      <main className="card login-card">
+        <span className="brand-mark login-mark" aria-hidden="true">
+          <Icon name="layers" />
+        </span>
         <h1>{CENTRE_NAME}</h1>
         <h2>Sign in</h2>
         {state.message && (
@@ -146,7 +150,7 @@ export function LoginPage() {
               </span>
             )}
           </div>
-          <button type="submit" className="btn btn-primary" disabled={isSubmitting || waitSeconds > 0}>
+          <button type="submit" className="btn btn-primary btn-block" disabled={isSubmitting || waitSeconds > 0}>
             {isSubmitting ? 'Signing in...' : 'Sign in'}
           </button>
           {waitSeconds > 0 && (

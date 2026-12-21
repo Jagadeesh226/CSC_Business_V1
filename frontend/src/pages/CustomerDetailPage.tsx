@@ -29,6 +29,7 @@ import { documentStatusTone } from '../lib/statusTone'
 import { ClickableRow } from '../components/ClickableRow'
 import { TableWrap } from '../components/TableWrap'
 import { PagePicker } from '../components/PagePicker'
+import { Help } from '../components/Help'
 
 type TabKey = 'overview' | 'jobs' | 'documents' | 'vehicles' | 'receipts' | 'activity'
 const TABS: { key: TabKey; label: string; adminOnly?: boolean }[] = [
@@ -432,7 +433,12 @@ function CustomerVehicles({ customer }: { customer: { id: number; name: string }
           Add vehicle
         </button>
       </p>
-      <p className="hint">Shows active vehicles only. Inactive vehicles are listed under Vehicles with &quot;Show inactive vehicles instead&quot;.</p>
+      <div className="help-line">
+        <span className="hint">Active vehicles</span>
+        <Help label="About inactive vehicles">
+          <p>Shows active vehicles only. Inactive vehicles are listed under Vehicles with &quot;Show inactive vehicles instead&quot;.</p>
+        </Help>
+      </div>
       {vehicles.isPending && <Loading label="Loading vehicles..." />}
       {vehicles.isError && <ErrorNotice error={vehicles.error} onRetry={() => void vehicles.refetch()} />}
       {vehicles.data && vehicles.data.items.length === 0 && <Empty>No vehicles recorded for this customer.</Empty>}
