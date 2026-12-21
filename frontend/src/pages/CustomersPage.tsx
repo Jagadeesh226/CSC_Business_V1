@@ -202,7 +202,7 @@ export function CustomersPage() {
                         </td>
                         <td className="row-actions-cell">
                           <span className="row-actions">
-                            {wa && (
+                            {wa ? (
                               <WhatsAppLink
                                 link={wa}
                                 subject={c.name}
@@ -214,6 +214,8 @@ export function CustomersPage() {
                                 }
                                 className="btn btn-quiet btn-icon btn-tiny row-action-wa"
                               />
+                            ) : (
+                              <span className="hint row-action-none">No WhatsApp</span>
                             )}
                             <Link className="btn btn-quiet btn-icon btn-tiny" to={`/jobs/new?customer_id=${c.id}`} title="New job">
                               <Icon name="plus" />

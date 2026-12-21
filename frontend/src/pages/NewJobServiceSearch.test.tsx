@@ -139,6 +139,24 @@ describe('New job: the service search box', () => {
     expect(screen.queryAllByRole('option')).toHaveLength(0)
   })
 
+  it('stays open when a department title or the gap between groups is pressed', async () => {
+    setup()
+    renderApp('/jobs/new')
+    const box = await serviceBox()
+    await user.click(box)
+    const list = screen.getByRole('listbox', { name: 'Services' })
+    const title = list.querySelector('.combo-group-title') as HTMLElement
+    await user.click(title)
+    expect(box.getAttribute('aria-expanded')).toBe('true')
+    expect(document.activeElement).toBe(box)
+    await user.click(list.closest('.combo-popup') as HTMLElement)
+    expect(box.getAttribute('aria-expanded')).toBe('true')
+    expect(optionNames()).toHaveLength(5)
+    // Pressing outside still closes it.
+    await user.click(screen.getByRole('heading', { name: 'New job' }))
+    expect(box.getAttribute('aria-expanded')).toBe('false')
+  })
+
   it('creates the job with the service that was searched for and chosen', async () => {
     const state = setup()
     renderApp('/jobs/new')

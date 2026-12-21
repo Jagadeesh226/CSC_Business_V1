@@ -393,7 +393,7 @@ function ExpiriesView() {
                       <span className="hint">({daysText(x.days_left)})</span>
                     </td>
                     <td>
-                      <WhatsAppLink link={x.whatsapp_link} regNo={x.registration_number} notYet={x.days_left > 30} />
+                      <WhatsAppLink link={x.whatsapp_link} regNo={x.registration_number} notYet={x.days_left > 20} />
                     </td>
                   </ClickableRow>
                 ))}

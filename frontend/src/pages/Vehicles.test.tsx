@@ -274,6 +274,17 @@ describe('WhatsApp link on the expiries list', () => {
     const near = screen.getByRole('link', { name: 'MH12XY0001' }).closest('tr') as HTMLElement
     expect(within(near).getByText(/no valid Indian mobile number/)).toBeTruthy()
   })
+
+  it('says reminders have not started for a date 25 days away (the first reminder is at 20 days)', async () => {
+    stubFetch({
+      'GET /api/v1/auth/me': employeeUser,
+      'GET /api/v1/vehicle-expiries': { items: [row({ days_left: 25, bucket: '16_30' })], total: 1, page: 1, page_size: 20, total_pages: 1, counts: {} },
+    })
+    renderApp('/vehicles?view=expiries')
+    const r = (await screen.findByRole('link', { name: 'KA01AB1234' })).closest('tr') as HTMLElement
+    expect(within(r).getByText('No link yet: reminders start 20 days before the date.')).toBeTruthy()
+    expect(within(r).queryByText(/no valid Indian mobile/)).toBeNull()
+  })
 })
 
 describe('filters in the address', () => {

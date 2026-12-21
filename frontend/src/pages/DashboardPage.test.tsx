@@ -19,7 +19,7 @@ describe('dashboard', () => {
       'GET /api/v1/work-queue': emptyQueue,
     })
     renderApp('/')
-    expect(await screen.findByText(/Showing 0 of 0 jobs \(your own jobs\)/)).toBeTruthy()
+    expect(await screen.findByText(/Showing 0 jobs \(your own jobs\)/)).toBeTruthy()
   })
 
   it('does not say "your own" for the whole-centre view, and flags overdue work in text', async () => {
@@ -29,7 +29,7 @@ describe('dashboard', () => {
       'GET /api/v1/work-queue': emptyQueue,
     })
     renderApp('/')
-    expect(await screen.findByText(/Showing 0 of 0 jobs/)).toBeTruthy()
+    expect(await screen.findByText(/Showing 0 jobs/)).toBeTruthy()
     expect(screen.queryByText(/your own jobs/)).toBeNull()
     expect(tile('Overdue').className).toContain('tile-attention')
     expect(tile('Overdue').textContent).toContain('(needs attention)')
@@ -223,7 +223,7 @@ describe('Home: recent jobs tabs', () => {
   ]
   const overdueJob = makeJob({ id: 30, job_number: 'J-0030', title: 'Fitness renewal', status: 'pending' })
 
-  it('filters the loaded jobs for All and Pending, and asks the jobs list for Overdue and Follow-ups', async () => {
+  it('shows the newest jobs on All, and asks the jobs list for Pending, Overdue and Follow-ups with real totals', async () => {
     const seen: URLSearchParams[] = []
     stubFetch({
       'GET /api/v1/auth/me': adminUser,
@@ -240,18 +240,24 @@ describe('Home: recent jobs tabs', () => {
     const tabs = within(within(card).getByRole('group', { name: 'Show' }))
     expect(tabs.getAllByRole('button').map((b) => b.textContent)).toEqual(['All', 'Pending', 'Overdue', 'Follow-ups'])
     expect(within(card).getAllByRole('columnheader').map((h) => h.textContent)).toEqual(['Job', 'Title', 'Customer', 'Status'])
-    expect(within(card).getByText('Showing 2 of 2 jobs')).toBeTruthy()
+    // All: the dashboard's newest jobs, with no made-up total.
+    expect(within(card).getByText('Showing 2 jobs')).toBeTruthy()
     expect(within(card).getByRole('link', { name: 'View all jobs' }).getAttribute('href')).toBe('/jobs')
-
-    await userEvent.click(tabs.getByRole('button', { name: 'Pending' }))
-    expect(within(card).getByRole('link', { name: 'J-0011' })).toBeTruthy()
-    expect(within(card).queryByRole('link', { name: 'J-0012' })).toBeNull()
     expect(seen).toHaveLength(0)
 
-    await userEvent.click(tabs.getByRole('button', { name: 'Overdue' }))
+    await userEvent.click(tabs.getByRole('button', { name: 'Pending' }))
     expect(await within(card).findByRole('link', { name: 'J-0030' })).toBeTruthy()
-    expect(seen[0].get('due')).toBe('overdue')
-    expect(within(card).getByText('Overdue', { selector: '.badge' })).toBeTruthy()
+    expect(seen[0].get('status')).toBe('pending')
+    expect(seen[0].get('page_size')).toBe('6')
+    expect(within(card).getByText('Showing 1 of 3 jobs')).toBeTruthy()
+    expect(within(card).getByRole('link', { name: 'View all jobs' }).getAttribute('href')).toBe('/jobs?status=pending')
+
+    await userEvent.click(tabs.getByRole('button', { name: 'Overdue' }))
+    await waitFor(() => expect(seen.some((p) => p.get('due') === 'overdue')).toBe(true))
+    const overdue = seen.find((p) => p.get('due') === 'overdue') as URLSearchParams
+    expect(overdue.get('sort')).toBe('urgency')
+    expect(overdue.get('page_size')).toBe('6')
+    expect(await within(card).findByText('Overdue', { selector: '.badge' })).toBeTruthy()
     expect(within(card).getByText('Showing 1 of 3 jobs')).toBeTruthy()
     expect(within(card).getByRole('link', { name: 'View all jobs' }).getAttribute('href')).toBe('/jobs?due=overdue')
 
@@ -319,5 +325,27 @@ describe('Home: work to do', () => {
     renderApp('/')
     await screen.findByText('Documents to review')
     expect(screen.queryByRole('heading', { name: 'Team workload' })).toBeNull()
+  })
+})
+
+describe('Home: recent jobs limits', () => {
+  it('shows at most six of the dashboard jobs on All, and no footer count while a tab loads', async () => {
+    const many = Array.from({ length: 10 }, (_, i) => ({ id: 100 + i, job_number: `J-${100 + i}`, title: 'RC renewal', customer_name: 'Ravi Kumar', status: 'pending', last_activity_at: '2026-11-28T05:00:00Z' }))
+    let release: () => void = () => {}
+    stubFetch({
+      'GET /api/v1/auth/me': adminUser,
+      'GET /api/v1/dashboard': { ...emptyDashboard, recent_jobs: many },
+      'GET /api/v1/work-queue': emptyQueue,
+      'GET /api/v1/customers/birthdays': { items: [] },
+      'GET /api/v1/jobs': () => new Promise<Response>((resolve) => (release = () => resolve(jsonResponse(200, page([]))))),
+    })
+    renderApp('/')
+    const card = (await screen.findByRole('heading', { name: 'Recent jobs' })).closest('section') as HTMLElement
+    expect(within(card).getAllByRole('row')).toHaveLength(7) // header + 6
+    expect(within(card).getByText('Showing 6 jobs')).toBeTruthy()
+    await userEvent.click(within(card).getByRole('button', { name: 'Pending' }))
+    expect(within(card).queryByText(/Showing/)).toBeNull()
+    release()
+    expect(await within(card).findByText('Showing 0 of 0 jobs')).toBeTruthy()
   })
 })

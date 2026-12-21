@@ -569,9 +569,10 @@ describe('customers list and detail', () => {
     wa.addEventListener('click', (e) => e.preventDefault())
     await user.click(wa)
     expect(router.state.location.pathname).toBe('/customers')
-    // No valid number: no WhatsApp button. Fields the server does not send yet show a dash.
+    // No valid number: no WhatsApp button, a plain note instead. Fields the server does not send show a dash.
     const bad = screen.getByRole('row', { name: /Sita Devi/ })
     expect(within(bad).queryByRole('link', { name: /WhatsApp/ })).toBeNull()
+    expect(within(bad).getByText('No WhatsApp')).toBeTruthy()
     expect(within(bad).getAllByRole('cell').map((c) => c.textContent).slice(2, 4)).toEqual(['—', '—'])
   })
 

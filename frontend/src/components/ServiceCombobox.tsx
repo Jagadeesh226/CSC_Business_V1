@@ -2,6 +2,7 @@ import { useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent }
 import type { Service } from '../lib/types'
 import { groupServices } from '../lib/serviceSearch'
 import { Icon } from './Icon'
+import { useIsPhone } from '../lib/useMediaQuery'
 
 /**
  * The Service box on New Job: type to search, or open it to browse every service by
@@ -31,6 +32,7 @@ export function ServiceCombobox({
   // null: not typing, so the box shows the chosen service and the list shows everything.
   const [query, setQuery] = useState<string | null>(null)
   const [active, setActive] = useState(0)
+  const isPhone = useIsPhone()
 
   const term = query ?? ''
   const groups = useMemo(() => groupServices(services, categoryOrder, term), [services, categoryOrder, term])
@@ -72,7 +74,8 @@ export function ServiceCombobox({
       const step = e.key === 'ArrowDown' ? 1 : -1
       setActive((i) => (Math.min(i, flat.length - 1) + step + flat.length) % flat.length)
     } else if (e.key === 'Enter') {
-      // Never submits a form from this box.
+      // While the list is open or a search is typed, Enter picks (or does nothing) and never submits
+      // the form; with the list closed and nothing typed it submits, like any other text field.
       if (open || query !== null) e.preventDefault()
       if (open && current) choose(current)
     } else if (e.key === 'Escape') {
@@ -125,7 +128,8 @@ export function ServiceCombobox({
           autoComplete="off"
           spellCheck={false}
           disabled={disabled}
-          placeholder={value ? value.name : 'Search or choose a service'}
+          placeholder={value ? value.name : isPhone ? 'Search services' : 'Search or choose a service'}
+          enterKeyHint="search"
           value={query ?? value?.name ?? ''}
           onChange={(e) => {
             setQuery(e.target.value)
@@ -139,6 +143,11 @@ export function ServiceCombobox({
           }}
           onFocus={(e) => {
             if (query === null) e.currentTarget.select()
+            // Phones: bring the box to the top, so the list fits above the on-screen keyboard.
+            if (isPhone) {
+              const box = e.currentTarget
+              window.setTimeout(() => box.scrollIntoView?.({ block: 'start', behavior: 'smooth' }), 250)
+            }
           }}
           onKeyDown={onKeyDown}
         />
@@ -183,7 +192,8 @@ export function ServiceCombobox({
       <span className="visually-hidden" role="status" aria-live="polite">
         {resultsText}
       </span>
-      <div className="combo-popup" hidden={!open}>
+      {/* A press anywhere in the list (a department title, the gaps, the scrollbar) keeps it open. */}
+      <div className="combo-popup" hidden={!open} onMouseDown={(e) => e.preventDefault()}>
         {open && flat.length === 0 && <p className="combo-empty">{resultsText}</p>}
         <div id={listId} role="listbox" aria-label="Services" className="combo-list">
           {open &&

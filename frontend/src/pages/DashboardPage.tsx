@@ -253,30 +253,35 @@ interface RecentRow {
 }
 
 /**
- * The latest jobs. All and Pending filter the dashboard's own list; Overdue and Follow-ups are
- * not marked on those rows, so they ask the jobs list for its overdue and follow-up filters.
+ * The latest jobs. All shows the dashboard's own newest jobs; Pending, Overdue and Follow-ups ask
+ * the jobs list for its matching filter, so their totals are real. Every tab shows up to six rows.
  */
 function RecentJobs({ data }: { data: DashboardData }) {
   const [tab, setTab] = useState<RecentTab>('all')
   const jobs = data.recent_jobs
-  const remote = tab === 'overdue' || tab === 'follow-ups'
+  const remote = tab !== 'all'
   const filtered = useQuery({
     queryKey: ['jobs', 'home-recent', tab],
     queryFn: () =>
       api.get('/api/v1/jobs', {
-        query: tab === 'overdue' ? { due: 'overdue', page_size: RECENT_LIMIT } : { follow_up_due: true, page_size: RECENT_LIMIT },
+        query:
+          tab === 'overdue'
+            ? { due: 'overdue', sort: 'urgency', page_size: RECENT_LIMIT }
+            : tab === 'follow-ups'
+              ? { follow_up_due: true, page_size: RECENT_LIMIT }
+              : { status: 'pending', page_size: RECENT_LIMIT },
       }),
     enabled: remote,
   })
   let rows: RecentRow[] = []
-  let total = 0
+  let total: number | null = null
   if (!remote) {
-    rows = tab === 'all' ? jobs : jobs.filter((j) => j.status === 'pending')
-    total = rows.length
+    rows = jobs.slice(0, RECENT_LIMIT)
   } else if (filtered.data) {
     rows = filtered.data.items.map((j) => ({ id: j.id, job_number: j.job_number, title: j.title, customer_name: j.customer.name, status: j.status }))
     total = filtered.data.total
   }
+  const ready = !remote || filtered.data !== undefined
   const allLink = tab === 'overdue' ? '/jobs?due=overdue' : tab === 'follow-ups' ? '/jobs?follow_up_due=true' : tab === 'pending' ? '/jobs?status=pending' : '/jobs'
   const badge = (status: string) =>
     tab === 'overdue' ? (
@@ -338,9 +343,13 @@ function RecentJobs({ data }: { data: DashboardData }) {
         </TableWrap>
       )}
       <p className="card-foot">
+        {/* All lists the newest jobs only, so it gives no total; the other tabs know theirs. Nothing while loading. */}
         <span>
-          Showing {rows.length} of {total} {total === 1 ? 'job' : 'jobs'}
-          {data.scope === 'mine' ? ' (your own jobs)' : ''}
+          {ready &&
+            (total === null
+              ? `Showing ${rows.length} ${rows.length === 1 ? 'job' : 'jobs'}`
+              : `Showing ${rows.length} of ${total} ${total === 1 ? 'job' : 'jobs'}`)}
+          {ready && data.scope === 'mine' ? ' (your own jobs)' : ''}
         </span>
         <Link className="link-arrow" to={allLink}>
           View all jobs

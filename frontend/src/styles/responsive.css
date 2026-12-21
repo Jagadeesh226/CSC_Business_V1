@@ -267,8 +267,7 @@
   .toast { font-size: var(--font-size-md); padding: var(--space-3) var(--space-4); }
 
   /* Forms: one column, 16px text (so iPhones do not zoom in), full-width fields. */
-  .filters, .filters-customers { grid-template-columns: minmax(0, 1fr); }
-  .filters-customers select { min-width: 0; }
+  .filters { grid-template-columns: minmax(0, 1fr); }
   body input:not([type='checkbox']):not([type='radio']), body select, body textarea { font-size: max(1rem, 16px); }
   .field input:not([type='checkbox']):not([type='radio']), .field select, .field textarea { max-width: none; }
   .page-head { align-items: flex-start; }

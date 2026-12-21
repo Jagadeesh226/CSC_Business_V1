@@ -157,8 +157,6 @@ label.check input { width: 1.25rem; height: 1.25rem; }
 .preview-box { padding: var(--space-3); border: 1px solid var(--color-border); border-radius: var(--radius-md); background: var(--color-surface-muted); color: var(--color-text); white-space: pre-wrap; overflow-wrap: anywhere; }
 td .wa-cell a, td a.btn-whatsapp { white-space: nowrap; }
 
-.filters-customers { grid-template-columns: minmax(16rem, 2fr) minmax(16rem, 1fr); }
-.filters-customers select { min-width: 16rem; }
 
 /* Departments: logos and cards */
 .logo { display: inline-grid; place-items: center; flex: none; border-radius: 50%; overflow: hidden; background: var(--color-surface-sunk); color: var(--color-text-muted); font-weight: 700; line-height: 1; }
@@ -535,14 +533,16 @@ td.mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 .btn.btn-tiny .icon { width: 1.0625rem; height: 1.0625rem; }
 /* Wide screens: the row buttons sit in a narrow right-aligned column just after Balance due. */
 @media screen and (min-width: 1024px) {
-  .customers-table th:last-child, .customers-table td.row-actions-cell { width: 7.5rem; padding-left: var(--space-2); text-align: right; white-space: nowrap; }
+  .customers-table th:last-child, .customers-table td.row-actions-cell { width: 10rem; padding-left: var(--space-2); text-align: right; white-space: nowrap; }
   .customers-table th:nth-last-child(2), .customers-table tr > td:nth-last-child(2) { width: 10rem; }
 }
 .row-actions { display: inline-flex; gap: 0.125rem; }
+.row-actions { align-items: center; }
 .row-actions .row-action-wa { color: var(--color-whatsapp); }
-/* With a mouse the row actions appear on hover or keyboard focus; touch screens always show them. */
+.row-action-none { padding: 0 var(--space-2); font-size: var(--font-size-xs); white-space: nowrap; }
+/* With a mouse the row actions are faint until the row is hovered or focused; touch screens show them fully. */
 @media (hover: hover) and (pointer: fine) {
-  .customers-table .row-actions { opacity: 0; transition: opacity var(--dur-fast) var(--ease); }
+  .customers-table .row-actions { opacity: 0.4; transition: opacity var(--dur-fast) var(--ease); }
   .customers-table tr:hover .row-actions, .customers-table tr:focus-within .row-actions { opacity: 1; }
 }
 @media screen and (max-width: 1023.98px) {
