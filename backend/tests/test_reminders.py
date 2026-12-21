@@ -742,3 +742,51 @@ def test_expired_dates_get_no_new_stage(desk, customer, today, db_session, monke
         _on(monkeypatch, expiry + timedelta(days=offset))
         assert reminder_service.run_daily(db_session) == 0
     assert _stages(db_session) == [(5, "open")]
+
+
+def test_two_open_stages_are_repaired_on_the_next_check(
+    desk, customer, today, db_session, monkeypatch
+):
+    """A race at midnight could leave an earlier stage open next to the
+    current one; the next check settles it (review N-1)."""
+    v = add_vehicle(desk, customer.id)
+    expiry = today + timedelta(days=4)
+    set_date(desk, v["id"], "insurance", expiry)
+    # As if a run that still thought 10 days were left inserted its stage
+    # after the 5-day one.
+    stale = VehicleReminder(
+        vehicle_id=v["id"],
+        expiry_type="insurance",
+        valid_until=expiry,
+        stage=10,
+        status="open",
+    )
+    db_session.add(stale)
+    db_session.flush()
+    assert sorted(_stages(db_session)) == [(5, "open"), (10, "open")]
+
+    _on(monkeypatch, today)
+    assert reminder_service.run_daily(db_session) == 0  # nothing new
+    db_session.refresh(stale)
+    assert (stale.status, stale.close_reason) == (
+        "superseded",
+        "Replaced by the 5-day reminder",
+    )
+    [r] = reminders(desk, status="open")["items"]
+    assert r["stage"] == 5
+
+
+def test_superseded_reasons_tell_stage_and_date_changes_apart(
+    desk, customer, today, db_session, monkeypatch
+):
+    v = add_vehicle(desk, customer.id)
+    expiry = today + timedelta(days=20)
+    set_date(desk, v["id"], "insurance", expiry)
+    _on(monkeypatch, expiry - timedelta(days=10))
+    reminder_service.run_daily(db_session)
+    set_date(desk, v["id"], "insurance", today + timedelta(days=380))
+    superseded = reminders(desk, status="superseded")["items"]
+    assert sorted((i["stage"], i["close_reason"]) for i in superseded) == [
+        (10, "Date changed"),
+        (20, "Replaced by the 10-day reminder"),
+    ]

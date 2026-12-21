@@ -67,6 +67,9 @@ STAGES = (20, 10, 5)
 WINDOW_DAYS = STAGES[0]
 DAILY_JOB = "vehicle_expiry_check"
 REMINDER_NOT_FOUND = "Reminder not found."
+# close_reason of a reminder replaced by a later stage (a changed date or
+# vehicle says "Date changed" / "Vehicle inactive" instead).
+STAGE_REPLACED = "Replaced by the {stage}-day reminder"
 
 
 def _now(db: Session) -> datetime:
@@ -165,6 +168,14 @@ def _ensure(
         .on_conflict_do_nothing(constraint="uq_vehicle_reminders_event_stage")
         .returning(VehicleReminder.id)
     )
+    # One row per expiry: earlier stages still open give way to this one.
+    # Also when this stage's row already existed (idempotent), so two open
+    # stages left by a race at midnight are repaired on the next check.
+    _supersede(
+        db,
+        and_(same_expiry, VehicleReminder.stage != stage),
+        STAGE_REPLACED.format(stage=stage),
+    )
     if created is None:
         # A date changed back to one seen before: reopen its reminder.
         reopened = db.scalar(
@@ -189,12 +200,6 @@ def _ensure(
             )
             .values(read_at=None)
         )
-    # One row per expiry: earlier stages still open give way to this one.
-    _supersede(
-        db,
-        and_(same_expiry, VehicleReminder.stage != stage),
-        f"{stage}-day reminder",
-    )
     customer = db.get(Customer, vehicle.customer_id)
     _notify(db, created, vehicle, customer, expiry_type, valid_until, today)
     return True
