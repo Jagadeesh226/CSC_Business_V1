@@ -310,7 +310,7 @@ function ExpiriesView() {
       <div className="help-line">
         <span className="hint">Next 30 days, and expired</span>
         <Help label="About these dates">
-          <p>Employees are reminded about dates within the next 30 days. Dates that have already passed are listed as expired and do not send a new reminder.</p>
+          <p>Employees are reminded when 20, 10 and 5 days are left before a date. Dates that have already passed are listed as expired and do not send a new reminder.</p>
         </Help>
       </div>
       <form className="filters card section" aria-label="Filter expiries" onSubmit={(e) => e.preventDefault()}>

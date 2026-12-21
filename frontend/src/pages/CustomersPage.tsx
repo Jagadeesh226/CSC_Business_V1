@@ -8,7 +8,6 @@ import { CustomerForm } from '../components/CustomerForm'
 import { hasBalance } from '../lib/dues'
 import { ClickableRow } from '../components/ClickableRow'
 import { Icon } from '../components/Icon'
-import type { components } from '../api/schema'
 import { CustomerDueJobs, EyeIcon } from '../components/DueJobs'
 import { Pagination } from '../components/Pagination'
 import { WhatsAppLink } from '../components/WhatsAppLink'
@@ -18,15 +17,6 @@ import { Empty, ErrorNotice, Loading } from '../components/Status'
 import { TableWrap } from '../components/TableWrap'
 
 const PAGE_SIZE = 20
-
-/**
- * A row of the list. open_job_count and vehicle_registration are new optional fields the backend
- * is adding; until the contract is regenerated they are typed here and shown as "—" when absent.
- */
-type CustomerRow = components['schemas']['CustomerSummary'] & {
-  open_job_count?: number | null
-  vehicle_registration?: string | null
-}
 const SORTS = [
   ['regular', 'Regular customers first'],
   ['name', 'Name A\u2013Z'],
@@ -177,7 +167,7 @@ export function CustomersPage() {
                 </tr>
               </thead>
               <tbody>
-                {(list.data.items as CustomerRow[]).map((c) => {
+                {list.data.items.map((c) => {
                   const due = hasBalance(c.balance_due)
                   const expanded = due && openDue === c.id
                   const wa = whatsAppUrlFor(c.phone ?? c.phone_masked)

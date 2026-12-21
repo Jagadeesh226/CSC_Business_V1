@@ -533,7 +533,11 @@ td.mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 .customers-table td.num .btn-icon { margin-left: var(--space-1); vertical-align: middle; }
 .btn.btn-tiny { min-height: 2.25rem; min-width: 2.25rem; padding: 0 var(--space-2); }
 .btn.btn-tiny .icon { width: 1.0625rem; height: 1.0625rem; }
-.row-actions-cell { width: 1%; white-space: nowrap; }
+/* Wide screens: the row buttons sit in a narrow right-aligned column just after Balance due. */
+@media screen and (min-width: 1024px) {
+  .customers-table th:last-child, .customers-table td.row-actions-cell { width: 7.5rem; padding-left: var(--space-2); text-align: right; white-space: nowrap; }
+  .customers-table th:nth-last-child(2), .customers-table tr > td:nth-last-child(2) { width: 10rem; }
+}
 .row-actions { display: inline-flex; gap: 0.125rem; }
 .row-actions .row-action-wa { color: var(--color-whatsapp); }
 /* With a mouse the row actions appear on hover or keyboard focus; touch screens always show them. */
@@ -640,3 +644,5 @@ td.mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 }
 .table-wrap[data-layout='cards'] td.mono::before { font-family: var(--font-family); letter-spacing: 0; }
 .customers-table .due-cell { gap: var(--space-1); }
+.reminder-stage { display: inline-flex; margin-left: var(--space-1); vertical-align: middle; }
+.reminder-stage .badge { font-size: var(--font-size-xs); padding: 0.125rem 0.5rem; }
