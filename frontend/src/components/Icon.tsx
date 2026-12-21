@@ -21,6 +21,23 @@ export type IconName =
   | 'more'
   | 'close'
   | 'camera'
+  | 'sun'
+  | 'moon'
+  | 'monitor'
+  | 'chevron-right'
+  | 'chevron-down'
+  | 'arrow-right'
+  | 'clock'
+  | 'alert'
+  | 'phone-call'
+  | 'user-x'
+  | 'user-plus'
+  | 'calendar'
+  | 'upload'
+  | 'rupee'
+  | 'gift'
+  | 'layers'
+  | 'help'
 
 /** Simple 24x24 stroke paths. Decorative: the text next to an icon always says the same thing. */
 const PATHS: Record<IconName, string[]> = {
@@ -46,6 +63,23 @@ const PATHS: Record<IconName, string[]> = {
   close: ['M6 6l12 12', 'M18 6L6 18'],
   camera: ['M4 7h3l2-3h6l2 3h3a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1z', 'M12 17a4 4 0 1 0 0-8 4 4 0 0 0 0 8z'],
   search: ['M11 19a8 8 0 1 0 0-16 8 8 0 0 0 0 16z', 'M21 21l-4.3-4.3'],
+  sun: ['M12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8z', 'M12 2v2', 'M12 20v2', 'M4.9 4.9l1.4 1.4', 'M17.7 17.7l1.4 1.4', 'M2 12h2', 'M20 12h2', 'M4.9 19.1l1.4-1.4', 'M17.7 6.3l1.4-1.4'],
+  moon: ['M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z'],
+  monitor: ['M3 4h18v12H3z', 'M8 20h8', 'M12 16v4'],
+  'chevron-right': ['M9 6l6 6-6 6'],
+  'chevron-down': ['M6 9l6 6 6-6'],
+  'arrow-right': ['M5 12h14', 'M13 6l6 6-6 6'],
+  clock: ['M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z', 'M12 7v5l3 2'],
+  alert: ['M10.3 3.9L1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z', 'M12 9v4', 'M12 17h.01'],
+  'phone-call': ['M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1.9.4 1.8.7 2.7a2 2 0 0 1-.5 2.1L8 9.8a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.7.7a2 2 0 0 1 1.7 2z', 'M15 3h6v6', 'M21 3l-6 6'],
+  'user-x': ['M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2', 'M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8z', 'M17 8l5 5', 'M22 8l-5 5'],
+  'user-plus': ['M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2', 'M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8z', 'M19 8v6', 'M22 11h-6'],
+  calendar: ['M4 5h16v16H4z', 'M16 3v4', 'M8 3v4', 'M4 10h16'],
+  upload: ['M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2', 'M7 9l5-5 5 5', 'M12 4v12'],
+  rupee: ['M6 4h12', 'M6 9h12', 'M14 20L7 13h2a4.5 4.5 0 0 0 0-9'],
+  gift: ['M3 8h18v4H3z', 'M5 12v9h14v-9', 'M12 8v13', 'M12 8H8a2 2 0 1 1 0-4c3 0 4 4 4 4z', 'M12 8h4a2 2 0 1 0 0-4c-3 0-4 4-4 4z'],
+  layers: ['M12 2l10 5-10 5L2 7z', 'M2 17l10 5 10-5', 'M2 12l10 5 10-5'],
+  help: ['M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z', 'M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3', 'M12 17h.01'],
 }
 
 export function Icon({ name }: { name: IconName }) {
