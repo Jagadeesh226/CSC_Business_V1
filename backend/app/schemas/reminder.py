@@ -22,7 +22,8 @@ class ReminderStatus(StrEnum):
     OPEN = "open"  # filter only: pending or ready_to_send
     DONE = "done"  # the employee contacted the customer
     DISMISSED = "dismissed"  # closed without contact, with a reason
-    SUPERSEDED = "superseded"  # the date changed; a new reminder replaced it
+    # the date changed, or a later stage (10 or 5 days) replaced it
+    SUPERSEDED = "superseded"
 
 
 class ExpiryBucket(StrEnum):
@@ -46,6 +47,9 @@ class ReminderRead(BaseModel):
     vehicle: ReminderVehicleRef
     expiry_type: str
     valid_until: date
+    # Which reminder this is: 20, 10 or 5 days before valid_until. Always
+    # returned; optional only so older clients' schemas stay valid.
+    stage: int | None = None
     days_left: int
     status: ReminderStatus
     # Opens WhatsApp with the message filled in (every open expiry of the

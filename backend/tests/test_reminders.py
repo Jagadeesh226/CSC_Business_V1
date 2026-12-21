@@ -120,15 +120,16 @@ def reminders(client, **params):
 # ---------- reminders ----------
 
 
-def test_date_within_30_days_reminds_the_responsible_employee(
+def test_date_within_20_days_reminds_the_responsible_employee(
     desk, priya, customer, today, db_session
 ):
     v = add_vehicle(desk, customer.id)
     set_date(desk, v["id"], "insurance", today + timedelta(days=20))
 
     [r] = reminders(desk)["items"]
-    assert (r["expiry_type"], r["days_left"], r["status"]) == (
+    assert (r["expiry_type"], r["days_left"], r["stage"], r["status"]) == (
         "insurance",
+        20,
         20,
         "ready_to_send",
     )
@@ -146,7 +147,7 @@ def test_date_within_30_days_reminds_the_responsible_employee(
     assert (summary["reminders_to_send"], summary["unread_notifications"]) == (1, 1)
 
 
-@pytest.mark.parametrize("offset", [-1, 31, 365])
+@pytest.mark.parametrize("offset", [-1, 21, 30, 31, 365])
 def test_dates_outside_the_window_get_no_reminder(desk, customer, today, offset):
     v = add_vehicle(desk, customer.id)
     set_date(desk, v["id"], "pucc", today + timedelta(days=offset))
@@ -157,7 +158,7 @@ def test_dates_outside_the_window_get_no_reminder(desk, customer, today, offset)
 def test_every_expiry_type_is_watched(desk, customer, today):
     v = add_vehicle(desk, customer.id)
     for n, kind in enumerate(("insurance", "pucc", "fitness", "tax", "permit")):
-        set_date(desk, v["id"], kind, today + timedelta(days=n * 7))
+        set_date(desk, v["id"], kind, today + timedelta(days=n * 4))
     items = reminders(desk)["items"]
     assert [i["expiry_type"] for i in items] == [
         "insurance",
@@ -173,7 +174,7 @@ def test_every_expiry_type_is_watched(desk, customer, today):
 
 def test_changing_a_date_replaces_the_reminder(desk, customer, today, db_session):
     v = add_vehicle(desk, customer.id)
-    first, second = today + timedelta(days=10), today + timedelta(days=25)
+    first, second = today + timedelta(days=10), today + timedelta(days=15)
     set_date(desk, v["id"], "insurance", first)
     set_date(desk, v["id"], "insurance", second)
     rows = db_session.scalars(
@@ -290,7 +291,7 @@ def test_daily_check_creates_due_reminders_once(
     desk, customer, today, db_session, monkeypatch
 ):
     v = add_vehicle(desk, customer.id)
-    set_date(desk, v["id"], "insurance", today + timedelta(days=31))
+    set_date(desk, v["id"], "insurance", today + timedelta(days=21))
     assert reminders(desk)["total"] == 0
 
     tomorrow = today + timedelta(days=1)
@@ -599,3 +600,145 @@ def test_replaced_reminders_settle_their_notification(desk, customer, today):
     assert desk.get(f"{API}/notifications").json()["unread"] == 0
     set_date(desk, v["id"], "insurance", today + timedelta(days=5))  # a mistake
     assert desk.get(f"{API}/notifications").json()["unread"] == 1
+
+
+# ---------- reminder stages: 20, 10 and 5 days before ----------
+
+
+def _on(monkeypatch, day):
+    monkeypatch.setattr(reminder_service, "business_today", lambda db: day)
+
+
+def _stages(db_session):
+    db_session.expire_all()
+    return [
+        (r.stage, r.status)
+        for r in db_session.scalars(
+            select(VehicleReminder).order_by(VehicleReminder.id)
+        )
+    ]
+
+
+@pytest.mark.parametrize(
+    "days_left, stage",
+    [(-1, None), (0, 5), (5, 5), (6, 10), (10, 10), (11, 20), (20, 20), (21, None)],
+)
+def test_stage_for(days_left, stage):
+    assert reminder_service.stage_for(days_left) == stage
+
+
+def test_each_stage_fires_once_on_its_day(
+    desk, customer, today, db_session, monkeypatch
+):
+    v = add_vehicle(desk, customer.id)
+    expiry = today + timedelta(days=25)
+    set_date(desk, v["id"], "insurance", expiry)
+    assert _stages(db_session) == []
+
+    fired = {}
+    for offset in range(1, 30):  # every day until after the expiry
+        day = today + timedelta(days=offset)
+        _on(monkeypatch, day)
+        created = reminder_service.run_daily(db_session)
+        assert reminder_service.run_daily(db_session) == 0  # same day again
+        db_session.flush()
+        if created:
+            fired[(expiry - day).days] = created
+    assert fired == {20: 1, 10: 1, 5: 1}  # nothing after expiry either
+    assert _stages(db_session) == [(20, "superseded"), (10, "superseded"), (5, "open")]
+
+    # One notification per stage; only the latest still needs attention.
+    notes = db_session.scalars(select(Notification).order_by(Notification.id)).all()
+    assert len(notes) == 3
+    assert [n.read_at is None for n in notes] == [False, False, True]
+    # The list shows one row per expiry.
+    _on(monkeypatch, expiry - timedelta(days=5))
+    [r] = reminders(desk, status="open")["items"]
+    assert (r["stage"], r["days_left"], r["status"]) == (5, 5, "ready_to_send")
+    assert "(5 days left)" in parse_qs(urlparse(r["whatsapp_link"]).query)["text"][0]
+
+
+def test_a_vehicle_added_late_gets_only_the_current_stage(
+    desk, customer, today, db_session
+):
+    v = add_vehicle(desk, customer.id)
+    set_date(desk, v["id"], "pucc", today + timedelta(days=7))
+    assert _stages(db_session) == [(10, "open")]
+    [r] = reminders(desk)["items"]
+    assert r["stage"] == 10
+    assert len(db_session.scalars(select(Notification)).all()) == 1
+
+
+def test_missed_days_create_only_the_latest_stage(
+    desk, customer, today, db_session, monkeypatch
+):
+    v = add_vehicle(desk, customer.id)
+    expiry = today + timedelta(days=25)
+    set_date(desk, v["id"], "insurance", expiry)
+    # The check did not run while 20 to 9 days were left.
+    _on(monkeypatch, expiry - timedelta(days=8))
+    assert reminder_service.run_daily(db_session) == 1
+    assert _stages(db_session) == [(10, "open")]
+
+
+def test_done_at_20_days_still_reminds_at_10_and_5(
+    desk, customer, today, db_session, monkeypatch
+):
+    v = add_vehicle(desk, customer.id)
+    expiry = today + timedelta(days=20)
+    set_date(desk, v["id"], "insurance", expiry)
+    [first] = reminders(desk)["items"]
+    assert first["stage"] == 20
+    desk.post(f"{API}/reminders/{first['id']}/done", json={"note": "Sent"})
+
+    _on(monkeypatch, expiry - timedelta(days=10))
+    assert reminder_service.run_daily(db_session) == 1
+    assert _stages(db_session) == [(20, "done"), (10, "open")]
+    [second] = reminders(desk, status="open")["items"]
+    desk.post(f"{API}/reminders/{second['id']}/done", json={})
+
+    _on(monkeypatch, expiry - timedelta(days=5))
+    assert reminder_service.run_daily(db_session) == 1
+    assert _stages(db_session) == [(20, "done"), (10, "done"), (5, "open")]
+    assert desk.get(f"{API}/notifications").json()["unread"] == 1
+    assert desk.get(f"{API}/notifications").json()["total"] == 3
+
+
+def test_a_changed_date_supersedes_every_open_stage(
+    desk, customer, today, db_session, monkeypatch
+):
+    v = add_vehicle(desk, customer.id)
+    expiry = today + timedelta(days=20)
+    set_date(desk, v["id"], "insurance", expiry)
+    _on(monkeypatch, expiry - timedelta(days=10))
+    reminder_service.run_daily(db_session)
+    assert _stages(db_session) == [(20, "superseded"), (10, "open")]
+
+    set_date(desk, v["id"], "insurance", today + timedelta(days=380))  # renewed
+    assert _stages(db_session) == [(20, "superseded"), (10, "superseded")]
+    assert reminders(desk, status="open")["total"] == 0
+    assert desk.get(f"{API}/notifications").json()["unread"] == 0
+
+
+def test_setting_the_same_date_again_changes_nothing(
+    desk, customer, today, db_session, monkeypatch
+):
+    v = add_vehicle(desk, customer.id)
+    when = today + timedelta(days=9)
+    set_date(desk, v["id"], "tax", when)
+    set_date(desk, v["id"], "tax", when)
+    _on(monkeypatch, today)
+    assert reminder_service.run_daily(db_session) == 0
+    assert _stages(db_session) == [(10, "open")]
+    assert len(db_session.scalars(select(Notification)).all()) == 1
+
+
+def test_expired_dates_get_no_new_stage(desk, customer, today, db_session, monkeypatch):
+    v = add_vehicle(desk, customer.id)
+    expiry = today + timedelta(days=3)
+    set_date(desk, v["id"], "permit", expiry)
+    assert _stages(db_session) == [(5, "open")]
+    for offset in (1, 2, 5, 30):
+        _on(monkeypatch, expiry + timedelta(days=offset))
+        assert reminder_service.run_daily(db_session) == 0
+    assert _stages(db_session) == [(5, "open")]

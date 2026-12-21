@@ -337,6 +337,7 @@ def reminder_with_note(db, make_customer, user, status, read_days):
         vehicle_id=vehicle.id,
         expiry_type="insurance",
         valid_until=business_today(db) - timedelta(days=80),
+        stage=20,
         status=status,
     )
     db.add(reminder)
