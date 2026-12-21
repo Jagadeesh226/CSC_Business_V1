@@ -550,16 +550,18 @@ describe('customers list and detail', () => {
     expect(router.state.location.search).not.toContain('sort')
   })
 
-  it('shows Visits (no Last visit column), a WhatsApp button that does not open the customer, and a Documents button', async () => {
-    stubFetch({ 'GET /api/v1/auth/me': employeeUser, 'GET /api/v1/customers': page([regular, other]) })
+  it('shows the sample columns, and WhatsApp, New job and Documents as small row buttons that do not open the customer', async () => {
+    const withExtras = { ...regular, balance_due: '0.00', open_job_count: 2, vehicle_registration: 'KA01AB1234' }
+    stubFetch({ 'GET /api/v1/auth/me': employeeUser, 'GET /api/v1/customers': page([withExtras, other]) })
     const { router } = renderApp('/customers')
     const row = await screen.findByRole('row', { name: /Ravi Kumar/ })
-    expect(screen.getAllByRole('columnheader').map((h) => h.textContent)).toEqual(['Customer ID', 'Name', 'Mobile number', 'Visits', 'Balance', 'Actions'])
+    expect(screen.getAllByRole('columnheader').map((h) => h.textContent)).toEqual(['Customer', 'Mobile number', 'Vehicle', 'Open jobs', 'Balance due', 'Actions'])
     const cells = within(row).getAllByRole('cell').map((c) => c.textContent)
-    expect(cells[3]).toBe('12')
+    expect(cells.slice(0, 5)).toEqual(['Ravi KumarID 7', '9876543210', 'KA01AB1234', '2', '₹0.00'])
     expect(cells.join(' ')).not.toContain('10-12-2026')
     const docs = within(row).getByRole('link', { name: 'Documents: Ravi Kumar' })
     expect(docs.getAttribute('href')).toMatch(/^\/customers\/\d+\?tab=documents$/)
+    expect(within(row).getByRole('link', { name: 'New job: Ravi Kumar' }).getAttribute('href')).toBe('/jobs/new?customer_id=7')
     const wa = within(row).getByRole('link', { name: /WhatsApp/ })
     expect(wa.getAttribute('href')).toBe('https://wa.me/919876543210')
     expect(wa.getAttribute('target')).toBe('_blank')
@@ -567,11 +569,18 @@ describe('customers list and detail', () => {
     wa.addEventListener('click', (e) => e.preventDefault())
     await user.click(wa)
     expect(router.state.location.pathname).toBe('/customers')
-    // no valid number: no link, and a plain note
+    // No valid number: no WhatsApp button. Fields the server does not send yet show a dash.
     const bad = screen.getByRole('row', { name: /Sita Devi/ })
     expect(within(bad).queryByRole('link', { name: /WhatsApp/ })).toBeNull()
-    expect(within(bad).getByText('No WhatsApp')).toBeTruthy()
-    expect(within(bad).getByText('0')).toBeTruthy()
+    expect(within(bad).getAllByRole('cell').map((c) => c.textContent).slice(2, 4)).toEqual(['—', '—'])
+  })
+
+  it('opens the customer when anywhere on the row is clicked', async () => {
+    stubFetch({ 'GET /api/v1/auth/me': employeeUser, 'GET /api/v1/customers': page([regular]), 'GET /api/v1/customers/7': customer, 'GET /api/v1/jobs': page([]) })
+    const { router } = renderApp('/customers')
+    const row = await screen.findByRole('row', { name: /Ravi Kumar/ })
+    await user.click(within(row).getAllByRole('cell')[3])
+    expect(router.state.location.pathname).toBe('/customers/7')
   })
 
   const detail = { ...customer, date_of_birth: '1990-05-17', gender: 'female', visit_count: 4, last_visit_at: '2026-12-01T05:00:00Z' }

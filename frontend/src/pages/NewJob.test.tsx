@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { adminUser, employeeUser, jsonResponse, renderApp, stubFetch } from '../test/utils'
+import { adminUser, chooseService, employeeUser, jsonResponse, renderApp, serviceBox, stubFetch } from '../test/utils'
 import { category, customer, customerSummary, makeChecklist, makeJob, makeVehicle, noFees, page, requirements, service } from '../test/fixtures'
 import { debounceConfig } from '../lib/hooks'
 import { pollConfig } from '../lib/documents'
@@ -50,7 +50,7 @@ function wizardRoutes(opts: { me?: object } = {}) {
 }
 
 async function fillAndCreate() {
-  await user.selectOptions(await screen.findByLabelText('Service'), 'RC renewal')
+  await chooseService(user, 'RC renewal')
   await user.type(screen.getByLabelText('Customer name or phone number'), '98765 43210')
   await user.click(await screen.findByRole('button', { name: /Use existing customer/ }))
   await user.click(screen.getByRole('button', { name: 'Create job' }))
@@ -64,9 +64,9 @@ describe('new job wizard', () => {
     renderApp('/jobs/new')
 
     // 1. service: grouped by category, shows fee and required documents
-    const select = await screen.findByLabelText('Service')
-    expect(within(select).getByRole('group', { name: 'Transport' })).toBeTruthy()
-    await user.selectOptions(select, 'RC renewal')
+    await user.click(await serviceBox())
+    expect(within(screen.getByRole('listbox', { name: 'Services' })).getByRole('group', { name: 'Transport' })).toBeTruthy()
+    await user.click(screen.getByRole('option', { name: 'RC renewal' }))
     expect(await screen.findByText(/service fee ₹250\.00/)).toBeTruthy()
     expect(await screen.findByText(/Documents: Aadhaar card/)).toBeTruthy()
 
@@ -243,7 +243,7 @@ describe('new job wizard', () => {
     const { routes } = wizardRoutes()
     stubFetch({ ...routes, 'POST /api/v1/jobs': jsonResponse(422, { detail: 'The selected service is inactive.' }) })
     renderApp('/jobs/new')
-    await user.selectOptions(await screen.findByLabelText('Service'), 'RC renewal')
+    await chooseService(user, 'RC renewal')
     await user.type(screen.getByLabelText('Customer name or phone number'), '98765 43210')
     await user.click(await screen.findByRole('button', { name: /Use existing customer/ }))
     await user.click(screen.getByRole('button', { name: 'Create job' }))
@@ -287,7 +287,7 @@ describe('unsaved changes', () => {
     const { routes } = wizardRoutes()
     stubFetch(routes)
     renderApp('/jobs/new')
-    await user.selectOptions(await screen.findByLabelText('Service'), 'RC renewal')
+    await chooseService(user, 'RC renewal')
 
     await user.click(screen.getByRole('link', { name: 'Jobs' }))
     const dialog = await screen.findByRole('alertdialog', { name: 'Leave this page?' })
@@ -310,7 +310,7 @@ describe('unsaved changes', () => {
     window.dispatchEvent(clean)
     expect(clean.defaultPrevented).toBe(false)
 
-    await user.selectOptions(screen.getByLabelText('Service'), 'RC renewal')
+    await chooseService(user, 'RC renewal')
     const dirty = new Event('beforeunload', { cancelable: true })
     window.dispatchEvent(dirty)
     expect(dirty.defaultPrevented).toBe(true)
@@ -422,7 +422,7 @@ describe('session ends while the page has unsaved input', () => {
     const { routes } = wizardRoutes()
     stubFetch(routes)
     const { router } = renderApp('/jobs/new')
-    await user.selectOptions(await screen.findByLabelText('Service'), 'RC renewal')
+    await chooseService(user, 'RC renewal')
     await user.click(screen.getByRole('button', { name: /Ravi Employee/ }))
     await user.click(screen.getByRole('button', { name: 'Sign out' }))
     expect(await screen.findByRole('heading', { name: 'Sign in' })).toBeTruthy()
@@ -450,7 +450,7 @@ describe('vehicle on a new job', () => {
       'GET /api/v1/vehicles': vehicles,
     })
     renderApp('/jobs/new')
-    await user.selectOptions(await screen.findByLabelText('Service'), 'Vehicle transfer')
+    await chooseService(user, 'Vehicle transfer')
     await user.type(screen.getByLabelText('Customer name or phone number'), '98765 43210')
     await user.click(await screen.findByRole('button', { name: /Use existing customer/ }))
     await user.selectOptions(await screen.findByLabelText('Vehicle'), '55')
@@ -466,7 +466,7 @@ describe('vehicle on a new job', () => {
   it('does not send a stale vehicle after switching to a service without one', async () => {
     const { routes, state } = wizardRoutes()
     await pickVehicle(routes)
-    await user.selectOptions(screen.getByLabelText('Service'), 'RC renewal')
+    await chooseService(user, 'RC renewal')
     await user.click(screen.getByRole('button', { name: 'Create job' }))
     await waitFor(() => expect(state.posted).toMatchObject({ service_id: 3, vehicle_id: null }))
   })
@@ -507,7 +507,7 @@ describe('adding a vehicle from the new job form', () => {
   it('replaces the "later step" text with an Add vehicle button', async () => {
     setup()
     renderApp('/jobs/new')
-    await user.selectOptions(await screen.findByLabelText('Service'), 'Vehicle transfer')
+    await chooseService(user, 'Vehicle transfer')
     await user.type(screen.getByLabelText('Customer name or phone number'), '98765 43210')
     await user.click(await screen.findByRole('button', { name: /Use existing customer/ }))
     expect(await screen.findByRole('button', { name: 'Add vehicle' })).toBeTruthy()
@@ -517,7 +517,7 @@ describe('adding a vehicle from the new job form', () => {
   it('saves the vehicle for the chosen customer, selects it, and keeps the other fields', async () => {
     const { state, posted } = setup()
     renderApp('/jobs/new')
-    await user.selectOptions(await screen.findByLabelText('Service'), 'Vehicle transfer')
+    await chooseService(user, 'Vehicle transfer')
     await user.type(screen.getByLabelText('Customer name or phone number'), '98765 43210')
     await user.click(await screen.findByRole('button', { name: /Use existing customer/ }))
     await user.type(screen.getByLabelText('Job title'), ' for Ravi')
@@ -542,7 +542,7 @@ describe('adding a vehicle from the new job form', () => {
   it('shows the document-number warning for the new vehicle, and drops it when the customer changes', async () => {
     setup({ ...added, document_registration_number: 'KA09ZZ9998' })
     renderApp('/jobs/new')
-    await user.selectOptions(await screen.findByLabelText('Service'), 'Vehicle transfer')
+    await chooseService(user, 'Vehicle transfer')
     await user.type(screen.getByLabelText('Customer name or phone number'), '98765 43210')
     await user.click(await screen.findByRole('button', { name: /Use existing customer/ }))
     await user.click(await screen.findByRole('button', { name: 'Add vehicle' }))
@@ -605,7 +605,7 @@ describe('double submit', () => {
       },
     })
     renderApp('/jobs/new')
-    await user.selectOptions(await screen.findByLabelText('Service'), 'RC renewal')
+    await chooseService(user, 'RC renewal')
     await user.type(screen.getByLabelText('Customer name or phone number'), '98765 43210')
     await user.click(await screen.findByRole('button', { name: /Use existing customer/ }))
     const form = screen.getByRole('form', { name: 'New job' })
@@ -625,7 +625,7 @@ describe('double submit', () => {
       },
     })
     renderApp('/jobs/new')
-    await user.selectOptions(await screen.findByLabelText('Service'), 'RC renewal')
+    await chooseService(user, 'RC renewal')
     await user.type(screen.getByLabelText('Customer name or phone number'), '98765 43210')
     await user.click(await screen.findByRole('button', { name: /Use existing customer/ }))
     await user.click(screen.getByRole('button', { name: 'Create job' }))
@@ -662,7 +662,7 @@ describe('unsaved-changes dialog', () => {
     const { routes } = wizardRoutes()
     stubFetch(routes)
     renderApp('/jobs/new')
-    await user.selectOptions(await screen.findByLabelText('Service'), 'RC renewal')
+    await chooseService(user, 'RC renewal')
     await user.click(screen.getByRole('link', { name: 'Jobs' }))
     const dialog = await screen.findByRole('alertdialog')
     expect(document.querySelector('.shell')?.hasAttribute('inert')).toBe(true)
@@ -697,11 +697,11 @@ describe('unsaved-changes dialog', () => {
     const { routes } = wizardRoutes()
     stubFetch({ ...routes, 'GET /api/v1/services/3': service })
     const { router } = renderApp('/jobs/new?service_id=3')
-    const select = (await screen.findByLabelText('Service')) as HTMLSelectElement
-    await waitFor(() => expect(select.value).toBe('3'))
+    const box = await serviceBox()
+    await waitFor(() => expect(box.value).toBe('RC renewal'))
     await fillAndCreate()
     await user.click(await screen.findByRole('button', { name: 'Create another job' }))
-    const fresh = (await screen.findByLabelText('Service')) as HTMLSelectElement
+    const fresh = await serviceBox()
     expect(router.state.location.search).toBe('')
     expect(fresh.value).toBe('')
   })

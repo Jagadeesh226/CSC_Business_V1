@@ -1,3 +1,5 @@
+import type { ReactNode } from 'react'
+
 /**
  * The WhatsApp click-to-chat link, or the reason there is none. For vehicles and
  * birthdays the server gives the link; for a customer's own number the caller
@@ -22,7 +24,8 @@ export function WhatsAppLink({
   closed?: boolean
   /** More than 30 days left: the server gives no link until reminders start, whatever number is known. */
   notYet?: boolean
-  text?: string
+  /** The visible content: words, or an icon with hidden words. */
+  text?: ReactNode
   className?: string
   /** What to say when there is no link (replaces the vehicle wording). */
   noLinkText?: string

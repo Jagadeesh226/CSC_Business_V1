@@ -38,6 +38,13 @@ export type IconName =
   | 'gift'
   | 'layers'
   | 'help'
+  | 'cake'
+  | 'message'
+  | 'download'
+  | 'mail'
+  | 'gauge'
+  | 'file-alert'
+  | 'file-check'
 
 /** Simple 24x24 stroke paths. Decorative: the text next to an icon always says the same thing. */
 const PATHS: Record<IconName, string[]> = {
@@ -79,6 +86,13 @@ const PATHS: Record<IconName, string[]> = {
   rupee: ['M6 4h12', 'M6 9h12', 'M14 20L7 13h2a4.5 4.5 0 0 0 0-9'],
   gift: ['M3 8h18v4H3z', 'M5 12v9h14v-9', 'M12 8v13', 'M12 8H8a2 2 0 1 1 0-4c3 0 4 4 4 4z', 'M12 8h4a2 2 0 1 0 0-4c-3 0-4 4-4 4z'],
   layers: ['M12 2l10 5-10 5L2 7z', 'M2 17l10 5 10-5', 'M2 12l10 5 10-5'],
+  cake: ['M4 21h16', 'M5 21v-8h14v8', 'M5 16c1.5 1 3 1 4.5 0s3-1 4.5 0 3 1 5 0', 'M12 13V9', 'M12 6.5a1.2 1.2 0 0 0 1-1.8L12 3l-1 1.7a1.2 1.2 0 0 0 1 1.8z'],
+  download: ['M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2', 'M7 11l5 5 5-5', 'M12 4v12'],
+  message: ['M21 12a8 8 0 0 1-11.6 7.1L4 21l1.9-5.4A8 8 0 1 1 21 12z'],
+  mail: ['M3 5h18v14H3z', 'M3 6l9 7 9-7'],
+  gauge: ['M4 18a9 9 0 1 1 16 0', 'M12 14l4-5', 'M12 14h.01'],
+  'file-alert': ['M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z', 'M14 3v5h5', 'M12 11v3', 'M12 17h.01'],
+  'file-check': ['M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z', 'M14 3v5h5', 'M9 15l2 2 4-4'],
   help: ['M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z', 'M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3', 'M12 17h.01'],
 }
 

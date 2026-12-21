@@ -46,16 +46,24 @@ describe('pending payments on the customers page', () => {
     },
   })
 
-  it('shows the count and total on the button', async () => {
+  it('shows the total on the pill, and reads out how many customers owe it', async () => {
     stubFetch(routes(adminUser, dues([dueCustomer], { customer_count: 3, total_due: '1250.00' })))
     renderApp('/customers')
-    expect(await screen.findByRole('button', { name: /Pending payments: 3 customers, ₹1,250\.00/ })).toBeTruthy()
+    const pill = await screen.findByRole('button', { name: 'Pending payments: ₹1,250.00 from 3 customers' })
+    expect(pill.className).toContain('pending-pill-due')
+  })
+
+  it('says none, without the terracotta tint, when nobody owes money', async () => {
+    stubFetch(routes(adminUser, dues([])))
+    renderApp('/customers')
+    const pill = await screen.findByRole('button', { name: 'Pending payments: none' })
+    expect(pill.className).not.toContain('pending-pill-due')
   })
 
   it('opens a dialog listing customers and their jobs with links', async () => {
     stubFetch(routes(adminUser, dues([dueCustomer])))
     renderApp('/customers')
-    await userEvent.click(await screen.findByRole('button', { name: /Pending payments: 1 customer,/ }))
+    await userEvent.click(await screen.findByRole('button', { name: /Pending payments: ₹1,250\.00 from 1 customer$/ }))
     const dialog = await screen.findByRole('dialog', { name: 'Pending payments' })
     const section = await within(dialog).findByRole('region', { name: 'Pending payment: Ravi Kumar' })
     expect(within(section).getByRole('link', { name: 'Ravi Kumar' }).getAttribute('href')).toBe('/customers/7')
@@ -104,10 +112,10 @@ describe('pending payments on the customers page', () => {
     stubFetch(routes(adminUser, dues([dueCustomer])))
     renderApp('/customers')
     const row = await screen.findByRole('row', { name: /Ravi Kumar/ })
-    expect(within(row).getByText('₹250.00 due')).toBeTruthy()
+    expect(within(row).getByText('₹250.00').className).toContain('money-due')
+    expect(within(screen.getByRole('row', { name: /Meena Devi/ })).getByText('₹0.00').className).toContain('money-clear')
     const eye = within(row).getByRole('button', { name: 'Show pending payment for Ravi Kumar' })
     expect(screen.queryByRole('button', { name: 'Show pending payment for Meena Devi' })).toBeNull()
-    expect(within(screen.getByRole('row', { name: /Meena Devi/ })).queryByText(/due/)).toBeNull()
 
     await userEvent.click(eye)
     expect(await screen.findByRole('link', { name: 'JOB-0021' })).toBeTruthy()
@@ -126,13 +134,13 @@ describe('pending payments on the customers page', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Show pending payment for Ravi Kumar' }))
     const jobRow = await screen.findByRole('row', { name: /JOB-0021/ })
     expect(cellsOf(jobRow)).toEqual(['JOB-0021', 'RC renewal', '05-12-2026', '₹450.00', '₹200.00', '₹250.00'])
-    expect(screen.getByText('₹250.00 due')).toBeTruthy()
+    expect(within(screen.getAllByRole('row', { name: /Ravi Kumar/ })[0]).getByText('₹250.00').className).toContain('money-due')
   })
 
   it('works the same for an employee, who only sees what the server returns', async () => {
     stubFetch(routes(employeeUser, dues([dueCustomer], { customer_count: 1, total_due: '250.00' })))
     renderApp('/customers')
-    expect(await screen.findByRole('button', { name: /Pending payments: 1 customer, ₹250\.00/ })).toBeTruthy()
+    expect(await screen.findByRole('button', { name: 'Pending payments: ₹250.00 from 1 customer' })).toBeTruthy()
     await userEvent.click(await screen.findByRole('button', { name: 'Show pending payment for Ravi Kumar' }))
     expect(await screen.findByRole('link', { name: 'JOB-0021' })).toBeTruthy()
   })
