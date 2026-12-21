@@ -55,7 +55,6 @@ export function DepartmentsPage() {
       <div className="page-head">
         <h1>Departments</h1>
       </div>
-      <p className="hint">Choose a department, then the service, to start a new job.</p>
       <div className="search-box">
         <label htmlFor="department-search" className="visually-hidden">
           Search departments or services

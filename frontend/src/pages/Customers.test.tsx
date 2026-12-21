@@ -380,3 +380,24 @@ describe('customer tabs', () => {
     expect(screen.getByRole('tab', { name: 'Activity' }).getAttribute('aria-selected')).toBe('true')
   })
 })
+
+describe('opening the new-customer form from Home (/customers?new=1)', () => {
+  it('opens the form once, takes ?new=1 out of the address and puts the cursor in the form', async () => {
+    stubFetch({ 'GET /api/v1/auth/me': employeeUser, 'GET /api/v1/customers': page([customerSummary]) })
+    const { router } = renderApp('/customers?new=1')
+    const form = (await screen.findByRole('heading', { name: 'New customer' })).closest('section') as HTMLElement
+    await waitFor(() => expect(router.state.location.search).toBe(''))
+    expect(router.state.location.pathname).toBe('/customers')
+    // Replaced, not pushed: Back does not land on the form again.
+    expect(router.state.historyAction).toBe('REPLACE')
+    await waitFor(() => expect(form.contains(document.activeElement)).toBe(true))
+    expect(document.activeElement?.tagName).toMatch(/INPUT|SELECT|TEXTAREA/)
+  })
+
+  it('leaves the form closed without the parameter', async () => {
+    stubFetch({ 'GET /api/v1/auth/me': employeeUser, 'GET /api/v1/customers': page([customerSummary]) })
+    renderApp('/customers')
+    await screen.findByRole('button', { name: 'New customer' })
+    expect(screen.queryByRole('heading', { name: 'New customer' })).toBeNull()
+  })
+})

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { screen, waitFor } from '@testing-library/react'
-import { adminUser, emptyDashboard, emptyQueue, renderApp, stubFetch } from '../test/utils'
+import { screen, waitFor, within } from '@testing-library/react'
+import { adminUser, emptyDashboard, emptyQueue, employeeUser, renderApp, stubFetch } from '../test/utils'
 import { COUNT_UP_KEY } from '../lib/countUp'
 
 afterEach(() => vi.unstubAllGlobals())
@@ -144,5 +144,54 @@ describe('dashboard look', () => {
     expect(tile('Documents to review').getAttribute('data-tone')).toBe('sky')
     expect(tile('Overdue').getAttribute('data-tone')).toBe('attention')
     expect(tile('Completed today').getAttribute('data-tone')).toBe('green')
+  })
+})
+
+describe('Home quick links', () => {
+  const setup = (me: typeof adminUser | typeof employeeUser = adminUser) =>
+    stubFetch({
+      'GET /api/v1/auth/me': me,
+      'GET /api/v1/dashboard': emptyDashboard,
+      'GET /api/v1/work-queue': emptyQueue,
+      'GET /api/v1/customers/birthdays': { items: [] },
+    })
+  const hrefs = (el: HTMLElement) => [...el.querySelectorAll('a')].map((a) => a.getAttribute('href'))
+
+  it('has three buttons by the greeting and different pages under Quick actions, with nothing repeated', async () => {
+    setup()
+    renderApp('/')
+    const quickCard = (await screen.findByRole('heading', { name: 'Quick actions' })).closest('section') as HTMLElement
+    const hero = document.querySelector('.home-quick') as HTMLElement
+    expect(hrefs(hero)).toEqual(['/customers?new=1', '/vehicles?view=expiries', '/documents'])
+    expect(hrefs(quickCard)).toEqual(['/reminders', '/receipts', '/departments', '/reports'])
+    expect(hrefs(quickCard).filter((h) => hrefs(hero).includes(h))).toEqual([])
+    expect(screen.getByRole('link', { name: 'Reports & Exports' })).toBeTruthy()
+    // New Job lives in the top bar only.
+    expect(within(screen.getByRole('main')).queryByRole('link', { name: /new job/i })).toBeNull()
+  })
+
+  it('calls the reports link Exports for employees', async () => {
+    setup(employeeUser)
+    renderApp('/')
+    const quickCard = (await screen.findByRole('heading', { name: 'Quick actions' })).closest('section') as HTMLElement
+    expect(within(quickCard).getByRole('link', { name: 'Exports' }).getAttribute('href')).toBe('/reports')
+  })
+
+  it('shows three numbers in the today strip for employees (Due today is a big card) and four for admins', async () => {
+    setup(employeeUser)
+    const first = renderApp('/')
+    await screen.findByText('Created today')
+    expect(document.querySelectorAll('.today-strip > li')).toHaveLength(3)
+    first.unmount()
+    vi.unstubAllGlobals()
+    stubFetch({
+      'GET /api/v1/auth/me': adminUser,
+      'GET /api/v1/dashboard': { ...emptyDashboard, unassigned_open_jobs: 2 },
+      'GET /api/v1/work-queue': emptyQueue,
+      'GET /api/v1/customers/birthdays': { items: [] },
+    })
+    renderApp('/')
+    await screen.findByText('Unassigned open jobs')
+    expect(document.querySelectorAll('.today-strip > li')).toHaveLength(4)
   })
 })
