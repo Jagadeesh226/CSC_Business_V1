@@ -115,7 +115,7 @@ Source of truth: `scripts/catalogue/srs_catalogue.json` (`documents` on each ser
 |---|---|---|
 | Health Insurance | Aadhaar (Each person covered; more than one) | PAN card; Passport-size photo; Previous insurance policy (non-vehicle) — For renewal or porting |
 | Personal Accident Insurance | Aadhaar | PAN card; Previous insurance policy (non-vehicle) — For renewal |
-| Travel Insurance | Passport (current or old) | Aadhaar |
+| Travel Insurance | Aadhaar card | Passport (international trips) |
 | Home Insurance | Aadhaar; Property proof (house tax receipt, sale deed) | Previous insurance policy (non-vehicle) — For renewal |
 | Shop/Business (Fire) Insurance | PAN card; Aadhaar; Business / premises proof (trade licence, premises NOC) | Previous insurance policy (non-vehicle) — For renewal |
 | Marine/Goods Insurance | PAN card; Business / premises proof (trade licence, premises NOC) | Other document (Invoice / consignment details; more than one); Previous insurance policy (non-vehicle) — For renewal |
@@ -148,7 +148,7 @@ Source of truth: `scripts/catalogue/srs_catalogue.json` (`documents` on each ser
 
 | Service | Required | Optional |
 |---|---|---|
-| New Vehicle Insurance | RC (Or the sale invoice for a brand-new vehicle); Aadhaar | Vehicle sale invoice / Form 21 (new vehicle); PAN card |
+| New Vehicle Insurance | Aadhaar card | RC (existing vehicle); Vehicle sale invoice / Form 21 (brand-new vehicle); PAN card |
 | Vehicle Insurance Renewal | RC; Vehicle insurance policy (Previous policy) | Aadhaar |
 | Vehicle Insurance Claim Help | Vehicle insurance policy; RC; Driving licence (Of the driver at the time) | Aadhaar; Other document (FIR, repair estimate, photos; more than one) |
 | Vehicle Insurance Transfer (vehicle sold) | RC (RC in the new owner's name); Vehicle insurance policy; Aadhaar (New owner) | Signed RTO forms (Form 20/26/28/29/30 etc.) — Form 29/30 or sale letter |
