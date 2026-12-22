@@ -39,7 +39,6 @@ export function DepartmentPage() {
         <Logo kind="category" id={dept.id} version={dept.logo_version} name={dept.name} size="lg" />
         <h1>{dept.name}</h1>
       </div>
-      <p className="hint">Choose a service to start a new job.</p>
       {services.isPending && <Loading label="Loading services..." />}
       {services.isError && <ErrorNotice error={services.error} onRetry={() => void services.refetch()} />}
       {services.data && services.data.length === 0 && <Empty>No services in this department yet.</Empty>}

@@ -63,7 +63,8 @@ test('employee takes a job from customer to paid receipt, admin audits it, emplo
 
   await test.step('open a job for that customer', async () => {
     await page.getByRole('navigation').getByRole('link', { name: 'New Job' }).click()
-    await page.getByLabel('Service', { exact: true }).selectOption({ label: 'E2E PAN Card' })
+    await page.getByRole('combobox', { name: 'Service' }).fill('E2E PAN')
+    await page.getByRole('option', { name: 'E2E PAN Card' }).click()
     await page.getByLabel('Customer name or phone number').fill(CUSTOMER_PHONE)
     await page.getByRole('button', { name: /Use existing customer/ }).click()
     await page.getByRole('button', { name: 'Create job' }).click()

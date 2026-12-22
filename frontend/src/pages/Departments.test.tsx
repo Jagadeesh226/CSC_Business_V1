@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { adminUser, employeeUser, jsonResponse, renderApp, stubFetch } from '../test/utils'
+import { adminUser, chooseService, employeeUser, jsonResponse, renderApp, serviceBox, stubFetch } from '../test/utils'
 import { category, customerSummary, page, service } from '../test/fixtures'
 import { debounceConfig } from '../lib/hooks'
 
@@ -184,8 +184,8 @@ describe('Department page', () => {
     const { router } = renderApp('/departments/1')
     await user.click(await screen.findByRole('link', { name: /ITR filing/ }))
     expect(router.state.location.pathname + router.state.location.search).toBe('/jobs/new?service_id=31')
-    const select = (await screen.findByLabelText('Service')) as HTMLSelectElement
-    await waitFor(() => expect(select.value).toBe('31'))
+    const box = await serviceBox()
+    await waitFor(() => expect(box.value).toBe('ITR filing'))
   })
 })
 
@@ -193,30 +193,30 @@ describe('New job reads service_id from the URL', () => {
   it('preselects an active service and lets the employee change it', async () => {
     setup(employeeUser, { 'GET /api/v1/services/31': taxServices[0] })
     renderApp('/jobs/new?service_id=31')
-    const select = (await screen.findByLabelText('Service')) as HTMLSelectElement
-    await waitFor(() => expect(select.value).toBe('31'))
-    await user.selectOptions(select, '32')
-    expect(select.value).toBe('32')
+    const box = await serviceBox()
+    await waitFor(() => expect(box.value).toBe('ITR filing'))
+    await chooseService(user, 'PAN card')
+    expect(box.value).toBe('PAN card')
   })
 
   it('does not preselect a switched-off service, and says so', async () => {
     setup(employeeUser, { 'GET /api/v1/services/31': { ...taxServices[0], is_active: false } })
     renderApp('/jobs/new?service_id=31')
-    const select = (await screen.findByLabelText('Service')) as HTMLSelectElement
+    const box = await serviceBox()
     await screen.findByLabelText('Customer name or phone number')
     expect(await screen.findByText('That service is switched off — choose another.')).toBeTruthy()
-    expect(select.value).toBe('')
+    expect(box.value).toBe('')
   })
 
   it('shows an error with Retry when the service cannot be loaded', async () => {
     let fail = true
     setup(employeeUser, { 'GET /api/v1/services/31': () => (fail ? jsonResponse(500, { detail: 'boom' }) : jsonResponse(200, taxServices[0])) })
     renderApp('/jobs/new?service_id=31')
-    const select = (await screen.findByLabelText('Service')) as HTMLSelectElement
+    const box = await serviceBox()
     expect(await screen.findByRole('alert')).toBeTruthy()
     fail = false
     await user.click(screen.getByRole('button', { name: 'Try again' }))
-    await waitFor(() => expect(select.value).toBe('31'))
+    await waitFor(() => expect(box.value).toBe('ITR filing'))
   })
 
   it('makes no request for a service_id that is not a whole positive number', async () => {
@@ -230,12 +230,13 @@ describe('New job reads service_id from the URL', () => {
   it('counts clearing a preselected service as an unsaved change', async () => {
     setup(employeeUser, { 'GET /api/v1/services/31': taxServices[0] })
     renderApp('/jobs/new?service_id=31')
-    const select = (await screen.findByLabelText('Service')) as HTMLSelectElement
-    await waitFor(() => expect(select.value).toBe('31'))
+    const box = await serviceBox()
+    await waitFor(() => expect(box.value).toBe('ITR filing'))
     const before = new Event('beforeunload', { cancelable: true })
     window.dispatchEvent(before)
     expect(before.defaultPrevented).toBe(false)
-    await user.selectOptions(select, '')
+    await user.click(screen.getByRole('button', { name: 'Clear service' }))
+    expect(box.value).toBe('')
     const after = new Event('beforeunload', { cancelable: true })
     window.dispatchEvent(after)
     expect(after.defaultPrevented).toBe(true)

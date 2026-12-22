@@ -1986,6 +1986,11 @@
             "title": "Name",
             "type": "string"
           },
+          "open_job_count": {
+            "default": 0,
+            "title": "Open Job Count",
+            "type": "integer"
+          },
           "phone": {
             "anyOf": [
               {
@@ -2007,6 +2012,17 @@
               }
             ],
             "title": "Phone Masked"
+          },
+          "vehicle_registration": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vehicle Registration"
           },
           "visit_count": {
             "default": 0,
@@ -6577,6 +6593,17 @@
           "id": {
             "title": "Id",
             "type": "integer"
+          },
+          "stage": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stage"
           },
           "status": {
             "$ref": "#/components/schemas/ReminderStatus"
