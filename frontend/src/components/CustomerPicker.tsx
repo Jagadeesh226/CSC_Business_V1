@@ -49,7 +49,7 @@ export function CustomerPicker({
     return (
       <div className="notice" aria-live="polite">
         <p style={{ margin: 0 }}>
-          <strong>{value.name}</strong> · {value.phone ?? 'no mobile number'} · customer ID {value.id}
+          <strong>{value.name}</strong> · {value.phone ?? 'no mobile number'}
         </p>
         <button type="button" className="btn" style={{ marginTop: 8 }} onClick={() => onChange(null)}>
           Change customer
@@ -106,7 +106,7 @@ export function CustomerPicker({
                   <span className="visually-hidden">Choose customer: </span>
                   <span className="pick-name">{c.name}</span>
                   <span className="pick-meta">
-                    {c.phone ?? c.phone_masked ?? 'no mobile number'} · ID {c.id}
+                    {c.phone ?? c.phone_masked ?? 'no mobile number'}
                   </span>
                   {exact && <span className="pick-tag">Already a customer</span>}
                 </button>

@@ -54,8 +54,9 @@ describe('customer search on New job', () => {
     const rows = await screen.findAllByRole('button', { name: /^Choose customer:/ })
     expect(rows).toHaveLength(2)
     expect(screen.queryByRole('button', { name: /Use existing customer/ })).toBeNull()
-    await user.click(screen.getByText('9876543299 · ID 8'))
-    expect(await screen.findByText(/customer ID 8/)).toBeTruthy()
+    expect(rows.some((r) => /\bID\b/.test(r.textContent ?? ''))).toBe(false)
+    await user.click(screen.getByText('9876543299'))
+    expect((await screen.findByText('Ravi Kumar Naik')).closest('.notice')?.textContent).toContain('9876543299')
     expect(screen.getByRole('button', { name: 'Change customer' })).toBeTruthy()
   })
 
