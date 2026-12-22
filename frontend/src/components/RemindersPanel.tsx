@@ -13,11 +13,12 @@ import { Empty, ErrorNotice, Loading } from './Status'
 import { WhatsAppLink } from './WhatsAppLink'
 import { ClickableRow } from './ClickableRow'
 import { TableWrap } from './TableWrap'
+import { ReminderStage } from './ReminderStage'
 
 const isOpen = (r: ReminderRead) => r.status === 'pending' || r.status === 'ready_to_send'
 
 /**
- * Reminders (the assigned employee is told when a date is within 30 days).
+ * Reminders (the assigned employee is told when 20, 10 and 5 days are left).
  * "Done" means the customer was contacted; opening WhatsApp does not do that.
  * Filters and the page come from the caller (the address bar on the Reminders page).
  */
@@ -114,7 +115,9 @@ export function RemindersPanel({
                       <Link to={`/customers/${r.vehicle.customer_id}`}>{r.vehicle.customer_name}</Link>
                     </td>
                   )}
-                  <td>{expiryLabel(r.expiry_type)}</td>
+                  <td>
+                    {expiryLabel(r.expiry_type)} <ReminderStage stage={r.stage} />
+                  </td>
                   <td>
                     {formatDate(r.valid_until)} <span className="hint">({daysText(r.days_left)})</span>
                   </td>

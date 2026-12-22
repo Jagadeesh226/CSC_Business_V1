@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { adminUser, employeeUser, jsonResponse, renderApp, stubFetch } from '../test/utils'
+import { adminUser, chooseService, employeeUser, jsonResponse, renderApp, serviceBox, stubFetch } from '../test/utils'
 import { category, customerSummary, makeChecklist, makeJob, noFees, page, service } from '../test/fixtures'
 import { debounceConfig } from '../lib/hooks'
 
@@ -32,12 +32,12 @@ function setup(opts: { me?: object; services?: () => unknown[] } = {}) {
 const CATALOGUE_LINK = /Add it in the Service catalogue\./
 
 describe('New job: choosing a service', () => {
-  it('has no search box and still groups services by category', async () => {
+  it('is one search box whose list groups services by department', async () => {
     setup({ me: employeeUser })
     renderApp('/jobs/new')
-    const select = await screen.findByLabelText('Service')
+    await user.click(await serviceBox())
     expect(screen.queryByLabelText('Search services')).toBeNull()
-    expect(within(select).getByRole('group', { name: 'Transport' })).toBeTruthy()
+    expect(within(screen.getByRole('listbox', { name: 'Services' })).getByRole('group', { name: 'Transport' })).toBeTruthy()
   })
 
   it('does not offer "Add a new service" to an employee', async () => {
@@ -76,17 +76,21 @@ describe('New job: services are added in the Service catalogue only', () => {
     const list: unknown[] = [service]
     setup({ services: () => [...list] })
     renderApp('/jobs/new')
-    const select = (await screen.findByLabelText('Service')) as HTMLSelectElement
+    const box = await serviceBox()
     await user.type(await screen.findByLabelText('Customer name or phone number'), '98765 43210')
-    await user.selectOptions(select, 'RC renewal')
+    await chooseService(user, 'RC renewal')
     await user.type(screen.getByLabelText('Notes (optional)'), 'keep me')
-    expect(within(select).queryByRole('option', { name: 'Udyam registration' })).toBeNull()
+    await user.click(box)
+    expect(screen.queryByRole('option', { name: 'Udyam registration' })).toBeNull()
+    await user.keyboard('{Escape}')
 
     // The admin adds a service in the catalogue tab, then comes back to this one.
     list.push({ ...service, id: 8, name: 'Udyam registration', code: 'UDYAM' })
     window.dispatchEvent(new Event('visibilitychange'))
-    await waitFor(() => expect(within(select).getByRole('option', { name: 'Udyam registration' })).toBeTruthy())
-    expect(select.value).toBe('3')
+    await user.click(box)
+    await waitFor(() => expect(screen.getByRole('option', { name: 'Udyam registration' })).toBeTruthy())
+    await user.keyboard('{Escape}')
+    expect(box.value).toBe('RC renewal')
     expect((screen.getByLabelText('Customer name or phone number') as HTMLInputElement).value).toBe('98765 43210')
     expect((screen.getByLabelText('Notes (optional)') as HTMLTextAreaElement).value).toBe('keep me')
   })
