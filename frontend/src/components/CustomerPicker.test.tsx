@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { screen } from '@testing-library/react'
+import { screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { employeeUser, renderApp, stubFetch } from '../test/utils'
 import { category, customerSummary, page, requirements, service } from '../test/fixtures'
@@ -63,7 +63,11 @@ describe('customer search on New job', () => {
   it('highlights the customer whose full mobile number was typed', async () => {
     open()
     await user.type(await screen.findByLabelText('Customer name or phone number'), '9876543210')
-    const rows = await screen.findAllByRole('button', { name: /^Choose customer:/ })
+    await waitFor(() => {
+      const found = screen.getAllByRole('button', { name: /^Choose customer:/ }).find((r) => r.textContent?.includes('9876543210'))
+      expect(found?.classList.contains('is-exact')).toBe(true)
+    })
+    const rows = screen.getAllByRole('button', { name: /^Choose customer:/ })
     const exact = rows.find((r) => r.textContent?.includes('9876543210'))!
     const rest = rows.find((r) => r.textContent?.includes('9876543299'))!
     expect(exact.classList.contains('is-exact')).toBe(true)
@@ -74,8 +78,11 @@ describe('customer search on New job', () => {
   it('highlights the customer whose full name was typed', async () => {
     open()
     await user.type(await screen.findByLabelText('Customer name or phone number'), 'ravi kumar')
-    const rows = await screen.findAllByRole('button', { name: /^Choose customer:/ })
-    expect(rows[0].classList.contains('is-exact')).toBe(true)
-    expect(rows[1].classList.contains('is-exact')).toBe(false)
+    // The highlight follows the search once typing settles, so wait for it.
+    await waitFor(() => {
+      const rows = screen.getAllByRole('button', { name: /^Choose customer:/ })
+      expect(rows[0].classList.contains('is-exact')).toBe(true)
+      expect(rows[1].classList.contains('is-exact')).toBe(false)
+    })
   })
 })
