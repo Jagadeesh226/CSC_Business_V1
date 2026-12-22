@@ -3,8 +3,9 @@ from datetime import datetime
 from sqlalchemy import ColumnElement, Subquery, exists, func, literal, or_, select
 from sqlalchemy.orm import Session
 
-from app.models import Customer, Job, Vehicle
+from app.models import Customer, Job, JobAssignment, Vehicle
 from app.repositories import vehicle_repository
+from app.schemas.job import FINAL_STATUSES
 
 VISIT_WINDOW_DAYS = 365
 
@@ -41,6 +42,70 @@ def visit_stats(
     return {
         row.customer_id: (int(row.visit_count), row.last_visit_at)
         for row in db.execute(select(visits))
+    }
+
+
+def _extra_columns(visible_to: int | None):
+    """(open_job_count, vehicle_registration) for the customer in the
+    enclosing query, as correlated scalar subqueries.
+
+    open_job_count: jobs not yet completed or cancelled; for an employee
+    (``visible_to``) only jobs they are actively assigned to, as with
+    balance_due. vehicle_registration: the registration number, as shown,
+    of the most recently added active vehicle (for an employee, among the
+    vehicles they may see); None when there is none."""
+    job_conditions = [
+        Job.customer_id == Customer.id,
+        Job.status.not_in(FINAL_STATUSES),
+    ]
+    if visible_to is not None:
+        job_conditions.append(
+            exists().where(
+                JobAssignment.job_id == Job.id,
+                JobAssignment.user_id == visible_to,
+                JobAssignment.unassigned_at.is_(None),
+            )
+        )
+    open_jobs = (
+        select(func.count(Job.id))
+        .where(*job_conditions)
+        .correlate(Customer)
+        .scalar_subquery()
+    )
+    vehicle_conditions = [
+        Vehicle.customer_id == Customer.id,
+        Vehicle.is_active.is_(True),
+    ]
+    if visible_to is not None:
+        vehicle_conditions.append(vehicle_repository.visible_to(visible_to))
+    latest_vehicle = (
+        select(Vehicle.registration_number)
+        .where(*vehicle_conditions)
+        .order_by(Vehicle.created_at.desc(), Vehicle.id.desc())
+        .limit(1)
+        .correlate(Customer)
+        .scalar_subquery()
+    )
+    return open_jobs, latest_vehicle
+
+
+def list_extras(
+    db: Session, customer_ids: list[int], visible_to: int | None
+) -> dict[int, tuple[int, str | None]]:
+    """{customer id: (open_job_count, vehicle_registration)} for these
+    customers, in one query (see ``_extra_columns``)."""
+    if not customer_ids:
+        return {}
+    open_jobs, latest_vehicle = _extra_columns(visible_to)
+    return {
+        row.id: (int(row.open_jobs or 0), row.registration)
+        for row in db.execute(
+            select(
+                Customer.id,
+                open_jobs.label("open_jobs"),
+                latest_vehicle.label("registration"),
+            ).where(Customer.id.in_(customer_ids))
+        )
     }
 
 
@@ -107,9 +172,13 @@ def list_customers(
     registration_key: str | None = None,
     vehicles_visible_to: int | None = None,
     sort: str = "regular",
-) -> tuple[list[tuple[Customer, int, datetime | None]], int]:
-    """One page of customers with their visit numbers, in one query:
-    [(customer, visit_count, last_visit_at)] and the total.
+    extras_visible_to: int | None = None,
+) -> tuple[list[tuple[Customer, int, datetime | None, int, str | None]], int]:
+    """One page of customers with their visit numbers, open jobs and latest
+    vehicle, in one query: [(customer, visit_count, last_visit_at,
+    open_job_count, vehicle_registration)] and the total.
+    ``extras_visible_to``: the employee whose access limits open jobs and
+    vehicles (None for admins; see ``_extra_columns``).
 
     Orders: ``regular`` (default) most visits in the last year first, then
     the latest visit (customers never seen last), name, id; ``name``;
@@ -134,15 +203,19 @@ def list_customers(
             Customer.name,
             Customer.id,
         )
+    open_jobs, latest_vehicle = _extra_columns(extras_visible_to)
     rows = db.execute(
-        select(Customer, visit_count, visits.c.last_visit_at)
+        select(Customer, visit_count, visits.c.last_visit_at, open_jobs, latest_vehicle)
         .outerjoin(visits, visits.c.customer_id == Customer.id)
         .where(*conditions)
         .order_by(*order)
         .offset(offset)
         .limit(limit)
     ).all()
-    return [(c, int(n), last) for c, n, last in rows], int(total or 0)
+    return [
+        (c, int(n), last, int(jobs or 0), registration)
+        for c, n, last, jobs, registration in rows
+    ], int(total or 0)
 
 
 def comparable_name(value) -> ColumnElement[str]:

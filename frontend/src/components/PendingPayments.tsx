@@ -5,7 +5,7 @@ import { api } from '../lib/api'
 import { formatMoney } from '../lib/format'
 import { debounceConfig, useDebounced } from '../lib/hooks'
 import { Dialog } from './Dialog'
-import { DueJobsTable, EyeIcon } from './DueJobs'
+import { DueJobsTable } from './DueJobs'
 import { Field } from './Field'
 import { Pagination } from './Pagination'
 import { Empty, ErrorNotice, Loading } from './Status'
@@ -20,15 +20,23 @@ export function PendingPayments() {
     queryFn: () => api.get('/api/v1/dues', { query: { page: 1, page_size: 1 } }),
   })
   const s = summary.data
-  const label = s
-    ? s.customer_count === 0
-      ? 'Pending payments: none'
-      : `Pending payments: ${s.customer_count} ${s.customer_count === 1 ? 'customer' : 'customers'}, ${formatMoney(s.total_due)}`
-    : 'Pending payments'
+  const owing = s !== undefined && s.customer_count > 0
   return (
     <>
-      <button type="button" className="btn" onClick={() => setOpen(true)} aria-haspopup="dialog">
-        <EyeIcon /> {label}
+      {/* The total is shown; the number of customers is read out with it. */}
+      <button type="button" className={owing ? 'pending-pill pending-pill-due' : 'pending-pill'} onClick={() => setOpen(true)} aria-haspopup="dialog">
+        {s === undefined ? (
+          'Pending payments'
+        ) : !owing ? (
+          'Pending payments: none'
+        ) : (
+          <>
+            Pending payments: {formatMoney(s.total_due)}{' '}
+            <span className="visually-hidden">
+              from {s.customer_count} {s.customer_count === 1 ? 'customer' : 'customers'}
+            </span>
+          </>
+        )}
       </button>
       {open && <PendingDialog onClose={() => setOpen(false)} />}
     </>

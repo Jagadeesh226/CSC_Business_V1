@@ -1,144 +1,183 @@
 {
   "source": "Client SRS v1.0, section 7.1 (19 Dec 2026). Printing left out; RTO services live in the Vehicles tab.",
+  "documents_note": "Draft for the owner to check with the client (21 Dec 2026). Each service lists the documents to ask the customer for; required: false means optional. Existing document types (AADHAAR, PAN, RC, DRIVING_LICENCE, ADDRESS_PROOF, PHOTO, BILL, INSURANCE_POLICY, PUC, OTHER_DOCUMENT) are used as they are on the site.",
+  "document_types": [
+    {"code": "BIRTH_PROOF", "name": "Birth / age proof (birth or school leaving certificate)", "sensitivity": "normal", "needs_verification": true},
+    {"code": "SIGNATURE", "name": "Signature (on white paper)", "sensitivity": "normal", "needs_verification": false},
+    {"code": "RATION_CARD", "name": "Ration card", "sensitivity": "sensitive", "needs_verification": true},
+    {"code": "BANK_PASSBOOK", "name": "Bank passbook / statement / cancelled cheque", "sensitivity": "sensitive", "needs_verification": true},
+    {"code": "PASSPORT", "name": "Passport (current or old)", "sensitivity": "sensitive", "needs_verification": true},
+    {"code": "VOTER_ID", "name": "Voter ID card (EPIC)", "sensitivity": "sensitive", "needs_verification": true},
+    {"code": "LEARNER_LICENCE", "name": "Learner's licence", "sensitivity": "sensitive", "needs_verification": true},
+    {"code": "MEDICAL_CERT", "name": "Medical certificate (e.g. Form 1A)", "sensitivity": "normal", "needs_verification": true},
+    {"code": "RTO_FORMS", "name": "Signed RTO forms (Form 20/26/28/29/30 etc.)", "sensitivity": "normal", "needs_verification": true},
+    {"code": "VEHICLE_INVOICE", "name": "Vehicle sale invoice / Form 21 (new vehicle)", "sensitivity": "normal", "needs_verification": true},
+    {"code": "PREVIOUS_POLICY", "name": "Previous insurance policy (non-vehicle)", "sensitivity": "normal", "needs_verification": true},
+    {"code": "AFFIDAVIT", "name": "Affidavit / self-declaration", "sensitivity": "normal", "needs_verification": true},
+    {"code": "RESIDENCE_CERT", "name": "Residence certificate (Goa)", "sensitivity": "normal", "needs_verification": true},
+    {"code": "EDUCATION_CERT", "name": "Education certificates / marksheets", "sensitivity": "normal", "needs_verification": true},
+    {"code": "CHANGE_PROOF", "name": "Proof of change (marriage certificate, gazette)", "sensitivity": "normal", "needs_verification": true},
+    {"code": "RENT_AGREEMENT", "name": "Rent / lease agreement", "sensitivity": "normal", "needs_verification": true},
+    {"code": "PROPERTY_PROOF", "name": "Property proof (house tax receipt, sale deed)", "sensitivity": "normal", "needs_verification": true},
+    {"code": "BUSINESS_PROOF", "name": "Business / premises proof (trade licence, premises NOC)", "sensitivity": "normal", "needs_verification": true},
+    {"code": "INCOME_PROOF", "name": "Income proof (salary slip, Form 16, ITR)", "sensitivity": "sensitive", "needs_verification": true},
+    {"code": "UAN_DETAILS", "name": "UAN / PF account details", "sensitivity": "sensitive", "needs_verification": true},
+    {"code": "PENSION_ORDER", "name": "Pension payment order (PPO)", "sensitivity": "sensitive", "needs_verification": true}
+  ],
+  "rto_note": "RTO services are not created here; they are found in their Vehicles-tab panel by code (if given) or name.",
+  "rto_services": [
+    {"tab": "rto_sarthi", "name": "DL", "match": ["Driving Licence", "Permanent DL"], "documents": [{"code": "LEARNER_LICENCE", "required": true}, {"code": "AADHAAR", "required": true}, {"code": "PHOTO", "required": true}, {"code": "SIGNATURE", "required": true}, {"code": "MEDICAL_CERT", "required": false, "note": "Form 1A: age 40 or above, or transport vehicle"}]},
+    {"tab": "rto_sarthi", "name": "Transfer", "match": ["RC Transfer", "Transfer of ownership"], "documents": [{"code": "RC", "required": true}, {"code": "INSURANCE_POLICY", "required": true}, {"code": "PUC", "required": true}, {"code": "AADHAAR", "required": true, "note": "Buyer and seller", "multiple": true}, {"code": "RTO_FORMS", "required": true, "note": "Form 29 and 30, signed by both"}, {"code": "PAN", "required": false}]},
+    {"tab": "rto_sarthi", "name": "RC Renewal", "match": [], "documents": [{"code": "RC", "required": true}, {"code": "INSURANCE_POLICY", "required": true}, {"code": "PUC", "required": true}, {"code": "AADHAAR", "required": true}, {"code": "RTO_FORMS", "required": false, "note": "Form 25"}]},
+    {"tab": "rto_sarthi", "name": "NOC", "match": [], "documents": [{"code": "RC", "required": true}, {"code": "INSURANCE_POLICY", "required": true}, {"code": "PUC", "required": true}, {"code": "AADHAAR", "required": true}, {"code": "RTO_FORMS", "required": true, "note": "Form 28"}]},
+    {"tab": "rto_sarthi", "name": "LL", "match": ["Learner Licence", "Learner's Licence"], "documents": [{"code": "AADHAAR", "required": true}, {"code": "PHOTO", "required": true}, {"code": "SIGNATURE", "required": true}, {"code": "BIRTH_PROOF", "required": false, "note": "If Aadhaar has no full date of birth"}, {"code": "MEDICAL_CERT", "required": false, "note": "Form 1A: age 40 or above"}]},
+    {"tab": "rto_sarthi", "name": "Dup RC", "match": ["Duplicate RC"], "documents": [{"code": "RTO_FORMS", "required": true, "note": "Form 26"}, {"code": "INSURANCE_POLICY", "required": true}, {"code": "PUC", "required": true}, {"code": "AADHAAR", "required": true}, {"code": "AFFIDAVIT", "required": false, "note": "Police report or affidavit of loss"}]},
+    {"tab": "rto_vahan", "name": "Fitness", "match": ["Fitness Certificate"], "documents": [{"code": "RC", "required": true}, {"code": "INSURANCE_POLICY", "required": true}, {"code": "PUC", "required": true}, {"code": "AADHAAR", "required": false}]},
+    {"tab": "rto_vahan", "name": "Tax", "match": ["Road Tax"], "documents": [{"code": "RC", "required": true}, {"code": "INSURANCE_POLICY", "required": false}]},
+    {"tab": "rto_vahan", "name": "Permit", "match": [], "documents": [{"code": "RC", "required": true}, {"code": "INSURANCE_POLICY", "required": true}, {"code": "PUC", "required": true}, {"code": "AADHAAR", "required": true}, {"code": "DRIVING_LICENCE", "required": false}]},
+    {"tab": "rto_vahan", "name": "GPS", "match": [], "documents": [{"code": "RC", "required": true}, {"code": "AADHAAR", "required": false}]},
+    {"tab": "rto_vahan", "name": "PUC", "match": [], "documents": [{"code": "RC", "required": true}, {"code": "PUC", "required": false, "note": "Previous PUC"}]},
+    {"tab": "rto_vahan", "name": "Registration", "match": ["New Registration"], "documents": [{"code": "VEHICLE_INVOICE", "required": true}, {"code": "INSURANCE_POLICY", "required": true}, {"code": "AADHAAR", "required": true}, {"code": "RTO_FORMS", "required": true, "note": "Form 20, 21, 22"}, {"code": "PAN", "required": false}, {"code": "PHOTO", "required": false}]}
+  ],
   "categories": [
     {
       "code": "GOA_ONLINE", "match": ["Business licences"], "name": "Goa Online", "tab": "departments", "sort_order": 10,
       "description": "Certificates, cards and licences on Goa Online", "logo": "goa-online.png",
       "services": [
-        {"code": "GOA_RESIDENCE", "match": ["Residency certificate (15/25 year)"], "name": "Residence Certificate", "fee": 350, "logo": "residency.png"},
-        {"code": "GOA_EMPLOYMENT_CARD", "name": "Employment Card", "fee": 250, "logo": "srs/employment-card.png"},
-        {"code": "GOA_SHOP_LICENCE", "match": ["Goa Online licences"], "name": "Shop & Licence", "fee": 450, "logo": "goa-online.png"},
-        {"code": "GOA_DDSY", "name": "DDSY Card Apply/Renewal", "fee": 100, "logo": "srs/ddsy.png"},
-        {"code": "GOA_OTHER", "name": "Other Licence/Certificate", "fee": null, "note": "Fee varies", "logo": "srs/other-certificate.png"}
+        {"code": "GOA_RESIDENCE", "match": ["Residency certificate (15/25 year)"], "name": "Residence Certificate", "fee": 350, "logo": "residency.png", "documents": [{"code": "AADHAAR", "required": true}, {"code": "ADDRESS_PROOF", "required": true, "note": "Old proof of residence in Goa (15/25 years)", "multiple": true}, {"code": "AFFIDAVIT", "required": true}, {"code": "PHOTO", "required": true}, {"code": "RATION_CARD", "required": false}, {"code": "BIRTH_PROOF", "required": false}]},
+        {"code": "GOA_EMPLOYMENT_CARD", "name": "Employment Card", "fee": 250, "logo": "srs/employment-card.png", "documents": [{"code": "AADHAAR", "required": true}, {"code": "RESIDENCE_CERT", "required": true}, {"code": "EDUCATION_CERT", "required": true, "multiple": true}, {"code": "PHOTO", "required": true}, {"code": "BIRTH_PROOF", "required": false}]},
+        {"code": "GOA_SHOP_LICENCE", "match": ["Goa Online licences"], "name": "Shop & Licence", "fee": 450, "logo": "goa-online.png", "documents": [{"code": "AADHAAR", "required": true}, {"code": "PAN", "required": true}, {"code": "BUSINESS_PROOF", "required": true}, {"code": "PHOTO", "required": true}, {"code": "RENT_AGREEMENT", "required": false, "note": "If the premises are rented"}]},
+        {"code": "GOA_DDSY", "name": "DDSY Card Apply/Renewal", "fee": 100, "logo": "srs/ddsy.png", "documents": [{"code": "AADHAAR", "required": true, "note": "All family members", "multiple": true}, {"code": "RATION_CARD", "required": true}, {"code": "PHOTO", "required": true}, {"code": "RESIDENCE_CERT", "required": false}, {"code": "VOTER_ID", "required": false}]},
+        {"code": "GOA_OTHER", "name": "Other Licence/Certificate", "fee": null, "note": "Fee varies", "logo": "srs/other-certificate.png", "documents": [{"code": "AADHAAR", "required": true}, {"code": "PHOTO", "required": false}, {"code": "OTHER_DOCUMENT", "required": false, "note": "As the certificate needs", "multiple": true}]}
       ]
     },
     {
       "code": "POLICE", "name": "Police", "tab": "departments", "sort_order": 20,
       "description": "Police verification, PCC and complaints", "logo": "pcc.png",
       "services": [
-        {"code": "POLICE_TENANT", "match": ["Police form / PCC"], "name": "Police Form/Tenant Verification", "fee": 150, "note": "+ department fee", "logo": "srs/tenant.png", "replace_logo": true},
-        {"code": "POLICE_PCC", "name": "Police Clearance Certificate (PCC)", "fee": 200, "note": "+ department fee", "logo": "pcc.png"},
-        {"code": "POLICE_OTHER", "name": "Police Complaints/Other Services", "fee": 150, "note": "+ department fee", "logo": "srs/police-other.png"}
+        {"code": "POLICE_TENANT", "match": ["Police form / PCC"], "name": "Police Form/Tenant Verification", "fee": 150, "note": "+ department fee", "logo": "srs/tenant.png", "replace_logo": true, "documents": [{"code": "AADHAAR", "required": true, "note": "Tenant and house owner", "multiple": true}, {"code": "RENT_AGREEMENT", "required": true}, {"code": "PHOTO", "required": true}]},
+        {"code": "POLICE_PCC", "name": "Police Clearance Certificate (PCC)", "fee": 200, "note": "+ department fee", "logo": "pcc.png", "documents": [{"code": "AADHAAR", "required": true}, {"code": "PHOTO", "required": true}, {"code": "ADDRESS_PROOF", "required": false}, {"code": "PASSPORT", "required": false}]},
+        {"code": "POLICE_OTHER", "name": "Police Complaints/Other Services", "fee": 150, "note": "+ department fee", "logo": "srs/police-other.png", "documents": [{"code": "AADHAAR", "required": true}, {"code": "OTHER_DOCUMENT", "required": false, "note": "Complaint details or earlier FIR", "multiple": true}]}
       ]
     },
     {
       "code": "EPF", "match": ["Jobs and EPF"], "name": "EPF", "tab": "departments", "sort_order": 30,
       "description": "Provident fund, pension and labour services", "logo": "epf.png",
       "services": [
-        {"code": "EPF_UAN", "name": "UAN Activation/Nomination", "fee": 300, "note": "+ applicable fee", "logo": "srs/uan.png"},
-        {"code": "EPF_WITHDRAWAL", "match": ["EPF withdrawal"], "name": "PF Withdrawal Solutions", "fee": 1500, "note": "+ applicable fee", "logo": "epf.png"},
-        {"code": "EPF_TRANSFER", "name": "Transfer of Company (PF)", "fee": 150, "note": "+ applicable fee", "logo": "srs/pf-transfer.png"},
-        {"code": "EPF_LIFE_CERT", "match": ["Life certificate"], "name": "Life Certificate/Jeevan Pramaan/SPARSH", "fee": 150, "note": "+ applicable fee", "logo": "life-certificate.png"},
-        {"code": "EPF_LABOUR", "match": ["Labour and employment"], "name": "Labour and employment", "fee": null, "note": "Fee varies", "logo": "labour.png"}
+        {"code": "EPF_UAN", "name": "UAN Activation/Nomination", "fee": 300, "note": "+ applicable fee", "logo": "srs/uan.png", "documents": [{"code": "AADHAAR", "required": true}, {"code": "UAN_DETAILS", "required": true}, {"code": "BANK_PASSBOOK", "required": false}, {"code": "PAN", "required": false}, {"code": "PHOTO", "required": false, "note": "For nomination: nominee photo"}]},
+        {"code": "EPF_WITHDRAWAL", "match": ["EPF withdrawal"], "name": "PF Withdrawal Solutions", "fee": 1500, "note": "+ applicable fee", "logo": "epf.png", "documents": [{"code": "UAN_DETAILS", "required": true}, {"code": "AADHAAR", "required": true}, {"code": "BANK_PASSBOOK", "required": true}, {"code": "PAN", "required": false, "note": "Needed if service is under 5 years"}]},
+        {"code": "EPF_TRANSFER", "name": "Transfer of Company (PF)", "fee": 150, "note": "+ applicable fee", "logo": "srs/pf-transfer.png", "documents": [{"code": "UAN_DETAILS", "required": true}, {"code": "AADHAAR", "required": true}, {"code": "BANK_PASSBOOK", "required": false}]},
+        {"code": "EPF_LIFE_CERT", "match": ["Life certificate"], "name": "Life Certificate/Jeevan Pramaan/SPARSH", "fee": 150, "note": "+ applicable fee", "logo": "life-certificate.png", "documents": [{"code": "AADHAAR", "required": true}, {"code": "PENSION_ORDER", "required": true}, {"code": "BANK_PASSBOOK", "required": false}]},
+        {"code": "EPF_LABOUR", "match": ["Labour and employment"], "name": "Labour and employment", "fee": null, "note": "Fee varies", "logo": "labour.png", "documents": [{"code": "AADHAAR", "required": true}, {"code": "BANK_PASSBOOK", "required": false}, {"code": "PHOTO", "required": false}]}
       ]
     },
     {
       "code": "AADHAAR", "match": ["Identity cards"], "name": "Aadhaar", "tab": "departments", "sort_order": 40,
       "description": "Aadhaar enrolment, updates and cards", "logo": "aadhaar.png",
       "services": [
-        {"code": "AADHAAR_SERVICE", "match": ["Aadhaar card"], "name": "Aadhaar Service", "fee": 150, "note": "+ applicable fee", "logo": "aadhaar.png"},
-        {"code": "AADHAAR_ADDRESS", "name": "Aadhaar Address Update", "fee": 450, "note": "+ applicable fee", "logo": "srs/address-update.png"},
-        {"code": "AADHAAR_MOBILE", "name": "Aadhaar Mobile Update", "fee": 100, "note": "+ applicable fee", "logo": "srs/mobile-update.png"},
-        {"code": "AADHAAR_PVC", "match": ["PVC ID card printing"], "name": "Aadhaar PVC/Lamination", "fee": 200, "note": "+ applicable fee", "logo": "pvc-card.png"},
-        {"code": "AADHAAR_LOST", "name": "Aadhaar Lost Card/Other", "fee": 200, "note": "+ applicable fee", "logo": "srs/lost-card.png"}
+        {"code": "AADHAAR_SERVICE", "match": ["Aadhaar card"], "name": "Aadhaar Service", "fee": 150, "note": "+ applicable fee", "logo": "aadhaar.png", "documents": [{"code": "AADHAAR", "required": true}, {"code": "OTHER_DOCUMENT", "required": false, "note": "Supporting proof for the change"}]},
+        {"code": "AADHAAR_ADDRESS", "name": "Aadhaar Address Update", "fee": 450, "note": "+ applicable fee", "logo": "srs/address-update.png", "documents": [{"code": "AADHAAR", "required": true}, {"code": "ADDRESS_PROOF", "required": true}]},
+        {"code": "AADHAAR_MOBILE", "name": "Aadhaar Mobile Update", "fee": 100, "note": "+ applicable fee", "logo": "srs/mobile-update.png", "documents": [{"code": "AADHAAR", "required": true}]},
+        {"code": "AADHAAR_PVC", "match": ["PVC ID card printing"], "name": "Aadhaar PVC/Lamination", "fee": 200, "note": "+ applicable fee", "logo": "pvc-card.png", "documents": [{"code": "AADHAAR", "required": true}]},
+        {"code": "AADHAAR_LOST", "name": "Aadhaar Lost Card/Other", "fee": 200, "note": "+ applicable fee", "logo": "srs/lost-card.png", "documents": [{"code": "AADHAAR", "required": false, "note": "Copy or number, if available"}]}
       ]
     },
     {
       "code": "ELECTION", "name": "Election", "tab": "departments", "sort_order": 50,
       "description": "Voter ID cards and changes", "logo": "voter.png",
       "services": [
-        {"code": "ELECTION_NEW", "match": ["Voter card"], "name": "New Voter ID", "fee": 200, "note": "+ applicable fee", "logo": "voter.png"},
-        {"code": "ELECTION_CORRECTION", "name": "Voter ID Correction", "fee": 150, "note": "+ applicable fee", "logo": "srs/correction.png"},
-        {"code": "ELECTION_SHIFT", "name": "Voter ID Shifting/Deleting", "fee": 150, "note": "+ applicable fee", "logo": "srs/shifting.png"},
-        {"code": "ELECTION_CHANGES", "name": "Voter ID Name/Photo/DOB/Address Changes", "fee": 150, "note": "+ applicable fee", "logo": "srs/changes.png"}
+        {"code": "ELECTION_NEW", "match": ["Voter card"], "name": "New Voter ID", "fee": 200, "note": "+ applicable fee", "logo": "voter.png", "documents": [{"code": "PHOTO", "required": true}, {"code": "BIRTH_PROOF", "required": true}, {"code": "ADDRESS_PROOF", "required": true}, {"code": "AADHAAR", "required": false}]},
+        {"code": "ELECTION_CORRECTION", "name": "Voter ID Correction", "fee": 150, "note": "+ applicable fee", "logo": "srs/correction.png", "documents": [{"code": "VOTER_ID", "required": true}, {"code": "AADHAAR", "required": false}, {"code": "BIRTH_PROOF", "required": false}, {"code": "ADDRESS_PROOF", "required": false}, {"code": "PHOTO", "required": false}]},
+        {"code": "ELECTION_SHIFT", "name": "Voter ID Shifting/Deleting", "fee": 150, "note": "+ applicable fee", "logo": "srs/shifting.png", "documents": [{"code": "VOTER_ID", "required": true}, {"code": "ADDRESS_PROOF", "required": true, "note": "New address"}, {"code": "AADHAAR", "required": false}]},
+        {"code": "ELECTION_CHANGES", "name": "Voter ID Name/Photo/DOB/Address Changes", "fee": 150, "note": "+ applicable fee", "logo": "srs/changes.png", "documents": [{"code": "VOTER_ID", "required": true}, {"code": "AADHAAR", "required": true}, {"code": "PHOTO", "required": false}, {"code": "BIRTH_PROOF", "required": false}, {"code": "ADDRESS_PROOF", "required": false}]}
       ]
     },
     {
       "code": "INCOME_TAX", "name": "Income Tax", "tab": "departments", "sort_order": 60,
       "description": "PAN, tax filing and business registrations", "logo": "pan.png",
       "services": [
-        {"code": "IT_NEW_PAN", "match": ["PAN card (in 3 hours)"], "name": "New PAN", "fee": 350, "note": "+ applicable fee", "logo": "pan.png"},
-        {"code": "IT_PAN_CHANGE", "name": "PAN Change", "fee": 450, "note": "+ applicable fee", "logo": "srs/pan-change.png"},
-        {"code": "IT_FILING", "name": "Income Tax Filing", "fee": 500, "note": "+ applicable fee", "logo": "srs/tax-filing.png"},
-        {"code": "IT_GST", "name": "GST Registration", "fee": 1000, "note": "+ applicable fee", "logo": "srs/gst.png"},
-        {"code": "IT_PF_ESIS", "name": "PF/ESIS Registration etc.", "fee": 5000, "note": "+ applicable fee", "logo": "srs/pf-esis.png"},
-        {"code": "IT_FSSAI", "match": ["FSSAI food licence"], "name": "FSSAI food licence", "fee": null, "note": "Fee varies", "logo": "fssai.png"},
-        {"code": "IT_UDYAM", "match": ["Udyam (MSME) registration"], "name": "Udyam (MSME) registration", "fee": null, "note": "Fee varies", "logo": "udyam.png"}
+        {"code": "IT_NEW_PAN", "match": ["PAN card (in 3 hours)"], "name": "New PAN", "fee": 350, "note": "+ applicable fee", "logo": "pan.png", "documents": [{"code": "AADHAAR", "required": true}, {"code": "PHOTO", "required": true}, {"code": "SIGNATURE", "required": true}, {"code": "BIRTH_PROOF", "required": false}]},
+        {"code": "IT_PAN_CHANGE", "name": "PAN Change", "fee": 450, "note": "+ applicable fee", "logo": "srs/pan-change.png", "documents": [{"code": "PAN", "required": true}, {"code": "AADHAAR", "required": true}, {"code": "PHOTO", "required": true}, {"code": "SIGNATURE", "required": true}, {"code": "CHANGE_PROOF", "required": false}]},
+        {"code": "IT_FILING", "name": "Income Tax Filing", "fee": 500, "note": "+ applicable fee", "logo": "srs/tax-filing.png", "documents": [{"code": "PAN", "required": true}, {"code": "AADHAAR", "required": true}, {"code": "BANK_PASSBOOK", "required": true}, {"code": "INCOME_PROOF", "required": true, "multiple": true}, {"code": "OTHER_DOCUMENT", "required": false, "note": "Investment / deduction proofs", "multiple": true}]},
+        {"code": "IT_GST", "name": "GST Registration", "fee": 1000, "note": "+ applicable fee", "logo": "srs/gst.png", "documents": [{"code": "PAN", "required": true}, {"code": "AADHAAR", "required": true}, {"code": "PHOTO", "required": true}, {"code": "BUSINESS_PROOF", "required": true}, {"code": "BANK_PASSBOOK", "required": true}, {"code": "RENT_AGREEMENT", "required": false, "note": "If the premises are rented"}]},
+        {"code": "IT_PF_ESIS", "name": "PF/ESIS Registration etc.", "fee": 5000, "note": "+ applicable fee", "logo": "srs/pf-esis.png", "documents": [{"code": "PAN", "required": true, "note": "Business PAN"}, {"code": "AADHAAR", "required": true}, {"code": "BUSINESS_PROOF", "required": true}, {"code": "BANK_PASSBOOK", "required": true}]},
+        {"code": "IT_FSSAI", "match": ["FSSAI food licence"], "name": "FSSAI food licence", "fee": null, "note": "Fee varies", "logo": "fssai.png", "documents": [{"code": "AADHAAR", "required": true}, {"code": "PHOTO", "required": true}, {"code": "BUSINESS_PROOF", "required": true}, {"code": "PAN", "required": false}]},
+        {"code": "IT_UDYAM", "match": ["Udyam (MSME) registration"], "name": "Udyam (MSME) registration", "fee": null, "note": "Fee varies", "logo": "udyam.png", "documents": [{"code": "AADHAAR", "required": true}, {"code": "PAN", "required": true}, {"code": "BANK_PASSBOOK", "required": false}, {"code": "BUSINESS_PROOF", "required": false}]}
       ]
     },
     {
       "code": "PASSPORT_VISA", "match": ["Passport and police"], "name": "Passport/Visa", "tab": "departments", "sort_order": 70,
       "description": "Passport, visa and certificates", "logo": "passport.png",
       "services": [
-        {"code": "PASSPORT_NEW", "match": ["Passport Seva (new, renew, lost)"], "name": "New Passport Assistance", "fee": 500, "note": "+ applicable fee", "logo": "passport.png"},
-        {"code": "PASSPORT_RENEWAL", "name": "Passport Fresh/Renewal/Changes", "fee": 500, "note": "+ applicable fee", "logo": "srs/passport-renewal.png"},
-        {"code": "PASSPORT_PCC", "name": "Indian PCC (Passport)", "fee": 500, "note": "+ applicable fee", "logo": "srs/indian-pcc.png"},
-        {"code": "PASSPORT_CDC", "name": "Indian CDC", "fee": 200, "note": "+ applicable fee", "logo": "srs/cdc.png"},
-        {"code": "PASSPORT_VISA", "name": "Other Country Visa Assistance", "fee": 300, "note": "+ applicable fee", "logo": "srs/visa.png"},
-        {"code": "PASSPORT_PHOTO", "match": ["Passport size photo"], "name": "Passport size photo", "fee": null, "note": "Fee varies", "logo": "passport-photo.png"}
+        {"code": "PASSPORT_NEW", "match": ["Passport Seva (new, renew, lost)"], "name": "New Passport Assistance", "fee": 500, "note": "+ applicable fee", "logo": "passport.png", "documents": [{"code": "AADHAAR", "required": true}, {"code": "BIRTH_PROOF", "required": false}, {"code": "ADDRESS_PROOF", "required": false}, {"code": "PAN", "required": false}]},
+        {"code": "PASSPORT_RENEWAL", "name": "Passport Fresh/Renewal/Changes", "fee": 500, "note": "+ applicable fee", "logo": "srs/passport-renewal.png", "documents": [{"code": "AADHAAR", "required": true}, {"code": "PASSPORT", "required": false, "note": "For renewal or changes"}, {"code": "ADDRESS_PROOF", "required": false}, {"code": "CHANGE_PROOF", "required": false, "note": "For a change of name or details"}]},
+        {"code": "PASSPORT_PCC", "name": "Indian PCC (Passport)", "fee": 500, "note": "+ applicable fee", "logo": "srs/indian-pcc.png", "documents": [{"code": "PASSPORT", "required": true}, {"code": "AADHAAR", "required": true}, {"code": "ADDRESS_PROOF", "required": false, "note": "If the address differs from the passport"}]},
+        {"code": "PASSPORT_CDC", "name": "Indian CDC", "fee": 200, "note": "+ applicable fee", "logo": "srs/cdc.png", "documents": [{"code": "PASSPORT", "required": true}, {"code": "AADHAAR", "required": true}, {"code": "PHOTO", "required": true}, {"code": "EDUCATION_CERT", "required": true, "note": "Pre-sea course / STCW certificates", "multiple": true}, {"code": "MEDICAL_CERT", "required": true}]},
+        {"code": "PASSPORT_VISA", "name": "Other Country Visa Assistance", "fee": 300, "note": "+ applicable fee", "logo": "srs/visa.png", "documents": [{"code": "PASSPORT", "required": true}, {"code": "PHOTO", "required": true}, {"code": "BANK_PASSBOOK", "required": false, "note": "Bank statement, if the visa asks"}, {"code": "OTHER_DOCUMENT", "required": false, "note": "Tickets, invitation, hotel booking", "multiple": true}]},
+        {"code": "PASSPORT_PHOTO", "match": ["Passport size photo"], "name": "Passport size photo", "fee": null, "note": "Fee varies", "logo": "passport-photo.png", "documents": []}
       ]
     },
     {
       "code": "FINANCIAL", "match": ["Banking and money"], "name": "Financial", "tab": "departments", "sort_order": 80,
       "description": "Banking, loans, investments and pension schemes", "logo": "money-transfer.png",
       "services": [
-        {"code": "FIN_MONEY_TRANSFER", "match": ["Money transfer"], "name": "Money Transfer", "fee": null, "note": "Configurable", "logo": "money-transfer.png"},
-        {"code": "FIN_AEPS", "match": ["Aadhaar cash withdrawal"], "name": "AEPS Withdrawal", "fee": null, "note": "Configurable", "logo": "aadhaar-cash.png"},
-        {"code": "FIN_BANK_ACCOUNT", "match": ["Bank account opening"], "name": "Bank Account Opening", "fee": 500, "note": "+ applicable fee", "logo": "bank-account.png"},
-        {"code": "FIN_LOAN", "name": "Loan Assistance", "fee": 500, "note": "+ processing fee", "logo": "srs/loan.png"},
-        {"code": "FIN_MUTUAL_FUND", "match": ["Investment (FD, RD, mutual fund)"], "name": "Mutual Fund Assistance", "fee": 500, "note": "+ applicable fee", "logo": "investment.png"},
-        {"code": "FIN_PMJJBY", "match": ["PMJJBY"], "name": "PMJJBY", "fee": null, "note": "Fee varies", "logo": "pmjjby.png"},
-        {"code": "FIN_PMSYM", "match": ["PM-SYM pension"], "name": "PM-SYM pension", "fee": null, "note": "Fee varies", "logo": "pm-sym.png"},
-        {"code": "FIN_APY", "match": ["Atal Pension Yojana (APY)"], "name": "Atal Pension Yojana (APY)", "fee": null, "note": "Fee varies", "logo": "apy.png"}
+        {"code": "FIN_MONEY_TRANSFER", "match": ["Money transfer"], "name": "Money Transfer", "fee": null, "note": "Configurable", "logo": "money-transfer.png", "documents": [{"code": "AADHAAR", "required": true, "note": "Sender"}]},
+        {"code": "FIN_AEPS", "match": ["Aadhaar cash withdrawal"], "name": "AEPS Withdrawal", "fee": null, "note": "Configurable", "logo": "aadhaar-cash.png", "documents": [{"code": "AADHAAR", "required": true}]},
+        {"code": "FIN_BANK_ACCOUNT", "match": ["Bank account opening"], "name": "Bank Account Opening", "fee": 500, "note": "+ applicable fee", "logo": "bank-account.png", "documents": [{"code": "AADHAAR", "required": true}, {"code": "PAN", "required": true}, {"code": "PHOTO", "required": true}, {"code": "ADDRESS_PROOF", "required": false}]},
+        {"code": "FIN_LOAN", "name": "Loan Assistance", "fee": 500, "note": "+ processing fee", "logo": "srs/loan.png", "documents": [{"code": "AADHAAR", "required": true}, {"code": "PAN", "required": true}, {"code": "BANK_PASSBOOK", "required": true, "note": "Last 6 months statement"}, {"code": "INCOME_PROOF", "required": true}, {"code": "PHOTO", "required": false}, {"code": "PROPERTY_PROOF", "required": false}]},
+        {"code": "FIN_MUTUAL_FUND", "match": ["Investment (FD, RD, mutual fund)"], "name": "Mutual Fund Assistance", "fee": 500, "note": "+ applicable fee", "logo": "investment.png", "documents": [{"code": "PAN", "required": true}, {"code": "AADHAAR", "required": true}, {"code": "BANK_PASSBOOK", "required": true}, {"code": "PHOTO", "required": false}]},
+        {"code": "FIN_PMJJBY", "match": ["PMJJBY"], "name": "PMJJBY", "fee": null, "note": "Fee varies", "logo": "pmjjby.png", "documents": [{"code": "AADHAAR", "required": true}, {"code": "BANK_PASSBOOK", "required": true}]},
+        {"code": "FIN_PMSYM", "match": ["PM-SYM pension"], "name": "PM-SYM pension", "fee": null, "note": "Fee varies", "logo": "pm-sym.png", "documents": [{"code": "AADHAAR", "required": true}, {"code": "BANK_PASSBOOK", "required": true}]},
+        {"code": "FIN_APY", "match": ["Atal Pension Yojana (APY)"], "name": "Atal Pension Yojana (APY)", "fee": null, "note": "Fee varies", "logo": "apy.png", "documents": [{"code": "AADHAAR", "required": true}, {"code": "BANK_PASSBOOK", "required": true}]}
       ]
     },
     {
       "code": "GENERAL_INSURANCE", "match": ["Insurance and pension schemes"], "name": "General Insurance", "tab": "departments", "sort_order": 90,
       "description": "Health, accident, travel, home and business insurance (vehicle insurance is in the Vehicles tab)", "logo": "insurance.png",
       "services": [
-        {"code": "GI_HEALTH", "match": ["Insurance"], "name": "Health Insurance", "fee": null, "note": "Fee varies", "logo": "srs/health-insurance.png", "replace_logo": true},
-        {"code": "GI_ACCIDENT", "name": "Personal Accident Insurance", "fee": null, "note": "Fee varies", "logo": "srs/accident-insurance.png"},
-        {"code": "GI_TRAVEL", "name": "Travel Insurance", "fee": null, "note": "Fee varies", "logo": "srs/travel-insurance.png"},
-        {"code": "GI_HOME", "name": "Home Insurance", "fee": null, "note": "Fee varies", "logo": "srs/home-insurance.png"},
-        {"code": "GI_SHOP_FIRE", "name": "Shop/Business (Fire) Insurance", "fee": null, "note": "Fee varies", "logo": "srs/fire-insurance.png"},
-        {"code": "GI_MARINE", "name": "Marine/Goods Insurance", "fee": null, "note": "Fee varies", "logo": "srs/marine-insurance.png"},
-        {"code": "GI_PMSBY", "match": ["PMSBY"], "name": "PMSBY", "fee": null, "note": "Fee varies", "logo": "pmsby.png"},
-        {"code": "GI_OTHER", "name": "Other General Insurance", "fee": null, "note": "Fee varies", "logo": "insurance.png"}
+        {"code": "GI_HEALTH", "match": ["Insurance"], "name": "Health Insurance", "fee": null, "note": "Fee varies", "logo": "srs/health-insurance.png", "replace_logo": true, "documents": [{"code": "AADHAAR", "required": true, "note": "Each person covered", "multiple": true}, {"code": "PAN", "required": false}, {"code": "PHOTO", "required": false}, {"code": "PREVIOUS_POLICY", "required": false, "note": "For renewal or porting"}]},
+        {"code": "GI_ACCIDENT", "name": "Personal Accident Insurance", "fee": null, "note": "Fee varies", "logo": "srs/accident-insurance.png", "documents": [{"code": "AADHAAR", "required": true}, {"code": "PAN", "required": false}, {"code": "PREVIOUS_POLICY", "required": false, "note": "For renewal"}]},
+        {"code": "GI_TRAVEL", "name": "Travel Insurance", "fee": null, "note": "Fee varies", "logo": "srs/travel-insurance.png", "documents": [{"code": "AADHAAR", "required": true}, {"code": "PASSPORT", "required": false, "note": "International trips"}]},
+        {"code": "GI_HOME", "name": "Home Insurance", "fee": null, "note": "Fee varies", "logo": "srs/home-insurance.png", "documents": [{"code": "AADHAAR", "required": true}, {"code": "PROPERTY_PROOF", "required": true}, {"code": "PREVIOUS_POLICY", "required": false, "note": "For renewal"}]},
+        {"code": "GI_SHOP_FIRE", "name": "Shop/Business (Fire) Insurance", "fee": null, "note": "Fee varies", "logo": "srs/fire-insurance.png", "documents": [{"code": "PAN", "required": true}, {"code": "AADHAAR", "required": true}, {"code": "BUSINESS_PROOF", "required": true}, {"code": "PREVIOUS_POLICY", "required": false, "note": "For renewal"}]},
+        {"code": "GI_MARINE", "name": "Marine/Goods Insurance", "fee": null, "note": "Fee varies", "logo": "srs/marine-insurance.png", "documents": [{"code": "PAN", "required": true}, {"code": "BUSINESS_PROOF", "required": true}, {"code": "OTHER_DOCUMENT", "required": false, "note": "Invoice / consignment details", "multiple": true}, {"code": "PREVIOUS_POLICY", "required": false, "note": "For renewal"}]},
+        {"code": "GI_PMSBY", "match": ["PMSBY"], "name": "PMSBY", "fee": null, "note": "Fee varies", "logo": "pmsby.png", "documents": [{"code": "AADHAAR", "required": true}, {"code": "BANK_PASSBOOK", "required": true}]},
+        {"code": "GI_OTHER", "name": "Other General Insurance", "fee": null, "note": "Fee varies", "logo": "insurance.png", "documents": [{"code": "AADHAAR", "required": true}, {"code": "PREVIOUS_POLICY", "required": false}]}
       ]
     },
     {
       "code": "TRAVEL", "match": ["Utilities and travel"], "name": "Travel", "tab": "departments", "sort_order": 100,
       "description": "Air, train, car and bus bookings and trip planning", "logo": "ticket-booking.png",
       "services": [
-        {"code": "TRAVEL_AIR", "match": ["Ticket booking (flight, train, bus)"], "name": "Air Ticket", "fee": 500, "note": "+ processing fee", "logo": "srs/air-ticket.png", "replace_logo": true},
-        {"code": "TRAVEL_TRAIN", "name": "Train Ticket", "fee": 50, "note": "+ processing fee", "logo": "srs/train-ticket.png"},
-        {"code": "TRAVEL_TRIP", "name": "Trip Planning", "fee": null, "note": "Fee varies", "logo": "srs/trip.png"},
-        {"code": "TRAVEL_CAR_BUS", "name": "Car/Bus Booking", "fee": null, "note": "Fee varies", "logo": "srs/bus.png"}
+        {"code": "TRAVEL_AIR", "match": ["Ticket booking (flight, train, bus)"], "name": "Air Ticket", "fee": 500, "note": "+ processing fee", "logo": "srs/air-ticket.png", "replace_logo": true, "documents": [{"code": "AADHAAR", "required": false, "note": "ID of each traveller", "multiple": true}, {"code": "PASSPORT", "required": false, "note": "International flights"}]},
+        {"code": "TRAVEL_TRAIN", "name": "Train Ticket", "fee": 50, "note": "+ processing fee", "logo": "srs/train-ticket.png", "documents": [{"code": "AADHAAR", "required": false, "note": "ID of each traveller", "multiple": true}]},
+        {"code": "TRAVEL_TRIP", "name": "Trip Planning", "fee": null, "note": "Fee varies", "logo": "srs/trip.png", "documents": [{"code": "AADHAAR", "required": false, "note": "ID of each traveller", "multiple": true}]},
+        {"code": "TRAVEL_CAR_BUS", "name": "Car/Bus Booking", "fee": null, "note": "Fee varies", "logo": "srs/bus.png", "documents": [{"code": "AADHAAR", "required": false, "note": "ID of each traveller", "multiple": true}]}
       ]
     },
     {
       "code": "BILLS", "name": "Bills", "tab": "departments", "sort_order": 110,
       "description": "Water, electricity and other bills", "logo": "electricity.png",
       "services": [
-        {"code": "BILLS_PAY", "name": "Water/Electricity/Other Bills", "fee": null, "note": "Configurable", "logo": "srs/bills.png"},
-        {"code": "BILLS_NEW_CONNECTION", "match": ["Electricity new connection"], "name": "Electricity new connection", "fee": null, "note": "Fee varies", "logo": "electricity.png"}
+        {"code": "BILLS_PAY", "name": "Water/Electricity/Other Bills", "fee": null, "note": "Configurable", "logo": "srs/bills.png", "documents": [{"code": "BILL", "required": true, "note": "Or the consumer number"}]},
+        {"code": "BILLS_NEW_CONNECTION", "match": ["Electricity new connection"], "name": "Electricity new connection", "fee": null, "note": "Fee varies", "logo": "electricity.png", "documents": [{"code": "AADHAAR", "required": true}, {"code": "PROPERTY_PROOF", "required": true, "note": "Ownership or house tax receipt"}, {"code": "PHOTO", "required": true}, {"code": "RENT_AGREEMENT", "required": false, "note": "Tenant: with owner's NOC"}]}
       ]
     },
     {
       "code": "ONLINE_APPLICATIONS", "name": "Online Applications", "tab": "departments", "sort_order": 120,
       "description": "Government jobs, admissions and online forms", "logo": "job-vacancies.png",
       "services": [
-        {"code": "ONLINE_FORMS", "match": ["Job vacancies (government jobs)"], "name": "Government jobs/admissions/online forms", "fee": 300, "note": "+ applicable fee", "logo": "job-vacancies.png"}
+        {"code": "ONLINE_FORMS", "match": ["Job vacancies (government jobs)"], "name": "Government jobs/admissions/online forms", "fee": 300, "note": "+ applicable fee", "logo": "job-vacancies.png", "documents": [{"code": "AADHAAR", "required": true}, {"code": "PHOTO", "required": true}, {"code": "SIGNATURE", "required": true}, {"code": "EDUCATION_CERT", "required": false, "multiple": true}, {"code": "OTHER_DOCUMENT", "required": false, "note": "Caste / residence / other as the form asks", "multiple": true}]}
       ]
     },
     {
       "code": "VEHICLE_INSURANCE", "name": "Vehicle Insurance", "tab": "vehicle_insurance", "sort_order": 130,
       "description": "Vehicle insurance policies, renewals and claims", "logo": "insurance.png",
       "services": [
-        {"code": "VI_NEW", "name": "New Vehicle Insurance", "fee": null, "note": "Fee varies", "requires_vehicle": true, "logo": "srs/vi-new.png"},
-        {"code": "VI_RENEWAL", "name": "Vehicle Insurance Renewal", "fee": null, "note": "Fee varies", "requires_vehicle": true, "logo": "srs/vi-renewal.png"},
-        {"code": "VI_CLAIM", "name": "Vehicle Insurance Claim Help", "fee": null, "note": "Fee varies", "requires_vehicle": true, "logo": "srs/vi-claim.png"},
-        {"code": "VI_TRANSFER", "name": "Vehicle Insurance Transfer (vehicle sold)", "fee": null, "note": "Fee varies", "requires_vehicle": true, "logo": "srs/vi-transfer.png"}
+        {"code": "VI_NEW", "name": "New Vehicle Insurance", "fee": null, "note": "Fee varies", "requires_vehicle": true, "logo": "srs/vi-new.png", "documents": [{"code": "RC", "required": false, "note": "Existing vehicle"}, {"code": "AADHAAR", "required": true}, {"code": "VEHICLE_INVOICE", "required": false, "note": "Brand-new vehicle"}, {"code": "PAN", "required": false}]},
+        {"code": "VI_RENEWAL", "name": "Vehicle Insurance Renewal", "fee": null, "note": "Fee varies", "requires_vehicle": true, "logo": "srs/vi-renewal.png", "documents": [{"code": "RC", "required": true}, {"code": "INSURANCE_POLICY", "required": true, "note": "Previous policy"}, {"code": "AADHAAR", "required": false}]},
+        {"code": "VI_CLAIM", "name": "Vehicle Insurance Claim Help", "fee": null, "note": "Fee varies", "requires_vehicle": true, "logo": "srs/vi-claim.png", "documents": [{"code": "INSURANCE_POLICY", "required": true}, {"code": "RC", "required": true}, {"code": "DRIVING_LICENCE", "required": true, "note": "Of the driver at the time"}, {"code": "AADHAAR", "required": false}, {"code": "OTHER_DOCUMENT", "required": false, "note": "FIR, repair estimate, photos", "multiple": true}]},
+        {"code": "VI_TRANSFER", "name": "Vehicle Insurance Transfer (vehicle sold)", "fee": null, "note": "Fee varies", "requires_vehicle": true, "logo": "srs/vi-transfer.png", "documents": [{"code": "RC", "required": true, "note": "RC in the new owner's name"}, {"code": "INSURANCE_POLICY", "required": true}, {"code": "AADHAAR", "required": true, "note": "New owner"}, {"code": "RTO_FORMS", "required": false, "note": "Form 29/30 or sale letter"}]}
       ]
     }
   ]
