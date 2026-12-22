@@ -91,7 +91,7 @@ describe('New job: services are added in the Service catalogue only', () => {
     await waitFor(() => expect(screen.getByRole('option', { name: 'Udyam registration' })).toBeTruthy())
     await user.keyboard('{Escape}')
     expect(box.value).toBe('RC renewal')
-    expect((screen.getByLabelText('Customer name or phone number') as HTMLInputElement).value).toBe('98765 43210')
+    expect((screen.getByLabelText('Customer name or phone number') as HTMLInputElement).value).toBe('9876543210')
     expect((screen.getByLabelText('Notes (optional)') as HTMLTextAreaElement).value).toBe('keep me')
   })
 })

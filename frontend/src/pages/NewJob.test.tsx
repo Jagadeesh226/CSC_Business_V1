@@ -52,7 +52,7 @@ function wizardRoutes(opts: { me?: object } = {}) {
 async function fillAndCreate() {
   await chooseService(user, 'RC renewal')
   await user.type(screen.getByLabelText('Customer name or phone number'), '98765 43210')
-  await user.click(await screen.findByRole('button', { name: /Use existing customer/ }))
+  await user.click(await screen.findByRole('button', { name: /Choose customer/ }))
   await user.click(screen.getByRole('button', { name: 'Create job' }))
   await screen.findByRole('heading', { name: 'Job J-0021 created' })
 }
@@ -72,7 +72,7 @@ describe('new job wizard', () => {
 
     // 2. customer by mobile number
     await user.type(screen.getByLabelText('Customer name or phone number'), '98765 43210')
-    await user.click(await screen.findByRole('button', { name: /Use existing customer/ }))
+    await user.click(await screen.findByRole('button', { name: /Choose customer/ }))
     expect(screen.getByText(/9876543210/)).toBeTruthy()
 
     // 3. title prefilled from the service
@@ -245,7 +245,7 @@ describe('new job wizard', () => {
     renderApp('/jobs/new')
     await chooseService(user, 'RC renewal')
     await user.type(screen.getByLabelText('Customer name or phone number'), '98765 43210')
-    await user.click(await screen.findByRole('button', { name: /Use existing customer/ }))
+    await user.click(await screen.findByRole('button', { name: /Choose customer/ }))
     await user.click(screen.getByRole('button', { name: 'Create job' }))
     expect((await screen.findByRole('alert')).textContent).toContain('The selected service is inactive.')
   })
@@ -452,7 +452,7 @@ describe('vehicle on a new job', () => {
     renderApp('/jobs/new')
     await chooseService(user, 'Vehicle transfer')
     await user.type(screen.getByLabelText('Customer name or phone number'), '98765 43210')
-    await user.click(await screen.findByRole('button', { name: /Use existing customer/ }))
+    await user.click(await screen.findByRole('button', { name: /Choose customer/ }))
     await user.selectOptions(await screen.findByLabelText('Vehicle'), '55')
   }
 
@@ -476,7 +476,7 @@ describe('vehicle on a new job', () => {
     await pickVehicle(routes)
     await user.click(screen.getByRole('button', { name: 'Change customer' }))
     await user.type(screen.getByLabelText('Customer name or phone number'), '98765 43210')
-    await user.click(await screen.findByRole('button', { name: /Use existing customer/ }))
+    await user.click(await screen.findByRole('button', { name: /Choose customer/ }))
     expect((await screen.findByLabelText('Vehicle') as HTMLSelectElement).value).toBe('')
     await user.click(screen.getByRole('button', { name: 'Create job' }))
     await waitFor(() => expect(state.posted).toMatchObject({ vehicle_id: null }))
@@ -509,7 +509,7 @@ describe('adding a vehicle from the new job form', () => {
     renderApp('/jobs/new')
     await chooseService(user, 'Vehicle transfer')
     await user.type(screen.getByLabelText('Customer name or phone number'), '98765 43210')
-    await user.click(await screen.findByRole('button', { name: /Use existing customer/ }))
+    await user.click(await screen.findByRole('button', { name: /Choose customer/ }))
     expect(await screen.findByRole('button', { name: 'Add vehicle' })).toBeTruthy()
     expect(screen.queryByText(/comes in a later step/)).toBeNull()
   })
@@ -519,7 +519,7 @@ describe('adding a vehicle from the new job form', () => {
     renderApp('/jobs/new')
     await chooseService(user, 'Vehicle transfer')
     await user.type(screen.getByLabelText('Customer name or phone number'), '98765 43210')
-    await user.click(await screen.findByRole('button', { name: /Use existing customer/ }))
+    await user.click(await screen.findByRole('button', { name: /Choose customer/ }))
     await user.type(screen.getByLabelText('Job title'), ' for Ravi')
     await user.type(screen.getByLabelText('Notes (optional)'), 'Bring the old RC')
     await user.click(await screen.findByRole('button', { name: 'Add vehicle' }))
@@ -544,7 +544,7 @@ describe('adding a vehicle from the new job form', () => {
     renderApp('/jobs/new')
     await chooseService(user, 'Vehicle transfer')
     await user.type(screen.getByLabelText('Customer name or phone number'), '98765 43210')
-    await user.click(await screen.findByRole('button', { name: /Use existing customer/ }))
+    await user.click(await screen.findByRole('button', { name: /Choose customer/ }))
     await user.click(await screen.findByRole('button', { name: 'Add vehicle' }))
     const dialog = await screen.findByRole('dialog', { name: /Add vehicle for Ravi Kumar/ })
     await user.type(within(dialog).getByLabelText('Registration number'), 'KA09ZZ9999')
@@ -607,7 +607,7 @@ describe('double submit', () => {
     renderApp('/jobs/new')
     await chooseService(user, 'RC renewal')
     await user.type(screen.getByLabelText('Customer name or phone number'), '98765 43210')
-    await user.click(await screen.findByRole('button', { name: /Use existing customer/ }))
+    await user.click(await screen.findByRole('button', { name: /Choose customer/ }))
     const form = screen.getByRole('form', { name: 'New job' })
     fireEvent.submit(form)
     fireEvent.submit(form)
@@ -627,7 +627,7 @@ describe('double submit', () => {
     renderApp('/jobs/new')
     await chooseService(user, 'RC renewal')
     await user.type(screen.getByLabelText('Customer name or phone number'), '98765 43210')
-    await user.click(await screen.findByRole('button', { name: /Use existing customer/ }))
+    await user.click(await screen.findByRole('button', { name: /Choose customer/ }))
     await user.click(screen.getByRole('button', { name: 'Create job' }))
     const busy = await screen.findByRole('button', { name: 'Creating job...' })
     expect((busy as HTMLButtonElement).disabled).toBe(true)
