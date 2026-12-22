@@ -87,7 +87,7 @@ describe('New job: services are added in the Service catalogue only', () => {
     window.dispatchEvent(new Event('visibilitychange'))
     await waitFor(() => expect(within(select).getByRole('option', { name: 'Udyam registration' })).toBeTruthy())
     expect(select.value).toBe('3')
-    expect((screen.getByLabelText('Customer name or phone number') as HTMLInputElement).value).toBe('98765 43210')
+    expect((screen.getByLabelText('Customer name or phone number') as HTMLInputElement).value).toBe('9876543210')
     expect((screen.getByLabelText('Notes (optional)') as HTMLTextAreaElement).value).toBe('keep me')
   })
 })

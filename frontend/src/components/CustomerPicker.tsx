@@ -5,11 +5,16 @@ import { debounceConfig, useDebounced } from '../lib/hooks'
 import { CustomerForm } from './CustomerForm'
 import { Field } from './Field'
 import { ErrorNotice } from './Status'
+import { cleanSearch } from '../lib/customerSearch'
 
 export interface PickedCustomer {
   id: number
   name: string
   phone: string | null
+}
+
+function lastTen(value: string | null | undefined): string {
+  return (value ?? '').replace(/\D/g, '').slice(-10)
 }
 
 /**
@@ -76,9 +81,9 @@ export function CustomerPicker({
 
   return (
     <div>
-      <Field label="Customer name or phone number" hint="Type a name or phone number. Existing customers appear below.">
+      <Field label="Customer name or phone number" hint="Name, or a 10-digit mobile number. Tap a customer to choose them.">
         {(p) => (
-          <input {...p} type="search" autoComplete="off" value={mobile} onChange={(e) => onMobileChange(e.target.value)} />
+          <input {...p} type="search" autoComplete="off" maxLength={60} value={mobile} onChange={(e) => onMobileChange(cleanSearch(e.target.value))} />
         )}
       </Field>
       {searchable && matches.isPending && (
@@ -88,17 +93,26 @@ export function CustomerPicker({
       )}
       {matches.isError && <ErrorNotice error={matches.error} onRetry={() => void matches.refetch()} />}
       {matches.data && matches.data.items.length > 0 && (
-        <ul className="plain-list" aria-label="Matching customers">
-          {matches.data.items.map((c) => (
-            <li key={c.id} className="row-between">
-              <span>
-                {c.name} · {c.phone ?? c.phone_masked ?? 'no mobile number'} · customer ID {c.id}
-              </span>
-              <button type="button" className="btn" onClick={() => onChange({ id: c.id, name: c.name, phone: c.phone ?? c.phone_masked ?? null })}>
-                Use existing customer<span className="visually-hidden">: {c.name}</span>
-              </button>
-            </li>
-          ))}
+        <ul className="pick-list" aria-label="Matching customers">
+          {matches.data.items.map((c) => {
+            const exact = isExact(typed, c.name, c.phone)
+            return (
+              <li key={c.id}>
+                <button
+                  type="button"
+                  className={exact ? 'pick-row is-exact' : 'pick-row'}
+                  onClick={() => onChange({ id: c.id, name: c.name, phone: c.phone ?? c.phone_masked ?? null })}
+                >
+                  <span className="visually-hidden">Choose customer: </span>
+                  <span className="pick-name">{c.name}</span>
+                  <span className="pick-meta">
+                    {c.phone ?? c.phone_masked ?? 'no mobile number'} · ID {c.id}
+                  </span>
+                  {exact && <span className="pick-tag">Already a customer</span>}
+                </button>
+              </li>
+            )
+          })}
         </ul>
       )}
       {matches.data && matches.data.items.length === 0 && (
@@ -111,4 +125,11 @@ export function CustomerPicker({
       </button>
     </div>
   )
+}
+
+/** The typed text is exactly this customer's full mobile number or full name. */
+function isExact(typed: string, name: string, phone: string | null | undefined): boolean {
+  const digits = typed.replace(/\D/g, '')
+  if (digits.length === 10) return lastTen(phone) === digits
+  return typed.trim().length > 0 && typed.trim().toLowerCase() === name.trim().toLowerCase()
 }

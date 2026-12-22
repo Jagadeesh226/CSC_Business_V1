@@ -65,7 +65,7 @@ test('employee takes a job from customer to paid receipt, admin audits it, emplo
     await page.getByRole('navigation').getByRole('link', { name: 'New Job' }).click()
     await page.getByLabel('Service', { exact: true }).selectOption({ label: 'E2E PAN Card' })
     await page.getByLabel('Customer name or phone number').fill(CUSTOMER_PHONE)
-    await page.getByRole('button', { name: /Use existing customer/ }).click()
+    await page.getByRole('button', { name: /Choose customer/ }).click()
     await page.getByRole('button', { name: 'Create job' }).click()
     await expect(page.getByRole('heading', { name: /^Job .+ created$/ })).toBeVisible()
   })
