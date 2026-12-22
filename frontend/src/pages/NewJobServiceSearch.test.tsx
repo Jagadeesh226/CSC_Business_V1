@@ -165,7 +165,7 @@ describe('New job: the service search box', () => {
     await user.keyboard('{ArrowDown}{Enter}')
     expect(box.value).toBe('Police Form/Tenant Verification')
     await user.type(screen.getByLabelText('Customer name or phone number'), '98765 43210')
-    await user.click(await screen.findByRole('button', { name: /Use existing customer/ }))
+    await user.click(await screen.findByRole('button', { name: /Choose customer/ }))
     expect((screen.getByLabelText('Job title') as HTMLInputElement).value).toBe('Police Form/Tenant Verification')
     await user.click(screen.getByRole('button', { name: 'Create job' }))
     await waitFor(() => expect(state.posted).toBeDefined())
