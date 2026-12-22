@@ -7,6 +7,14 @@ is deleted. Sample (TRIAL_) items and RTO-panel items are never taken over by
 name. Only changed fields are written, so a second run changes nothing. A logo
 is uploaded when the item has none, or when a "replace_logo" item is renamed.
 
+Documents: each new entry in "document_types" is created by its code (no OCR
+fields). Each service's "documents" become its document requirements: a missing
+one is added, an inactive one is switched back on, and "required" / "note" are
+updated when they differ. Requirements on the site that the catalogue does not
+list are never removed; they are reported as extras. RTO-panel services are
+never created: each "rto_services" entry is found in its panel by code (if
+given) or name and only gets its requirements.
+
 Usage (from backend/, so httpx is available):
   uv run python ../scripts/catalogue/load_catalogue.py \
       --site https://localhost:8443 --logos ~/csc-crm-trial/logos \
@@ -21,8 +29,6 @@ import getpass
 import json
 import sys
 from pathlib import Path
-
-import httpx
 
 HERE = Path(__file__).resolve().parent
 
@@ -40,6 +46,8 @@ def norm(text: str) -> str:
 
 class Api:
     def __init__(self, site: str, insecure: bool, dry_run: bool) -> None:
+        import httpx  # here, so the tests run with the standard library only
+
         self.client = httpx.Client(base_url=site, verify=not insecure, timeout=30)
         self.dry_run = dry_run
 
@@ -131,6 +139,109 @@ def upload_logo(api: Api, path: str, logos: Path, rel: str) -> None:
     api.write("PUT", path, files={"file": (file.name, file.read_bytes(), kind)})
 
 
+DEFAULT_TYPES = {
+    "sensitivity": "normal",
+    "needs_verification": True,
+}
+
+
+def ensure_document_types(api: "Api", catalogue: dict) -> dict:
+    """Code -> document type; creates the catalogue's new types that are missing."""
+    types = {t["code"]: t for t in api.get_all("/api/v1/document-types")}
+    for order, entry in enumerate(catalogue.get("document_types", []), start=1):
+        found = types.get(entry["code"])
+        if found:
+            if not found.get("is_active", True):
+                print(f"Document type {entry['code']} switched back on")
+                api.write(
+                    "PATCH",
+                    f"/api/v1/document-types/{found['id']}",
+                    json={"is_active": True},
+                )
+                found["is_active"] = True
+            continue
+        print(f"Document type {entry['code']} {entry['name']!r} (new)")
+        body = {
+            **DEFAULT_TYPES,
+            **{k: v for k, v in entry.items() if k != "code"},
+            "code": entry["code"],
+            "sort_order": 500 + order * 10,
+        }
+        created = api.write("POST", "/api/v1/document-types", json=body)
+        types[entry["code"]] = {**body, "id": created.get("id", 0), "is_active": True}
+    return types
+
+
+def sync_requirements(
+    api: "Api", service_id: int, docs: list, types: dict, label: str
+) -> None:
+    """Add missing requirements and update changed ones; never remove any."""
+    path = f"/api/v1/services/{service_id}/document-requirements"
+    have = {}
+    if service_id:  # 0: created in a dry run, so it has none yet
+        for req in api.get_all(path):
+            have[req["document_type"]["code"]] = req
+    wanted = set()
+    for order, doc in enumerate(docs, start=1):
+        code = doc["code"]
+        wanted.add(code)
+        doc_type = types.get(code)
+        if doc_type is None:
+            print(f"    ! {label}: no document type {code} on the site; skipped")
+            continue
+        body = {
+            "is_required": bool(doc.get("required", True)),
+            "allow_multiple": bool(doc.get("multiple", False)),
+            "description": doc.get("note"),
+        }
+        kind = "required" if body["is_required"] else "optional"
+        found = have.get(code)
+        if found is None:
+            print(f"    + {code} ({kind})")
+            api.write(
+                "POST",
+                path,
+                json={
+                    **body,
+                    "document_type_id": doc_type["id"],
+                    "sort_order": order * 10,
+                },
+            )
+            continue
+        # Never turn "multiple" off or clear a note someone wrote on the site.
+        if not body["allow_multiple"]:
+            body.pop("allow_multiple")
+        if body["description"] is None:
+            body.pop("description")
+        diff = {k: v for k, v in body.items() if found.get(k) != v}
+        if not found.get("is_active", True):
+            diff["is_active"] = True
+        if diff:
+            print(f"    ~ {code}: {', '.join(sorted(diff))}")
+            api.write("PATCH", f"{path}/{found['id']}", json=diff)
+    for code, req in have.items():
+        if code not in wanted and req.get("is_active", True):
+            print(f"    ? {label}: extra requirement {code} kept (not in catalogue)")
+
+
+def sync_rto(api: "Api", catalogue: dict, services: list, types: dict) -> None:
+    for entry in catalogue.get("rto_services", []):
+        in_tab = [
+            s for s in services if (s.get("category") or {}).get("tab") == entry["tab"]
+        ]
+        names = {norm(n) for n in [entry["name"], *entry.get("match", [])]}
+        hits = [s for s in in_tab if entry.get("code") and s["code"] == entry["code"]]
+        if not hits:
+            hits = [s for s in in_tab if norm(s["name"]) in names]
+        if len(hits) != 1:
+            why = "not found" if not hits else f"{len(hits)} matches"
+            print(f"RTO {entry['tab']} {entry['name']!r}: {why}; skipped")
+            continue
+        svc = hits[0]
+        print(f"RTO {entry['tab']} {svc['name']!r} ({svc['code']})")
+        sync_requirements(api, svc["id"], entry["documents"], types, svc["name"])
+
+
 def main() -> None:
     p = argparse.ArgumentParser()
     p.add_argument("--site", required=True)
@@ -157,6 +268,7 @@ def main() -> None:
     api.login(email, password)
     categories = api.get_all("/api/v1/service-categories")
     services = api.get_all("/api/v1/services")
+    types = ensure_document_types(api, catalogue)
 
     for cat in catalogue["categories"]:
         body = {
@@ -227,6 +339,9 @@ def main() -> None:
                 svc_id, had_logo = created["id"], False
             if svc.get("logo") and not had_logo:
                 upload_logo(api, f"/api/v1/services/{svc_id}/logo", logos, svc["logo"])
+            if "documents" in svc:
+                sync_requirements(api, svc_id, svc["documents"], types, svc["name"])
+    sync_rto(api, catalogue, services, types)
     print("Done.")
 
 
