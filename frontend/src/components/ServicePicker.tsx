@@ -4,10 +4,13 @@ import { api } from '../lib/api'
 import { formatMoney } from '../lib/format'
 import type { Service } from '../lib/types'
 import { Logo } from './Logo'
-import { Field } from './Field'
+import { ServiceCombobox } from './ServiceCombobox'
 import { ErrorNotice, Loading } from './Status'
 
-/** Choose from the list grouped by category. Admins get a link to the Service catalogue. */
+/**
+ * Search or browse the services (grouped by department) and pick one. Admins get a link to the
+ * Service catalogue.
+ */
 export function ServicePicker({
   value,
   onChange,
@@ -44,40 +47,10 @@ export function ServicePicker({
   if (services.isError) return <ErrorNotice error={services.error} onRetry={() => void services.refetch()} />
 
   const order = new Map((categories.data ?? []).map((c, i) => [c.id, i]))
-  const groups = new Map<number, { name: string; items: Service[] }>()
-  for (const s of services.data) {
-    const g = groups.get(s.category.id) ?? { name: s.category.name, items: [] }
-    g.items.push(s)
-    groups.set(s.category.id, g)
-  }
-  const grouped = [...groups.entries()].sort((a, b) => (order.get(a[0]) ?? 999) - (order.get(b[0]) ?? 999))
 
   return (
     <div>
-      <Field label="Service">
-        {(p) => (
-          <select
-            {...p}
-            value={value?.id ?? ''}
-            disabled={disabled}
-            onChange={(e) => {
-              onChange(services.data.find((s) => s.id === Number(e.target.value)) ?? null)
-            }}
-          >
-            <option value="">Choose a service</option>
-            {grouped.map(([id, g]) => (
-              <optgroup key={id} label={g.name}>
-                {/* The server sends the most used services first. */}
-                {g.items.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.name}
-                  </option>
-                ))}
-              </optgroup>
-            ))}
-          </select>
-        )}
-      </Field>
+      <ServiceCombobox services={services.data} categoryOrder={order} value={value} onChange={onChange} disabled={disabled} />
       {isAdmin && (
         <p className="hint">
           Service not listed?{' '}

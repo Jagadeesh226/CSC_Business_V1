@@ -2412,10 +2412,17 @@ export interface components {
             last_visit_at?: string | null;
             /** Name */
             name: string;
+            /**
+             * Open Job Count
+             * @default 0
+             */
+            open_job_count: number;
             /** Phone */
             phone?: string | null;
             /** Phone Masked */
             phone_masked: string | null;
+            /** Vehicle Registration */
+            vehicle_registration?: string | null;
             /**
              * Visit Count
              * @default 0
@@ -3848,6 +3855,8 @@ export interface components {
             expiry_type: string;
             /** Id */
             id: number;
+            /** Stage */
+            stage?: number | null;
             status: components["schemas"]["ReminderStatus"];
             /**
              * Valid Until

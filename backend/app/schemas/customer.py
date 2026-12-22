@@ -152,6 +152,14 @@ class CustomerSummary(BaseModel):
     # jobs and overpaid jobs are not counted. Always returned; optional only
     # so older clients' schemas stay valid.
     balance_due: Decimal = Decimal("0.00")
+    # Jobs not yet completed or cancelled (for employees: only jobs they are
+    # actively assigned to, as with balance_due). Always returned; optional
+    # only so older clients' schemas stay valid.
+    open_job_count: int = 0
+    # Registration number (as shown, not masked: owner decision 12 Dec
+    # 2026) of the customer's most recently added active vehicle; for
+    # employees, among the vehicles they may see. Null when there is none.
+    vehicle_registration: str | None = None
 
 
 class CustomerCreated(BaseModel):

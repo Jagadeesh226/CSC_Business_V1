@@ -32,6 +32,38 @@ describe('reminders page', () => {
     expect(screen.getAllByRole('link', { name: 'KA01AB1234' })[0].getAttribute('href')).toBe('/vehicles/5')
   })
 
+  it('shows which of the three reminders it is (20, 10 or 5 days), coloured by how close the date is', async () => {
+    stubFetch({
+      'GET /api/v1/auth/me': employeeUser,
+      'GET /api/v1/reminders': page([
+        makeReminder({ id: 91, stage: 20, days_left: 19 }),
+        makeReminder({ id: 92, stage: 10, days_left: 9, expiry_type: 'tax' }),
+        makeReminder({ id: 93, stage: 5, days_left: 4, expiry_type: 'pucc' }),
+        makeReminder({ id: 94, stage: null, days_left: 3, expiry_type: 'fitness' }),
+      ]),
+    })
+    renderApp('/reminders')
+    const rows = (await screen.findAllByRole('link', { name: 'KA01AB1234' })).map((l) => l.closest('tr') as HTMLElement)
+    const pill = (row: HTMLElement) => row.querySelector('.reminder-stage .badge')
+    expect(pill(rows[0])?.textContent).toBe('20-day reminder')
+    expect(pill(rows[0])?.getAttribute('data-tone')).toBe('neutral')
+    expect(pill(rows[1])?.textContent).toBe('10-day reminder')
+    expect(pill(rows[1])?.getAttribute('data-tone')).toBe('warning')
+    expect(pill(rows[2])?.textContent).toBe('5-day reminder')
+    expect(pill(rows[2])?.getAttribute('data-tone')).toBe('danger')
+    // Older reminders without a stage show no pill.
+    expect(pill(rows[3])).toBeNull()
+  })
+
+  it('explains the 20, 10 and 5 day reminders and that nothing is sent until Send is pressed', async () => {
+    stubFetch({ 'GET /api/v1/auth/me': employeeUser, 'GET /api/v1/reminders': page([]) })
+    renderApp('/reminders')
+    // The note is folded behind "?" but stays in the page.
+    expect(await screen.findByText(/when 20, 10 and 5 days are left/)).toBeTruthy()
+    expect(screen.getByText(/nothing is sent until you press Send/)).toBeTruthy()
+    expect(screen.queryByText(/within 30 days/)).toBeNull()
+  })
+
   it('sends status, document type and page, and keeps them in the URL', async () => {
     const fn = stubFetch({
       'GET /api/v1/auth/me': employeeUser,

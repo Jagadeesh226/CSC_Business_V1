@@ -65,12 +65,23 @@ def _balances(
 
 
 Visits = dict[int, tuple[int, datetime | None]]
+Extras = dict[int, tuple[int, str | None]]
+
+
+def _extras(db: Session, customers: list[Customer], viewer: User) -> Extras:
+    """Open jobs and latest active vehicle per customer (one query). An
+    employee's numbers follow their job and vehicle access."""
+    return repo.list_extras(db, [c.id for c in customers], dues_visible_to(viewer))
 
 
 def _summary(
-    customer: Customer, balances: dict[int, Decimal], visits: Visits | None = None
+    customer: Customer,
+    balances: dict[int, Decimal],
+    visits: Visits | None = None,
+    extras: Extras | None = None,
 ) -> CustomerSummary:
     visit_count, last_visit_at = (visits or {}).get(customer.id, (0, None))
+    open_job_count, vehicle_registration = (extras or {}).get(customer.id, (0, None))
     return CustomerSummary(
         id=customer.id,
         name=customer.name,
@@ -81,6 +92,8 @@ def _summary(
         visit_count=visit_count,
         last_visit_at=last_visit_at,
         balance_due=balances.get(customer.id, ZERO),
+        open_job_count=open_job_count,
+        vehicle_registration=vehicle_registration,
     )
 
 
@@ -89,7 +102,8 @@ def summaries(db: Session, customers: list[Customer], viewer: User) -> list:
     each)."""
     balances = _balances(db, customers, viewer)
     visits = repo.visit_stats(db, [c.id for c in customers])
-    return [_summary(c, balances, visits) for c in customers]
+    extras = _extras(db, customers, viewer)
+    return [_summary(c, balances, visits, extras) for c in customers]
 
 
 def _read(db: Session, customer: Customer, viewer: User) -> CustomerRead:
@@ -166,14 +180,20 @@ def list_customers(
             items=[], total=0, page=page, page_size=page_size, total_pages=0
         )
     rows, total = repo.list_customers(
-        db, offset=(page - 1) * page_size, limit=page_size, sort=sort, **filters
+        db,
+        offset=(page - 1) * page_size,
+        limit=page_size,
+        sort=sort,
+        extras_visible_to=dues_visible_to(viewer),
+        **filters,
     )
-    customers = [c for c, _, _ in rows]
-    visits = {c.id: (n, last) for c, n, last in rows}
+    customers = [c for c, *_ in rows]
+    visits = {c.id: (n, last) for c, n, last, _, _ in rows}
+    extras = {c.id: (jobs, reg) for c, _, _, jobs, reg in rows}
     # One query for the whole page.
     balances = _balances(db, customers, viewer)
     return CustomerListResponse(
-        items=[_summary(c, balances, visits) for c in customers],
+        items=[_summary(c, balances, visits, extras) for c in customers],
         total=total,
         page=page,
         page_size=page_size,

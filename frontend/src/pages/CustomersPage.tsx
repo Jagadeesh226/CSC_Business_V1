@@ -7,7 +7,7 @@ import { KEEP_INPUT, debounceConfig, useDebounced, useTypedText } from '../lib/h
 import { CustomerForm } from '../components/CustomerForm'
 import { hasBalance } from '../lib/dues'
 import { ClickableRow } from '../components/ClickableRow'
-import { Field } from '../components/Field'
+import { Icon } from '../components/Icon'
 import { CustomerDueJobs, EyeIcon } from '../components/DueJobs'
 import { Pagination } from '../components/Pagination'
 import { WhatsAppLink } from '../components/WhatsAppLink'
@@ -15,7 +15,6 @@ import { whatsAppUrlFor } from '../lib/whatsapp'
 import { PendingPayments } from '../components/PendingPayments'
 import { Empty, ErrorNotice, Loading } from '../components/Status'
 import { TableWrap } from '../components/TableWrap'
-import { MoreFilters } from '../components/MoreFilters'
 
 const PAGE_SIZE = 20
 const SORTS = [
@@ -88,13 +87,14 @@ export function CustomersPage() {
   }
 
   return (
-    <div>
+    <div className="customers-page">
       <div className="page-head">
         <h1>Customers</h1>
         <div className="actions">
           <PendingPayments />
           {!creating && (
             <button type="button" className="btn btn-primary" onClick={() => setCreating(true)}>
+              <Icon name="plus" />
               New customer
             </button>
           )}
@@ -112,25 +112,36 @@ export function CustomersPage() {
         </section>
       )}
 
-      <div role="search" className="section filters filters-customers">
-        <Field label="Search by name or phone number" hint="Name, phone number (at least 4 digits), customer ID or vehicle number.">
-          {(p) => (
-            <input {...p} type="search" value={text} onChange={(e) => onSearch(e.target.value)} autoComplete="off" />
-          )}
-        </Field>
-        <MoreFilters label="Sort">
-          <Field label="Sort">
-            {(p) => (
-              <select {...p} value={sort} onChange={(e) => setSort(e.target.value)}>
-                {SORTS.map(([k, label]) => (
-                  <option key={k} value={k}>
-                    {label}
-                  </option>
-                ))}
-              </select>
-            )}
-          </Field>
-        </MoreFilters>
+      <div role="search" className="list-toolbar">
+        <div className="cust-search">
+          <label htmlFor="customer-search" className="visually-hidden">
+            Search by name or phone number
+          </label>
+          <Icon name="search" />
+          <input
+            id="customer-search"
+            type="search"
+            value={text}
+            onChange={(e) => onSearch(e.target.value)}
+            autoComplete="off"
+            placeholder="Search name, phone, ID or vehicle..."
+            aria-describedby="customer-search-hint"
+          />
+          <span id="customer-search-hint" className="visually-hidden">
+            Name, phone number (at least 4 digits), customer ID or vehicle number.
+          </span>
+        </div>
+        <div className="sort-box">
+          <span aria-hidden="true">Sort:</span>
+          <select aria-label="Sort" value={sort} onChange={(e) => setSort(e.target.value)}>
+            {SORTS.map(([k, label]) => (
+              <option key={k} value={k}>
+                {label}
+              </option>
+            ))}
+          </select>
+          <Icon name="chevron-down" />
+        </div>
       </div>
 
       {list.isPending && <Loading label="Loading customers..." />}
@@ -141,38 +152,44 @@ export function CustomersPage() {
       {list.data && list.data.items.length > 0 && (
         <>
           <TableWrap>
-            <table>
+            <table className="customers-table">
               <caption className="visually-hidden">Customers</caption>
               <thead>
                 <tr>
-                  <th scope="col">Customer ID</th>
-                  <th scope="col">Name</th>
+                  <th scope="col">Customer</th>
                   <th scope="col">Mobile number</th>
-                  <th scope="col" className="num">Visits</th>
-                  <th scope="col">Balance</th>
-                  <th scope="col">Actions</th>
+                  <th scope="col">Vehicle</th>
+                  <th scope="col" className="num">Open jobs</th>
+                  <th scope="col" className="num">Balance due</th>
+                  <th scope="col">
+                    <span className="visually-hidden">Actions</span>
+                  </th>
                 </tr>
               </thead>
               <tbody>
                 {list.data.items.map((c) => {
                   const due = hasBalance(c.balance_due)
                   const expanded = due && openDue === c.id
+                  const wa = whatsAppUrlFor(c.phone ?? c.phone_masked)
                   return (
                     <Fragment key={c.id}>
                       <ClickableRow to={`/customers/${c.id}`}>
-                        <td>{c.id}</td>
                         <td>
-                          <Link to={`/customers/${c.id}`}>{c.name}</Link>
+                          <Link className="customer-name" to={`/customers/${c.id}`}>
+                            {c.name}
+                          </Link>
+                          <span className="customer-id">ID {c.id}</span>
                         </td>
-                        <td>{c.phone ?? c.phone_masked ?? '-'}</td>
-                        <td className="num">{c.visit_count}</td>
-                        <td>
-                          {due && (
-                            <span className="due-cell">
-                              <span>{formatMoney(c.balance_due)} due</span>
+                        <td className="muted">{c.phone ?? c.phone_masked ?? '—'}</td>
+                        <td className="mono muted">{c.vehicle_registration || '—'}</td>
+                        <td className="num">{c.open_job_count ?? '—'}</td>
+                        <td className="num">
+                          <span className="due-cell">
+                            <span className={due ? 'money money-due' : 'money money-clear'}>{formatMoney(c.balance_due)}</span>
+                            {due && (
                               <button
                                 type="button"
-                                className="btn btn-icon"
+                                className="btn btn-quiet btn-icon btn-tiny"
                                 aria-label={`${expanded ? 'Hide' : 'Show'} pending payment for ${c.name}`}
                                 aria-expanded={expanded}
                                 aria-controls={`due-row-${c.id}`}
@@ -180,23 +197,35 @@ export function CustomersPage() {
                               >
                                 <EyeIcon />
                               </button>
-                            </span>
-                          )}
+                            )}
+                          </span>
                         </td>
-                        <td>
-                          <WhatsAppLink
-                            link={whatsAppUrlFor(c.phone ?? c.phone_masked)}
-                            subject={c.name}
-                            text="WhatsApp"
-                            className="btn btn-whatsapp"
-                            noLinkText="No WhatsApp"
-                          />{' '}
-                          <Link className="btn btn-quiet" to={`/jobs/new?customer_id=${c.id}`}>
-                            New job<span className="visually-hidden">: {c.name}</span>
-                          </Link>{' '}
-                          <Link className="btn btn-quiet" to={`/customers/${c.id}?tab=documents`}>
-                            Documents<span className="visually-hidden">: {c.name}</span>
-                          </Link>
+                        <td className="row-actions-cell">
+                          <span className="row-actions">
+                            {wa ? (
+                              <WhatsAppLink
+                                link={wa}
+                                subject={c.name}
+                                text={
+                                  <>
+                                    <Icon name="message" />
+                                    <span className="visually-hidden">WhatsApp</span>
+                                  </>
+                                }
+                                className="btn btn-quiet btn-icon btn-tiny row-action-wa"
+                              />
+                            ) : (
+                              <span className="hint row-action-none">No WhatsApp</span>
+                            )}
+                            <Link className="btn btn-quiet btn-icon btn-tiny" to={`/jobs/new?customer_id=${c.id}`} title="New job">
+                              <Icon name="plus" />
+                              <span className="visually-hidden">New job: {c.name}</span>
+                            </Link>
+                            <Link className="btn btn-quiet btn-icon btn-tiny" to={`/customers/${c.id}?tab=documents`} title="Documents">
+                              <Icon name="documents" />
+                              <span className="visually-hidden">Documents: {c.name}</span>
+                            </Link>
+                          </span>
                         </td>
                       </ClickableRow>
                       {expanded && (
