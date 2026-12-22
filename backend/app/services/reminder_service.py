@@ -1,13 +1,21 @@
 """Vehicle expiry reminders and notifications (Phase 4.2).
 
 Owner decisions:
-- Insurance, PUCC, fitness, tax, permit or national permit expiring from today up to 30
-  days ahead gets one reminder, and the responsible employee one
-  notification. Already-expired dates are shown in the "expired" bucket
-  but get no new reminder.
-- One reminder per vehicle + type + date (database-enforced): the daily
-  check never repeats it. When a date changes, the open reminder for the
-  old date is superseded and the new date gets its own.
+- Reminders come in three stages (client change, Dec 2026): insurance,
+  PUCC, fitness, tax, permit or national permit expiring in 20 days or
+  fewer gets a reminder, again at 10 days or fewer and again at 5 days or
+  fewer (up to the expiry day). Each stage is its own reminder with its own
+  WhatsApp link and one notification for the responsible employee, even
+  when the earlier stage was marked done: the renewal is still not done.
+- The daily check creates only the stage that applies today: a vehicle
+  added with 7 days left, or days the check missed, get the latest stage
+  only, never the older ones. A new stage supersedes the open reminders of
+  earlier stages for the same expiry, so each expiry shows as one row.
+- Already-expired dates are shown in the "expired" bucket but get no new
+  reminder.
+- One reminder per vehicle + type + date + stage (database-enforced): the
+  daily check never repeats it. When a date changes, the open reminders
+  for the old date are superseded and the new date gets its own.
 - WhatsApp: a click-to-chat link with the message filled in; nothing is
   sent automatically. The employee marks the reminder done after sending
   (audited); opening the link changes nothing.
@@ -54,9 +62,14 @@ from app.schemas.reminder import (
 from app.services import audit_service, job_service
 from app.services.errors import BusinessRuleError, NotFoundError
 
-WINDOW_DAYS = 30
+# Days before an expiry each reminder stage starts, latest stage last.
+STAGES = (20, 10, 5)
+WINDOW_DAYS = STAGES[0]
 DAILY_JOB = "vehicle_expiry_check"
 REMINDER_NOT_FOUND = "Reminder not found."
+# close_reason of a reminder replaced by a later stage (a changed date or
+# vehicle says "Date changed" / "Vehicle inactive" instead).
+STAGE_REPLACED = "Replaced by the {stage}-day reminder"
 
 
 def _now(db: Session) -> datetime:
@@ -68,6 +81,15 @@ def _label(expiry_type: str) -> str:
 
 
 # ---------- creating reminders ----------
+
+
+def stage_for(days_left: int) -> int | None:
+    """The reminder stage that applies with this many days left (20, 10 or
+    5), or None outside the window (expired, or more than 20 days)."""
+    if days_left < 0:
+        return None
+    applicable = [s for s in STAGES if days_left <= s]
+    return applicable[-1] if applicable else None
 
 
 def _notify(
@@ -103,11 +125,15 @@ def _notify(
 def _ensure(
     db: Session, vehicle: Vehicle, expiry_type: str, valid_until: date, today: date
 ) -> bool:
-    """One reminder (and notification) for this expiry. True if new.
+    """The reminder (and notification) for this expiry's current stage.
+    True if new. Open reminders of earlier stages are superseded.
 
     Re-checks, under a share lock on the vehicle (date changes take an
     update lock on it), that the date is still current: a date changed
     meanwhile never gets a stale reminder back."""
+    stage = stage_for((valid_until - today).days)
+    if stage is None:
+        return False
     db.execute(
         select(Vehicle.id).where(Vehicle.id == vehicle.id).with_for_update(read=True)
     )
@@ -125,25 +151,38 @@ def _ensure(
     )
     if not still_current:
         return False
+    same_expiry = and_(
+        VehicleReminder.vehicle_id == vehicle.id,
+        VehicleReminder.expiry_type == expiry_type,
+        VehicleReminder.valid_until == valid_until,
+    )
     created = db.scalar(
         insert(VehicleReminder)
         .values(
             vehicle_id=vehicle.id,
             expiry_type=expiry_type,
             valid_until=valid_until,
+            stage=stage,
             status="open",
         )
-        .on_conflict_do_nothing(constraint="uq_vehicle_reminders_event")
+        .on_conflict_do_nothing(constraint="uq_vehicle_reminders_event_stage")
         .returning(VehicleReminder.id)
+    )
+    # One row per expiry: earlier stages still open give way to this one.
+    # Also when this stage's row already existed (idempotent), so two open
+    # stages left by a race at midnight are repaired on the next check.
+    _supersede(
+        db,
+        and_(same_expiry, VehicleReminder.stage != stage),
+        STAGE_REPLACED.format(stage=stage),
     )
     if created is None:
         # A date changed back to one seen before: reopen its reminder.
         reopened = db.scalar(
             update(VehicleReminder)
             .where(
-                VehicleReminder.vehicle_id == vehicle.id,
-                VehicleReminder.expiry_type == expiry_type,
-                VehicleReminder.valid_until == valid_until,
+                same_expiry,
+                VehicleReminder.stage == stage,
                 VehicleReminder.status == "superseded",
             )
             .values(status="open", closed_at=None, closed_by=None, close_reason=None)
@@ -243,8 +282,9 @@ def sync_vehicle(db: Session, vehicle: Vehicle, expiry_type: str | None = None) 
 
 
 def run_daily(db: Session) -> int:
-    """Maintenance job: once per business day, create the reminders now in
-    the window and retire ones whose date or vehicle changed. Returns how
+    """Maintenance job: once per business day, create the reminder stage now
+    due for each expiry in the window (20 days) and retire ones whose date
+    or vehicle changed. Returns how
     many reminders were created (0 if today's run already happened)."""
     today = business_today(db)
     # Another worker is doing it right now: don't wait on its lock.
@@ -391,6 +431,7 @@ def _reads(db: Session, rows, today: date) -> list[ReminderRead]:
                 ),
                 expiry_type=reminder.expiry_type,
                 valid_until=reminder.valid_until,
+                stage=reminder.stage,
                 days_left=(reminder.valid_until - today).days,
                 status=_status(reminder, link_),
                 whatsapp_link=link_,
@@ -498,6 +539,7 @@ def _close(
             "reminder_id": reminder.id,
             "expiry_type": reminder.expiry_type,
             "valid_until": reminder.valid_until.isoformat(),
+            "stage": reminder.stage,
             **({"reason": reason} if reason else {}),
         },
     )
@@ -554,7 +596,8 @@ def _bucket_condition(bucket: ExpiryBucket, today: date):
 
 def _row_link(expiry, days: int, vehicle_link, own_link, open_keys) -> str | None:
     """Due rows (an open reminder) share the vehicle's message; expired rows
-    get a message about that expiry alone; rows over 30 days get none."""
+    get a message about that expiry alone; other rows (more than 20 days
+    left, or the stage already done) get none."""
     if (expiry.vehicle_id, expiry.expiry_type, expiry.valid_until) in open_keys:
         return vehicle_link
     if days < 0:
