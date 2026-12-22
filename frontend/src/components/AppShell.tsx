@@ -9,6 +9,7 @@ import { Icon } from './Icon'
 import { CommandPalette } from './CommandPalette'
 import { NotificationBell } from './NotificationBell'
 import { PhoneNav } from './PhoneNav'
+import { ThemeChoices, ThemeToggle } from './ThemeSwitch'
 
 const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform)
 
@@ -130,20 +131,24 @@ export function AppShell() {
         Skip to main content
       </a>
       <header className="header">
-        <Link to="/" className="centre-name">
-          {CENTRE_NAME}
+        <Link to="/" className="brand">
+          <span className="brand-mark" aria-hidden="true">
+            <Icon name="layers" />
+          </span>
+          <span className="centre-name">{CENTRE_NAME}</span>
         </Link>
         <button type="button" className="btn header-search" ref={searchRef}
           onClick={openPalette}>
           <Icon name="search" />
           <span className="header-btn-text">Search</span>{' '}<span className="visually-hidden">customers, jobs and vehicles</span>
-          <small className="shortcut-hint" aria-hidden="true">{isMac ? '⌘K' : 'Ctrl+K'}</small>
+          <kbd className="shortcut-hint" aria-hidden="true">{isMac ? '⌘K' : 'Ctrl K'}</kbd>
         </button>
+        {!isPhone && <ThemeToggle />}
         <NotificationBell />
         <div className="user-menu" ref={menuRef}>
           <button
             type="button"
-            className="btn"
+            className="btn user-chip"
             aria-expanded={menuOpen}
             aria-controls="user-menu"
             ref={toggleRef}
@@ -157,8 +162,9 @@ export function AppShell() {
           </button>
           {menuOpen && (
             <div className="menu-list" id="user-menu">
-              <p className="hint" style={{ margin: '0 8px' }}>
-                Signed in as {user.name} ({roleLabel})
+              <p className="menu-who">
+                <strong>{user.name}</strong>
+                <span>{roleLabel}</span>
               </p>
               <Link className="btn" to="/change-password">
                 Change password
@@ -166,6 +172,7 @@ export function AppShell() {
               <button type="button" className="btn" disabled={logout.isPending} onClick={() => logout.mutate()}>
                 Sign out
               </button>
+              <ThemeChoices />
             </div>
           )}
         </div>
@@ -205,6 +212,7 @@ export function AppShell() {
                 onClick={() => setMoreOpenAt(moreOpen ? null : location.pathname)}
               >
                 More
+                <Icon name="chevron-down" />
               </button>
               {moreOpen && (
                 <ul className="nav-more-list" id="more-menu">

@@ -7,6 +7,7 @@ from sqlalchemy import (
     ForeignKey,
     Index,
     Integer,
+    SmallInteger,
     String,
     Text,
     UniqueConstraint,
@@ -20,12 +21,13 @@ from app.db.base import Base
 
 class VehicleReminder(Base):
     """One expiry that needs a follow-up: a vehicle's validity date of one
-    type, within 30 days (Phase 4.2).
+    type, at one reminder stage (20, 10 or 5 days before; Phase 4.2,
+    stages from the client change of Dec 2026).
 
-    One reminder per vehicle + type + date, so the daily check never
-    creates a second one. ``open`` reminders are shown as ``ready_to_send``
-    (a WhatsApp number is available) or ``pending`` (none yet). A changed
-    date ``supersedes`` the open reminder for the old date.
+    One reminder per vehicle + type + date + stage, so the daily check
+    never creates a second one. ``open`` reminders are shown as
+    ``ready_to_send`` (a WhatsApp number is available) or ``pending`` (none
+    yet). A later stage, or a changed date, ``supersedes`` the open one.
     """
 
     __tablename__ = "vehicle_reminders"
@@ -34,8 +36,10 @@ class VehicleReminder(Base):
             "vehicle_id",
             "expiry_type",
             "valid_until",
-            name="uq_vehicle_reminders_event",
+            "stage",
+            name="uq_vehicle_reminders_event_stage",
         ),
+        CheckConstraint("stage IN (20, 10, 5)", name="ck_vehicle_reminders_stage"),
         CheckConstraint(
             "status IN ('open', 'done', 'dismissed', 'superseded')",
             name="ck_vehicle_reminders_status",
@@ -58,6 +62,8 @@ class VehicleReminder(Base):
     )
     expiry_type: Mapped[str] = mapped_column(String(20), nullable=False)
     valid_until: Mapped[date] = mapped_column(Date, nullable=False)
+    # Days before valid_until this reminder is for: 20, 10 or 5.
+    stage: Mapped[int] = mapped_column(SmallInteger, nullable=False)
     status: Mapped[str] = mapped_column(String(20), nullable=False, index=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False

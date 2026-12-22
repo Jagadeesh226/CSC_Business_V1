@@ -10,6 +10,7 @@ import { UPLOAD_KINDS, readingKindLabel, typeForKind, type UploadKind } from '..
 import type { IntakeRead, Vehicle } from '../lib/types'
 import { VehicleIntakePanel } from './VehicleIntakePanel'
 import { ErrorNotice } from './Status'
+import { Help } from './Help'
 
 // Any picture (a gallery or WhatsApp screenshot); one that is not PNG or JPEG is turned into JPEG. No PDFs.
 const SCREENSHOT_ACCEPT = 'image/*,.png,.jpg,.jpeg,.webp'
@@ -81,11 +82,15 @@ export function VehicleScreenshotPanel({ vehicle }: { vehicle: Vehicle }) {
 
   return (
     <section className="section" aria-labelledby="screenshot-heading">
-      <h2 id="screenshot-heading">Update from a vehicle document</h2>
-      <p className="hint">
-        Upload the vehicle&apos;s RC, insurance, PUC, permit, fitness certificate or tax receipt, or a screenshot of the vehicle in your vehicle-search app. The
-        dates and details are read for you to check.
-      </p>
+      <div className="title-help">
+        <h2 id="screenshot-heading">Update from a vehicle document</h2>
+        <Help label="What can I upload?">
+          <p>
+            Upload the vehicle&apos;s RC, insurance, PUC, permit, fitness certificate or tax receipt, or a screenshot of the vehicle in your vehicle-search app. The
+            dates and details are read for you to check.
+          </p>
+        </Help>
+      </div>
       <div className="field">
         <label htmlFor={kindId}>Document kind</label>
         <select id={kindId} value={kind} disabled={busy !== ''} onChange={(e) => setKind(e.target.value as UploadKind)}>

@@ -1,5 +1,6 @@
 import type { ReactElement } from 'react'
-import { act, render } from '@testing-library/react'
+import { act, render, screen } from '@testing-library/react'
+import type { UserEvent } from '@testing-library/user-event'
 import { RouterProvider, createMemoryRouter } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { vi } from 'vitest'
@@ -114,4 +115,13 @@ export function stubViewport(phone: boolean) {
       act(() => listeners.forEach((fn) => fn()))
     },
   }
+}
+
+/** The New Job service box (a searchable combobox). */
+export const serviceBox = () => screen.findByRole('combobox', { name: 'Service' }) as Promise<HTMLInputElement>
+
+/** Opens the service list and clicks the service called `name`. */
+export async function chooseService(user: UserEvent, name: string) {
+  await user.click(await serviceBox())
+  await user.click(await screen.findByRole('option', { name }))
 }
