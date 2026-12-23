@@ -17,6 +17,7 @@ export function SuggestBox({
   onPick,
   maxLength,
   whole = false,
+  tabOnly = false,
   children,
 }: {
   inputId: string
@@ -26,6 +27,8 @@ export function SuggestBox({
   maxLength: number
   /** A one-line box holding a single phrase. */
   whole?: boolean
+  /** No button on a computer, only the Tab key. A phone has no Tab key, so it keeps its button. */
+  tabOnly?: boolean
   /** The text box itself. */
   children: ReactNode
 }) {
@@ -45,6 +48,7 @@ export function SuggestBox({
       ? matching(options, value, whole).filter((o) => insert(value, o, whole).length <= maxLength)
       : []
   const phrase = found.length ? found[n % found.length] : null
+  const button = phrase !== null && (phone || !tabOnly)
   const rotating = found.length > 1 && !held
 
   useEffect(() => {
@@ -78,7 +82,7 @@ export function SuggestBox({
 
   return (
     <div
-      className={`suggest-box${whole ? ' suggest-line' : ''}${phrase === null ? '' : ' suggest-on'}`}
+      className={`suggest-box${whole ? ' suggest-line' : ''}${button ? ' suggest-on' : ''}`}
       onKeyDown={onKeyDown}
       onFocus={() => setActive(true)}
       onBlur={(e) => {
@@ -91,7 +95,7 @@ export function SuggestBox({
         <span className="suggest-typed">{value}</span>
         {phrase === null ? '\u200b' : <span key={phrase} className="suggest-rest">{rest(value, phrase, whole)}</span>}
       </div>
-      {phrase !== null && (
+      {button && (
         <button
           type="button"
           className="suggest-use"

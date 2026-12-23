@@ -619,9 +619,13 @@ describe('job detail', () => {
       renderApp('/jobs/21')
       await user.click(await screen.findByRole('button', { name: 'Add fee' }))
       const form = within(screen.getByRole('form', { name: 'Add fee' }))
-      expect(form.getByRole('button', { name: 'Use suggestion: PAN service charge' })).toBeTruthy()
+      expect(form.getByText('PAN service charge')).toBeTruthy()
+      // The owner asked for no button here: Tab fills it in.
+      expect(form.queryByRole('button', { name: /^Use suggestion/ })).toBeNull()
       await user.selectOptions(form.getByLabelText('Fee type'), 'Department')
-      await user.click(form.getByRole('button', { name: 'Use suggestion: PAN application fee' }))
+      expect(form.getByText('PAN application fee')).toBeTruthy()
+      await user.click(form.getByLabelText('Description (optional)'))
+      await user.tab()
       expect((form.getByLabelText('Description (optional)') as HTMLInputElement).value).toBe('PAN application fee')
     })
 
