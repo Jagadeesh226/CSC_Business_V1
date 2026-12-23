@@ -11,6 +11,8 @@ import type { Job, Payment, PaymentMethod, PaymentRecorded } from '../lib/types'
 import { ClickableRow } from './ClickableRow'
 import { Field } from './Field'
 import { ReasonDialog } from './ReasonDialog'
+import { Suggestions } from './Suggestions'
+import { VOID_REASONS, paymentNoteSuggestions } from '../lib/suggestions'
 import { ReceiptPrint } from './ReceiptPrint'
 import { Empty, ErrorNotice, Loading } from './Status'
 import { TableWrap } from './TableWrap'
@@ -276,6 +278,7 @@ export function PaymentsPanel({ job, isAdmin, canRecord }: { job: Job; isAdmin: 
             </p>
           }
           reasonLabel="Reason for voiding"
+          suggestions={VOID_REASONS}
           submitLabel="Void payment"
           pendingLabel="Voiding..."
           danger
@@ -424,7 +427,12 @@ function RecordPaymentForm({
         </Field>
       )}
       <Field label="Notes (optional)">
-        {(p) => <textarea {...p} rows={2} maxLength={1000} value={notes} onChange={(e) => setNotes(e.target.value)} />}
+        {(p) => (
+          <>
+            <textarea {...p} rows={2} maxLength={1000} value={notes} onChange={(e) => setNotes(e.target.value)} />
+            <Suggestions inputId={p.id} options={paymentNoteSuggestions(method, Number(amount) < Number(balance))} value={notes} onPick={setNotes} maxLength={1000} />
+          </>
+        )}
       </Field>
       {showError && (
         <div role="alert" className="notice notice-error">

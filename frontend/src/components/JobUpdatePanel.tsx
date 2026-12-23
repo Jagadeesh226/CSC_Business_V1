@@ -4,9 +4,11 @@ import { ApiError, api } from '../lib/api'
 import { defaultFollowUp, followUpRange, isFuture, isWithinYear, istLocalToIso } from '../lib/followUp'
 import { formatDateTime } from '../lib/format'
 import { useOnce } from '../lib/hooks'
+import { remarkSuggestions } from '../lib/suggestions'
 import type { Job } from '../lib/types'
 import { Field } from './Field'
 import { Empty, ErrorNotice, Loading } from './Status'
+import { Suggestions } from './Suggestions'
 
 const message = (err: unknown) => (err instanceof ApiError ? err.message : 'Something went wrong. Please try again.')
 
@@ -149,7 +151,10 @@ export function JobUpdatePanel({ job, canUpdate }: { job: Job; canUpdate: boolea
       )}
       <Field label="Remark" required error={remarkError} hint="What happened, or what is still needed?">
         {(p) => (
-          <textarea {...p} rows={3} maxLength={2000} value={remark} onChange={(e) => setRemark(e.target.value)} />
+          <>
+            <textarea {...p} rows={3} maxLength={2000} value={remark} onChange={(e) => setRemark(e.target.value)} />
+            <Suggestions inputId={p.id} options={remarkSuggestions(job)} value={remark} onPick={setRemark} maxLength={2000} />
+          </>
         )}
       </Field>
       <Field

@@ -8,6 +8,8 @@ import { Dialog } from './Dialog'
 import { LogoPicker } from './LogoPicker'
 import { Field } from './Field'
 import { ErrorNotice, Loading } from './Status'
+import { Suggestions } from './Suggestions'
+import { REQUIREMENT_NOTES } from '../lib/suggestions'
 
 const MAX_SORT = 10_000
 
@@ -768,7 +770,12 @@ export function RequirementDialog({
         </label>
       </div>
       <Field label="Note (optional)" error={errors.description}>
-        {(p) => <textarea {...p} rows={2} maxLength={5000} value={description} onChange={(e) => setDescription(e.target.value)} />}
+        {(p) => (
+          <>
+            <textarea {...p} rows={2} maxLength={5000} value={description} onChange={(e) => setDescription(e.target.value)} />
+            <Suggestions inputId={p.id} options={REQUIREMENT_NOTES} value={description} onPick={setDescription} maxLength={5000} />
+          </>
+        )}
       </Field>
       <Field label="Sort order" hint="Lower numbers are listed first." error={errors.sort_order}>
         {(p) => <input {...p} type="text" inputMode="numeric" autoComplete="off" value={sort} onChange={(e) => setSort(e.target.value)} />}

@@ -1,11 +1,13 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useId, useState, type FormEvent } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ApiError, api } from '../lib/api'
 import { useOnce } from '../lib/hooks'
 import { formatMoney } from '../lib/format'
+import { feeSuggestions, type ServiceLike } from '../lib/suggestions'
 import type { FeeRead, FeeType } from '../lib/types'
 import { Field } from './Field'
 import { Empty, ErrorNotice, Loading } from './Status'
+import { Suggestions } from './Suggestions'
 import { TableWrap } from './TableWrap'
 
 const FEE_TYPE_LABELS: Record<FeeType, string> = {
@@ -16,13 +18,14 @@ const FEE_TYPE_HELP: Record<FeeType, string> = {
   expense: 'Expense: your own charge plus any third-party costs.',
   department: 'Department: the government fee. It may change.',
 }
+const feeName = (fee: FeeRead) => fee.description || `${FEE_TYPE_LABELS[fee.fee_type]} fee`
 const FEE_TYPES = Object.keys(FEE_TYPE_LABELS) as FeeType[]
 const AMOUNT = /^\d{1,9}(\.\d{1,2})?$/
 
+/** The description is optional; without one the type says what the fee is. */
 function validate(description: string, amount: string): { description?: string; amount?: string } {
   const errors: { description?: string; amount?: string } = {}
-  if (!description.trim()) errors.description = 'Enter what the fee is for.'
-  else if (description.trim().length > 500) errors.description = 'Use 500 characters or fewer.'
+  if (description.trim().length > 500) errors.description = 'Use 500 characters or fewer.'
   if (!AMOUNT.test(amount.trim()) || Number(amount) <= 0) {
     errors.amount = 'Enter an amount in rupees greater than zero, for example 150 or 150.50.'
   }
@@ -33,6 +36,9 @@ const message = (err: unknown) => (err instanceof ApiError ? err.message : 'Some
 
 interface Props {
   jobId: number
+  /** The job's service and title pick the suggested descriptions. */
+  service?: ServiceLike | null
+  title?: string
   isAdmin: boolean
   /** Who may add: admins always; employees until a payment is received (and not on closed jobs). */
   canAdd: boolean
@@ -42,7 +48,7 @@ interface Props {
   onDirtyChange?: (dirty: boolean) => void
 }
 
-export function FeesPanel({ jobId, isAdmin, canAdd: canAddProp, addBlockedReason, readOnly = false, onDirtyChange }: Props) {
+export function FeesPanel({ jobId, service, title, isAdmin, canAdd: canAddProp, addBlockedReason, readOnly = false, onDirtyChange }: Props) {
   const canAdd = canAddProp && !readOnly
   const showActions = isAdmin && !readOnly
   const qc = useQueryClient()
@@ -136,6 +142,8 @@ export function FeesPanel({ jobId, isAdmin, canAdd: canAddProp, addBlockedReason
                   <FeeEditRow
                     key={fee.id}
                     fee={fee}
+                    service={service}
+                    title={title}
                     pending={update.isPending}
                     error={update.isError ? message(update.error) : undefined}
                     onCancel={() => setEditing(null)}
@@ -144,14 +152,14 @@ export function FeesPanel({ jobId, isAdmin, canAdd: canAddProp, addBlockedReason
                 ) : (
                   <tr key={fee.id}>
                     <td>{FEE_TYPE_LABELS[fee.fee_type]}</td>
-                    <td>{fee.description}</td>
+                    <td>{fee.description || '-'}</td>
                     <td className="num">{formatMoney(fee.amount)}</td>
                     {showActions && (
                       <td>
                         {removing === fee.id ? (
                           <span className="inline">
                             <button type="button" className="btn" disabled={remove.isPending} onClick={() => remove.mutate(fee.id)}>
-                              Confirm remove<span className="visually-hidden"> {fee.description}</span>
+                              Confirm remove<span className="visually-hidden"> {feeName(fee)}</span>
                             </button>
                             <button type="button" className="btn" onClick={() => setRemoving(null)}>
                               Keep
@@ -167,7 +175,7 @@ export function FeesPanel({ jobId, isAdmin, canAdd: canAddProp, addBlockedReason
                                 setEditing(fee.id)
                               }}
                             >
-                              Edit<span className="visually-hidden"> {fee.description}</span>
+                              Edit<span className="visually-hidden"> {feeName(fee)}</span>
                             </button>
                             <button
                               type="button"
@@ -177,7 +185,7 @@ export function FeesPanel({ jobId, isAdmin, canAdd: canAddProp, addBlockedReason
                                 setRemoving(fee.id)
                               }}
                             >
-                              Remove<span className="visually-hidden"> {fee.description}</span>
+                              Remove<span className="visually-hidden"> {feeName(fee)}</span>
                             </button>
                           </span>
                         )}
@@ -240,8 +248,13 @@ export function FeesPanel({ jobId, isAdmin, canAdd: canAddProp, addBlockedReason
                 </select>
               )}
             </Field>
-            <Field label="Description" error={touched ? errors.description : undefined}>
-              {(p) => <input {...p} value={description} onChange={(e) => setDescription(e.target.value)} autoComplete="off" />}
+            <Field label="Description (optional)" error={touched ? errors.description : undefined}>
+              {(p) => (
+                <>
+                  <input {...p} value={description} onChange={(e) => setDescription(e.target.value)} autoComplete="off" />
+                  <Suggestions inputId={p.id} options={feeSuggestions(service, feeType, title)} value={description} onPick={setDescription} maxLength={500} whole />
+                </>
+              )}
             </Field>
             <Field label="Amount (₹)" error={touched ? errors.amount : undefined}>
               {(p) => <input {...p} inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} autoComplete="off" />}
@@ -278,17 +291,22 @@ export function FeesPanel({ jobId, isAdmin, canAdd: canAddProp, addBlockedReason
 
 function FeeEditRow({
   fee,
+  service,
+  title,
   pending,
   error,
   onSave,
   onCancel,
 }: {
   fee: FeeRead
+  service?: ServiceLike | null
+  title?: string
   pending: boolean
   error?: string
   onSave: (v: { fee_type: FeeType; description: string; amount: string }) => void
   onCancel: () => void
 }) {
+  const id = useId()
   const [feeType, setFeeType] = useState<FeeType>(fee.fee_type)
   const [description, setDescription] = useState(fee.description)
   const [amount, setAmount] = useState(String(Number(fee.amount)))
@@ -306,7 +324,8 @@ function FeeEditRow({
         </select>
       </td>
       <td>
-        <input aria-label="Description" value={description} onChange={(e) => setDescription(e.target.value)} aria-invalid={touched && errors.description ? true : undefined} />
+        <input id={id} aria-label="Description (optional)" value={description} onChange={(e) => setDescription(e.target.value)} aria-invalid={touched && errors.description ? true : undefined} />
+        <Suggestions inputId={id} options={feeSuggestions(service, feeType, title)} value={description} onPick={setDescription} maxLength={500} whole />
         {touched && errors.description && <span className="field-error" role="alert">{errors.description}</span>}
       </td>
       <td className="num">

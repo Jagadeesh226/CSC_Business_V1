@@ -665,3 +665,16 @@ td.mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 .customers-table .due-cell { gap: var(--space-1); }
 .reminder-stage { display: inline-flex; margin-left: var(--space-1); vertical-align: middle; }
 .reminder-stage .badge { font-size: var(--font-size-xs); padding: 0.125rem 0.5rem; }
+
+/* Tap-to-fill phrases under notes, remarks and reason boxes */
+.suggestions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.suggestion {
+  max-width: 100%; min-height: 32px; padding: 4px 12px; text-align: left; font: inherit; font-size: 0.85rem; line-height: 1.35;
+  color: var(--color-mint-ink); background: var(--color-mint); border: 1px solid transparent; border-radius: 16px; cursor: pointer;
+  transition: background 150ms ease, border-color 150ms ease;
+}
+.suggestion:hover { background: var(--color-mint-2); border-color: var(--color-primary); }
+.suggestion:focus-visible { outline: 3px solid var(--color-primary); outline-offset: 2px; }
+.suggestion-more { color: var(--color-link); background: none; font-weight: 600; }
+@media (pointer: coarse) { .suggestion { min-height: 40px; } }
+@media (prefers-reduced-motion: reduce) { .suggestion { transition: none; } }

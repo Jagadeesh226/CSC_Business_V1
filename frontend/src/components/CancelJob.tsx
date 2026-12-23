@@ -2,8 +2,10 @@ import { useState } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { ApiError, api } from '../lib/api'
 import { useOnce } from '../lib/hooks'
+import { cancelSuggestions } from '../lib/suggestions'
 import type { Job } from '../lib/types'
 import { Field } from './Field'
+import { Suggestions } from './Suggestions'
 
 const message = (err: unknown) => (err instanceof ApiError ? err.message : 'Something went wrong. Please try again.')
 
@@ -65,7 +67,12 @@ export function CancelJob({ job }: { job: Job }) {
         </div>
       )}
       <Field label="Reason for cancelling" required error={error}>
-        {(p) => <textarea {...p} rows={2} maxLength={1000} value={reason} onChange={(e) => setReason(e.target.value)} />}
+        {(p) => (
+          <>
+            <textarea {...p} rows={2} maxLength={1000} value={reason} onChange={(e) => setReason(e.target.value)} />
+            <Suggestions inputId={p.id} options={cancelSuggestions(job)} value={reason} onPick={setReason} maxLength={1000} />
+          </>
+        )}
       </Field>
       <div className="actions">
         <button type="submit" className="btn btn-danger" disabled={cancel.isPending}>

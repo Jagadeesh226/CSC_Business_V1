@@ -1,10 +1,12 @@
 import { useState, type FormEvent } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ApiError, api } from '../lib/api'
+import { jobNoteSuggestions } from '../lib/suggestions'
 import type { Job } from '../lib/types'
 import { Dialog } from './Dialog'
 import { Field } from './Field'
 import { ErrorNotice, Loading } from './Status'
+import { Suggestions } from './Suggestions'
 
 /** Change a job's title, due date, notes and (for services that need one) vehicle. */
 export function JobEditDialog({ job, onClose, onSaved }: { job: Job; onClose: () => void; onSaved: (job: Job) => void }) {
@@ -84,7 +86,12 @@ export function JobEditDialog({ job, onClose, onSaved }: { job: Job; onClose: ()
           {(p) => <input {...p} type="date" value={dueDate} onChange={(e) => setDueDate(e.target.value)} />}
         </Field>
         <Field label="Notes (optional)" error={errors.description}>
-          {(p) => <textarea {...p} rows={3} maxLength={5000} value={notes} onChange={(e) => setNotes(e.target.value)} />}
+          {(p) => (
+            <>
+              <textarea {...p} rows={3} maxLength={5000} value={notes} onChange={(e) => setNotes(e.target.value)} />
+              <Suggestions inputId={p.id} options={jobNoteSuggestions(job.service, title)} value={notes} onPick={setNotes} maxLength={5000} />
+            </>
+          )}
         </Field>
         {showVehicle && (
           <>
