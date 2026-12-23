@@ -99,3 +99,5 @@ No blocking findings. Fix S-1 to S-5 before merging the frontend; S-1 and S-2 ma
 - **N-1, N-2, N-3, N-5, N-6 fixed.** "Rs." and "Mr." do not end a sentence; the call phrase is one sentence; on a phone the focus stays with the phrases; changing the type in the Add fee form clears a tapped description; no full/part phrase without a proper amount.
 - **N-4 left.** The group follows its box directly.
 - **N-7 fixed.** The contract reaches the backend branch only by merging the owner branch.
+
+**Later change, not covered by this review (owner feedback, same day).** The row of phrases under each box was replaced by one grey phrase inside the box (`SuggestBox.tsx`) that changes every 4 seconds; Tab or the Use button fills it in. It still never changes typed words. S-2 is now met differently: after a phrase is taken, no other is offered until the person types.
