@@ -408,6 +408,22 @@ def test_long_text_wraps_instead_of_overlapping(
     assert len(PdfReader(io.BytesIO(response.content)).pages) == 1
 
 
+def test_fee_without_description_prints_only_its_type(client, make_job):
+    job = make_job()
+    for fee_type, amount in (("expense", "41.00"), ("department", "42.00")):
+        added = client.post(
+            f"{API}/jobs/{job['id']}/fees",
+            json={"fee_type": fee_type, "amount": amount},
+        )
+        assert added.status_code == 201, added.text
+    payment = pay(client, job["id"], "10.00")
+    receipt = payment["receipt"]["id"]
+    text = pdf_text(client.post(f"{API}/receipts/{receipt}/print"))
+    # Only the type, with no dangling colon where the description would be.
+    assert "Expense Rs. 41.00" in text
+    assert "Department Rs. 42.00" in text
+
+
 def test_marks_repeat_on_every_page(client, make_job, db_session):
     job = make_job()
     for n in range(40):

@@ -158,13 +158,31 @@ def test_admin_adds_fees_and_totals(client, admin_user, job, db_session):
         # The former fee types (merged into expense, 12 Dec 2026).
         {"fee_type": "service"},
         {"fee_type": "third_party"},
-        {"description": ""},
         {"description": "x" * 501},
         {"created_by": 1},
     ],
 )
 def test_add_fee_validation(client, job, overrides):
     assert add(client, job["id"], **overrides).status_code == 422
+
+
+@pytest.mark.parametrize("sent", [{}, {"description": ""}, {"description": "   "}])
+def test_fee_description_is_optional(client, job, sent):
+    response = client.post(
+        f"/api/v1/jobs/{job['id']}/fees",
+        json={"fee_type": "expense", "amount": "50.00", **sent},
+    )
+    assert response.status_code == 201
+    assert response.json()["description"] == ""
+
+
+def test_fee_description_can_be_cleared_but_not_null(client, job):
+    fee = add(client, job["id"]).json()
+    url = f"/api/v1/jobs/{job['id']}/fees/{fee['id']}"
+    assert client.patch(url, json={"description": None}).status_code == 422
+    response = client.patch(url, json={"description": " "})
+    assert response.status_code == 200
+    assert response.json()["description"] == ""
 
 
 def test_add_fee_unknown_job(client):
