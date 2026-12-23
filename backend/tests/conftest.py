@@ -234,3 +234,12 @@ def make_service(db_session: Session):
         return service
 
     return _make
+
+
+@pytest.fixture
+def by_hand(monkeypatch):
+    """New jobs start without the customer's saved documents, like jobs made
+    before those were saved: for the rules of picking a document by hand."""
+    from app.services import document_service
+
+    monkeypatch.setattr(document_service, "attach_saved_documents", lambda *_: None)

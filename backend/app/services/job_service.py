@@ -254,6 +254,7 @@ def create_job(db: Session, data: JobCreate, creator: User | None = None) -> Job
             fee_service.add_default_service_fee(db, job.id, service, created_by)
             # The job's document checklist, frozen from the service today.
             document_service.create_checklist(db, job, service.id)
+            document_service.attach_saved_documents(db, job, creator)
             if creator is not None and not is_admin(creator):
                 _assign(db, job.id, creator, actor=creator, reason="creator")
             db.commit()

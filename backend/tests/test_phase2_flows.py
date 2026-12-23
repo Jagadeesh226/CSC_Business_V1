@@ -172,12 +172,11 @@ def test_returning_customer_reuses_a_verified_aadhaar(
     assert again.status_code == 409
     assert [d["id"] for d in again.json()["possible_duplicates"]] == [customer["id"]]
     second = desk.open_job(customer["id"], "Second service")
-    linked = employee.post(
-        f"{API}/jobs/{second['id']}/checklist/{desk.item(second, 'AADHAAR')['id']}"
-        "/documents",
-        json={"document_id": aadhaar["id"]},
-    )
-    assert linked.status_code == 201, linked.text
+    # It is on the new job by itself (owner request, 23 Dec 2026).
+    row = desk.item(second, "AADHAAR")
+    assert [(d["id"], d["from_customer"]) for d in row["documents"]] == [
+        (aadhaar["id"], True)
+    ]
     progress = desk.job(second["id"])["document_progress"]
     assert (progress["verified"], progress["missing"]) == (1, 1)
     run_worker(db_session, expect=0)  # nothing to read again
@@ -362,13 +361,8 @@ def test_rejecting_a_shared_aadhaar_blocks_reuse_but_keeps_earlier_jobs(
     ok(desk.review(aadhaar["id"], "Lakshmi"))
     second = desk.open_job(customer["id"], "Second")
     link = f"{API}/jobs/{{job}}/checklist/{{item}}/documents"
-    ok(
-        employee.post(
-            link.format(job=second["id"], item=desk.item(second, "AADHAAR")["id"]),
-            json={"document_id": aadhaar["id"]},
-        ),
-        201,
-    )
+    # On the second job by itself (owner request, 23 Dec 2026).
+    assert desk.item(second, "AADHAAR")["state"] == "verified"
 
     # Later the employee notices it belongs to a family member.
     flagged = ok(

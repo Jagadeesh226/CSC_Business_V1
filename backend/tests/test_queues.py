@@ -490,6 +490,7 @@ def test_review_queue_filters_and_pages(client, db_session, make_job):
     )
 
 
+@pytest.mark.usefixtures("by_hand")
 def test_review_queue_scope(client, db_session, make_job, make_customer, two_employees):
     (_, mine_client), _ = two_employees
     customer = make_customer()

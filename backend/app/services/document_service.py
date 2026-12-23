@@ -195,6 +195,15 @@ def ensure_no_closed_job(jobs: list[Job], user: User, action: str) -> None:
         )
 
 
+def ensure_open_for_check(jobs: list[Job], user: User, action: str) -> None:
+    """Checking (verify, reject, read again): like ``ensure_no_closed_job``,
+    except that a document an open job also uses can be checked. A saved
+    document can reach a new job before anyone checked it, and the closed
+    job it was first used for must not leave it uncheckable."""
+    if not any(j.status not in FINAL_STATUSES for j in jobs):
+        ensure_no_closed_job(jobs, user, action)
+
+
 # ---------- reading ----------
 
 
@@ -427,11 +436,11 @@ def _occupied(db: Session, item: JobChecklistItem) -> bool:
 SCREENSHOT_IMAGES_ONLY = "A vehicle status screenshot must be a PNG or JPEG image."
 
 
-def _check_file_for_type(
-    db: Session, document_type_id: int | None, file: CheckedFile
+def check_file_for_type(
+    db: Session, document_type_id: int | None, content_type: str
 ) -> None:
     """A vehicle status screenshot is a phone screenshot: PNG or JPEG."""
-    if document_type_id is None or file.content_type in ("image/png", "image/jpeg"):
+    if document_type_id is None or content_type in ("image/png", "image/jpeg"):
         return
     doc_type = db.get(DocumentType, document_type_id)
     if doc_type is not None and doc_type.vehicle_role == "vehicle_status_screenshot":
@@ -489,7 +498,7 @@ def upload(
             "customer's open jobs."
         )
 
-    _check_file_for_type(db, document_type_id, file)
+    check_file_for_type(db, document_type_id, file.content_type)
     if replaced is not None:
         # Owner intent (7 Dec 2026, review S-2): a no-check item that already
         # holds a document can take a new file. Lock the document (after the
@@ -596,7 +605,7 @@ def add_version(
     ensure_can_review(db, document, actor)
     if document.archived_at is not None:
         raise BusinessRuleError("An archived document cannot get new versions.")
-    _check_file_for_type(db, document.document_type_id, file)
+    check_file_for_type(db, document.document_type_id, file.content_type)
     ensure_not_only_cancelled(jobs)
     ensure_no_closed_job(jobs, actor, "replace")
     if len(jobs) >= 2 and not job_service.is_admin(actor):
@@ -652,7 +661,7 @@ def apply_verify(db: Session, document: Document, jobs: list[Job], actor: User) 
             )
         )
     ensure_not_only_cancelled(jobs)
-    ensure_no_closed_job(jobs, actor, "verify")
+    ensure_open_for_check(jobs, actor, "verify")
     document.status = DocumentStatus.VERIFIED.value
     document.verified_by = actor.id
     document.verified_at = _now()
@@ -705,10 +714,16 @@ def apply_reject(
         raise BusinessRuleError("The document is already rejected.")
     if document.status == DocumentStatus.PROCESSING.value:
         raise BusinessRuleError("Wait for processing to finish before rejecting.")
-    if len(jobs) >= 2:
+    if len(jobs) >= 2 and (
+        document.status == DocumentStatus.VERIFIED.value
+        or repo.used_without_check(db, document.id)
+    ):
         # Owner decision: a document shared by several jobs is not taken
-        # away from the jobs already using it; it is flagged so it cannot be
-        # used for any new job. Applies whatever its status (review S-1).
+        # away from the jobs already relying on it; it is flagged so it
+        # cannot be used for any new job (verified, or received by a job
+        # that needs no check; review S-1). One that every job is still
+        # waiting to have checked is simply rejected, so each job asks for
+        # a new one (23 Dec 2026: saved documents are shared unchecked).
         if document.reuse_blocked_at is not None:
             raise BusinessRuleError(
                 "The document is already flagged and cannot be reused."
@@ -725,7 +740,7 @@ def apply_reject(
             job_ids=[j.id for j in jobs],
         )
         return
-    ensure_no_closed_job(jobs, actor, "reject")
+    ensure_open_for_check(jobs, actor, "reject")
     document.status = DocumentStatus.REJECTED.value
     notification_service.document_handled(db, document.id)
     document.rejection_reason = reason
@@ -809,6 +824,7 @@ def build_checklist(db: Session, job_id: int) -> ChecklistResponse:
                     filename=d.filename,
                     status=d.status,
                     current_version=d.current_version,
+                    from_customer=d.job_id != job_id,
                 )
                 for d in by_item[i.id]
             ],
@@ -946,3 +962,114 @@ def create_checklist(db: Session, job: Job, service_id: int) -> None:
             )
         )
     db.flush()
+
+
+# Kept with the customer but made for one piece of work, so an earlier one is
+# never put on a new job by itself (staff can still pick it by hand).
+ONE_TIME_CODES = frozenset(
+    {"OTHER_DOCUMENT", "BILL", "RTO_FORMS", "AFFIDAVIT", "VEHICLE_INVOICE"}
+)
+
+
+def attach_saved_documents(db: Session, job: Job, actor: User | None) -> None:
+    """Owner request (23 Dec 2026): what the customer already gave is not
+    asked for again. Each checklist item of a new job gets the customer's
+    saved document of its type: a verified one if there is one, otherwise the
+    newest, which still waits for its check. The caller commits.
+
+    Left for staff: one-time papers (``ONE_TIME_CODES``) and vehicle papers
+    that were not read as the job's own vehicle's."""
+    items = [
+        i
+        for i in repo.checklist_items(db, job.id)
+        if i.document_type_code not in ONE_TIME_CODES
+    ]
+    if not items:
+        return
+    saved = repo.lock_saved_documents(
+        db, job.customer_id, {i.document_type_id for i in items}, _ACTIVE_STATES
+    )
+    if not saved:
+        return
+    for item in items:
+        doc_type = db.get(DocumentType, item.document_type_id)
+        of_vehicle = doc_type is not None and doc_type.vehicle_role is not None
+        for document in saved:
+            if document.document_type_id != item.document_type_id:
+                continue
+            if of_vehicle and (
+                job.vehicle_id is None
+                or not repo.read_for_vehicle(db, document, job.vehicle_id)
+            ):
+                continue
+            if document.status != DocumentStatus.VERIFIED.value and (
+                repo.used_without_check(db, document.id)
+                if item.needs_verification
+                else document_needs_check(db, document)
+            ):
+                # Never one unchecked file for a job that needs it checked
+                # and a job that does not (as in link_document, review S-1).
+                continue
+            repo.add(
+                db,
+                JobDocument(
+                    job_id=job.id,
+                    document_id=document.id,
+                    checklist_item_id=item.id,
+                    linked_by=actor.id if actor is not None else None,
+                ),
+            )
+            audit_service.record(
+                db,
+                action="document_linked",
+                entity_type="document",
+                entity_id=document.id,
+                user_id=actor.id if actor is not None else None,
+                details={
+                    "job_id": job.id,
+                    "checklist_item_id": item.id,
+                    "status": document.status,
+                    "automatic": True,
+                },
+            )
+            break
+
+
+UPLOADED_FOR_THIS_JOB = (
+    "This document was uploaded for this job, so it stays with it. Replace its "
+    "file or reject it instead."
+)
+
+
+def unlink_document(
+    db: Session, job_id: int, item_id: int, document_id: int, actor: User
+) -> ChecklistResponse:
+    """Take a document that came from the customer's saved documents off this
+    job, so another can be uploaded. The document itself, and other jobs
+    using it, are not changed."""
+    jobs = repo.lock_jobs(db, [job_id])
+    if not jobs:
+        raise NotFoundError(job_service.JOB_NOT_FOUND)
+    job = jobs[0]
+    job_service.ensure_job_access(db, job.id, actor)
+    job_service.ensure_not_cancelled(job)
+    ensure_no_closed_job([job], actor, "remove")
+    item = repo.get_checklist_item(db, item_id)
+    if item is None or item.job_id != job.id:
+        raise NotFoundError("Checklist item not found.")
+    document = repo.lock_document(db, document_id)
+    if document is None or not repo.item_link_exists(db, job.id, document.id, item.id):
+        raise NotFoundError(DOCUMENT_NOT_FOUND)
+    if document.job_id == job.id:
+        raise BusinessRuleError(UPLOADED_FOR_THIS_JOB)
+    repo.remove_item_link(db, job.id, document.id, item.id)
+    _audit(
+        db,
+        "document_unlinked",
+        document.id,
+        actor,
+        job_id=job.id,
+        checklist_item_id=item.id,
+    )
+    db.commit()
+    return build_checklist(db, job.id)

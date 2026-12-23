@@ -121,6 +121,9 @@ class ChecklistDocument(BaseModel):
     filename: str
     status: DocumentStatus
     current_version: int
+    # True: it was not uploaded for this job; it came from the customer's
+    # saved documents (put on by itself, or picked) and can be taken off.
+    from_customer: bool = False
 
 
 class ChecklistItemRead(BaseModel):
