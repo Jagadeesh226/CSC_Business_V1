@@ -826,6 +826,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/jobs/{job_id}/checklist/{item_id}/documents/{document_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Unlink Document
+         * @description Take a saved customer document off this job (it stays with the
+         *     customer). 422 for a document uploaded for this very job.
+         */
+        delete: operations["unlink_document_api_v1_jobs__job_id__checklist__item_id__documents__document_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/jobs/{job_id}/fees": {
         parameters: {
             query?: never;
@@ -2158,6 +2179,11 @@ export interface components {
             current_version: number;
             /** Filename */
             filename: string;
+            /**
+             * From Customer
+             * @default false
+             */
+            from_customer: boolean;
             /** Id */
             id: number;
             status: components["schemas"]["DocumentStatus"];
@@ -2281,6 +2307,8 @@ export interface components {
             date_of_birth?: string | null;
             /** Document Read Id */
             document_read_id?: number | null;
+            /** Document Type Id */
+            document_type_id?: number | null;
             /** Email */
             email?: string | null;
             gender?: components["schemas"]["Gender"] | null;
@@ -2602,6 +2630,8 @@ export interface components {
         /** DocumentReadResult */
         DocumentReadResult: {
             document_type: components["schemas"]["DocumentReadType"];
+            /** Document Type Id */
+            document_type_id?: number | null;
             fields: components["schemas"]["ReadFields"];
             /** Id */
             id: number;
@@ -7678,6 +7708,75 @@ export interface operations {
         responses: {
             /** @description Successful Response */
             201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChecklistResponse"];
+                };
+            };
+            /** @description Not signed in or session expired */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not allowed, or CSRF missing */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation error, or a business rule (e.g. the job is closed) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"] | components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    unlink_document_api_v1_jobs__job_id__checklist__item_id__documents__document_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job_id: number;
+                item_id: number;
+                document_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
