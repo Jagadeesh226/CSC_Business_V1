@@ -21,6 +21,7 @@ from app.models import (
     JobChecklistItem,
     JobDocument,
     User,
+    VehicleIntake,
 )
 
 
@@ -105,14 +106,21 @@ def job_link_needs_check(*conditions: ColumnElement[bool]) -> ColumnElement[bool
     )
 
 
-def assigned_job_needs_check(db: Session, user_id: int, document_id: int) -> bool:
-    """The user is assigned to a job whose link to the document needs
-    checking (see ``job_link_needs_check``)."""
+def assigned_job_needs_check(
+    db: Session,
+    user_id: int,
+    document_id: int,
+    closed_statuses: tuple[str, ...] = (),
+) -> bool:
+    """The user is assigned to a job, not in ``closed_statuses``, whose link
+    to the document needs checking (see ``job_link_needs_check``)."""
     return bool(
         db.scalar(
-            select(job_link_needs_check(_active_assignment(user_id))).where(
-                Document.id == document_id
-            )
+            select(
+                job_link_needs_check(
+                    _active_assignment(user_id), Job.status.not_in(closed_statuses)
+                )
+            ).where(Document.id == document_id)
         )
     )
 
@@ -315,11 +323,84 @@ def documents_for_job_items(db: Session, job_id: int) -> list[tuple[int, Documen
     return [(item_id, doc) for item_id, doc in rows]
 
 
+def lock_saved_documents(
+    db: Session, customer_id: int, type_ids: set[int], statuses: tuple[str, ...]
+) -> list[Document]:
+    """A customer's live documents of these types that may be used for a new
+    job (not archived, not flagged), locked in id order; the best first:
+    verified before unchecked, then the newest."""
+    docs = db.scalars(
+        select(Document)
+        .where(
+            Document.customer_id == customer_id,
+            Document.document_type_id.in_(type_ids),
+            Document.archived_at.is_(None),
+            Document.reuse_blocked_at.is_(None),
+            Document.status.in_(statuses),
+        )
+        .order_by(Document.id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    ).all()
+    return sorted(docs, key=lambda d: (d.status == "verified", d.id), reverse=True)
+
+
+def read_for_vehicle(db: Session, document: Document, vehicle_id: int) -> bool:
+    """The document's current version was read as this vehicle's."""
+    return (
+        db.scalar(
+            select(VehicleIntake.id).where(
+                VehicleIntake.document_id == document.id,
+                VehicleIntake.document_version == document.current_version,
+                VehicleIntake.vehicle_id == vehicle_id,
+                VehicleIntake.status.not_in(("mismatch", "conflict")),
+            )
+        )
+        is not None
+    )
+
+
+def used_without_check(db: Session, document_id: int) -> bool:
+    """A job that is not cancelled counts this document as received without
+    a check (its checklist item froze needs_verification false)."""
+    return (
+        db.scalar(
+            select(JobDocument.id)
+            .join(
+                JobChecklistItem, JobChecklistItem.id == JobDocument.checklist_item_id
+            )
+            .join(Job, Job.id == JobDocument.job_id)
+            .where(
+                JobDocument.document_id == document_id,
+                Job.status != "cancelled",
+                JobChecklistItem.needs_verification.is_(False),
+            )
+            .limit(1)
+        )
+        is not None
+    )
+
+
 def link_exists(db: Session, job_id: int, document_id: int) -> bool:
     return (
         db.scalar(
             select(JobDocument.id).where(
                 JobDocument.job_id == job_id, JobDocument.document_id == document_id
+            )
+        )
+        is not None
+    )
+
+
+def item_link_exists(
+    db: Session, job_id: int, document_id: int, checklist_item_id: int
+) -> bool:
+    return (
+        db.scalar(
+            select(JobDocument.id).where(
+                JobDocument.job_id == job_id,
+                JobDocument.document_id == document_id,
+                JobDocument.checklist_item_id == checklist_item_id,
             )
         )
         is not None

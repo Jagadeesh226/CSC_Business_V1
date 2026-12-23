@@ -544,9 +544,17 @@ def test_employee_queue_hides_other_jobs_and_closed_job_documents(
     admin_entry = client.get(f"{API}/review-queue").json()["items"][0]
     assert [j["id"] for j in admin_entry["jobs"]] == [mine["id"], theirs["id"]]
 
-    # Once a closed job uses it, the employee can no longer change it.
+    # A closed job that uses it too does not hide it from the open job that
+    # waits for its check (saved documents, 23 Dec 2026), and can be checked.
     set_status(db_session, theirs, "completed")
+    entry = mine_client.get(f"{API}/review-queue").json()["items"][0]
+    assert [j["id"] for j in entry["jobs"]] == [mine["id"]]
+    assert other_client.get(f"{API}/review-queue").json()["total"] == 0
+    # Once the employee's own job is closed, it is no longer theirs to check.
+    set_status(db_session, mine, "completed")
     assert mine_client.get(f"{API}/review-queue").json()["total"] == 0
+    refused = mine_client.post(f"{API}/documents/{shared['id']}/verify")
+    assert refused.status_code == 422
 
 
 # ---------- review findings ----------

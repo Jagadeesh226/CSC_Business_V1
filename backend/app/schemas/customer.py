@@ -77,11 +77,20 @@ class CustomerCreate(BaseModel):
     # once (409 if already used, 404 if not yours). Only the values sent in
     # this request are saved: nothing is copied from the reading.
     document_read_id: DocumentReadId | None = None
+    # Optional, with document_read_id only: the catalogue type to save the
+    # document as, when the person corrects (or names) what was recognised.
+    document_type_id: DocumentReadId | None = None
     # Owner decision (2026-11-29): a customer that may already exist (same
     # name, or same last 10 digits of the phone) is not created; the
     # request is refused with 409 and the matches. Send true to create it
     # anyway once staff have checked it is really a different person.
     allow_duplicate: bool = False
+
+    @model_validator(mode="after")
+    def _type_needs_read(self):
+        if self.document_type_id is not None and self.document_read_id is None:
+            raise ValueError("document_type_id needs a document_read_id.")
+        return self
 
 
 class CustomerUpdate(BaseModel):

@@ -463,6 +463,7 @@ def test_archive_is_admin_only_and_removes_from_checklist(
 # ---------- reuse ----------
 
 
+@pytest.mark.usefixtures("by_hand")
 def test_verified_document_is_reused_on_another_job(client, job, customer, catalogue):
     doc = upload_for(client, job, "AADHAAR").json()
     client.post(f"{API}/documents/{doc['id']}/verify")
@@ -738,6 +739,7 @@ def test_concurrent_uploads_to_single_item(test_engine, committed):
 # ---------- review fixes ----------
 
 
+@pytest.mark.usefixtures("by_hand")
 def test_employee_cannot_replace_document_of_someone_elses_job(
     client, make_client, make_user, job, customer, catalogue
 ):
@@ -966,6 +968,7 @@ def _reuse(client, job, doc_id):
     )
 
 
+@pytest.mark.usefixtures("by_hand")
 def test_rejecting_shared_document_keeps_jobs_verified_but_blocks_reuse(
     client, admin_user, job, customer, catalogue, db_session
 ):

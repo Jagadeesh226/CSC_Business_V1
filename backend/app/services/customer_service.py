@@ -217,6 +217,8 @@ def create_customer(db: Session, data: CustomerCreate, actor: User) -> CustomerC
         if data.document_read_id is not None
         else None
     )
+    if read is not None and data.document_type_id is not None:
+        document_read_service.check_chosen_type(db, read, data.document_type_id)
     phone_last10 = digits(data.phone or "")[-10:] or None
     # Same normalisation as the duplicate query (spaces collapsed, lower).
     keys = [f"customer-name:{' '.join(data.name.split()).lower()}"]
@@ -265,7 +267,9 @@ def create_customer(db: Session, data: CustomerCreate, actor: User) -> CustomerC
         else None,
     )
     if read is not None:
-        document_read_service.attach(db, read, customer, actor)
+        document_read_service.attach(
+            db, read, customer, actor, document_type_id=data.document_type_id
+        )
     possible = summaries(db, duplicates, actor)
     db.commit()
     return CustomerCreated(

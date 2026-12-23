@@ -355,6 +355,7 @@ def test_dashboard_counts_only_own_jobs(e2, world):
 
 
 # (review 7.2 F1)
+@pytest.mark.usefixtures("by_hand")
 def test_coworker_cannot_unverify_a_shared_document_by_replacing_it(e1, e2, world):
     d1 = world["d1"]["id"]
     ok(e1.c.post(f"{API}/documents/{d1}/verify", json={}))

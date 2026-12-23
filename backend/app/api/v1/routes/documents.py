@@ -220,6 +220,19 @@ def link_document(
     return svc.link_document(db, job_id, item_id, payload.document_id, user)
 
 
+@router.delete(
+    "/jobs/{job_id}/checklist/{item_id}/documents/{document_id}",
+    response_model=ChecklistResponse,
+    responses=WRITE,
+)
+def unlink_document(
+    job_id: JobId, item_id: Id, document_id: Id, user: CurrentUser, db: DbSession
+) -> ChecklistResponse:
+    """Take a saved customer document off this job (it stays with the
+    customer). 422 for a document uploaded for this very job."""
+    return svc.unlink_document(db, job_id, item_id, document_id, user)
+
+
 # ---------- OCR review ----------
 
 
