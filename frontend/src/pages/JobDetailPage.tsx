@@ -183,7 +183,7 @@ export function JobDetailPage() {
 
       <section className="section card" aria-labelledby="fees-heading">
         <h2 id="fees-heading">Fees</h2>
-        <FeesPanel jobId={j.id} isAdmin={isAdmin} canAdd={canAddFee} readOnly={cancelled} addBlockedReason={feeBlocked} />
+        <FeesPanel jobId={j.id} service={j.service} title={j.title} isAdmin={isAdmin} canAdd={canAddFee} readOnly={cancelled} addBlockedReason={feeBlocked} />
       </section>
 
       <section className="section card" aria-labelledby="assign-heading">
