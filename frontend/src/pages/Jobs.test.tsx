@@ -276,8 +276,8 @@ describe('job detail', () => {
       expect(await screen.findByRole('button', { name: 'Follow-up needed' })).toBeTruthy()
       expect(screen.getByRole('button', { name: 'End service' })).toBeTruthy()
       expect(screen.queryByRole('group', { name: 'Change status' })).toBeNull()
-      // The tap-to-fill phrases may say "submitted"; no action button does.
-      const actions = screen.queryAllByRole('button', { name: /Override|submitted|Start work/i }).filter((b) => !b.closest('.suggestions'))
+      // A suggested phrase may say "submitted"; no action button does.
+      const actions = screen.queryAllByRole('button', { name: /Override|submitted|Start work/i }).filter((b) => !b.classList.contains('suggest-use'))
       expect(actions).toEqual([])
     })
 
@@ -619,10 +619,9 @@ describe('job detail', () => {
       renderApp('/jobs/21')
       await user.click(await screen.findByRole('button', { name: 'Add fee' }))
       const form = within(screen.getByRole('form', { name: 'Add fee' }))
-      expect(form.getByRole('button', { name: 'PAN service charge' })).toBeTruthy()
+      expect(form.getByRole('button', { name: 'Use suggestion: PAN service charge' })).toBeTruthy()
       await user.selectOptions(form.getByLabelText('Fee type'), 'Department')
-      expect(form.queryByRole('button', { name: 'PAN service charge' })).toBeNull()
-      await user.click(form.getByRole('button', { name: 'PAN application fee' }))
+      await user.click(form.getByRole('button', { name: 'Use suggestion: PAN application fee' }))
       expect((form.getByLabelText('Description (optional)') as HTMLInputElement).value).toBe('PAN application fee')
     })
 

@@ -8,7 +8,7 @@ import { customerSchema, type CustomerFormValues } from '../lib/customerSchema'
 import { genderLabel } from '../lib/people'
 import { formatDate } from '../lib/format'
 import { Field } from './Field'
-import { Suggestions } from './Suggestions'
+import { SuggestBox } from './SuggestBox'
 import { CUSTOMER_NOTES } from '../lib/suggestions'
 import { DobField, GenderField } from './PersonFields'
 
@@ -148,10 +148,9 @@ export function CustomerEdit({ customer, onClose }: { customer: Customer; onClos
       </Field>
       <Field label="Notes" error={errors.notes?.message}>
         {(p) => (
-          <>
+          <SuggestBox inputId={p.id} options={CUSTOMER_NOTES} value={notes ?? ''} onPick={(next) => setValue('notes', next, { shouldDirty: true, shouldValidate: true })} maxLength={5000}>
             <textarea {...p} rows={2} {...register('notes')} />
-            <Suggestions inputId={p.id} options={CUSTOMER_NOTES} value={notes ?? ''} onPick={(next) => setValue('notes', next, { shouldDirty: true, shouldValidate: true })} maxLength={5000} />
-          </>
+          </SuggestBox>
         )}
       </Field>
       <div className="actions">

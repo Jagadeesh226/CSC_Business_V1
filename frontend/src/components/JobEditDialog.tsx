@@ -6,7 +6,7 @@ import type { Job } from '../lib/types'
 import { Dialog } from './Dialog'
 import { Field } from './Field'
 import { ErrorNotice, Loading } from './Status'
-import { Suggestions } from './Suggestions'
+import { SuggestBox } from './SuggestBox'
 
 /** Change a job's title, due date, notes and (for services that need one) vehicle. */
 export function JobEditDialog({ job, onClose, onSaved }: { job: Job; onClose: () => void; onSaved: (job: Job) => void }) {
@@ -87,10 +87,9 @@ export function JobEditDialog({ job, onClose, onSaved }: { job: Job; onClose: ()
         </Field>
         <Field label="Notes (optional)" error={errors.description}>
           {(p) => (
-            <>
+            <SuggestBox inputId={p.id} options={jobNoteSuggestions(job.service, title)} value={notes} onPick={setNotes} maxLength={5000}>
               <textarea {...p} rows={3} maxLength={5000} value={notes} onChange={(e) => setNotes(e.target.value)} />
-              <Suggestions inputId={p.id} options={jobNoteSuggestions(job.service, title)} value={notes} onPick={setNotes} maxLength={5000} />
-            </>
+            </SuggestBox>
           )}
         </Field>
         {showVehicle && (

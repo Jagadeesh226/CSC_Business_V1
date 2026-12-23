@@ -8,7 +8,7 @@ import { Dialog } from './Dialog'
 import { LogoPicker } from './LogoPicker'
 import { Field } from './Field'
 import { ErrorNotice, Loading } from './Status'
-import { Suggestions } from './Suggestions'
+import { SuggestBox } from './SuggestBox'
 import { REQUIREMENT_NOTES } from '../lib/suggestions'
 
 const MAX_SORT = 10_000
@@ -491,22 +491,22 @@ export function ServiceDialog({
                       <input type="checkbox" checked={pick.multiple} disabled={isAdded} onChange={(e) => setPick(t.id, { multiple: e.target.checked })} />
                       More than one file<span className="visually-hidden">: {t.name}</span>
                     </label>
-                    <label>
-                      <span className="visually-hidden">Note for {t.name} (optional)</span>
-                      <input
-                        id={`pick-note-${t.id}`}
-                        type="text"
-                        maxLength={5000}
-                        placeholder="Note (optional)"
-                        autoComplete="off"
-                        value={pick.note}
-                        disabled={isAdded}
-                        onChange={(e) => setPick(t.id, { note: e.target.value })}
-                      />
-                    </label>
-                    {!isAdded && (
-                      <Suggestions inputId={`pick-note-${t.id}`} options={REQUIREMENT_NOTES} value={pick.note} onPick={(note) => setPick(t.id, { note })} maxLength={5000} />
-                    )}
+                    <div className="apply-note">
+                      <label htmlFor={`pick-note-${t.id}`}>
+                        Note<span className="visually-hidden"> for {t.name}</span> (optional)
+                      </label>
+                      <SuggestBox inputId={`pick-note-${t.id}`} options={isAdded ? [] : REQUIREMENT_NOTES} value={pick.note} onPick={(note) => setPick(t.id, { note })} maxLength={5000} whole>
+                        <input
+                          id={`pick-note-${t.id}`}
+                          type="text"
+                          maxLength={5000}
+                          autoComplete="off"
+                          value={pick.note}
+                          disabled={isAdded}
+                          onChange={(e) => setPick(t.id, { note: e.target.value })}
+                        />
+                      </SuggestBox>
+                    </div>
                   </div>
                 )}
               </div>
@@ -775,10 +775,9 @@ export function RequirementDialog({
       </div>
       <Field label="Note (optional)" error={errors.description}>
         {(p) => (
-          <>
+          <SuggestBox inputId={p.id} options={REQUIREMENT_NOTES} value={description} onPick={setDescription} maxLength={5000}>
             <textarea {...p} rows={2} maxLength={5000} value={description} onChange={(e) => setDescription(e.target.value)} />
-            <Suggestions inputId={p.id} options={REQUIREMENT_NOTES} value={description} onPick={setDescription} maxLength={5000} />
-          </>
+          </SuggestBox>
         )}
       </Field>
       <Field label="Sort order" hint="Lower numbers are listed first." error={errors.sort_order}>

@@ -9,7 +9,7 @@ import { Dialog } from './Dialog'
 import { Field } from './Field'
 import { Pagination } from './Pagination'
 import { ReasonDialog } from './ReasonDialog'
-import { Suggestions } from './Suggestions'
+import { SuggestBox } from './SuggestBox'
 import { DISMISS_REASONS, reminderDoneSuggestions } from '../lib/suggestions'
 import { Empty, ErrorNotice, Loading } from './Status'
 import { WhatsAppLink } from './WhatsAppLink'
@@ -220,10 +220,9 @@ function DoneDialog({
         <p>Mark this done only after you have contacted the customer for {reminder.vehicle.registration_number}. Opening WhatsApp does not do this.</p>
         <Field label="Note (optional)">
           {(p) => (
-            <>
+            <SuggestBox inputId={p.id} options={reminderDoneSuggestions(expiryLabel(reminder.expiry_type))} value={note} onPick={setNote} maxLength={1000}>
               <textarea {...p} data-autofocus rows={3} maxLength={1000} value={note} onChange={(e) => setNote(e.target.value)} />
-              <Suggestions inputId={p.id} options={reminderDoneSuggestions(expiryLabel(reminder.expiry_type))} value={note} onPick={setNote} maxLength={1000} />
-            </>
+            </SuggestBox>
           )}
         </Field>
         {error != null && (

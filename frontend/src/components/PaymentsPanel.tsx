@@ -11,7 +11,7 @@ import type { Job, Payment, PaymentMethod, PaymentRecorded } from '../lib/types'
 import { ClickableRow } from './ClickableRow'
 import { Field } from './Field'
 import { ReasonDialog } from './ReasonDialog'
-import { Suggestions } from './Suggestions'
+import { SuggestBox } from './SuggestBox'
 import { VOID_REASONS, paymentNoteSuggestions } from '../lib/suggestions'
 import { ReceiptPrint } from './ReceiptPrint'
 import { Empty, ErrorNotice, Loading } from './Status'
@@ -428,10 +428,9 @@ function RecordPaymentForm({
       )}
       <Field label="Notes (optional)">
         {(p) => (
-          <>
+          <SuggestBox inputId={p.id} options={paymentNoteSuggestions(method, Number(amount) > 0 ? Number(amount) < Number(balance) : null)} value={notes} onPick={setNotes} maxLength={1000}>
             <textarea {...p} rows={2} maxLength={1000} value={notes} onChange={(e) => setNotes(e.target.value)} />
-            <Suggestions inputId={p.id} options={paymentNoteSuggestions(method, Number(amount) > 0 ? Number(amount) < Number(balance) : null)} value={notes} onPick={setNotes} maxLength={1000} />
-          </>
+          </SuggestBox>
         )}
       </Field>
       {showError && (

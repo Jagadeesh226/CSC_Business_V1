@@ -5,7 +5,7 @@ import { useOnce } from '../lib/hooks'
 import { cancelSuggestions } from '../lib/suggestions'
 import type { Job } from '../lib/types'
 import { Field } from './Field'
-import { Suggestions } from './Suggestions'
+import { SuggestBox } from './SuggestBox'
 
 const message = (err: unknown) => (err instanceof ApiError ? err.message : 'Something went wrong. Please try again.')
 
@@ -68,10 +68,9 @@ export function CancelJob({ job }: { job: Job }) {
       )}
       <Field label="Reason for cancelling" required error={error}>
         {(p) => (
-          <>
+          <SuggestBox inputId={p.id} options={cancelSuggestions(job)} value={reason} onPick={setReason} maxLength={1000}>
             <textarea {...p} rows={2} maxLength={1000} value={reason} onChange={(e) => setReason(e.target.value)} />
-            <Suggestions inputId={p.id} options={cancelSuggestions(job)} value={reason} onPick={setReason} maxLength={1000} />
-          </>
+          </SuggestBox>
         )}
       </Field>
       <div className="actions">

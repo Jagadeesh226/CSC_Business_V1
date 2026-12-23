@@ -7,7 +7,7 @@ import { feeSuggestions, type ServiceLike } from '../lib/suggestions'
 import type { FeeRead, FeeType } from '../lib/types'
 import { Field } from './Field'
 import { Empty, ErrorNotice, Loading } from './Status'
-import { Suggestions } from './Suggestions'
+import { SuggestBox } from './SuggestBox'
 import { TableWrap } from './TableWrap'
 
 const FEE_TYPE_LABELS: Record<FeeType, string> = {
@@ -258,10 +258,9 @@ export function FeesPanel({ jobId, service, title, isAdmin, canAdd: canAddProp, 
             </Field>
             <Field label="Description (optional)" error={touched ? errors.description : undefined}>
               {(p) => (
-                <>
+                <SuggestBox inputId={p.id} options={feeSuggestions(service, feeType, title)} value={description} onPick={setDescription} maxLength={500} whole>
                   <input {...p} value={description} onChange={(e) => setDescription(e.target.value)} autoComplete="off" />
-                  <Suggestions inputId={p.id} options={feeSuggestions(service, feeType, title)} value={description} onPick={setDescription} maxLength={500} whole />
-                </>
+                </SuggestBox>
               )}
             </Field>
             <Field label="Amount (₹)" error={touched ? errors.amount : undefined}>
@@ -332,8 +331,9 @@ function FeeEditRow({
         </select>
       </td>
       <td>
-        <input id={id} aria-label="Description (optional)" value={description} onChange={(e) => setDescription(e.target.value)} aria-invalid={touched && errors.description ? true : undefined} />
-        <Suggestions inputId={id} options={feeSuggestions(service, feeType, title)} value={description} onPick={setDescription} maxLength={500} whole />
+        <SuggestBox inputId={id} options={feeSuggestions(service, feeType, title)} value={description} onPick={setDescription} maxLength={500} whole>
+          <input id={id} aria-label="Description (optional)" value={description} onChange={(e) => setDescription(e.target.value)} aria-invalid={touched && errors.description ? true : undefined} />
+        </SuggestBox>
         {touched && errors.description && <span className="field-error" role="alert">{errors.description}</span>}
       </td>
       <td className="num">

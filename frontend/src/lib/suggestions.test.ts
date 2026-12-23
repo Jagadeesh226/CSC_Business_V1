@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { makeJob } from '../test/fixtures'
-import { cancelSuggestions, feeSuggestions, insert, jobNoteSuggestions, matching, paymentNoteSuggestions, remarkSuggestions } from './suggestions'
+import { cancelSuggestions, feeSuggestions, insert, jobNoteSuggestions, matching, paymentNoteSuggestions, remarkSuggestions, rest } from './suggestions'
 
 const s = (code: string, name: string) => ({ code, name })
 
@@ -96,7 +96,7 @@ describe('choosing a phrase', () => {
     expect(matching(list, 'call')).toEqual(['Called the customer.'])
     expect(matching(list, 'Called the customer. ol')).toEqual(['Old copy received.'])
     expect(matching(list, 'something else')).toEqual([])
-    expect(matching(list, 'copy rec')).toEqual(['Old copy received.'])
+    expect(matching(list, 'OLD C')).toEqual(['Old copy received.'])
   })
   it('never offers a phrase that would change what was typed', () => {
     expect(matching(['Called the customer, no answer; will call again.'], 'Customer will call')).toEqual([])
@@ -114,8 +114,16 @@ describe('choosing a phrase', () => {
     expect(insert('Old copy received.', list[2])).toBe('Old copy received. Called the customer.')
     expect(insert('My own line\nca', list[2])).toBe('My own line\nCalled the customer.')
   })
+  it('shows only the words still to come', () => {
+    expect(rest('', list[2])).toBe('Called the customer.')
+    expect(rest('ca', list[2])).toBe('lled the customer.')
+    expect(rest('Old copy received.', list[2])).toBe(' Called the customer.')
+    expect(rest('Old copy received.\n', list[2])).toBe('Called the customer.')
+    expect(rest('la', 'Late fee', true)).toBe('te fee')
+  })
   it('replaces the text in a one-line box', () => {
     expect(insert('rto', 'RTO fee', true)).toBe('RTO fee')
-    expect(matching(['RTO fee', 'Late fee'], 'RTO fee', true)).toEqual(['Late fee'])
+    expect(matching(['RTO fee', 'Late fee'], 'RTO fee', true)).toEqual([])
+    expect(matching(['RTO fee', 'Late fee'], 'la', true)).toEqual(['Late fee'])
   })
 })

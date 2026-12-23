@@ -11,7 +11,7 @@ import { isRealDate, isGender, genderLabel } from '../lib/people'
 import { todayInIndia } from '../lib/format'
 import type { ReadFieldKey, ReadFields } from '../lib/documentRead'
 import { Field } from './Field'
-import { Suggestions } from './Suggestions'
+import { SuggestBox } from './SuggestBox'
 import { CUSTOMER_NOTES } from '../lib/suggestions'
 import { FillFromDocument } from './FillFromDocument'
 import { DobField, GenderField } from './PersonFields'
@@ -318,10 +318,9 @@ export function CustomerForm({
       {note('address', 'address', watched.address ?? '')}
       <Field label="Notes (optional)" error={errors.notes?.message}>
         {(p) => (
-          <>
+          <SuggestBox inputId={p.id} options={CUSTOMER_NOTES} value={watched.notes ?? ''} onPick={(next) => setValue('notes', next, { shouldDirty: true, shouldValidate: true })} maxLength={5000}>
             <textarea {...p} rows={2} {...register('notes')} />
-            <Suggestions inputId={p.id} options={CUSTOMER_NOTES} value={watched.notes ?? ''} onPick={(next) => setValue('notes', next, { shouldDirty: true, shouldValidate: true })} maxLength={5000} />
-          </>
+          </SuggestBox>
         )}
       </Field>
       <div className="actions">

@@ -4,7 +4,7 @@ import { ACCEPT, UPLOAD_HINT, validateUpload } from '../lib/files'
 import { useAlive } from '../lib/hooks'
 import { prepareUpload } from '../lib/photo'
 import { Dialog } from './Dialog'
-import { Suggestions } from './Suggestions'
+import { SuggestBox } from './SuggestBox'
 import { TakePhotoButton } from './TakePhotoButton'
 
 /**
@@ -126,17 +126,18 @@ export function ReasonDialog({
         )}
         <div className="field">
           <label htmlFor={`${id}-reason`}>{reasonLabel}</label>
-          <textarea
-            id={`${id}-reason`}
-            rows={3}
-            maxLength={1000}
-            value={reason}
-            data-autofocus={withFile ? undefined : ''}
-            aria-invalid={reasonError ? true : undefined}
-            aria-describedby={reasonError ? `${id}-reason-error` : undefined}
-            onChange={(e) => setReason(e.target.value)}
-          />
-          <Suggestions inputId={`${id}-reason`} options={suggestions} value={reason} onPick={setReason} maxLength={1000} />
+          <SuggestBox inputId={`${id}-reason`} options={suggestions} value={reason} onPick={setReason} maxLength={1000}>
+            <textarea
+              id={`${id}-reason`}
+              rows={3}
+              maxLength={1000}
+              value={reason}
+              data-autofocus={withFile ? undefined : ''}
+              aria-invalid={reasonError ? true : undefined}
+              aria-describedby={reasonError ? `${id}-reason-error` : undefined}
+              onChange={(e) => setReason(e.target.value)}
+            />
+          </SuggestBox>
           {reasonError && (
             <span id={`${id}-reason-error`} className="field-error" role="alert">
               {reasonError}

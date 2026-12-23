@@ -385,27 +385,29 @@ function sentenceStart(value: string): number {
   return start
 }
 
-const plain = (s: string) => ` ${s.toLowerCase().split(/[^\p{L}\p{M}\p{N}₹]+/u).filter(Boolean).join(' ')}`
-
 /**
- * The phrases that fit what is typed so far; the ones already in the box are left out.
- * A phrase fits only when it contains the typed words together and in order, so choosing it
- * never drops or changes something the person wrote.
+ * The phrases that can follow what is typed so far, leaving out the ones already in the box.
+ * In the middle of a sentence only a phrase that begins with those words fits, so taking it
+ * never changes something the person wrote.
  */
 export function matching(options: string[], value: string, whole = false): string[] {
-  const have = value.trim().toLowerCase()
-  if (whole) {
-    const others = options.filter((o) => o.toLowerCase() !== have)
-    // A phrase was already chosen: keep the others in reach, to change it.
-    return others.length < options.length ? others : others.filter((o) => plain(o).includes(plain(value).trimEnd()))
-  }
-  const typed = plain(value.slice(sentenceStart(value))).trimEnd()
-  return options.filter((o) => !have.includes(o.toLowerCase()) && plain(o).includes(typed))
+  const have = value.toLowerCase()
+  const typed = whole ? have : have.slice(sentenceStart(value))
+  return options.filter((o) => {
+    const phrase = o.toLowerCase()
+    return phrase.startsWith(typed) && phrase !== typed && (whole || !have.includes(phrase))
+  })
 }
 
-/** The box after a phrase is chosen: it finishes the sentence being typed, and keeps the rest. */
+/** The words shown in grey after the typed text. */
+export function rest(value: string, phrase: string, whole = false): string {
+  const start = whole ? 0 : sentenceStart(value)
+  if (value.length > start) return phrase.slice(value.length - start)
+  return value === '' || /\s$/.test(value) ? phrase : ` ${phrase}`
+}
+
+/** The box after a phrase is taken: it finishes the sentence being typed, and keeps the rest. */
 export function insert(value: string, phrase: string, whole = false): string {
-  if (whole) return phrase
-  const before = value.slice(0, sentenceStart(value))
-  return before === '' || /\s$/.test(before) ? before + phrase : `${before} ${phrase}`
+  const start = whole ? 0 : sentenceStart(value)
+  return value.length > start ? value.slice(0, start) + phrase : value + rest(value, phrase, whole)
 }
