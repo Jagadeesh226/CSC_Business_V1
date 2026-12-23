@@ -1266,6 +1266,11 @@
       },
       "ChecklistDocument": {
         "properties": {
+          "can_remove": {
+            "default": false,
+            "title": "Can Remove",
+            "type": "boolean"
+          },
           "current_version": {
             "title": "Current Version",
             "type": "integer"
