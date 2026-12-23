@@ -3,6 +3,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { api } from '../lib/api'
 import { downloadUrl, invalidateDocument } from '../lib/documents'
 import type { DocumentDetail, DocumentRead } from '../lib/types'
+import { ARCHIVE_REASONS, REPLACE_REASONS } from '../lib/suggestions'
 import { ReasonDialog } from './ReasonDialog'
 
 type DocLike = Pick<DocumentRead, 'id' | 'customer_id' | 'job_ids' | 'filename' | 'current_version' | 'archived_at'>
@@ -89,6 +90,7 @@ export function DocumentActions({
             </>
           }
           reasonLabel="Why is the file being replaced?"
+          suggestions={REPLACE_REASONS}
           submitLabel="Replace file"
           pendingLabel="Uploading..."
           withFile
@@ -108,6 +110,7 @@ export function DocumentActions({
             </>
           }
           reasonLabel="Why is it being archived?"
+          suggestions={ARCHIVE_REASONS}
           submitLabel="Archive document"
           pendingLabel="Archiving..."
           danger

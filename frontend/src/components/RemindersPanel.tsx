@@ -9,6 +9,8 @@ import { Dialog } from './Dialog'
 import { Field } from './Field'
 import { Pagination } from './Pagination'
 import { ReasonDialog } from './ReasonDialog'
+import { SuggestBox } from './SuggestBox'
+import { DISMISS_REASONS, reminderDoneSuggestions } from '../lib/suggestions'
 import { Empty, ErrorNotice, Loading } from './Status'
 import { WhatsAppLink } from './WhatsAppLink'
 import { ClickableRow } from './ClickableRow'
@@ -178,6 +180,7 @@ export function RemindersPanel({
             </p>
           }
           reasonLabel="Reason"
+          suggestions={DISMISS_REASONS}
           submitLabel="Dismiss reminder"
           pendingLabel="Dismissing..."
           pending={dismiss.isPending}
@@ -216,7 +219,11 @@ function DoneDialog({
       <form onSubmit={submit} noValidate>
         <p>Mark this done only after you have contacted the customer for {reminder.vehicle.registration_number}. Opening WhatsApp does not do this.</p>
         <Field label="Note (optional)">
-          {(p) => <textarea {...p} data-autofocus rows={3} maxLength={1000} value={note} onChange={(e) => setNote(e.target.value)} />}
+          {(p) => (
+            <SuggestBox inputId={p.id} options={reminderDoneSuggestions(expiryLabel(reminder.expiry_type))} value={note} onPick={setNote} maxLength={1000}>
+              <textarea {...p} data-autofocus rows={3} maxLength={1000} value={note} onChange={(e) => setNote(e.target.value)} />
+            </SuggestBox>
+          )}
         </Field>
         {error != null && (
           <div role="alert" className="notice notice-error">
