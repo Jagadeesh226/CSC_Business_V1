@@ -467,6 +467,7 @@ def test_review_only_when_waiting_for_review(client, job):
     assert review(client, doc["id"]).status_code == 422
 
 
+@pytest.mark.usefixtures("by_hand")
 def test_review_needs_review_rights(
     client, make_client, make_user, job, db_session, customer
 ):

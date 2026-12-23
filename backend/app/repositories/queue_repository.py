@@ -7,8 +7,9 @@ it (documents that need no check, by
 - admins: it is used by at least one open job, or by no job at all (a
   customer document uploaded on its own);
 - employees: it is used by an open job they are assigned to whose link to
-  it needs checking (``document_repository.job_link_needs_check``), and by
-  no closed job (they cannot change documents of closed jobs).
+  it needs checking (``document_repository.job_link_needs_check``). A
+  closed job that used it too does not hide it: it can still be checked
+  (``document_service.ensure_open_for_check``).
 With a job filter, only documents that job needs checked are listed.
 """
 
@@ -75,7 +76,6 @@ def _conditions(
         # Only through a job of theirs that needs the document checked
         # (review S-2), not any job of theirs that uses it.
         conditions.append(job_link_needs_check(open_job, _assigned(employee_id)))
-        conditions.append(~_linked_job(Job.status.in_(FINAL_STATUSES)))
     if customer_id is not None:
         conditions.append(Document.customer_id == customer_id)
     if job_id is not None:
@@ -191,8 +191,8 @@ def _reading_conditions(
     document that someone can still act on (not rejected, not only used by
     cancelled jobs). Employees: readings of documents they uploaded or whose
     vehicle they are responsible for, of documents they may open
-    (``document_service.can_access``) and that no closed job uses (they
-    cannot change those)."""
+    (``document_service.can_access``), and not those of a closed job unless
+    an open job of theirs needs them checked."""
     conditions: list[ColumnElement[bool]] = [
         VehicleIntake.status.in_(READING_STATUSES),
         Document.archived_at.is_(None),
@@ -219,7 +219,13 @@ def _reading_conditions(
                     _assigned(employee_id),
                 ),
             ),
-            ~_linked_job(Job.status.in_(FINAL_STATUSES)),
+            # As document_service.ensure_open_for_check.
+            or_(
+                ~_linked_job(Job.status.in_(FINAL_STATUSES)),
+                job_link_needs_check(
+                    Job.status.not_in(FINAL_STATUSES), _assigned(employee_id)
+                ),
+            ),
         ]
     if customer_id is not None:
         conditions.append(Document.customer_id == customer_id)

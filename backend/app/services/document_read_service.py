@@ -497,6 +497,11 @@ def get_read(db: Session, read_id: int, viewer: User) -> DocumentReadResult:
         id=read.id,
         document_type=DocumentReadType(read.detected_type or read.document_type),
         status=DocumentReadStatus(read.status),
+        document_type_id=(
+            None
+            if read.status == DocumentReadStatus.PENDING.value
+            else read.document_type_id
+        ),
         fields=_fields(read),
         vehicle_fields=_vehicle_fields(read),
     )
@@ -581,7 +586,13 @@ def _result_parts(
     )
 
 
-def _store(db: Session, read: DocumentRead, customer_id: int, actor: User) -> Document:
+def _store(
+    db: Session,
+    read: DocumentRead,
+    customer_id: int,
+    actor: User,
+    read_as_type: bool = True,
+) -> Document:
     """Turn the read's file into the customer's document (version 1, same
     stored file), ending exactly as a normal upload of its type would: with
     the OCR result attached when OCR finished and the type is read by OCR
@@ -620,8 +631,10 @@ def _store(db: Session, read: DocumentRead, customer_id: int, actor: User) -> Do
             uploaded_by=read.uploaded_by,
         )
     )
-    if read.status == DocumentReadStatus.DONE.value and ocr_handler.wants_ocr(
-        db, document
+    if (
+        read_as_type
+        and read.status == DocumentReadStatus.DONE.value
+        and ocr_handler.wants_ocr(db, document)
     ):
         specs, confidences, extraction = _result_parts(
             read, db.get(DocumentType, read.document_type_id)
@@ -671,10 +684,34 @@ def _store(db: Session, read: DocumentRead, customer_id: int, actor: User) -> Do
     return document
 
 
-def attach(db: Session, read: DocumentRead, customer: Customer, actor: User) -> int:
-    """The read becomes the new customer's document (see ``_store``). The
+def check_chosen_type(db: Session, read: DocumentRead, document_type_id: int) -> None:
+    """The type the person chose to save the read as can be used."""
+    from app.services import document_service
+
+    doc_type = db.get(DocumentType, document_type_id)
+    # Not 404: that means the upload expired.
+    if doc_type is None or not doc_type.is_active:
+        raise BusinessRuleError("That document type is no longer in use.")
+    document_service.check_file_for_type(db, doc_type.id, read.content_type)
+
+
+def attach(
+    db: Session,
+    read: DocumentRead,
+    customer: Customer,
+    actor: User,
+    document_type_id: int | None = None,
+) -> int:
+    """The read becomes the new customer's document (see ``_store``), of the
+    type recognised, or of the one the person chose (already checked with
+    ``check_chosen_type``): then it was not read as
+    that type, so it goes through the normal document OCR of that type. The
     caller commits. Returns the new document's id."""
-    document = _store(db, read, customer.id, actor)
+    changed = document_type_id not in (None, read.document_type_id)
+    recognised_id = read.document_type_id
+    if changed:
+        read.document_type_id = document_type_id
+    document = _store(db, read, customer.id, actor, read_as_type=not changed)
     _audit(
         db,
         "document_read_attached",
@@ -682,6 +719,14 @@ def attach(db: Session, read: DocumentRead, customer: Customer, actor: User) -> 
         actor.id,
         customer_id=customer.id,
         document_id=document.id,
+        **(
+            {
+                "recognised_type_id": recognised_id,
+                "chosen_type_id": document_type_id,
+            }
+            if changed
+            else {}
+        ),
     )
     return document.id
 

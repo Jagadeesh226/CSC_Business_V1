@@ -72,6 +72,10 @@ MATRIX = {
     ("POST", "/api/v1/jobs/{job_id}/cancel"): ADMIN,
     ("GET", "/api/v1/jobs/{job_id}/checklist"): STAFF,
     ("POST", "/api/v1/jobs/{job_id}/checklist/{item_id}/documents"): STAFF,
+    (
+        "DELETE",
+        "/api/v1/jobs/{job_id}/checklist/{item_id}/documents/{document_id}",
+    ): STAFF,
     ("GET", "/api/v1/jobs/{job_id}/fees"): STAFF,
     ("POST", "/api/v1/jobs/{job_id}/fees"): STAFF,
     ("DELETE", "/api/v1/jobs/{job_id}/fees/{fee_id}"): ADMIN,

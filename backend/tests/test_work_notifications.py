@@ -332,6 +332,7 @@ def test_a_document_nobody_on_a_job_can_check_waits_in_the_queue(
     assert notes(client, "ocr_failed") == []
 
 
+@pytest.mark.usefixtures("by_hand")
 def test_closing_or_leaving_the_job_settles_a_failed_reading(
     client, desk, priya, make_user, make_client, db_session
 ):

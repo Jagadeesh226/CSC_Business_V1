@@ -107,6 +107,9 @@ class DocumentReadResult(BaseModel):
     id: int
     document_type: DocumentReadType
     status: DocumentReadStatus
+    # The catalogue type it will be saved as ('Other document' when it was
+    # not recognised). Left out while a recognising read is pending.
+    document_type_id: int | None = None
     # The customer form's fields (all null for a vehicle document).
     fields: ReadFields
     # Vehicle reads only (left out for customer reads): the add-vehicle
@@ -115,4 +118,4 @@ class DocumentReadResult(BaseModel):
 
     @model_serializer(mode="wrap")
     def _serialize(self, handler):
-        return _omit_nulls(handler(self), ("vehicle_fields",))
+        return _omit_nulls(handler(self), ("vehicle_fields", "document_type_id"))

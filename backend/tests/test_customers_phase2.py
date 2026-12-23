@@ -373,6 +373,7 @@ def test_aadhaar_read_fills_the_form(client, db_session, id_types):
     assert done == {
         "id": body["id"],
         "document_type": "aadhaar",
+        "document_type_id": id_types["aadhaar"].id,
         "status": "done",
         "fields": {
             "name": {"value": "Asha Testcase", "confidence": 0.79},

@@ -307,7 +307,7 @@ export function DocumentReviewPage() {
       {rejecting && (
         <ReasonDialog
           title="Reject document"
-          intro={<>Reject <strong>{d.filename}</strong>? The reason is shown to whoever uploads the next file.</>}
+          intro={<>Reject <strong>{d.filename}</strong>? The reason is shown to whoever uploads the next file.{d.status !== 'verified' && ' Every job waiting for this document will ask for a new one.'}</>}
           reasonLabel="Reason for rejecting"
           suggestions={REJECT_REASONS}
           submitLabel="Reject document"
