@@ -95,3 +95,19 @@ Nearly all `by_hand` uses are legitimate: they test picking by hand, which needs
 - Changing the type discards the old reading and runs the new type's OCR. Inactive types and PDF screenshots are refused before anything is saved, and the read stays usable.
 - Frontend: a second upload or "Do not keep" clears the chosen type; the duplicate-customer path keeps document and type; the expired and used paths drop both. The add-vehicle form is unchanged.
 - The contract change is additive and matches the routes and schemas as read.
+
+## Resolution (owner, 2026-12-23)
+
+All three blocking findings and all should-fix findings are dealt with on the same branches.
+
+- **B-1 fixed.** RC, insurance, PUC, permit, fitness and tax papers count as vehicle papers by their code, with or without a role. Tested without a role.
+- **B-2 fixed.** An employee needs an open job of their own that needs the document checked. Otherwise the old closed-job refusal applies. Tested with two employees.
+- **B-3 fixed.** A closed job no longer hides the document from the queue of the employee with the open job. Vehicle readings and `vehicle_intake.resolve` follow the same rule. `by_hand` is removed from `test_review_queue_scope`; the end of `test_employee_queue_hides_other_jobs_and_closed_job_documents` now states the new rule, and that the document leaves the queue with the employee's own job.
+- **S-1 fixed.** Only a job's own upload that no other job uses must stay. The new optional field `can_remove` tells the screen.
+- **S-2 fixed.** The customer's documents are locked before the job number and the job. The order is tested; there is no two-session test.
+- **S-3 fixed in part.** Address proof, income proof, medical certificate and previous policy go on only while they still need their check. The rest keep "verified once is enough", because the owner asked not to be asked twice; staff can use a different one.
+- **S-4 fixed.** The form asks what the document is and says that "Other document" is only kept with the customer.
+- **S-5 fixed.** The audit entry has `job_ids` and the dialog says that waiting jobs will ask again. A completed job's checklist can still change this way.
+- **S-6 fixed in part.** Added: two employees on the automatic path (check, reject, replace, queue) and a document still being read. Not added: tests with two sessions at once.
+- **N-1, N-2, N-3, N-4 fixed.** **N-5:** the confirmation says another one must be added.
+- **N-6 not done.** Documents go on when a job is made; jobs already open are not changed. Told to the owner.
