@@ -12,6 +12,7 @@ import { DocumentActions } from '../components/DocumentActions'
 import { DocumentPreview } from '../components/DocumentPreview'
 import { OcrReviewForm, type ReviewOutcome } from '../components/OcrReviewForm'
 import { ReasonDialog } from '../components/ReasonDialog'
+import { REJECT_REASONS } from '../lib/suggestions'
 import { ErrorNotice, Loading } from '../components/Status'
 import { VehicleIntakePanel } from '../components/VehicleIntakePanel'
 
@@ -308,6 +309,7 @@ export function DocumentReviewPage() {
           title="Reject document"
           intro={<>Reject <strong>{d.filename}</strong>? The reason is shown to whoever uploads the next file.</>}
           reasonLabel="Reason for rejecting"
+          suggestions={REJECT_REASONS}
           submitLabel="Reject document"
           pendingLabel="Rejecting..."
           danger

@@ -14,6 +14,8 @@ import { Field } from '../components/Field'
 import { FeesPanel } from '../components/FeesPanel'
 import { hasReceivedPayment, isCancelled, isClosed } from '../lib/jobs'
 import { ServicePicker } from '../components/ServicePicker'
+import { SuggestBox } from '../components/SuggestBox'
+import { jobNoteSuggestions } from '../lib/suggestions'
 import { VehicleFormDialog } from '../components/VehicleFormDialog'
 import { ErrorNotice, Loading } from '../components/Status'
 import { useOnce } from '../lib/hooks'
@@ -203,7 +205,11 @@ function Wizard({ onAnother }: { onAnother: () => void }) {
               {(p) => <input {...p} type="date" value={dueDate} onChange={(e) => setDueDate(e.target.value)} />}
             </Field>
             <Field label="Notes (optional)">
-              {(p) => <textarea {...p} rows={3} maxLength={5000} value={description} onChange={(e) => setDescription(e.target.value)} />}
+              {(p) => (
+                <SuggestBox inputId={p.id} options={jobNoteSuggestions(service, title)} value={description} onPick={setDescription} maxLength={5000}>
+                  <textarea {...p} rows={3} maxLength={5000} value={description} onChange={(e) => setDescription(e.target.value)} />
+                </SuggestBox>
+              )}
             </Field>
             {service?.requires_vehicle && (
               <>
@@ -304,6 +310,8 @@ function Wizard({ onAnother }: { onAnother: () => void }) {
             <h2 id="step-fees">5. Fees</h2>
             <FeesPanel
               jobId={j.id}
+              service={j.service}
+              title={j.title}
               isAdmin={isAdmin}
               canAdd={!isCancelled(j) && (isAdmin || !hasReceivedPayment(j))}
               readOnly={isCancelled(j)}

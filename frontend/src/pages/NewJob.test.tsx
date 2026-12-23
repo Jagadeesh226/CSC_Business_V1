@@ -646,7 +646,7 @@ describe('double submit', () => {
     renderApp('/jobs/new')
     await fillAndCreate()
     await user.click(await screen.findByRole('button', { name: 'Add fee' }))
-    await user.type(screen.getByLabelText('Description'), 'Stamp')
+    await user.type(screen.getByLabelText('Description (optional)'), 'Stamp')
     await user.type(screen.getByLabelText('Amount (₹)'), '40')
     const form = screen.getByRole('form', { name: 'Add fee' })
     fireEvent.submit(form)
