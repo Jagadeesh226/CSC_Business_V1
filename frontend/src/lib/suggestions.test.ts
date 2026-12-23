@@ -7,7 +7,7 @@ const s = (code: string, name: string) => ({ code, name })
 describe('phrases for a service', () => {
   it.each([
     ['VI_CLAIM', 'Vehicle Insurance Claim Help', /repair estimate/],
-    ['VI_TRANSFER', 'Vehicle Insurance Transfer (vehicle sold)', /quotes/],
+    ['VI_TRANSFER', 'Vehicle Insurance Transfer (vehicle sold)', /new owner/],
     ['GI_HEALTH', 'Health Insurance', /Nominee/],
     ['GI_SHOP_FIRE', 'Shop/Business (Fire) Insurance', /plans/],
     ['EPF_LIFE_CERT', 'Life Certificate/Jeevan Pramaan/SPARSH', /pensioner/],
@@ -23,15 +23,25 @@ describe('phrases for a service', () => {
     ['PASSPORT_PHOTO', 'Passport size photo', /white background/],
     ['PASSPORT_RENEWAL', 'Passport Fresh/Renewal/Changes', /Old passport/],
     ['PASSPORT_VISA', 'Other Country Visa Assistance', /Travel dates/],
+    ['VI_NEW', 'New Vehicle Insurance', /quotes/],
+    ['GI_PMSBY', 'PMSBY', /passbook/],
+    ['FIN_PMJJBY', 'PMJJBY', /passbook/],
+    ['EPF_LABOUR', 'Labour and employment', /employee details/],
+    ['IT_PF_ESIS', 'PF/ESIS Registration etc.', /employee details/],
+    ['PASSPORT_NEW', 'New Passport Assistance', /First passport/],
+    ['PASSPORT_PCC', 'Indian PCC (Passport)', /visa/],
+    ['POLICE_PCC', 'Police Clearance Certificate (PCC)', /visa/],
+    ['POLICE_OTHER', 'Police Complaints/Other Services', /complaint/],
     ['POLICE_TENANT', 'Police Form/Tenant Verification', /Tenant/],
     ['TRAVEL_TRAIN', 'Train Ticket', /Travel date/],
     ['BILLS_PAY', 'Water/Electricity/Other Bills', /Consumer number/],
     ['BILLS_NEW_CONNECTION', 'Electricity new connection', /House tax/],
     ['ONLINE_FORMS', 'Government jobs/admissions/online forms', /Last date/],
-    ['GOA_SHOP_LICENCE', 'Shop & Licence', /Ration card|declaration/],
+    ['GOA_SHOP_LICENCE', 'Shop & Licence', /Shop name/],
     ['RTO_SARTHI_1', 'DL', /test slot/],
     ['RTO_SARTHI_2', 'Transfer', /Original RC/],
     ['RTO_VAHAN_2', 'Tax', /Original RC/],
+    ['RTO_VAHAN_6', 'Registration', /New vehicle/],
     ['RTO_VAHAN_4', 'GPS', /fitting/],
     ['RTO_VAHAN_5', 'PUC', /test/],
   ])('%s', (code, name, expected) => {
@@ -41,6 +51,11 @@ describe('phrases for a service', () => {
   it('falls back to the job title, then to general phrases', () => {
     expect(jobNoteSuggestions(s('X1', 'Other work'), 'PAN correction')[0]).toMatch(/Aadhaar/)
     expect(jobNoteSuggestions(null)).toContain('Call the customer when it is ready.')
+  })
+
+  it.each(['House Tax', 'Marriage Registration', 'Property Transfer'])('gives %s no vehicle phrases', (name) => {
+    expect(jobNoteSuggestions(s('CUSTOM_1', name)).join(' ')).not.toMatch(/RC|RTO|Chassis/)
+    expect(feeSuggestions(s('CUSTOM_1', name), 'department')).toEqual(['Government fee', 'Late fee'])
   })
 
   it('knows the fee type', () => {
@@ -69,6 +84,7 @@ describe('phrases for the state of a job', () => {
   })
   it('tells a part payment from a full one', () => {
     expect(paymentNoteSuggestions('cash', true)[0]).toMatch(/^Part payment/)
+    expect(paymentNoteSuggestions('cash', null).join(' ')).not.toMatch(/Part|Full/)
     expect(paymentNoteSuggestions('upi', false)).toEqual(['Full payment received.', 'UPI payment seen on the phone.', 'Paid by a family member.'])
   })
 })
@@ -80,6 +96,14 @@ describe('choosing a phrase', () => {
     expect(matching(list, 'call')).toEqual(['Called the customer.'])
     expect(matching(list, 'Called the customer. ol')).toEqual(['Old copy received.'])
     expect(matching(list, 'something else')).toEqual([])
+    expect(matching(list, 'copy rec')).toEqual(['Old copy received.'])
+  })
+  it('never offers a phrase that would change what was typed', () => {
+    expect(matching(['Called the customer, no answer; will call again.'], 'Customer will call')).toEqual([])
+  })
+  it('does not take Rs. or Mr. for the end of a sentence', () => {
+    expect(matching(list, 'Paid Rs. ')).toEqual([])
+    expect(insert('Paid Rs. 500. ca', list[2])).toBe('Paid Rs. 500. Called the customer.')
   })
   it('leaves out phrases already in the box', () => {
     expect(matching(list, 'Balance of ₹1,250.00 is due.')).toEqual(['Old copy received.', 'Called the customer.'])
@@ -92,6 +116,6 @@ describe('choosing a phrase', () => {
   })
   it('replaces the text in a one-line box', () => {
     expect(insert('rto', 'RTO fee', true)).toBe('RTO fee')
-    expect(matching(['RTO fee', 'Late fee'], 'RTO fee', true)).toEqual([])
+    expect(matching(['RTO fee', 'Late fee'], 'RTO fee', true)).toEqual(['Late fee'])
   })
 })

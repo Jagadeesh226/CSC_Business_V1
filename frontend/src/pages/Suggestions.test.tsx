@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { screen, waitFor, within } from '@testing-library/react'
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { adminUser, employeeUser, jsonResponse, renderApp, stubFetch } from '../test/utils'
 import { category, makeChecklist, makeJob, noFees, page, requirements, service } from '../test/fixtures'
@@ -21,6 +21,9 @@ describe('suggestions under notes and remarks', () => {
     const notes = screen.getByLabelText('Notes (optional)') as HTMLTextAreaElement
     expect(notes.value).toBe('Customer needs only the e-PAN.')
     expect(document.activeElement).toBe(notes)
+    // The second half of a double click does not also choose the phrase that moved up.
+    fireEvent.click(within(screen.getByRole('group', { name: 'Suggestions' })).getAllByRole('button')[0], { detail: 2 })
+    expect(notes.value).toBe('Customer needs only the e-PAN.')
     // Chosen once, it is not offered again; a second one is added after it.
     expect(screen.queryByRole('button', { name: 'Customer needs only the e-PAN.' })).toBeNull()
     await user.type(notes, ' whatsapp')

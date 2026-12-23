@@ -430,7 +430,7 @@ function RecordPaymentForm({
         {(p) => (
           <>
             <textarea {...p} rows={2} maxLength={1000} value={notes} onChange={(e) => setNotes(e.target.value)} />
-            <Suggestions inputId={p.id} options={paymentNoteSuggestions(method, Number(amount) < Number(balance))} value={notes} onPick={setNotes} maxLength={1000} />
+            <Suggestions inputId={p.id} options={paymentNoteSuggestions(method, Number(amount) > 0 ? Number(amount) < Number(balance) : null)} value={notes} onPick={setNotes} maxLength={1000} />
           </>
         )}
       </Field>

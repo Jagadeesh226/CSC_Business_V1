@@ -494,6 +494,7 @@ export function ServiceDialog({
                     <label>
                       <span className="visually-hidden">Note for {t.name} (optional)</span>
                       <input
+                        id={`pick-note-${t.id}`}
                         type="text"
                         maxLength={5000}
                         placeholder="Note (optional)"
@@ -503,6 +504,9 @@ export function ServiceDialog({
                         onChange={(e) => setPick(t.id, { note: e.target.value })}
                       />
                     </label>
+                    {!isAdded && (
+                      <Suggestions inputId={`pick-note-${t.id}`} options={REQUIREMENT_NOTES} value={pick.note} onPick={(note) => setPick(t.id, { note })} maxLength={5000} />
+                    )}
                   </div>
                 )}
               </div>

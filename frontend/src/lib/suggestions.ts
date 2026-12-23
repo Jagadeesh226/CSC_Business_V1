@@ -32,6 +32,13 @@ const KINDS: Kind[] = [
     expense: ['Claim assistance charge'],
   },
   {
+    match: /\b(vi transfer|insurance transfer)\b/,
+    notes: ['Vehicle sold: the policy is to be moved to the new owner.', 'Sale papers and new RC copy to be collected.', 'Current policy copy received.'],
+    remarks: ['Transfer request sent to the insurer; approval is pending.', 'Waiting for the new RC copy.', 'Vehicle inspection needed by the insurer.'],
+    done: 'Policy transferred and the copy given to the customer.',
+    expense: ['Policy transfer charge'],
+  },
+  {
     match: /\b(vi|vehicle insurance)\b/,
     notes: ['Compare quotes and call the customer before paying.', 'Customer wants comprehensive cover.', 'Customer wants third-party cover only.', 'Previous policy copy received.'],
     remarks: ['Quotes shared; waiting for the customer to choose.', 'Vehicle inspection needed before the policy is issued.', 'Payment made; waiting for the policy.'],
@@ -39,7 +46,14 @@ const KINDS: Kind[] = [
     expense: ['Insurance premium', 'Policy service charge'],
   },
   {
-    match: /\b(gi|insurance|pmsby|pmjjby)\b/,
+    match: /\b(pmsby|pmjjby)\b/,
+    notes: ['Nominee details to be collected.', 'Bank passbook copy received.', 'Yearly premium is debited from the bank account.'],
+    remarks: ['Application submitted; waiting for the bank.', 'Auto-debit form to be signed by the customer.'],
+    done: 'Scheme registered and the slip given to the customer.',
+    expense: ['Scheme enrolment charge'],
+  },
+  {
+    match: /\b(gi|insurance)\b/,
     notes: ['Compare plans and call the customer before paying.', 'Nominee details to be collected.', 'Renewal of an existing policy.'],
     remarks: ['Plans shared; waiting for the customer to choose.', 'Proposal submitted; waiting for the policy.', 'Insurer asked for more details.'],
     done: 'Policy issued and the copy given to the customer.',
@@ -60,7 +74,15 @@ const KINDS: Kind[] = [
     expense: ['Scheme enrolment charge'],
   },
   {
-    match: /\b(epf|pf|uan|esis|labour)\b/,
+    match: /\b(esis|labour)\b/,
+    notes: ['Aadhaar and bank passbook copies received.', 'OTP comes to the mobile number linked with Aadhaar.', 'Business and employee details to be collected.'],
+    remarks: ['Registration submitted; waiting for approval.', 'Office asked for one more document.'],
+    done: 'Registration completed and the copy given to the customer.',
+    department: ['Registration fee'],
+    expense: ['Application charge'],
+  },
+  {
+    match: /\b(epf|pf|uan)\b/,
     notes: ['OTP comes to the mobile number linked with Aadhaar.', 'UAN and password to be confirmed.', 'KYC to be checked before applying.'],
     remarks: ['Request submitted; waiting for employer approval.', 'KYC is not approved yet.', 'Claim submitted; PF office is processing it.'],
     done: 'Request approved and the customer informed.',
@@ -120,8 +142,22 @@ const KINDS: Kind[] = [
     expense: ['Photo print', 'Extra copies'],
   },
   {
-    match: /\b(police|pcc|tenant|clearance)\b/,
-    notes: ["Tenant's and owner's Aadhaar received.", 'Rent agreement copy to be collected.', 'Needed for a job application.', 'Needed for a visa.'],
+    match: /\btenant\b/,
+    notes: ["Tenant's and owner's Aadhaar received.", 'Rent agreement copy to be collected.', "Tenant's photo to be collected."],
+    remarks: ['Form submitted; police verification is pending.', 'Customer has to visit the police station.', 'Police asked for one more document.'],
+    done: 'Verification completed and the copy given to the customer.',
+    expense: ['Form filling charge'],
+  },
+  {
+    match: /\bpolice other\b/,
+    notes: ['Written complaint copy received.', 'Customer will bring the ID proof.'],
+    remarks: ['Complaint submitted online; waiting for the police station.', 'Customer has to visit the police station.', 'Police asked for one more document.'],
+    done: 'Work completed and the acknowledgement given to the customer.',
+    expense: ['Form filling charge'],
+  },
+  {
+    match: /\b(police|pcc|clearance)\b/,
+    notes: ['Needed for a job application.', 'Needed for a visa.', 'Address proof to be collected.'],
     remarks: ['Application submitted; police verification is pending.', 'Customer has to visit the police station.', 'Police asked for one more document.'],
     done: 'Certificate received and given to the customer.',
     department: ['Police verification fee'],
@@ -142,6 +178,14 @@ const KINDS: Kind[] = [
     done: 'Visa received and the passport given back.',
     department: ['Visa fee'],
     expense: ['Visa service charge', 'Courier charge'],
+  },
+  {
+    match: /\b(passport new|new passport)\b/,
+    notes: ['First passport.', 'Customer wants the earliest appointment.', 'Tatkal application.', 'Birth certificate and address proof to be collected.'],
+    remarks: ['Appointment booked; customer informed of the date.', 'Police verification is pending.', 'Passport office asked for one more document.'],
+    done: 'Passport received and the customer informed.',
+    department: ['Passport application fee', 'Tatkal fee'],
+    expense: ['Passport service charge'],
   },
   {
     match: /\bpassport\b/,
@@ -190,6 +234,14 @@ const KINDS: Kind[] = [
     expense: ['Form filling charge'],
   },
   {
+    match: /\b(shop licence|shop license)\b/,
+    notes: ['Shop name and address to be confirmed.', 'House tax receipt or rent agreement to be collected.', 'Renewal of an existing licence.'],
+    remarks: ['Application submitted; waiting for approval.', 'Inspection of the shop is pending.', 'Office asked for one more document.'],
+    done: 'Licence issued and given to the customer.',
+    department: ['Licence fee'],
+    expense: ['Application charge', 'Affidavit charge'],
+  },
+  {
     match: /\b(residence|residency|employment card|ddsy|goa)\b/,
     notes: ['Ration card copy to be collected.', 'Self-declaration to be signed.', 'Needed for school or college admission.', 'Needed for a job application.'],
     remarks: ['Application submitted on Goa Online; waiting for approval.', 'Talathi verification is pending.', 'Office asked for one more document.'],
@@ -220,7 +272,16 @@ const KINDS: Kind[] = [
     expense: ['GPS device', 'GPS renewal charge', 'Fitting charge'],
   },
   {
-    match: /\b(rto|rc|fitness|tax|permit|noc|transfer|registration)\b/,
+    match: /\b(rto .*registration|vehicle registration)\b/,
+    notes: ['New vehicle: invoice and Form 20 to be collected.', 'Insurance copy to be collected.', 'Chassis print needed.', 'Customer wants a choice number.'],
+    remarks: ['Application submitted on the Parivahan site.', 'RTO inspection of the vehicle is pending.', 'Registration number is awaited.'],
+    done: 'Vehicle registered and the papers given to the customer.',
+    department: ['Registration fee', 'Road tax'],
+    expense: ['RTO service charge', 'Number plate'],
+  },
+  {
+    // Only clear vehicle words here: "tax" or "transfer" alone may be some other office's work.
+    match: /\b(rto|rc|road tax|vehicle|fitness|permit)\b/,
     notes: ['Original RC received.', 'Insurance and PUC to be checked before applying.', 'Signed RTO forms to be collected.', 'Chassis print needed.'],
     remarks: ['Application submitted on the Parivahan site.', 'RTO appointment booked; customer informed of the date.', 'Papers submitted at the RTO; approval is pending.', 'RTO raised an objection; to be corrected.'],
     done: 'RTO work completed and the papers given to the customer.',
@@ -260,7 +321,7 @@ export function remarkSuggestions(job: RemarkJob): string[] {
   out.push(...kind.remarks.slice(0, 2))
   if (job.status !== 'completed') out.push(kind.done)
   if (balance > 0) out.push(`Balance of ${formatMoney(balance)} is still to be collected.`)
-  out.push(...kind.remarks.slice(2), 'Called the customer; no answer. Will call again.', 'Customer informed on WhatsApp.', 'Website is not working; will try again.')
+  out.push(...kind.remarks.slice(2), 'Called the customer, no answer; will call again.', 'Customer informed on WhatsApp.', 'Website is not working; will try again.')
   return unique(out)
 }
 
@@ -283,7 +344,8 @@ export function feeSuggestions(service: ServiceLike | null | undefined, type: Fe
     : unique([...(kind.expense ?? []), 'Service charge', 'Printing and photocopy', 'Courier charge'])
 }
 
-export function paymentNoteSuggestions(method: PaymentMethod, isPart: boolean): string[] {
+/** `isPart` is null until a proper amount is entered. */
+export function paymentNoteSuggestions(method: PaymentMethod, isPart: boolean | null): string[] {
   const how: Partial<Record<PaymentMethod, string>> = {
     cash: 'Cash received at the counter.',
     upi: 'UPI payment seen on the phone.',
@@ -291,7 +353,7 @@ export function paymentNoteSuggestions(method: PaymentMethod, isPart: boolean): 
     bank_transfer: 'Bank transfer checked in the account.',
   }
   return unique([
-    isPart ? 'Part payment; the balance will be paid later.' : 'Full payment received.',
+    ...(isPart === null ? [] : [isPart ? 'Part payment; the balance will be paid later.' : 'Full payment received.']),
     ...(how[method] ? [how[method]] : []),
     ...(isPart ? ['Advance paid by the customer.', 'Balance will be paid when the work is ready.'] : []),
     'Paid by a family member.',
@@ -315,22 +377,30 @@ export function reminderDoneSuggestions(label: string): string[] {
 /** Where the sentence being typed starts: after the last full stop, question mark or line break. */
 function sentenceStart(value: string): number {
   let start = 0
-  for (const m of value.matchAll(/[.!?](?=\s|$)\s*|\n+/g)) start = m.index + m[0].length
+  for (const m of value.matchAll(/[.!?](?=\s|$)\s*|\n+/g)) {
+    // "Rs. 500" and "Mr. Naik" are not the end of a sentence.
+    if (m[0][0] === '.' && /\b(rs|mr|mrs|ms|dr|no|shri|smt)$/i.test(value.slice(0, m.index))) continue
+    start = m.index + m[0].length
+  }
   return start
 }
 
-const words = (s: string) => s.toLowerCase().split(/[^\p{L}\p{M}\p{N}₹]+/u).filter(Boolean)
+const plain = (s: string) => ` ${s.toLowerCase().split(/[^\p{L}\p{M}\p{N}₹]+/u).filter(Boolean).join(' ')}`
 
-/** The phrases that fit what is typed so far; the ones already in the box are left out. */
+/**
+ * The phrases that fit what is typed so far; the ones already in the box are left out.
+ * A phrase fits only when it contains the typed words together and in order, so choosing it
+ * never drops or changes something the person wrote.
+ */
 export function matching(options: string[], value: string, whole = false): string[] {
-  const typed = whole ? value : value.slice(sentenceStart(value))
-  const have = value.toLowerCase()
-  const wanted = words(typed)
-  return options.filter((o) => {
-    if (whole ? o.toLowerCase() === have.trim() : have.includes(o.toLowerCase())) return false
-    const own = words(o)
-    return wanted.every((w) => own.some((x) => x.startsWith(w)))
-  })
+  const have = value.trim().toLowerCase()
+  if (whole) {
+    const others = options.filter((o) => o.toLowerCase() !== have)
+    // A phrase was already chosen: keep the others in reach, to change it.
+    return others.length < options.length ? others : others.filter((o) => plain(o).includes(plain(value).trimEnd()))
+  }
+  const typed = plain(value.slice(sentenceStart(value))).trimEnd()
+  return options.filter((o) => !have.includes(o.toLowerCase()) && plain(o).includes(typed))
 }
 
 /** The box after a phrase is chosen: it finishes the sentence being typed, and keeps the rest. */

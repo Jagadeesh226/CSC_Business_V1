@@ -239,7 +239,15 @@ export function FeesPanel({ jobId, service, title, isAdmin, canAdd: canAddProp, 
             )}
             <Field label="Fee type" hint={`${FEE_TYPE_HELP.expense} ${FEE_TYPE_HELP.department}`}>
               {(p) => (
-                <select {...p} value={feeType} onChange={(e) => setFeeType(e.target.value as FeeType)}>
+                <select
+                  {...p}
+                  value={feeType}
+                  onChange={(e) => {
+                    // A tapped phrase belongs to its fee type; words the person typed stay.
+                    if (feeSuggestions(service, feeType, title).includes(description)) setDescription('')
+                    setFeeType(e.target.value as FeeType)
+                  }}
+                >
                   {FEE_TYPES.map((t) => (
                     <option key={t} value={t}>
                       {FEE_TYPE_LABELS[t]}
