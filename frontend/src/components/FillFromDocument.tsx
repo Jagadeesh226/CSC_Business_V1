@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { PagePicker } from './PagePicker'
 import { isLowConfidence, readKindLabel, useDocumentRead, type ReadResult } from '../lib/documentRead'
 
@@ -11,6 +11,7 @@ import { isLowConfidence, readKindLabel, useDocumentRead, type ReadResult } from
 export function FillFromDocument({
   mode = 'person',
   onRead,
+  onUnread,
   onDiscard,
   onStart,
   onBusyChange,
@@ -19,6 +20,8 @@ export function FillFromDocument({
   mode?: 'person' | 'vehicle'
   /** May answer with how many "Please check" notes are now shown (else the unsure values of this reading are counted). */
   onRead: (read: ReadResult) => number | void
+  /** The document reached the server but nothing could be read from it. It can still be saved. */
+  onUnread?: (id: number, typeId: number | null) => void
   /** The person chose not to keep the card. */
   onDiscard: () => void
   /** A new upload is starting: whatever card was read before is no longer the one on screen. */
@@ -40,6 +43,31 @@ export function FillFromDocument({
     onBusyChange?.(busy)
     return () => onBusyChange?.(false)
   }, [busy, onBusyChange])
+
+  // Told once per upload: a new upload always passes through other phases first.
+  const unread = useRef(onUnread)
+  useEffect(() => {
+    unread.current = onUnread
+  })
+  const unreadId = state.phase === 'failed' || state.phase === 'timeout' ? state.id : null
+  const unreadType = state.phase === 'failed' ? state.typeId : null
+  useEffect(() => {
+    if (unreadId !== null) unread.current?.(unreadId, unreadType)
+  }, [unreadId, unreadType])
+  const keeps = onUnread !== undefined
+
+  const discard = (
+    <button
+      type="button"
+      className="btn btn-quiet"
+      onClick={() => {
+        reset()
+        onDiscard()
+      }}
+    >
+      Do not keep the document
+    </button>
+  )
 
   // False when the upload did not go through: the pictures then stay in the tray for another try.
   const chosen = (file: File) => {
@@ -77,21 +105,17 @@ export function FillFromDocument({
         {state.phase === 'done' && (
           <p>
             Read as: {readKindLabel(state.type)}. Please check the details below.{needCheck > 0 ? ` ${needCheck} ${needCheck === 1 ? 'value needs' : 'values need'} checking.` : ''} The document will be saved with this {vehicle ? 'vehicle' : 'customer'}.{' '}
-            <button
-              type="button"
-              className="btn btn-quiet"
-              onClick={() => {
-                reset()
-                onDiscard()
-              }}
-            >
-              Do not keep the document
-            </button>
+            {discard}
           </p>
         )}
         {state.phase === 'failed' && <p className="field-error">The document could not be read. Please type the details yourself, or try another photo.</p>}
         {state.phase === 'timeout' && (
           <p className="field-error">Reading is taking too long. Please type the details yourself, or try again in a moment.</p>
+        )}
+        {keeps && unreadId !== null && (
+          <p>
+            The picture will still be saved with this customer. {discard}
+          </p>
         )}
         {state.phase === 'error' && <p className="field-error">{state.message}</p>}
       </div>

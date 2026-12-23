@@ -63,6 +63,19 @@ export function CustomerForm({
     defaultValues: { name: initialName, phone: initialPhone, email: '', address: '', notes: '', date_of_birth: '', gender: '' },
   })
   const [documentReadId, setDocumentReadId] = useState<number | null>(null)
+  // What the document is saved as: the type the server recognised, until the person chooses another.
+  const [recognised, setRecognised] = useState<number | null>(null)
+  const [saveAs, setSaveAs] = useState<number | null>(null)
+  const keepDocument = (id: number | null, typeId: number | null = null) => {
+    setDocumentReadId(id)
+    setRecognised(typeId)
+    setSaveAs(typeId)
+  }
+  const docTypes = useQuery({
+    queryKey: ['document-types', 'active'],
+    queryFn: () => api.get('/api/v1/document-types', { query: { active: true } }),
+    enabled: documentReadId !== null,
+  })
   const [reads, setReads] = useState<Partial<Record<ReadFieldKey, ReadValue>>>({})
   // The uploaded card could not be attached (it expired or was already used).
   const [cardProblem, setCardProblem] = useState<{ values: CustomerFormValues; kind: 'expired' | 'used' } | null>(null)
@@ -71,6 +84,8 @@ export function CustomerForm({
   // "Use this customer" was chosen while a card was uploaded: ask first, the card cannot go with it.
   const [useExistingWarn, setUseExistingWarn] = useState<CustomerSummary | null>(null)
   const watched = useWatch({ control })
+  // Screenshots belong to a vehicle, not to a new customer.
+  const savedAsTypes = (docTypes.data ?? []).filter((t) => t.vehicle_role !== 'vehicle_status_screenshot')
 
   useEffect(() => {
     if (conflict) headingRef.current?.focus()
@@ -96,6 +111,7 @@ export function CustomerForm({
           date_of_birth: orNull(v.date_of_birth),
           gender: isGender(v.gender) ? v.gender : null,
           document_read_id: readId,
+          ...(readId !== null && saveAs !== null && saveAs !== recognised ? { document_type_id: saveAs } : {}),
           allow_duplicate: allowDuplicate,
         },
       }),
@@ -161,7 +177,7 @@ export function CustomerForm({
   const saveWithoutCard = () => {
     if (!cardProblem) return
     const next = cardProblem
-    setDocumentReadId(null)
+    keepDocument(null)
     setReads({})
     setCardProblem(null)
     // Always asks the duplicate question again.
@@ -170,7 +186,7 @@ export function CustomerForm({
 
   if (cardProblem) {
     const goBack = () => {
-      setDocumentReadId(null)
+      keepDocument(null)
       setReads({})
       setCardProblem(null)
     }
@@ -276,19 +292,34 @@ export function CustomerForm({
       <FillFromDocument
         onStart={() => {
           // The previous card (if any) is no longer the one on screen.
-          setDocumentReadId(null)
+          keepDocument(null)
           setReads({})
         }}
         onBusyChange={setCardBusy}
         onRead={(read) => {
-          setDocumentReadId(read.id)
+          keepDocument(read.id, read.typeId)
           applyRead(read.fields)
         }}
+        onUnread={(id, typeId) => keepDocument(id, typeId)}
         onDiscard={() => {
-          setDocumentReadId(null)
+          keepDocument(null)
           setReads({})
         }}
       />
+      {documentReadId !== null && (
+        <Field label="Save this document as" hint="Jobs that need this document will then get it by themselves.">
+          {(p) => (
+            <select {...p} value={saveAs ?? ''} onChange={(e) => setSaveAs(e.target.value ? Number(e.target.value) : recognised)}>
+              {!savedAsTypes.some((t) => t.id === saveAs) && <option value={saveAs ?? ''}>Other document</option>}
+              {savedAsTypes.map((t) => (
+                <option key={t.id} value={t.id}>
+                  {t.name}
+                </option>
+              ))}
+            </select>
+          )}
+        </Field>
+      )}
       <Field label="Mobile number" error={errors.phone?.message}>
         {(p) => <input {...p} type="tel" inputMode="tel" autoComplete="off" {...register('phone')} />}
       </Field>

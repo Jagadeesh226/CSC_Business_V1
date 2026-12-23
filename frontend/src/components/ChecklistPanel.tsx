@@ -173,6 +173,17 @@ export function ChecklistPanel({ jobId, customerId, canChange, onBusyChange }: P
     },
   })
 
+  const unlink = useMutation({
+    mutationFn: ({ itemId, documentId }: { itemId: number; documentId: number }) =>
+      api.delete('/api/v1/jobs/{job_id}/checklist/{item_id}/documents/{document_id}', {
+        params: { job_id: jobId, item_id: itemId, document_id: documentId },
+      }),
+    onSuccess: (data: ChecklistResponse) => {
+      qc.setQueryData(['job', jobId, 'checklist'], data)
+      refresh()
+    },
+  })
+
   if (checklist.isPending) return <Loading label="Loading document checklist..." />
   if (checklist.isError) return <ErrorNotice error={checklist.error} onRetry={() => void checklist.refetch()} />
   const data = checklist.data
@@ -212,6 +223,11 @@ export function ChecklistPanel({ jobId, customerId, canChange, onBusyChange }: P
           {messageOf(link.error)}
         </div>
       )}
+      {unlink.isError && (
+        <div role="alert" className="notice notice-error">
+          {messageOf(unlink.error)}
+        </div>
+      )}
       <ul className="plain-list checklist">
         {data.items.map((item) => (
           <ChecklistRow
@@ -224,6 +240,8 @@ export function ChecklistPanel({ jobId, customerId, canChange, onBusyChange }: P
             linking={link.isPending && link.variables?.itemId === item.id}
             onUpload={(file) => upload(item, file)}
             onReuse={(documentId) => link.mutate({ itemId: item.id, documentId })}
+            removing={unlink.isPending}
+            onRemove={(documentId) => unlink.mutate({ itemId: item.id, documentId })}
           />
         ))}
       </ul>
@@ -240,6 +258,8 @@ function ChecklistRow({
   linking,
   onUpload,
   onReuse,
+  removing,
+  onRemove,
 }: {
   item: ChecklistItem
   canChange: boolean
@@ -249,9 +269,13 @@ function ChecklistRow({
   linking: boolean
   onUpload: (file: File) => Promise<boolean>
   onReuse: (documentId: number) => void
+  removing: boolean
+  /** Take a saved document off this job; the customer keeps it. */
+  onRemove: (documentId: number) => void
 }) {
   const id = useId()
   const [reuseId, setReuseId] = useState('')
+  const [confirmId, setConfirmId] = useState<number | null>(null)
   const canAdd = canChange && (item.allow_multiple || item.documents.length === 0 || item.state === 'rejected')
   // A filled no-check item may take a different file; the backend adds a version or
   // relinks this job to a new document, so other jobs keep the current one.
@@ -272,6 +296,7 @@ function ChecklistRow({
             <li key={d.id} className="row-between">
               <span>
                 {d.filename} <span className="hint">(version {d.current_version})</span>
+                {d.from_customer && <span className="hint"> · From the customer&apos;s saved documents</span>}
               </span>
               <span>
                 <span role={item.needs_verification && isReading(d.status) ? 'status' : undefined}>
@@ -285,7 +310,23 @@ function ChecklistRow({
                   {item.needs_verification && d.status === 'needs_review' ? 'Review' : 'View'}
                   <span className="visually-hidden"> {d.filename}</span>
                 </Link>
+                {canChange && d.from_customer && confirmId !== d.id && (
+                  <button type="button" className="btn btn-quiet" onClick={() => setConfirmId(d.id)}>
+                    Use a different one<span className="visually-hidden">: {item.document_type_name}</span>
+                  </button>
+                )}
               </span>
+              {canChange && d.from_customer && confirmId === d.id && (
+                <span className="inline" role="group" aria-label={`Use a different ${item.document_type_name}`}>
+                  <span>Take this one off the job? The customer keeps it.</span>
+                  <button type="button" className="btn" disabled={removing} onClick={() => onRemove(d.id)}>
+                    {removing ? 'Removing...' : 'Yes, take it off'}
+                  </button>
+                  <button type="button" className="btn btn-quiet" disabled={removing} onClick={() => setConfirmId(null)}>
+                    Keep it
+                  </button>
+                </span>
+              )}
             </li>
           ))}
         </ul>

@@ -38,6 +38,8 @@ export interface ReadResult {
   id: number
   /** The kind the server recognised. */
   type: CardType
+  /** The catalogue type it will be saved as. */
+  typeId: number | null
   fields: ReadFields
   vehicleFields: VehicleReadFields | null
 }
@@ -49,8 +51,8 @@ export type ReadState =
   | { phase: 'uploading' }
   | { phase: 'reading' }
   | { phase: 'done'; id: number; type: CardType }
-  | { phase: 'failed' }
-  | { phase: 'timeout' }
+  | { phase: 'failed'; id: number; typeId: number | null }
+  | { phase: 'timeout'; id: number }
   | { phase: 'error'; message: string }
 
 /**
@@ -122,11 +124,11 @@ export function useDocumentRead(onDone: (read: ReadResult) => number | void) {
           if (read.status === 'done') {
             const kind = read.document_type ?? type ?? 'other'
             setState({ phase: 'done', id, type: kind })
-            latest.current({ id, type: kind, fields: read.fields ?? {}, vehicleFields: read.vehicle_fields ?? null })
+            latest.current({ id, type: kind, typeId: read.document_type_id ?? null, fields: read.fields ?? {}, vehicleFields: read.vehicle_fields ?? null })
             return
           }
           if (read.status === 'failed') {
-            setState({ phase: 'failed' })
+            setState({ phase: 'failed', id, typeId: read.document_type_id ?? null })
             return
           }
         } catch (err) {
@@ -142,7 +144,7 @@ export function useDocumentRead(onDone: (read: ReadResult) => number | void) {
         }
         waited += readPollConfig.ms
         if (waited >= readPollConfig.limitMs) {
-          setState({ phase: 'timeout' })
+          setState({ phase: 'timeout', id })
           return
         }
         timer.current = setTimeout(() => void poll(), readPollConfig.ms)
