@@ -210,7 +210,7 @@ def render(
     pdf.ln(1)
     for fee in snapshot.fees:
         type_label = fee.label or LEGACY_FEE_LABELS.get(fee.fee_type, fee.fee_type)
-        label = f"{type_label}: {fee.description}"
+        label = f"{type_label}: {fee.description}" if fee.description else type_label
         pdf.row(label, _rs(fee.amount))
     pdf.line(pdf.l_margin, pdf.get_y(), pdf.l_margin + width, pdf.get_y())
     pdf.row("Total fees", _rs(snapshot.fees_total), bold=True)
