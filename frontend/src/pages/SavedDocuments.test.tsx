@@ -17,14 +17,14 @@ const type = (id: number, code: string, name: string, vehicle_role: string | nul
 const types = [type(1, 'AADHAAR', 'Aadhaar card'), type(17, 'VOTER_ID', 'Voter ID card (EPIC)'), type(11, 'OTHER_DOCUMENT', 'Other document'), type(10, 'SHOT', 'Vehicle status screenshot', 'vehicle_status_screenshot')]
 
 describe('the document used to fill in a new customer', () => {
-  const open = async (read: Record<string, unknown>) => {
+  const open = async (read: Record<string, unknown> | null) => {
     let sent: Record<string, unknown> | undefined
     stubFetch({
       'GET /api/v1/auth/me': employeeUser,
       'GET /api/v1/customers': page([]),
       'GET /api/v1/document-types': types,
       'POST /api/v1/document-reads': jsonResponse(202, { id: 5, status: 'pending' }),
-      'GET /api/v1/document-reads/5': { id: 5, status: 'done', document_type: 'other', document_type_id: 11, fields: {}, ...read },
+      'GET /api/v1/document-reads/5': read === null ? jsonResponse(500, { detail: 'Server error' }) : { id: 5, status: 'done', document_type: 'other', document_type_id: 11, fields: {}, ...read },
       'POST /api/v1/customers': (_u: URL, init: RequestInit) => {
         sent = JSON.parse(String(init.body)) as Record<string, unknown>
         return jsonResponse(201, { customer, possible_duplicates: [] })
@@ -63,6 +63,23 @@ describe('the document used to fill in a new customer', () => {
     expect(await save()).toMatchObject({ document_read_id: 5, document_type_id: 17 })
   })
 
+  it('asks what it is when the reading takes too long', async () => {
+    readPollConfig.limitMs = 30
+    const { select, save } = await open({ status: 'pending' })
+    expect(select.selectedOptions[0].textContent).toBe('Choose the document')
+    expect(within(select).getAllByRole('option', { name: 'Other document' })).toHaveLength(1)
+    expect(screen.getByText(/Choose what it is, so that jobs/)).toBeTruthy()
+    await user.selectOptions(select, 'Aadhaar card')
+    expect(screen.queryByText(/Choose what it is, so that jobs/)).toBeNull()
+    expect(await save()).toMatchObject({ document_read_id: 5, document_type_id: 1 })
+  })
+
+  it('is kept when the result could not be fetched', async () => {
+    const { select, save } = await open(null)
+    await user.selectOptions(select, 'Aadhaar card')
+    expect(await save()).toMatchObject({ document_read_id: 5, document_type_id: 1 })
+  }, 10000)
+
   it('is kept when it could not be read', async () => {
     const { select, save } = await open({ status: 'failed' })
     expect(screen.getByText(/The picture will still be saved with this customer/)).toBeTruthy()
@@ -74,7 +91,7 @@ describe('the document used to fill in a new customer', () => {
 describe('a saved document on a job', () => {
   const withDoc = (from_customer: boolean) => {
     const list = makeChecklist('needs_review')
-    return { ...list, items: list.items.map((i) => ({ ...i, documents: i.documents.map((d) => ({ ...d, from_customer })) })) }
+    return { ...list, items: list.items.map((i) => ({ ...i, documents: i.documents.map((d) => ({ ...d, from_customer, can_remove: from_customer })) })) }
   }
   const open = async (list: object, calls: string[] = []) => {
     stubFetch({

@@ -53,7 +53,8 @@ export type ReadState =
   | { phase: 'done'; id: number; type: CardType }
   | { phase: 'failed'; id: number; typeId: number | null }
   | { phase: 'timeout'; id: number }
-  | { phase: 'error'; message: string }
+  /** `id`: the document did reach the server, only its result could not be fetched. */
+  | { phase: 'error'; message: string; id?: number }
 
 /**
  * Sends a card to be read and waits for the answer (asked again every 1.5 s, for
@@ -139,7 +140,11 @@ export function useDocumentRead(onDone: (read: ReadResult) => number | void) {
             timer.current = setTimeout(() => void poll(), readPollConfig.ms)
             return
           }
-          setState({ phase: 'error', message: err instanceof ApiError ? err.message : 'Something went wrong. Please try again.' })
+          setState({
+            phase: 'error',
+            message: err instanceof ApiError ? err.message : 'Something went wrong. Please try again.',
+            ...(err instanceof ApiError && err.status === 404 ? {} : { id }),
+          })
           return
         }
         waited += readPollConfig.ms

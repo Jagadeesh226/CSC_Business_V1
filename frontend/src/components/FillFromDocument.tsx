@@ -49,7 +49,7 @@ export function FillFromDocument({
   useEffect(() => {
     unread.current = onUnread
   })
-  const unreadId = state.phase === 'failed' || state.phase === 'timeout' ? state.id : null
+  const unreadId = state.phase === 'failed' || state.phase === 'timeout' ? state.id : state.phase === 'error' ? (state.id ?? null) : null
   const unreadType = state.phase === 'failed' ? state.typeId : null
   useEffect(() => {
     if (unreadId !== null) unread.current?.(unreadId, unreadType)
@@ -112,12 +112,12 @@ export function FillFromDocument({
         {state.phase === 'timeout' && (
           <p className="field-error">Reading is taking too long. Please type the details yourself, or try again in a moment.</p>
         )}
+        {state.phase === 'error' && <p className="field-error">{state.message}</p>}
         {keeps && unreadId !== null && (
           <p>
             The picture will still be saved with this customer. {discard}
           </p>
         )}
-        {state.phase === 'error' && <p className="field-error">{state.message}</p>}
       </div>
     </fieldset>
   )

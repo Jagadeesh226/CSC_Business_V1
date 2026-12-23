@@ -310,15 +310,15 @@ function ChecklistRow({
                   {item.needs_verification && d.status === 'needs_review' ? 'Review' : 'View'}
                   <span className="visually-hidden"> {d.filename}</span>
                 </Link>
-                {canChange && d.from_customer && confirmId !== d.id && (
+                {canChange && d.can_remove && confirmId !== d.id && (
                   <button type="button" className="btn btn-quiet" onClick={() => setConfirmId(d.id)}>
                     Use a different one<span className="visually-hidden">: {item.document_type_name}</span>
                   </button>
                 )}
               </span>
-              {canChange && d.from_customer && confirmId === d.id && (
+              {canChange && d.can_remove && confirmId === d.id && (
                 <span className="inline" role="group" aria-label={`Use a different ${item.document_type_name}`}>
-                  <span>Take this one off the job? The customer keeps it.</span>
+                  <span>Take this one off the job? The customer keeps it, and you add another one here.</span>
                   <button type="button" className="btn" disabled={removing} onClick={() => onRemove(d.id)}>
                     {removing ? 'Removing...' : 'Yes, take it off'}
                   </button>
