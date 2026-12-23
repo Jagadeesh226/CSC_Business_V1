@@ -88,3 +88,14 @@ The owner asked for phrases that are "meaningful based upon the job", and only t
 ## Verdict
 
 No blocking findings. Fix S-1 to S-5 before merging the frontend; S-1 and S-2 matter most because they can change what gets saved. The backend change can go ahead once it is committed and its checks pass.
+
+## Resolution (owner, 23 Dec 2026)
+
+- **S-1 fixed.** A phrase is offered only when it contains the typed words together and in order, so choosing it never changes what was typed.
+- **S-2 fixed.** The second click of a double click is ignored.
+- **S-3 fixed.** Own phrases for insurance transfer, PMJJBY/PMSBY, labour/ESIS, tenant, police complaints, PCC, new passport, shop licence and new vehicle registration; tests cover each.
+- **S-4 fixed.** The RTO phrases need a clear vehicle word or an RTO code; "House Tax", "Marriage Registration" and "Property Transfer" are tested.
+- **S-5 fixed.** The note for each document when adding a service has suggestions too.
+- **N-1, N-2, N-3, N-5, N-6 fixed.** "Rs." and "Mr." do not end a sentence; the call phrase is one sentence; on a phone the focus stays with the phrases; changing the type in the Add fee form clears a tapped description; no full/part phrase without a proper amount.
+- **N-4 left.** The group follows its box directly.
+- **N-7 fixed.** The contract reaches the backend branch only by merging the owner branch.
