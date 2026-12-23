@@ -148,7 +148,7 @@ def test_the_chosen_type_is_checked(client, db_session, catalogue):  # noqa: F81
 
     assert make(document_type_id=old.id).status_code == 422  # needs a read
     assert make(document_read_id=read_id, document_type_id=old.id).status_code == 422
-    assert make(document_read_id=read_id, document_type_id=999999).status_code == 404
+    assert make(document_read_id=read_id, document_type_id=999999).status_code == 422
     # Nothing was made, and the read can still be used.
     assert make(document_read_id=read_id).status_code == 201
 
@@ -357,3 +357,137 @@ def test_an_unchecked_photo_is_not_shared_between_the_two_kinds_of_job(
     set_needs_verification(client, catalogue["photo"], True)
     second = new_job(client, customer.id, catalogue)
     assert item(client, second, "PHOTO")["state"] == "missing"
+
+
+# ---------- review of 23 Dec 2026 ----------
+
+
+@pytest.mark.parametrize("code", ["INSURANCE_POLICY", "PUC", "INSURANCE"])
+def test_vehicle_papers_without_a_role_are_left_for_staff(
+    client,
+    db_session,
+    customer,
+    catalogue,  # noqa: F811
+    code,
+):
+    """B-1: the policy of the scooter never goes on the car's job."""
+    paper = DocumentType(code=code, name="Vehicle paper")
+    db_session.add(paper)
+    db_session.flush()
+    need(db_session, catalogue, paper)
+    doc = save(client, customer.id, paper)
+    ok(client.post(f"{API}/documents/{doc['id']}/verify"))
+    job = new_job(client, customer.id, catalogue)
+    assert item(client, job, code)["state"] == "missing"
+
+
+def test_dated_papers_go_on_only_while_they_need_a_check(
+    client,
+    db_session,
+    customer,
+    catalogue,  # noqa: F811
+):
+    """S-3: an address proof checked for earlier work may be the old address."""
+    proof = DocumentType(code="ADDRESS_PROOF", name="Address proof")
+    db_session.add(proof)
+    db_session.flush()
+    need(db_session, catalogue, proof)
+    doc = save(client, customer.id, proof)
+    first = new_job(client, customer.id, catalogue)
+    assert item(client, first, "ADDRESS_PROOF")["state"] == "pending"
+    ok(client.post(f"{API}/documents/{doc['id']}/verify"))
+    second = new_job(client, customer.id, catalogue)
+    assert item(client, second, "ADDRESS_PROOF")["state"] == "missing"
+
+
+def test_only_someone_with_an_open_job_checks_it(
+    client,
+    make_client,
+    make_user,
+    customer,
+    catalogue,  # noqa: F811
+):
+    """B-2 and B-3: it is in the queue of the employee with the open job, and
+    the one whose own job is closed can no longer verify or reject it."""
+    e1, e2 = (make_client(make_user(role="employee")) for _ in range(2))
+    first = new_job(e1, customer.id, catalogue)
+    doc = upload(e1, first, "AADHAAR")
+    ok(e1.post(f"{API}/jobs/{first['id']}/status", json={"status": "completed"}))
+    second = new_job(e2, customer.id, catalogue)
+    assert item(e2, second, "AADHAAR")["state"] == "pending"
+
+    def queue(who):
+        return [i["document_id"] for i in ok(who.get(f"{API}/review-queue"))["items"]]
+
+    url = f"{API}/documents/{doc['id']}"
+    assert (queue(e1), queue(e2)) == ([], [doc["id"]])
+    assert e1.post(f"{url}/verify").status_code == 422
+    assert e1.post(f"{url}/reject", json={"reason": "x"}).status_code == 422
+    assert item(e2, second, "AADHAAR")["state"] == "pending"
+    # E2 may check it, but not change the file E1's job also uses.
+    replaced = e2.post(
+        f"{url}/versions",
+        files={"file": ("v2.png", image(), "image/png")},
+        data={"change_reason": "x"},
+    )
+    assert replaced.status_code in (409, 422)
+    ok(e2.post(f"{url}/verify"))
+    assert item(e2, second, "AADHAAR")["state"] == "verified"
+
+
+def test_the_uploading_job_can_drop_a_file_other_jobs_use(
+    employee_client,
+    customer,
+    catalogue,  # noqa: F811
+):
+    """S-1: otherwise a wrong, already verified card is stuck on it."""
+    first = new_job(employee_client, customer.id, catalogue)
+    doc = upload(employee_client, first, "AADHAAR")
+    row = item(employee_client, first, "AADHAAR")["documents"][0]
+    assert (row["from_customer"], row["can_remove"]) == (False, False)
+    ok(employee_client.post(f"{API}/documents/{doc['id']}/verify"))
+    second = new_job(employee_client, customer.id, catalogue)
+    row = item(employee_client, first, "AADHAAR")["documents"][0]
+    assert (row["from_customer"], row["can_remove"]) == (False, True)
+    ok(remove(employee_client, first, "AADHAAR", doc["id"]))
+    upload(employee_client, first, "AADHAAR")
+    assert item(employee_client, first, "AADHAAR")["state"] == "pending"
+    assert item(employee_client, second, "AADHAAR")["state"] == "verified"
+
+
+def test_one_still_being_read_goes_on_too(client, db_session, customer, catalogue):  # noqa: F811
+    doc = save(client, customer.id, catalogue["aadhaar"])
+    stored = db_session.get(Document, doc["id"])
+    stored.status = "processing"
+    db_session.flush()
+    job = new_job(client, customer.id, catalogue)
+    row = item(client, job, "AADHAAR")
+    assert [d["status"] for d in row["documents"]] == ["processing"]
+    assert row["state"] not in ("missing", "verified")
+
+
+def test_documents_are_locked_before_the_job_is_added(
+    client,
+    customer,
+    catalogue,  # noqa: F811
+    monkeypatch,
+):
+    """S-2: the reading of an RC locks the document, then its vehicle; adding
+    a job locks the vehicle, so the documents must come first here too."""
+    from app.repositories import document_repository, job_repository
+
+    order = []
+    for module, name in (
+        (document_repository, "lock_saved_documents"),
+        (job_repository, "next_sequence_value"),
+        (job_repository, "add_job"),
+    ):
+        real = getattr(module, name)
+
+        def spy(*args, _real=real, _name=name, **kwargs):
+            order.append(_name)
+            return _real(*args, **kwargs)
+
+        monkeypatch.setattr(module, name, spy)
+    new_job(client, customer.id, catalogue)
+    assert order == ["lock_saved_documents", "next_sequence_value", "add_job"]

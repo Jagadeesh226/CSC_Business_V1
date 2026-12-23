@@ -921,7 +921,7 @@ def resolve(
     if document.uploaded_by != actor.id:
         document_service.ensure_can_review(db, document, actor)
     document_service.ensure_not_only_cancelled(jobs)
-    document_service.ensure_no_closed_job(jobs, actor, "change")
+    document_service.ensure_open_for_check(db, document, jobs, actor, "change")
     if document.archived_at is not None:
         raise BusinessRuleError("The document is archived.")
     if document.status == "rejected":

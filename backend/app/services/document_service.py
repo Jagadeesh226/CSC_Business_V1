@@ -50,6 +50,7 @@ from app.services.errors import (
     PermissionDeniedError,
 )
 from app.services.file_validation import CheckedFile
+from app.services.integration.ocr_fields import canonical_type
 
 DOCUMENT_NOT_FOUND = "Document not found."
 # States in which a document still occupies a single-document checklist item.
@@ -195,13 +196,18 @@ def ensure_no_closed_job(jobs: list[Job], user: User, action: str) -> None:
         )
 
 
-def ensure_open_for_check(jobs: list[Job], user: User, action: str) -> None:
+def ensure_open_for_check(
+    db: Session, document: Document, jobs: list[Job], user: User, action: str
+) -> None:
     """Checking (verify, reject, read again): like ``ensure_no_closed_job``,
-    except that a document an open job also uses can be checked. A saved
-    document can reach a new job before anyone checked it, and the closed
-    job it was first used for must not leave it uncheckable."""
-    if not any(j.status not in FINAL_STATUSES for j in jobs):
-        ensure_no_closed_job(jobs, user, action)
+    except for an employee with an open job that needs this document checked.
+    A saved document can reach a new job before anyone checked it, and the
+    closed job it was first used for must not leave it uncheckable."""
+    if job_service.is_admin(user) or repo.assigned_job_needs_check(
+        db, user.id, document.id, FINAL_STATUSES
+    ):
+        return
+    ensure_no_closed_job(jobs, user, action)
 
 
 # ---------- reading ----------
@@ -661,7 +667,7 @@ def apply_verify(db: Session, document: Document, jobs: list[Job], actor: User) 
             )
         )
     ensure_not_only_cancelled(jobs)
-    ensure_open_for_check(jobs, actor, "verify")
+    ensure_open_for_check(db, document, jobs, actor, "verify")
     document.status = DocumentStatus.VERIFIED.value
     document.verified_by = actor.id
     document.verified_at = _now()
@@ -740,13 +746,20 @@ def apply_reject(
             job_ids=[j.id for j in jobs],
         )
         return
-    ensure_open_for_check(jobs, actor, "reject")
+    ensure_open_for_check(db, document, jobs, actor, "reject")
     document.status = DocumentStatus.REJECTED.value
     notification_service.document_handled(db, document.id)
     document.rejection_reason = reason
     document.verified_by = None
     document.verified_at = None
-    _audit(db, "document_rejected", document.id, actor, reason=reason)
+    _audit(
+        db,
+        "document_rejected",
+        document.id,
+        actor,
+        reason=reason,
+        job_ids=[j.id for j in jobs],
+    )
 
 
 def reject(
@@ -801,10 +814,18 @@ def _item_state(docs: list[Document], needs_check: bool = True) -> ChecklistStat
     return ChecklistState.MISSING
 
 
+def _can_remove(document: Document, job_id: int, linked_jobs: list[int]) -> bool:
+    """A document can be taken off a job, except the job's own upload that
+    no other job uses: that one is replaced or rejected."""
+    return document.job_id != job_id or any(j != job_id for j in linked_jobs)
+
+
 def build_checklist(db: Session, job_id: int) -> ChecklistResponse:
     items = repo.checklist_items(db, job_id)
     by_item: dict[int, list[Document]] = {i.id: [] for i in items}
-    for item_id, doc in repo.documents_for_job_items(db, job_id):
+    linked = repo.documents_for_job_items(db, job_id)
+    links = repo.links_for_documents(db, [d.id for _, d in linked])
+    for item_id, doc in linked:
         by_item.setdefault(item_id, []).append(doc)
     reads = [
         ChecklistItemRead(
@@ -825,6 +846,7 @@ def build_checklist(db: Session, job_id: int) -> ChecklistResponse:
                     status=d.status,
                     current_version=d.current_version,
                     from_customer=d.job_id != job_id,
+                    can_remove=_can_remove(d, job_id, links.get(d.id, [])),
                 )
                 for d in by_item[i.id]
             ],
@@ -971,35 +993,69 @@ ONE_TIME_CODES = frozenset(
 )
 
 
-def attach_saved_documents(db: Session, job: Job, actor: User | None) -> None:
+# Belong to a date or a period, so one checked for earlier work may be out of
+# date: these go on a job only while they still need their check.
+DATED_CODES = frozenset(
+    {"ADDRESS_PROOF", "INCOME_PROOF", "MEDICAL_CERT", "PREVIOUS_POLICY"}
+)
+
+# Papers of one vehicle, also when the type has no vehicle role set.
+VEHICLE_CODES = frozenset({"RC", "INSURANCE_POLICY", "PUC", "PERMIT", "FITNESS", "TAX"})
+
+
+def lock_saved_documents(
+    db: Session, customer_id: int, service_id: int
+) -> list[Document]:
+    """The customer's saved documents a new job of this service may get, best
+    first. Called before the job is added: whoever reads or checks a document
+    locks it before its vehicle, and adding the job locks the vehicle."""
+    from app.repositories import catalogue_repository
+
+    type_ids = {
+        doc_type.id
+        for _, doc_type in catalogue_repository.list_requirements(db, service_id, True)
+        if doc_type.code not in ONE_TIME_CODES
+    }
+    if not type_ids:
+        return []
+    return repo.lock_saved_documents(db, customer_id, type_ids, _ACTIVE_STATES)
+
+
+def attach_saved_documents(
+    db: Session, job: Job, saved: list[Document], actor: User | None
+) -> None:
     """Owner request (23 Dec 2026): what the customer already gave is not
     asked for again. Each checklist item of a new job gets the customer's
-    saved document of its type: a verified one if there is one, otherwise the
-    newest, which still waits for its check. The caller commits.
+    saved document of its type (``saved``, from ``lock_saved_documents``): a
+    verified one if there is one, otherwise the newest, which still waits for
+    its check. The caller commits.
 
-    Left for staff: one-time papers (``ONE_TIME_CODES``) and vehicle papers
-    that were not read as the job's own vehicle's."""
+    Left for staff: one-time papers (``ONE_TIME_CODES``), dated papers that
+    were checked before (``DATED_CODES``) and vehicle papers that were not
+    read as the job's own vehicle's."""
+    if not saved:
+        return
     items = [
         i
         for i in repo.checklist_items(db, job.id)
         if i.document_type_code not in ONE_TIME_CODES
     ]
-    if not items:
-        return
-    saved = repo.lock_saved_documents(
-        db, job.customer_id, {i.document_type_id for i in items}, _ACTIVE_STATES
-    )
-    if not saved:
-        return
     for item in items:
         doc_type = db.get(DocumentType, item.document_type_id)
-        of_vehicle = doc_type is not None and doc_type.vehicle_role is not None
+        of_vehicle = canonical_type(item.document_type_code) in VEHICLE_CODES or (
+            doc_type is not None and doc_type.vehicle_role is not None
+        )
         for document in saved:
             if document.document_type_id != item.document_type_id:
                 continue
             if of_vehicle and (
                 job.vehicle_id is None
                 or not repo.read_for_vehicle(db, document, job.vehicle_id)
+            ):
+                continue
+            if (
+                document.status == DocumentStatus.VERIFIED.value
+                and item.document_type_code in DATED_CODES
             ):
                 continue
             if document.status != DocumentStatus.VERIFIED.value and (
@@ -1044,8 +1100,8 @@ UPLOADED_FOR_THIS_JOB = (
 def unlink_document(
     db: Session, job_id: int, item_id: int, document_id: int, actor: User
 ) -> ChecklistResponse:
-    """Take a document that came from the customer's saved documents off this
-    job, so another can be uploaded. The document itself, and other jobs
+    """Take a document of the customer's saved documents (or one that other
+    jobs use too) off this job, so another can be uploaded. The document itself, and other jobs
     using it, are not changed."""
     jobs = repo.lock_jobs(db, [job_id])
     if not jobs:
@@ -1060,7 +1116,8 @@ def unlink_document(
     document = repo.lock_document(db, document_id)
     if document is None or not repo.item_link_exists(db, job.id, document.id, item.id):
         raise NotFoundError(DOCUMENT_NOT_FOUND)
-    if document.job_id == job.id:
+    linked_jobs = repo.links_for_documents(db, [document.id]).get(document.id, [])
+    if not _can_remove(document, job.id, linked_jobs):
         raise BusinessRuleError(UPLOADED_FOR_THIS_JOB)
     repo.remove_item_link(db, job.id, document.id, item.id)
     _audit(

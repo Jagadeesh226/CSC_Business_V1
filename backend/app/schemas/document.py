@@ -124,6 +124,9 @@ class ChecklistDocument(BaseModel):
     # True: it was not uploaded for this job; it came from the customer's
     # saved documents (put on by itself, or picked) and can be taken off.
     from_customer: bool = False
+    # It can be taken off this job (not the job's own upload, unless another
+    # job uses it too).
+    can_remove: bool = False
 
 
 class ChecklistItemRead(BaseModel):

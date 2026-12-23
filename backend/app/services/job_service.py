@@ -212,6 +212,10 @@ def create_job(db: Session, data: JobCreate, creator: User | None = None) -> Job
     # and every retry would collide with the same number.
     for attempt in range(2):
         try:
+            # Before the job and its number: see lock_saved_documents.
+            saved = document_service.lock_saved_documents(
+                db, data.customer_id, service.id
+            )
             year = repo.current_year(db, BUSINESS_TIMEZONE)
             if attempt:
                 repo.sync_sequence_to_existing_job_numbers(
@@ -254,7 +258,7 @@ def create_job(db: Session, data: JobCreate, creator: User | None = None) -> Job
             fee_service.add_default_service_fee(db, job.id, service, created_by)
             # The job's document checklist, frozen from the service today.
             document_service.create_checklist(db, job, service.id)
-            document_service.attach_saved_documents(db, job, creator)
+            document_service.attach_saved_documents(db, job, saved, creator)
             if creator is not None and not is_admin(creator):
                 _assign(db, job.id, creator, actor=creator, reason="creator")
             db.commit()

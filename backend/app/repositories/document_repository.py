@@ -106,14 +106,21 @@ def job_link_needs_check(*conditions: ColumnElement[bool]) -> ColumnElement[bool
     )
 
 
-def assigned_job_needs_check(db: Session, user_id: int, document_id: int) -> bool:
-    """The user is assigned to a job whose link to the document needs
-    checking (see ``job_link_needs_check``)."""
+def assigned_job_needs_check(
+    db: Session,
+    user_id: int,
+    document_id: int,
+    closed_statuses: tuple[str, ...] = (),
+) -> bool:
+    """The user is assigned to a job, not in ``closed_statuses``, whose link
+    to the document needs checking (see ``job_link_needs_check``)."""
     return bool(
         db.scalar(
-            select(job_link_needs_check(_active_assignment(user_id))).where(
-                Document.id == document_id
-            )
+            select(
+                job_link_needs_check(
+                    _active_assignment(user_id), Job.status.not_in(closed_statuses)
+                )
+            ).where(Document.id == document_id)
         )
     )
 

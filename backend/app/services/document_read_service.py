@@ -689,9 +689,8 @@ def check_chosen_type(db: Session, read: DocumentRead, document_type_id: int) ->
     from app.services import document_service
 
     doc_type = db.get(DocumentType, document_type_id)
-    if doc_type is None:
-        raise NotFoundError("Document type not found.")
-    if not doc_type.is_active:
+    # Not 404: that means the upload expired.
+    if doc_type is None or not doc_type.is_active:
         raise BusinessRuleError("That document type is no longer in use.")
     document_service.check_file_for_type(db, doc_type.id, read.content_type)
 
@@ -709,6 +708,7 @@ def attach(
     that type, so it goes through the normal document OCR of that type. The
     caller commits. Returns the new document's id."""
     changed = document_type_id not in (None, read.document_type_id)
+    recognised_id = read.document_type_id
     if changed:
         read.document_type_id = document_type_id
     document = _store(db, read, customer.id, actor, read_as_type=not changed)
@@ -719,6 +719,14 @@ def attach(
         actor.id,
         customer_id=customer.id,
         document_id=document.id,
+        **(
+            {
+                "recognised_type_id": recognised_id,
+                "chosen_type_id": document_type_id,
+            }
+            if changed
+            else {}
+        ),
     )
     return document.id
 
