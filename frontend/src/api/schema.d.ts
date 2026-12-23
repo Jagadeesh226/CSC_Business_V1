@@ -2175,6 +2175,11 @@ export interface components {
         };
         /** ChecklistDocument */
         ChecklistDocument: {
+            /**
+             * Can Remove
+             * @default false
+             */
+            can_remove: boolean;
             /** Current Version */
             current_version: number;
             /** Filename */
