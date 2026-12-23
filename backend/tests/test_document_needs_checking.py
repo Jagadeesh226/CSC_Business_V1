@@ -426,6 +426,7 @@ def test_turning_the_setting_off_affects_new_jobs_only(client, catalogue, make_j
     assert item(client, new, "PHOTO")["needs_verification"] is False
 
 
+@pytest.mark.usefixtures("by_hand")
 def test_verified_photo_reused_on_a_no_check_job_counts_as_received(
     client, catalogue, make_job
 ):
@@ -757,6 +758,7 @@ def reuse(client, job, code, document_id):
     )
 
 
+@pytest.mark.usefixtures("by_hand")
 def test_uploaded_photo_is_reused_on_another_job_as_received(
     client, job, catalogue, db_session
 ):
@@ -790,6 +792,7 @@ def test_uploaded_photo_is_reused_on_another_job_as_received(
     assert reuse(client, other, "PHOTO", photo["id"]).status_code == 409
 
 
+@pytest.mark.usefixtures("by_hand")
 @pytest.mark.parametrize("status", ["needs_review", "processing", "verified"])
 def test_photo_in_other_live_states_is_reused(
     client, job, catalogue, db_session, status
@@ -845,6 +848,7 @@ def test_reuse_blocked_photo_is_not_reused(client, job, catalogue, db_session):
     assert item(client, other, "PHOTO")["state"] == "missing"
 
 
+@pytest.mark.usefixtures("by_hand")
 def test_unverified_aadhaar_still_cannot_be_reused(client, job, catalogue):
     aadhaar = upload(client, job, "AADHAAR")
     assert aadhaar["status"] == "uploaded"
@@ -874,6 +878,7 @@ def test_photo_is_not_reused_on_a_cancelled_job(client, job, catalogue):
     )
 
 
+@pytest.mark.usefixtures("by_hand")
 def test_unassigned_employee_cannot_reuse_photo(
     client, make_client, make_user, job, catalogue
 ):
@@ -949,6 +954,7 @@ def assigned_employee(client, make_client, make_user, job, name="Desk Employee")
     return make_client(employee)
 
 
+@pytest.mark.usefixtures("by_hand")
 def test_reuse_onto_a_completed_job_admin_only(
     client, make_client, make_user, job, catalogue, db_session
 ):
@@ -969,6 +975,7 @@ def test_reuse_onto_a_completed_job_admin_only(
     assert item(client, other, "PHOTO")["state"] == "received"
 
 
+@pytest.mark.usefixtures("by_hand")
 def test_turning_the_check_back_on_does_not_affect_existing_jobs(
     client, job, catalogue
 ):
@@ -996,6 +1003,7 @@ def test_turning_the_check_back_on_does_not_affect_existing_jobs(
     assert refused.json()["detail"] == REUSE_NEEDS_VERIFIED
 
 
+@pytest.mark.usefixtures("by_hand")
 def test_employee_cannot_replace_a_shared_unverified_photo(
     client, make_client, make_user, job, catalogue, db_session
 ):
@@ -1055,6 +1063,7 @@ def post_upload(client, job, code, item_id=None):
     )
 
 
+@pytest.mark.usefixtures("by_hand")
 def test_employee_upload_relinks_a_shared_photo_for_their_job(
     client, make_client, make_user, job, catalogue, db_session
 ):
@@ -1120,6 +1129,7 @@ def test_upload_to_a_full_item_still_refused_for_checked_types(client, job):
     )
 
 
+@pytest.mark.usefixtures("by_hand")
 def test_relink_upload_refused_on_a_cancelled_job(client, job, catalogue):
     photo = upload(client, job, "PHOTO")
     other = second_job(client, job, catalogue)
@@ -1388,6 +1398,7 @@ def test_document_reads_say_whether_it_needs_checking(client, job):
 # ---------- reuse and relink follow the target item's frozen value ----------
 
 
+@pytest.mark.usefixtures("by_hand")
 def test_reuse_onto_an_old_job_vs_a_new_job(client, job, catalogue):
     photo = upload(client, job, "PHOTO")  # unchecked
     old = second_job(client, job, catalogue, title="old")  # no check
