@@ -3741,8 +3741,8 @@
             "title": "Amount"
           },
           "description": {
+            "default": "",
             "maxLength": 500,
-            "minLength": 1,
             "title": "Description",
             "type": "string"
           },
@@ -3752,7 +3752,6 @@
         },
         "required": [
           "fee_type",
-          "description",
           "amount"
         ],
         "title": "FeeCreate",
@@ -3900,7 +3899,6 @@
             "anyOf": [
               {
                 "maxLength": 500,
-                "minLength": 1,
                 "type": "string"
               },
               {
