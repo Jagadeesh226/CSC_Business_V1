@@ -276,7 +276,9 @@ describe('job detail', () => {
       expect(await screen.findByRole('button', { name: 'Follow-up needed' })).toBeTruthy()
       expect(screen.getByRole('button', { name: 'End service' })).toBeTruthy()
       expect(screen.queryByRole('group', { name: 'Change status' })).toBeNull()
-      expect(screen.queryByRole('button', { name: /Override|submitted|Start work/i })).toBeNull()
+      // A suggested phrase may say "submitted"; no action button does.
+      const actions = screen.queryAllByRole('button', { name: /Override|submitted|Start work/i }).filter((b) => !b.classList.contains('suggest-use'))
+      expect(actions).toEqual([])
     })
 
     it('needs a remark before either button posts anything', async () => {
@@ -575,13 +577,56 @@ describe('job detail', () => {
       renderApp('/jobs/21')
       await user.click(await screen.findByRole('button', { name: 'Add fee' }))
       await user.click(screen.getByRole('button', { name: 'Add fee', description: '' }))
-      expect(await screen.findByText('Enter what the fee is for.')).toBeTruthy()
-      expect(screen.getByText(/Enter an amount in rupees/)).toBeTruthy()
-      await user.type(screen.getByLabelText('Description'), 'Stamp')
+      expect(await screen.findByText(/Enter an amount in rupees/)).toBeTruthy()
+      await user.type(screen.getByLabelText('Description (optional)'), 'Stamp')
       await user.type(screen.getByLabelText('Amount (₹)'), '40.5')
       await user.selectOptions(screen.getByLabelText('Fee type'), 'Department')
       await user.click(screen.getByRole('button', { name: 'Add fee', description: '' }))
       await waitFor(() => expect(body).toEqual({ fee_type: 'department', description: 'Stamp', amount: '40.5' }))
+    })
+
+    it('adds a fee without a description', async () => {
+      let body: unknown
+      stubFetch(
+        detailRoutes(employeeUser, makeJob(), {
+          'POST /api/v1/jobs/21/fees': (_u: URL, init: RequestInit) => {
+            body = JSON.parse(String(init.body))
+            return jsonResponse(201, { id: 6 })
+          },
+        }),
+      )
+      renderApp('/jobs/21')
+      await user.click(await screen.findByRole('button', { name: 'Add fee' }))
+      await user.type(screen.getByLabelText('Amount (₹)'), '100')
+      await user.click(screen.getByRole('button', { name: 'Add fee', description: '' }))
+      await waitFor(() => expect(body).toEqual({ fee_type: 'expense', description: '', amount: '100' }))
+    })
+
+    it('shows a dash for a fee without a description, and its buttons still say which fee', async () => {
+      stubFetch(detailRoutes(adminUser, makeJob(), {
+        'GET /api/v1/jobs/21/fees': {
+          items: [{ id: 5, fee_type: 'department', description: '', amount: '40.00', created_by: null, created_at: '2026-11-28T00:00:00Z', deleted_by: null, deleted_at: null }],
+          totals: { expense: '0.00', department: '40.00', total: '40.00' },
+        },
+      }))
+      renderApp('/jobs/21')
+      expect(await screen.findByRole('button', { name: /^Remove\s*Department fee$/ })).toBeTruthy()
+      expect(within(screen.getByRole('table', { name: 'Fees' })).getByRole('cell', { name: '-' })).toBeTruthy()
+    })
+
+    it('suggests descriptions for the fee type and the service', async () => {
+      stubFetch(detailRoutes(employeeUser, makeJob({ service: { id: 3, name: 'New PAN', code: 'IT_NEW_PAN' } })))
+      renderApp('/jobs/21')
+      await user.click(await screen.findByRole('button', { name: 'Add fee' }))
+      const form = within(screen.getByRole('form', { name: 'Add fee' }))
+      expect(form.getByText('PAN service charge')).toBeTruthy()
+      // The owner asked for no button here: Tab fills it in.
+      expect(form.queryByRole('button', { name: /^Use suggestion/ })).toBeNull()
+      await user.selectOptions(form.getByLabelText('Fee type'), 'Department')
+      expect(form.getByText('PAN application fee')).toBeTruthy()
+      await user.click(form.getByLabelText('Description (optional)'))
+      await user.tab()
+      expect((form.getByLabelText('Description (optional)') as HTMLInputElement).value).toBe('PAN application fee')
     })
 
     it('lets an admin edit and remove after confirming', async () => {

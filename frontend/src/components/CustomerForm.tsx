@@ -11,6 +11,8 @@ import { isRealDate, isGender, genderLabel } from '../lib/people'
 import { todayInIndia } from '../lib/format'
 import type { ReadFieldKey, ReadFields } from '../lib/documentRead'
 import { Field } from './Field'
+import { SuggestBox } from './SuggestBox'
+import { CUSTOMER_NOTES } from '../lib/suggestions'
 import { FillFromDocument } from './FillFromDocument'
 import { DobField, GenderField } from './PersonFields'
 import { ReadNote, type ReadValue } from './ReadNote'
@@ -315,7 +317,11 @@ export function CustomerForm({
       </Field>
       {note('address', 'address', watched.address ?? '')}
       <Field label="Notes (optional)" error={errors.notes?.message}>
-        {(p) => <textarea {...p} rows={2} {...register('notes')} />}
+        {(p) => (
+          <SuggestBox inputId={p.id} options={CUSTOMER_NOTES} value={watched.notes ?? ''} onPick={(next) => setValue('notes', next, { shouldDirty: true, shouldValidate: true })} maxLength={5000}>
+            <textarea {...p} rows={2} {...register('notes')} />
+          </SuggestBox>
+        )}
       </Field>
       <div className="actions">
         <button type="submit" className="btn btn-primary" disabled={create.isPending || cardBusy} aria-describedby={cardBusy ? 'wait-card' : undefined}>

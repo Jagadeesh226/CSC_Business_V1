@@ -121,7 +121,7 @@ export function ReceiptDetailPage() {
                 {s.fees.map((f, i) => (
                   <tr key={i}>
                     <td>{feeTypeLabel(f.fee_type, f.label)}</td>
-                    <td>{f.description}</td>
+                    <td>{f.description || '-'}</td>
                     <td className="num">{formatMoney(f.amount)}</td>
                   </tr>
                 ))}

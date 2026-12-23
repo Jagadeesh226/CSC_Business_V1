@@ -8,6 +8,8 @@ import { customerSchema, type CustomerFormValues } from '../lib/customerSchema'
 import { genderLabel } from '../lib/people'
 import { formatDate } from '../lib/format'
 import { Field } from './Field'
+import { SuggestBox } from './SuggestBox'
+import { CUSTOMER_NOTES } from '../lib/suggestions'
 import { DobField, GenderField } from './PersonFields'
 
 const LABELS: Record<keyof CustomerFormValues, string> = {
@@ -60,6 +62,7 @@ export function CustomerEdit({ customer, onClose }: { customer: Customer; onClos
   } = useForm<CustomerFormValues>({ resolver: zodResolver(customerSchema), defaultValues: valuesOf(customer) })
 
   const gender = useWatch({ control, name: 'gender' })
+  const notes = useWatch({ control, name: 'notes' })
   const save = useMutation({
     mutationFn: (changes: FieldChange[]) => {
       const body: Record<string, string | null> = {}
@@ -144,7 +147,11 @@ export function CustomerEdit({ customer, onClose }: { customer: Customer; onClos
         {(p) => <textarea {...p} rows={2} {...register('address')} />}
       </Field>
       <Field label="Notes" error={errors.notes?.message}>
-        {(p) => <textarea {...p} rows={2} {...register('notes')} />}
+        {(p) => (
+          <SuggestBox inputId={p.id} options={CUSTOMER_NOTES} value={notes ?? ''} onPick={(next) => setValue('notes', next, { shouldDirty: true, shouldValidate: true })} maxLength={5000}>
+            <textarea {...p} rows={2} {...register('notes')} />
+          </SuggestBox>
+        )}
       </Field>
       <div className="actions">
         <button type="submit" className="btn btn-primary">

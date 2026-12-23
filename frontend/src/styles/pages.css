@@ -665,3 +665,29 @@ td.mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 .customers-table .due-cell { gap: var(--space-1); }
 .reminder-stage { display: inline-flex; margin-left: var(--space-1); vertical-align: middle; }
 .reminder-stage .badge { font-size: var(--font-size-xs); padding: 0.125rem 0.5rem; }
+
+/* A notes box with suggested phrases in grey inside it, one at a time (SuggestBox) */
+.suggest-box { position: relative; display: grid; width: 100%; max-width: 40rem; }
+.suggest-box > textarea, .suggest-box > input, .suggest-ghost { grid-area: 1 / 1; min-width: 0; width: 100%; }
+/* The invisible copy sets the height, so the box grows with its text and the two always line up. */
+.suggest-box > textarea { height: 100%; resize: none; overflow: hidden; }
+.suggest-ghost {
+  box-sizing: border-box; padding: var(--space-2) var(--space-3); border: 1px solid transparent; font: inherit;
+  white-space: pre-wrap; overflow-wrap: break-word; pointer-events: none; user-select: none;
+}
+.suggest-typed { visibility: hidden; }
+.suggest-rest { color: var(--color-text-muted); font-style: italic; }
+.suggest-box:not(.suggest-line) > textarea, .suggest-box:not(.suggest-line) > .suggest-ghost { padding-bottom: 44px; }
+.suggest-line > .suggest-ghost { display: flex; align-items: center; white-space: pre; overflow: hidden; }
+.suggest-line .suggest-rest { overflow: hidden; text-overflow: ellipsis; }
+.suggest-line.suggest-on > input, .suggest-line.suggest-on > .suggest-ghost { padding-right: 100px; }
+.suggest-use {
+  position: absolute; right: 6px; bottom: 6px; min-height: 32px; padding: 0 10px; font: inherit; font-size: 0.8rem; font-weight: 600;
+  color: var(--color-mint-ink); background: var(--color-mint); border: 0; border-radius: var(--radius-sm); cursor: pointer;
+}
+.suggest-use:hover { background: var(--color-mint-2); }
+.suggest-use:focus-visible { outline: 3px solid var(--color-primary); outline-offset: 1px; }
+.suggest-rest { animation: suggest-in 250ms ease; }
+@keyframes suggest-in { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .suggest-rest { animation: none; } }
+.apply-note { flex: 1 1 16rem; }

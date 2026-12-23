@@ -2955,7 +2955,10 @@ export interface components {
         FeeCreate: {
             /** Amount */
             amount: number | string;
-            /** Description */
+            /**
+             * Description
+             * @default
+             */
             description: string;
             fee_type: components["schemas"]["FeeType"];
         };
