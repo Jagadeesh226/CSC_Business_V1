@@ -76,3 +76,17 @@ B-3, S-1, S-3 and the nits come from reading the code. No government site was op
 
 - Whether the Goa address opens in a different browser without the worker's cookies. The dialog has the empty page as a fallback.
 - Whether the site shows a "please wait" pop-up after Pay Now. `_wait` would take it for a refusal and give up after the payment was started.
+
+## Resolution (owner, 24 Dec 2026)
+
+All findings are fixed, each with a test unless noted.
+
+- **B-1** `taken_at` is saved before the page is touched. The result is kept in memory until it is saved, and a taken payment is only ever reported as possibly started.
+- **B-2** The row is locked and re-read right before each payment. The time limit runs separately for waiting and for the steps, and a late success is kept.
+- **B-3** A list from a check that began before a taken payment failed is refused (409).
+- **S-1** One payment per step, 100 s for moving through all its pages. The 100 s limit has no test of its own.
+- **S-2** All waits use timed calls; tested with a page that blocks.
+- **S-3** The screen stops on a 4xx or after 8.5 minutes with a "may have been started" message.
+- **N-1** to **N-7** Fixed as suggested. A pop-up without a button counts as "please wait". N-3 has no test of its own.
+
+Still to be seen on the live site: whether the Goa link opens in the employee's browser (the number and amount are shown for typing them in), and whether paying there returns normally to the e-Challan site.
