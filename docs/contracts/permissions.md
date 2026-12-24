@@ -52,6 +52,10 @@ The Read-only / Auditor role was removed by owner decision on 2026-11-19. The on
 | Complete reminders | Full | Assigned / authorized reminders |
 | View reminders | Full | Authorized records |
 | Generate Excel exports | Full | Restricted to permitted datasets |
+| View the leaderboard and the targets | Full | Read |
+| View an employee's work (jobs per day, counted jobs, bonus) | Full | Own only |
+| Set the targets and the bonus amount | Full | No |
+| Give or undo a bonus | Full | No |
 | Manage users | Full | No |
 | Create employee accounts | Full | No |
 | Deactivate users | Full | No |
@@ -72,6 +76,7 @@ The Read-only / Auditor role was removed by owner decision on 2026-11-19. The on
 - Employees can update the status of jobs assigned to them.
 - Employees cannot manage users or change role permissions.
 - Employee access to personal and vehicle information must be limited to operational requirements.
+- The leaderboard shows employees each other's names and numbers of completed jobs only: never the jobs, the customers, the money collected or anyone's bonus.
 
 ## 4. Sensitive Data Protection
 
