@@ -13,7 +13,9 @@ from pathlib import Path
 
 import pytest
 
+from app.services.integration import challan_pay
 from app.services.integration.challan import (
+    GOA_PAYMENT_HOST,
     INDIA,
     ChallanSiteError,
     classify_message,
@@ -452,3 +454,87 @@ def test_parsers():
     assert parse_date("soon") is None
     assert decode_data_uri("data:image/png;base64,iVBORw0KGgo=") == PNG
     assert decode_data_uri("https://example.invalid/x.png") is None
+
+
+# ---------- going to the payment page ----------
+
+
+def _found_page(provider, mode):
+    page = _form_page(provider, mode, timeout_ms=15_000).open("GA07AB1234")
+    result = page.submit("AB12C")
+    assert result.outcome == "found"
+    return page, result
+
+
+ONLINE = "GA1234567890123456790"
+
+
+def test_goes_up_to_the_goa_page_and_stops(provider):
+    page, result = _found_page(provider, "pay-ok")
+    try:
+        assert result.items[1].payment_kind == "payable"
+        ready = page.prepare_payment(ONLINE, Decimal("500.00"))
+        assert (ready.echallan_no, ready.amount) == ("000000000123", Decimal("500.00"))
+        assert "goa.html?demand=1" in ready.url
+        # Stopped there: nothing typed, nothing pressed.
+        assert page.page.locator("#txtCaptchaCode").input_value() == ""
+        assert page.page.title() == "Fake Goa payment"
+    finally:
+        page.close()
+
+
+@pytest.mark.parametrize(
+    ("mode", "amount", "says", "maybe_started"),
+    [
+        ("pay-contested", "500", "contest it in court", False),
+        ("pay-refused", "500", "Previous transaction is pending", True),
+        ("pay-amount", "500", "different amount", True),
+        ("pay-goa-amount", "500", "different amount", True),
+        ("pay-no-gateway", "500", "not as expected", True),
+        ("pay-asks", "500", "Do you really want this?", True),
+        ("pay-dead", "500", "did not answer in time", True),
+    ],
+)
+def test_payment_gives_up_when_unsure(
+    provider, monkeypatch, mode, amount, says, maybe_started
+):
+    monkeypatch.setattr(challan_pay, "NEXT_PAGE_SECONDS", 2.0)
+    page, _ = _found_page(provider, mode)
+    try:
+        with pytest.raises(ChallanSiteError) as error:
+            page.prepare_payment(ONLINE, Decimal(amount))
+        assert says in str(error.value)
+        assert (challan_pay.MAYBE_STARTED in str(error.value)) is maybe_started
+        if mode in ("pay-contested", "pay-refused", "pay-dead"):
+            assert page.page.evaluate("() => window.paid") is False
+    finally:
+        page.close()
+
+
+@pytest.mark.parametrize(
+    "number", ["GA1234567890123456789", "GA12345678901234567", "X"]
+)
+def test_only_the_asked_payable_challan_is_ticked(provider, number):
+    """A challan with a status message, part of a number, or an unknown one."""
+    page, _ = _found_page(provider, "pay-ok")
+    try:
+        with pytest.raises(ChallanSiteError) as error:
+            page.prepare_payment(number, Decimal(500))
+        assert str(error.value) == challan_pay.NOT_PAYABLE
+        assert page.page.locator(".row-checkbox:checked").count() == 0
+    finally:
+        page.close()
+
+
+@pytest.mark.parametrize(
+    ("url", "ok"),
+    [
+        ("https://echallanpg.goa.gov.in/haveechallan?x=1", True),
+        ("http://echallanpg.goa.gov.in/haveechallan", False),
+        ("https://echallanpg.goa.gov.in.example.com/", False),
+        ("https://goa.gov.in/", False),
+        ("file:///tmp/goa.html", False),
+    ],
+)
+def test_payment_page_must_be_the_goa_site(url, ok):
+    assert challan_pay._host_ok(url, (GOA_PAYMENT_HOST,), False) is ok

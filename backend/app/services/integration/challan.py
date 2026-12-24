@@ -2,7 +2,8 @@
 
 A provider opens one browser page per check (``open``), hands out the
 site's CAPTCHA picture and submits the answer a PERSON typed. CAPTCHAs are
-never solved by code. Nothing is ever paid: providers only read.
+never solved by code. Nothing is ever paid: providers read, and when a
+person asks for it they go as far as the page where that person pays.
 
 CHALLAN_PROVIDER picks one:
 - ``fake`` (default): canned answers, no internet, for development and
@@ -22,6 +23,7 @@ from zoneinfo import ZoneInfo
 
 INDIA = ZoneInfo("Asia/Kolkata")
 MAX_PICTURES_PER_CHALLAN = 10
+GOA_PAYMENT_HOST = "echallanpg.goa.gov.in"
 
 Outcome = Literal["found", "no_records", "wrong_captcha", "failed"]
 
@@ -52,6 +54,15 @@ class ChallanResult:
     items: list[FoundChallan] = field(default_factory=list)
 
 
+@dataclass
+class PreparedPayment:
+    """A payment waiting on the Goa payment page for a person to pay it."""
+
+    echallan_no: str
+    amount: Decimal
+    url: str | None = None  # that page with the number filled in, if known
+
+
 class ChallanSession(Protocol):
     def captcha(self) -> bytes:
         """The CAPTCHA picture shown now (PNG)."""
@@ -66,6 +77,10 @@ class ChallanSession(Protocol):
         ``wrong_captcha`` the page shows a new CAPTCHA (``captcha``).
         ``between`` is called between challan rows while pictures are read,
         so the caller can serve other checks meanwhile."""
+
+    def prepare_payment(self, challan_no: str, amount: Decimal) -> PreparedPayment:
+        """After ``found``: go on to the page where a person pays this
+        challan. The page is of no use for anything else afterwards."""
 
     def close(self) -> None: ...
 
@@ -224,6 +239,13 @@ class FakeChallanSession:
                     payment_kind="payable",
                 ),
             ],
+        )
+
+    def prepare_payment(self, challan_no: str, amount: Decimal) -> PreparedPayment:
+        return PreparedPayment(
+            echallan_no="000000000002",
+            amount=amount,
+            url=f"https://{GOA_PAYMENT_HOST}/HaveEchallan?test=1",
         )
 
     def close(self) -> None:

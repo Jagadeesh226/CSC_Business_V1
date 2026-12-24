@@ -10,7 +10,13 @@ from contextlib import contextmanager
 import pytest
 from sqlalchemy import select, text, update
 
-from app.models import AuditLog, ChallanCheck, ChallanPicture, Vehicle
+from app.models import (
+    AuditLog,
+    ChallanCheck,
+    ChallanPayment,
+    ChallanPicture,
+    Vehicle,
+)
 from app.services import cleanup_service
 from app.services.integration.challan import ChallanSiteError, FakeChallanProvider
 from app.workers.challan_runner import ChallanRunner
@@ -605,3 +611,158 @@ def test_polling_one_check_ends_only_that_check(
     assert get(client, a["id"])["status"] == "expired"
     db_session.expire_all()
     assert db_session.get(ChallanCheck, b["id"]).status == "waiting_captcha"
+
+
+# ---------- going to the payment page ----------
+
+
+def found(client, runner, vehicle_id):
+    check = started(client, runner, vehicle_id)
+    assert answer(client, check["id"]).status_code == 202
+    runner.step()
+    return get(client, check["id"])
+
+
+def payment_path(check, item):
+    return f"{API}/challan-checks/{check['id']}/items/{item['id']}/payment"
+
+
+def test_payment_page_is_prepared_once(
+    client, runner, provider, make_vehicle, db_session
+):
+    vehicle = make_vehicle()
+    check = found(client, runner, vehicle["id"])
+    status_item, item = check["items"]
+    assert (status_item["can_prepare_payment"], item["can_prepare_payment"]) == (
+        False,
+        True,
+    )
+    site = provider.opened[0]
+    assert not site.closed  # kept for the payment
+    path = payment_path(check, item)
+    assert client.get(path).status_code == 404
+
+    first = client.post(path)
+    assert first.status_code == 202, first.text
+    assert first.json()["status"] == "starting"
+    assert client.post(path).json()["id"] == first.json()["id"]
+    runner.step()
+    ready = client.get(path).json()
+    assert ready["status"] == "ready"
+    assert ready["echallan_no"] == "000000000002"
+    assert ready["amount"] == "500.00"
+    assert ready["challan_no"] == item["challan_no"]
+    assert ready["payment_url"].startswith("https://echallanpg.goa.gov.in/")
+    assert site.closed and not runner.held
+
+    # Again, also from a new check of the same challan: the same payment.
+    assert client.post(path).json()["id"] == ready["id"]
+    again = found(client, runner, vehicle["id"])
+    second = client.post(payment_path(again, again["items"][1])).json()
+    assert (second["id"], second["status"]) == (ready["id"], "ready")
+    assert len(db_session.scalars(select(ChallanPayment)).all()) == 1
+    audits = db_session.scalars(
+        select(AuditLog).where(AuditLog.action == "challan_payment_started")
+    ).all()
+    assert len(audits) == 1
+    assert json.loads(audits[0].details)["item_id"] == item["id"]
+
+
+def test_payment_is_not_offered_for_other_challans(client, runner, make_vehicle):
+    check = found(client, runner, make_vehicle()["id"])
+    response = client.post(payment_path(check, check["items"][0]))
+    assert response.status_code == 409
+    assert client.post(payment_path(check, {"id": 999999})).status_code == 404
+
+
+def test_other_states_are_not_offered(client, runner, make_vehicle, db_session):
+    check = found(client, runner, make_vehicle()["id"])
+    db_session.execute(text("UPDATE challan_check_items SET state = 'MH'"))
+    db_session.commit()
+    assert not get(client, check["id"])["items"][1]["can_prepare_payment"]
+    assert client.post(payment_path(check, check["items"][1])).status_code == 409
+
+
+def test_payment_needs_a_fresh_list(client, runner, provider, make_vehicle, db_session):
+    check = found(client, runner, make_vehicle()["id"])
+    db_session.execute(
+        update(ChallanCheck).values(finished_at=text("now() - interval '6 minutes'"))
+    )
+    db_session.commit()
+    response = client.post(payment_path(check, check["items"][1]))
+    assert response.status_code == 409
+    assert "check the challans again" in response.json()["detail"]
+    # The runner lets go of the page too.
+    page, _ = runner.held[check["id"]]
+    runner.held[check["id"]] = (page, 0.0)
+    runner.step()
+    assert provider.opened[0].closed and not runner.held
+
+
+def test_payment_after_the_page_was_closed(client, runner, make_vehicle):
+    check = found(client, runner, make_vehicle()["id"])
+    runner._drop_held(keep=0)
+    path = payment_path(check, check["items"][1])
+    client.post(path)
+    runner.step()
+    failed = client.get(path).json()
+    assert failed["status"] == "failed"
+    assert "not started" in failed["message"]
+    # A failed one is never tried again from the same list.
+    assert client.post(path).json()["status"] == "failed"
+
+
+@pytest.mark.parametrize("error", [ChallanSiteError("The site says no."), ValueError()])
+def test_payment_failure_is_explained(
+    client, runner, provider, make_vehicle, monkeypatch, error
+):
+    check = found(client, runner, make_vehicle()["id"])
+    calls = []
+
+    def fail(*args):
+        calls.append(args)
+        raise error
+
+    monkeypatch.setattr(provider.opened[0], "prepare_payment", fail)
+    path = payment_path(check, check["items"][1])
+    client.post(path)
+    runner.step()
+    runner.step()
+    failed = client.get(path).json()
+    assert failed["status"] == "failed" and failed["message"]
+    assert failed["payment_url"] is None
+    assert len(calls) == 1
+    assert provider.opened[0].closed
+
+
+def test_payment_never_picked_up_fails(client, runner, make_vehicle, db_session):
+    check = found(client, runner, make_vehicle()["id"])
+    path = payment_path(check, check["items"][1])
+    client.post(path)
+    db_session.execute(
+        update(ChallanPayment).values(created_at=text("now() - interval '5 minutes'"))
+    )
+    db_session.commit()
+    failed = client.get(path).json()
+    assert failed["status"] == "failed"
+    assert "Check the challans again" in failed["message"]
+
+
+def test_kept_pages_give_way_to_new_checks(client, runner, provider, make_vehicle):
+    for n in range(1, 5):
+        found(client, runner, make_vehicle(f"GA 07 AB 123{n}")["id"])
+    assert len(runner.held) <= 3
+    assert provider.opened[0].closed and not provider.opened[3].closed
+    runner.shutdown()
+    assert all(s.closed for s in provider.opened)
+
+
+def test_payment_access_follows_the_vehicle(
+    client, make_client, make_user, runner, make_vehicle
+):
+    check = found(client, runner, make_vehicle()["id"])
+    path = payment_path(check, check["items"][1])
+    client.post(path)
+    other = make_client(make_user(role="employee"))
+    assert other.post(path).status_code == 404
+    assert other.get(path).status_code == 404

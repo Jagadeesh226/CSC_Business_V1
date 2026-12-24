@@ -1,0 +1,24 @@
+<!doctype html>
+<!-- Test fixture imitating the eTransPgi payment gateway page (fake, offline).
+     Its scripts are as limited as the real sites': nothing evaluated. -->
+<html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="script-src 'nonce-x'"><title>Fake eTransPgi</title></head>
+<body>
+  <h2>PAYMENT DETAILS</h2>
+  Payment Id: <input type="text" name="paymentID" value="GA000000E0000001" readonly>
+  Amount: <input type="text" name="pgiamount" value="500.00" readonly>
+  <select name="payGate"><option value="">--SELECT--</option><option value="G1">OTHER BANK</option><option value="G2">ECHALLAN GOA</option></select>
+  <label><input type="checkbox" name="checkme"> I accept terms and conditions.</label>
+  <input type="submit" name="sendSubmit" value="Submit" disabled>
+<script nonce="x">
+const MODE = location.hash.slice(1);
+const el = (n) => document.querySelector('[name="' + n + '"]');
+if (MODE === 'pay-amount') el('pgiamount').value = '900.00';
+if (MODE === 'pay-no-gateway') el('payGate').options[2].remove();
+el('checkme').onchange = () => { el('sendSubmit').disabled = !el('checkme').checked; };
+el('sendSubmit').onclick = () => {
+  if (el('payGate').value !== 'G2') return;
+  if (MODE === 'pay-asks' && !confirm('Do you really want this?')) return;
+  setTimeout(() => { location.href = 'goa.html?demand=1#' + MODE; }, 100);
+};
+</script>
+</body></html>
