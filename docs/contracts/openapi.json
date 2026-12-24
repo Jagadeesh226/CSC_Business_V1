@@ -1153,6 +1153,11 @@
             ],
             "title": "Amount"
           },
+          "can_prepare_payment": {
+            "default": false,
+            "title": "Can Prepare Payment",
+            "type": "boolean"
+          },
           "challan_date": {
             "anyOf": [
               {
@@ -1269,6 +1274,85 @@
           "payable"
         ],
         "title": "ChallanPaymentKind",
+        "type": "string"
+      },
+      "ChallanPaymentRead": {
+        "description": "Being taken to the page where a person pays a challan. Whether it was\npaid is not known here; checking the challans again shows that.",
+        "properties": {
+          "amount": {
+            "title": "Amount",
+            "type": "string"
+          },
+          "challan_no": {
+            "title": "Challan No",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "echallan_no": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Echallan No"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "message": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Message"
+          },
+          "payment_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Payment Url"
+          },
+          "status": {
+            "$ref": "#/components/schemas/ChallanPaymentStatus"
+          }
+        },
+        "required": [
+          "id",
+          "challan_no",
+          "status",
+          "message",
+          "amount",
+          "echallan_no",
+          "payment_url",
+          "created_at"
+        ],
+        "title": "ChallanPaymentRead",
+        "type": "object"
+      },
+      "ChallanPaymentStatus": {
+        "enum": [
+          "starting",
+          "ready",
+          "failed"
+        ],
+        "title": "ChallanPaymentStatus",
         "type": "string"
       },
       "ChangePasswordRequest": {
@@ -9802,6 +9886,185 @@
           }
         },
         "summary": "Captcha",
+        "tags": [
+          "challans"
+        ]
+      }
+    },
+    "/api/v1/challan-checks/{check_id}/items/{item_id}/payment": {
+      "get": {
+        "operationId": "get_payment_api_v1_challan_checks__check_id__items__item_id__payment_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "check_id",
+            "required": true,
+            "schema": {
+              "exclusiveMinimum": 0,
+              "maximum": 2147483647,
+              "title": "Check Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "item_id",
+            "required": true,
+            "schema": {
+              "exclusiveMinimum": 0,
+              "maximum": 2147483647,
+              "title": "Item Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChallanPaymentRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not signed in or session expired"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not allowed, or CSRF missing"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Payment",
+        "tags": [
+          "challans"
+        ]
+      },
+      "post": {
+        "description": "Go on to the page where the person pays this challan (only items with\n``can_prepare_payment``, within 5 minutes of the check). Call it only\nafter the person accepted the payment site's terms. Nothing is paid.\nAsking again returns the same payment. Poll the GET until ``ready``.",
+        "operationId": "start_payment_api_v1_challan_checks__check_id__items__item_id__payment_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "check_id",
+            "required": true,
+            "schema": {
+              "exclusiveMinimum": 0,
+              "maximum": 2147483647,
+              "title": "Check Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "item_id",
+            "required": true,
+            "schema": {
+              "exclusiveMinimum": 0,
+              "maximum": 2147483647,
+              "title": "Item Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChallanPaymentRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not signed in or session expired"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not allowed, or CSRF missing"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not offered for this challan, or the list is too old"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Start Payment",
         "tags": [
           "challans"
         ]
