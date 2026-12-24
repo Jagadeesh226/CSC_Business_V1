@@ -39,6 +39,10 @@ log = logging.getLogger(__name__)
 
 STEP_MS = 10_000
 NEXT_PAGE_SECONDS = 45.0  # each move to the next website
+TOTAL_SECONDS = 100.0  # all of it: other checks wait meanwhile
+# A message with a button to answer; one without is only "please wait".
+_ANSWER_POPUP = ".swal2-popup:visible:has(.swal2-confirm:visible)"
+_CONTEST_POPUP = ".modern-modal-content:visible"
 GATEWAY_HOSTS = ("parivahan.gov.in", "parivahan.nic.in")
 MAX_URL = 1000
 
@@ -95,7 +99,7 @@ _FIND_PAY_JS = """
 
 
 def _field(name: str) -> str:
-    return f'[name="{name}"], [id="{name}"]'
+    return f'[name="{name}"]:visible, [id="{name}"]:visible'
 
 
 def _host_ok(url: str, hosts: tuple[str, ...], allow_file: bool) -> bool:
@@ -115,6 +119,7 @@ class _Steps:
         self.challan_no = challan_no
         self.amount = amount
         self.allow_file = allow_file
+        self.deadline = time.monotonic() + TOTAL_SECONDS
         self.asked: str | None = None  # a browser question we did not answer
 
     def _on_dialog(self, dialog) -> None:
@@ -155,27 +160,42 @@ class _Steps:
         if session._poll(_FIND_PAY_JS) != "one":
             raise ChallanSiteError(NOT_STARTED + PAGE_CHANGED)
 
-    def _wait(self, wanted, *stops) -> None:
-        """Until ``wanted`` shows. ``stops``: (locator, message or None);
-        None gives the text of what is showing."""
-        deadline = time.monotonic() + NEXT_PAGE_SECONDS
-        while time.monotonic() < deadline:
-            try:
-                if wanted.count() and wanted.first.is_visible():
-                    return
-                for locator, message in stops:
-                    if locator.count() and locator.first.is_visible():
-                        if message is None:
-                            text = " ".join(locator.first.inner_text().split())
-                            message = f'The site says: "{text[:160]}". '
-                            raise ChallanSiteError(message + MAYBE_STARTED)
-                        raise ChallanSiteError(message)
-            except PlaywrightError:
-                if self.page.is_closed():
-                    raise
-                # The page is changing; look again.
-            self.page.wait_for_timeout(200)
+    def _shows(self, selector: str, ms: int) -> bool:
+        """wait_for keeps its time limit even when the page is blocked;
+        count() and is_visible() do not."""
+        try:
+            self.page.locator(selector).first.wait_for(state="visible", timeout=ms)
+            return True
+        except PlaywrightError:
+            if self.page.is_closed():
+                raise
+            return False  # not there, or the page is just changing
+
+    def _wait(self, wanted: str, contest: str = "", popup: str = "") -> None:
+        """Until ``wanted`` shows; gives up when the site asks to pay or
+        contest, or answers with a message."""
+        deadline = min(time.monotonic() + NEXT_PAGE_SECONDS, self.deadline)
+        anything = ", ".join(s for s in (wanted, contest, popup) if s)
+        while (left := deadline - time.monotonic()) > 0:
+            if not self._shows(anything, max(1, int(left * 1000))):
+                continue
+            if self._shows(wanted, 500):
+                return
+            if contest and self._shows(contest, 500):
+                raise ChallanSiteError(CONTESTED)
+            if popup and self._shows(popup, 500):
+                raise ChallanSiteError(self._popup_message() + MAYBE_STARTED)
         raise ChallanSiteError(self._why(TOO_SLOW) + MAYBE_STARTED)
+
+    def _popup_message(self) -> str:
+        parts = []
+        for part in (".swal2-title", ".swal2-html-container, .swal2-content"):
+            try:
+                text = self.page.locator(part).first.inner_text(timeout=1_000)
+                parts.append(" ".join(text.split()))
+            except PlaywrightError:
+                continue
+        return f'The site says: "{" ".join(p for p in parts if p)[:200]}". '
 
     # ---------- vahan.parivahan.gov.in ----------
 
@@ -190,40 +210,40 @@ class _Steps:
 
     def _gateway_page(self) -> None:
         page = self.page
-        gateway = page.locator(_field("payGate"))
-        self._wait(
-            gateway,
-            (page.locator(".modern-modal-content"), CONTESTED),
-            (page.locator(".swal2-popup .swal2-title"), None),
-        )
+        self._wait(_field("payGate"), _CONTEST_POPUP, _ANSWER_POPUP)
         self._check_page(GATEWAY_HOSTS)
         self._check_amount(page.locator(_field("pgiamount")).first.input_value())
-        names = [
-            " ".join(t.split())
-            for t in gateway.first.locator("option").all_text_contents()
-        ]
-        match = [
-            i
-            for i, t in enumerate(names)
-            if re.search(r"e-?\s?challan", t, re.IGNORECASE)
-        ]
-        if len(match) != 1:
+        gateway = page.locator(_field("payGate")).first
+        options = gateway.locator("option").filter(
+            has_text=re.compile(r"e-?\s?challan", re.IGNORECASE)
+        )
+        if not self._attached(options.first) or self._attached(options.nth(1), 500):
             raise ChallanSiteError(PAGE_CHANGED + MAYBE_STARTED)
-        gateway.first.select_option(index=match[0])
+        value = options.first.get_attribute("value")
+        if not value:
+            raise ChallanSiteError(PAGE_CHANGED + MAYBE_STARTED)
+        gateway.select_option(value=value)
         # The person accepted these terms on our screen before starting.
         page.locator(_field("checkme")).first.check()
         page.locator(_field("sendSubmit")).first.click(
             timeout=STEP_MS, no_wait_after=True
         )
 
+    @staticmethod
+    def _attached(locator, ms: int = 3_000) -> bool:
+        try:
+            locator.wait_for(state="attached", timeout=ms)
+            return True
+        except PlaywrightError:
+            return False
+
     # ---------- echallanpg.goa.gov.in ----------
 
     def _goa_page(self) -> PreparedPayment:
         page = self.page
-        number = page.locator(_field("echallanno"))
-        self._wait(number)
+        self._wait(_field("echallanno"))
         self._check_page((GOA_PAYMENT_HOST,))
-        found = number.first.input_value().strip()
+        found = page.locator(_field("echallanno")).first.input_value().strip()
         if not re.fullmatch(r"[0-9]{6,20}", found):
             raise ChallanSiteError(PAGE_CHANGED + MAYBE_STARTED)
         self._check_amount(page.locator(_field("amount")).first.input_value())

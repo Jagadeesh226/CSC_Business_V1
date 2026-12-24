@@ -469,8 +469,9 @@ def _found_page(provider, mode):
 ONLINE = "GA1234567890123456790"
 
 
-def test_goes_up_to_the_goa_page_and_stops(provider):
-    page, result = _found_page(provider, "pay-ok")
+@pytest.mark.parametrize("mode", ["pay-ok", "pay-please-wait"])
+def test_goes_up_to_the_goa_page_and_stops(provider, mode):
+    page, result = _found_page(provider, mode)
     try:
         assert result.items[1].payment_kind == "payable"
         ready = page.prepare_payment(ONLINE, Decimal("500.00"))
@@ -493,6 +494,8 @@ def test_goes_up_to_the_goa_page_and_stops(provider):
         ("pay-no-gateway", "500", "not as expected", True),
         ("pay-asks", "500", "Do you really want this?", True),
         ("pay-dead", "500", "did not answer in time", True),
+        ("pay-says", "500", "Challan Status Payment is closed today", True),
+        ("pay-blocked", "500", "did not answer in time", True),
     ],
 )
 def test_payment_gives_up_when_unsure(

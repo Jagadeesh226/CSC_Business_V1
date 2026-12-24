@@ -662,9 +662,14 @@ def test_payment_page_is_prepared_once(
     assert (second["id"], second["status"]) == (ready["id"], "ready")
     assert len(db_session.scalars(select(ChallanPayment)).all()) == 1
     audits = db_session.scalars(
-        select(AuditLog).where(AuditLog.action == "challan_payment_started")
+        select(AuditLog)
+        .where(AuditLog.action.like("challan_payment_%"))
+        .order_by(AuditLog.id)
     ).all()
-    assert len(audits) == 1
+    assert [a.action for a in audits] == [
+        "challan_payment_started",
+        "challan_payment_ready",
+    ]
     assert json.loads(audits[0].details)["item_id"] == item["id"]
 
 
@@ -735,17 +740,148 @@ def test_payment_failure_is_explained(
     assert provider.opened[0].closed
 
 
-def test_payment_never_picked_up_fails(client, runner, make_vehicle, db_session):
+@pytest.mark.parametrize(
+    ("taken", "says"),
+    [(None, "was not started"), ("now() - interval '5 minutes'", "may have recorded")],
+)
+def test_overdue_payment_says_what_is_known(
+    client, runner, make_vehicle, db_session, taken, says
+):
     check = found(client, runner, make_vehicle()["id"])
     path = payment_path(check, check["items"][1])
     client.post(path)
-    db_session.execute(
-        update(ChallanPayment).values(created_at=text("now() - interval '5 minutes'"))
-    )
+    values = {"created_at": text("now() - interval '9 minutes'")}
+    if taken:
+        values["taken_at"] = text(taken)
+    db_session.execute(update(ChallanPayment).values(**values))
     db_session.commit()
     failed = client.get(path).json()
     assert failed["status"] == "failed"
-    assert "Check the challans again" in failed["message"]
+    assert says in failed["message"]
+
+
+def test_result_survives_a_failed_save(
+    client, runner, make_vehicle, provider, monkeypatch
+):
+    """The page got ready but saving failed once: it is saved later, never
+    reported as not started and never pressed again."""
+    check = found(client, runner, make_vehicle()["id"])
+    path = payment_path(check, check["items"][1])
+    client.post(path)
+    save, calls = runner._save_payment, []
+
+    def fail_once(*args, **kwargs):
+        calls.append(kwargs)
+        if len(calls) == 1:
+            raise RuntimeError("database gone")
+        return save(*args, **kwargs)
+
+    monkeypatch.setattr(runner, "_save_payment", fail_once)
+    with pytest.raises(RuntimeError):
+        runner.step()
+    assert client.get(path).json()["status"] == "starting"
+    runner.step()
+    assert client.get(path).json()["status"] == "ready"
+    assert not runner._unsaved
+
+
+def test_a_late_success_is_kept(client, runner, make_vehicle, provider, monkeypatch):
+    check = found(client, runner, make_vehicle()["id"])
+    path = payment_path(check, check["items"][1])
+    client.post(path)
+    site = provider.opened[0]
+    prepare = site.prepare_payment
+
+    def slow(*args):
+        with runner._scope() as db:
+            db.execute(update(ChallanPayment).values(status="failed", message="Late."))
+            db.commit()
+        return prepare(*args)
+
+    monkeypatch.setattr(site, "prepare_payment", slow)
+    runner.step()
+    ready = client.get(path).json()
+    assert (ready["status"], ready["message"]) == ("ready", None)
+
+
+def test_an_ended_payment_is_never_taken_to_the_site(
+    client, runner, make_vehicle, provider, monkeypatch, db_session
+):
+    check = found(client, runner, make_vehicle()["id"])
+    client.post(payment_path(check, check["items"][1]))
+    db_session.execute(update(ChallanPayment).values(status="failed"))
+    db_session.commit()
+    pressed = []
+    monkeypatch.setattr(
+        provider.opened[0], "prepare_payment", lambda *a: pressed.append(a)
+    )
+    runner.step()
+    assert not pressed
+
+
+def test_an_older_list_cannot_start_it_again(
+    client, runner, make_vehicle, provider, monkeypatch
+):
+    vehicle = make_vehicle()
+    first = found(client, runner, vehicle["id"])
+    second = found(client, runner, vehicle["id"])
+    pressed = []
+
+    def fail(*args):
+        pressed.append(args)
+        raise ChallanSiteError("Too slow.")
+
+    for site in provider.opened:
+        monkeypatch.setattr(site, "prepare_payment", fail)
+    client.post(payment_path(first, first["items"][1]))
+    runner.step()
+    response = client.post(payment_path(second, second["items"][1]))
+    assert response.status_code == 409
+    runner.step()
+    assert len(pressed) == 1
+
+
+def test_a_changed_amount_does_not_reuse_the_payment(
+    client, runner, make_vehicle, db_session
+):
+    vehicle = make_vehicle()
+    first = found(client, runner, vehicle["id"])
+    client.post(payment_path(first, first["items"][1]))
+    runner.step()
+    second = found(client, runner, vehicle["id"])
+    item = second["items"][1]
+    db_session.execute(
+        text("UPDATE challan_check_items SET amount = 900 WHERE id = :id"),
+        {"id": item["id"]},
+    )
+    db_session.commit()
+    assert client.post(payment_path(second, item)).status_code == 409
+
+
+def test_one_payment_per_step_and_waiting_pages_stay(
+    client, runner, provider, make_vehicle
+):
+    checks = [
+        found(client, runner, make_vehicle(f"GA 07 AB 123{n}")["id"]) for n in (1, 2)
+    ]
+    paths = [payment_path(c, c["items"][1]) for c in checks]
+    for path in paths:
+        client.post(path)
+    runner.step()
+    assert [client.get(p).json()["status"] for p in paths] == ["ready", "starting"]
+    runner._drop_held(keep=0)
+    assert not provider.opened[1].closed
+    runner.step()
+    assert client.get(paths[1]).json()["status"] == "ready"
+
+
+def test_stopping_ends_waiting_payments(client, runner, make_vehicle):
+    check = found(client, runner, make_vehicle()["id"])
+    path = payment_path(check, check["items"][1])
+    client.post(path)
+    runner.shutdown()
+    failed = client.get(path).json()
+    assert failed["status"] == "failed" and "was not started" in failed["message"]
 
 
 def test_kept_pages_give_way_to_new_checks(client, runner, provider, make_vehicle):
