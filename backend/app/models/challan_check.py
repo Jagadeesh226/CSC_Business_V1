@@ -174,6 +174,9 @@ class ChallanPayment(Base):
     amount: Mapped[Decimal] = mapped_column(Numeric(12, 2), nullable=False)
     echallan_no: Mapped[str | None] = mapped_column(String(20))
     payment_url: Mapped[str | None] = mapped_column(String(1000))
+    # Set just before the worker touches the site for it: from then on the
+    # site may have recorded a payment as started. Null: certainly not.
+    taken_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False

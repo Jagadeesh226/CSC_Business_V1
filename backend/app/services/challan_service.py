@@ -50,12 +50,21 @@ RETRY_AFTER_SECONDS = 30
 # The site's page is kept this long after a check, to go on to the payment
 # without another CAPTCHA.
 PAYMENT_WINDOW = timedelta(minutes=5)
-PAYMENT_DEADLINE = timedelta(minutes=4)  # longer than all its steps
+# For waiting for the worker, and again for its steps (at most 2 minutes).
+PAYMENT_DEADLINE = timedelta(minutes=4)
 PAYMENT_REUSE = timedelta(minutes=30)
 
 PAYMENT_NOT_OFFERED = "The payment page cannot be prepared for this challan."
 PAYMENT_TOO_LATE = (
     "This list is too old to go on to the payment. Please check the challans again."
+)
+PAYMENT_OTHER_AMOUNT = (
+    "A payment page for a different amount was prepared for this challan a short "
+    "while ago. Please check on the e-Challan site directly."
+)
+PAYMENT_NOT_PICKED_UP = (
+    "The payment was not started: the site's page is no longer open. Please "
+    "check the challans again."
 )
 PAYMENT_INTERRUPTED = (
     "The payment page was not ready in time. The site may have recorded a "
@@ -349,7 +358,9 @@ def _payment_item(
 
 
 def end_overdue_payments(db: Session) -> int:
-    return repo.fail_overdue_payments(db, PAYMENT_DEADLINE, PAYMENT_INTERRUPTED)
+    return repo.fail_overdue_payments(
+        db, PAYMENT_DEADLINE, PAYMENT_NOT_PICKED_UP, PAYMENT_INTERRUPTED
+    )
 
 
 def start_payment(
@@ -364,10 +375,16 @@ def start_payment(
     if existing is not None:
         db.commit()
         db.refresh(existing)
+        if existing.amount != item.amount:
+            raise ConflictError(PAYMENT_OTHER_AMOUNT)
         return _payment_read(existing, item)
     if not can_prepare_payment(item):
         raise ConflictError(PAYMENT_NOT_OFFERED)
-    if check.finished_at is None or check.finished_at + PAYMENT_WINDOW < _now(db):
+    if (
+        check.finished_at is None
+        or check.finished_at + PAYMENT_WINDOW < _now(db)
+        or repo.failed_since(db, check, item)
+    ):
         raise ConflictError(PAYMENT_TOO_LATE)
     payment = ChallanPayment(
         item_id=item.id,

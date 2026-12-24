@@ -12,7 +12,8 @@
      #pay-<what>: the second GA challan can be paid online. Ticking it enables
      "Pay Now", which goes to gateway.html (pay-ok, or any other mode that
      page knows), asks to pay or contest (pay-contested), shows an error
-     (pay-refused) or does nothing (pay-dead). -->
+     (pay-refused, pay-says), a "please wait" first (pay-please-wait), hangs
+     (pay-blocked) or does nothing (pay-dead). -->
 <html><head><meta charset="utf-8"><title>Fake e-Challan</title>
 <style>
   .carousel-slide { display: none; } .carousel-slide.active { display: block; }
@@ -120,6 +121,12 @@ function ticked() {
 }
 function payNow() {
   if (MODE === 'pay-dead') return;
+  if (MODE === 'pay-blocked') { setTimeout(() => { const end = Date.now() + 6000; while (Date.now() < end); }, 50); return; }
+  if (MODE === 'pay-please-wait') {
+    swal('Please wait'); document.querySelector('.swal2-confirm').style.display = 'none';
+    setTimeout(() => { location.href = 'gateway.html#pay-ok'; }, 600); return;
+  }
+  if (MODE === 'pay-says') { swal('Challan Status', 'Payment is closed today'); return; }
   if (MODE === 'pay-refused') { swal('Previous transaction is pending'); return; }
   if (MODE === 'pay-contested') {
     document.body.insertAdjacentHTML('beforeend', '<div class="modern-modal-content"><h3>Choose Payment Option</h3>' +

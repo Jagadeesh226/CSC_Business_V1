@@ -33,6 +33,7 @@ def upgrade() -> None:
         sa.Column("amount", sa.Numeric(12, 2), nullable=False),
         sa.Column("echallan_no", sa.String(length=20)),
         sa.Column("payment_url", sa.String(length=1000)),
+        sa.Column("taken_at", sa.DateTime(timezone=True)),
         sa.Column("finished_at", sa.DateTime(timezone=True)),
         sa.Column(
             "created_at",
