@@ -2157,6 +2157,9 @@ export interface components {
             id: number;
             /** Office */
             office: string | null;
+            payment_kind?: components["schemas"]["ChallanPaymentKind"] | null;
+            /** Payment Text */
+            payment_text?: string | null;
             /** Picture Count */
             picture_count: number;
             /** Pictures Available */
@@ -2166,6 +2169,11 @@ export interface components {
             /** Status */
             status: string | null;
         };
+        /**
+         * ChallanPaymentKind
+         * @enum {string}
+         */
+        ChallanPaymentKind: "status" | "verify" | "payable";
         /** ChangePasswordRequest */
         ChangePasswordRequest: {
             /** Current Password */

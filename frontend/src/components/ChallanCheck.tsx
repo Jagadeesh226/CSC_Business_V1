@@ -21,6 +21,8 @@ export const CHALLAN_SLOW_POLL_MS = 3000
 /** The server's limit for one check is about 8 minutes. */
 export const CHALLAN_READ_GIVE_UP_MS = 9 * 60 * 1000
 const FINAL = ['done', 'no_records', 'failed', 'expired']
+/** The site's own "Pay Challan" page, where a person pays. */
+export const CHALLAN_SITE_URL = 'https://echallan.parivahan.nic.in/challan/challan-services'
 const NO_PICTURE = 'This picture is no longer kept (pictures are kept 7 days).'
 
 const checkKey = (id: number | null) => ['challan-check', id] as const
@@ -86,9 +88,10 @@ function ChallanDialog({ vehicleId, registration, onClose }: { vehicleId: number
   // "<check>:<status>" the give-up timers fired for; a new check or status makes them stale by itself.
   const [stalledFor, setStalledFor] = useState('')
   const [slowFor, setSlowFor] = useState('')
-  const returnFocusId = useRef<number | null>(null)
+  // Which row button to go back to, as its data-back value.
+  const returnFocus = useRef<string | null>(null)
   const closeRef = useRef<HTMLButtonElement>(null)
-  const [viewing, setViewing] = useState<{ item: Item; n: number } | null>(null)
+  const [viewing, setViewing] = useState<{ item: Item; show: 'pictures' | 'payment' } | null>(null)
 
   const start = useMutation({
     mutationFn: () => api.post('/api/v1/vehicles/{vehicle_id}/challan-checks', { params: { vehicle_id: vehicleId } }),
@@ -143,7 +146,7 @@ function ChallanDialog({ vehicleId, registration, onClose }: { vehicleId: number
   useEffect(() => {
     const box = closeRef.current?.closest('[role="dialog"]')
     if (!box || box.contains(document.activeElement)) return
-    const back = !viewing && returnFocusId.current !== null ? box.querySelector<HTMLElement>(`[data-item-id="${returnFocusId.current}"]`) : null
+    const back = !viewing && returnFocus.current !== null ? box.querySelector<HTMLElement>(`[data-back="${returnFocus.current}"]`) : null
     ;(back ?? closeRef.current)?.focus()
   })
 
@@ -226,16 +229,18 @@ function ChallanDialog({ vehicleId, registration, onClose }: { vehicleId: number
       </div>
     )
   } else if (check.status === 'done') {
-    body = viewing ? (
-      <PictureViewer checkId={check.id} item={viewing.item} start={viewing.n} onClose={() => setViewing(null)} />
-    ) : (
+    body = !viewing ? (
       <Results
         check={check}
-        onView={(item) => {
-          returnFocusId.current = item.id
-          setViewing({ item, n: 1 })
+        onView={(item, show) => {
+          returnFocus.current = `${show}-${item.id}`
+          setViewing({ item, show })
         }}
       />
+    ) : viewing.show === 'pictures' ? (
+      <PictureViewer checkId={check.id} item={viewing.item} start={1} onClose={() => setViewing(null)} />
+    ) : (
+      <PaymentView item={viewing.item} checkedAt={check.checked_at} onClose={() => setViewing(null)} />
     )
   } else {
     body = (
@@ -396,7 +401,7 @@ function CaptchaStep({ check, registration }: { check: Check; registration: stri
   )
 }
 
-function Results({ check, onView }: { check: Check; onView: (item: Item) => void }) {
+function Results({ check, onView }: { check: Check; onView: (item: Item, show: 'pictures' | 'payment') => void }) {
   const n = check.total_count ?? check.items.length
   return (
     <div>
@@ -418,6 +423,7 @@ function Results({ check, onView }: { check: Check; onView: (item: Item) => void
               <th scope="col">Department</th>
               <th scope="col">Office</th>
               <th scope="col">Picture</th>
+              <th scope="col">Payment</th>
             </tr>
           </thead>
           <tbody>
@@ -431,12 +437,17 @@ function Results({ check, onView }: { check: Check; onView: (item: Item) => void
                 <td>{it.office ?? '-'}</td>
                 <td>
                   {it.picture_count > 0 ? (
-                    <button type="button" className="btn" data-item-id={it.id} aria-label={`View picture for challan ${it.challan_no}`} onClick={() => onView(it)}>
+                    <button type="button" className="btn" data-back={`pictures-${it.id}`} aria-label={`View picture for challan ${it.challan_no}`} onClick={() => onView(it, 'pictures')}>
                       View picture
                     </button>
                   ) : (
                     '-'
                   )}
+                </td>
+                <td>
+                  <button type="button" className="btn btn-primary" data-back={`payment-${it.id}`} aria-label={`Pay challan ${it.challan_no}`} onClick={() => onView(it, 'payment')}>
+                    Pay Challan
+                  </button>
                 </td>
               </tr>
             ))}
@@ -444,6 +455,41 @@ function Results({ check, onView }: { check: Check; onView: (item: Item) => void
         </table>
       </TableWrap>
     </div>
+  )
+}
+
+/** What the e-Challan site shows for paying this challan. Paying itself is done by a person on the site. */
+function PaymentView({ item, checkedAt, onClose }: { item: Item; checkedAt: string | null; onClose: () => void }) {
+  const closeRef = useRef<HTMLButtonElement>(null)
+  useEffect(() => closeRef.current?.focus(), [])
+  const kind = item.payment_kind
+  const text =
+    kind === 'payable'
+      ? 'This challan can be paid online. Open the e-Challan site, search the vehicle again, tick this challan and pay there.'
+      : kind === 'verify'
+        ? 'An online payment was started for this challan and is not confirmed yet. Do not pay again: open the e-Challan site and press Verify for this challan.'
+        : (item.payment_text ?? 'The e-Challan site showed nothing here when it was checked. Check the challans again, or open the site.')
+  return (
+    <section aria-label={`Payment for challan ${item.challan_no}`}>
+      <p>
+        Challan <strong>{item.challan_no}</strong> · {formatMoney(item.amount)}
+      </p>
+      <div className="challan-status">
+        <h3>Challan Status</h3>
+        <p>{text}</p>
+      </div>
+      {checkedAt && <p className="hint">As shown on the e-Challan site on {formatDateTime(checkedAt)}.</p>}
+      <div className="actions">
+        {!(kind === 'status' && item.payment_text) && (
+          <a className="btn btn-primary" href={CHALLAN_SITE_URL} target="_blank" rel="noopener noreferrer">
+            Open the e-Challan site
+          </a>
+        )}
+        <button ref={closeRef} type="button" className="btn" onClick={onClose}>
+          Back to the challans
+        </button>
+      </div>
+    </section>
   )
 }
 
