@@ -9,22 +9,34 @@ export interface Heap {
   h: Float32Array
   /** The most snow each column can hold; it tapers to nothing at both ends. */
   max: Float32Array
+  /** Where this heap's drifts lie. */
+  phase: [number, number, number]
 }
 
 /** Steepest slope snow keeps before it slides (height per pixel of width). */
 const REPOSE = 0.34
 
+/** Snow above its natural drift melts away with this time constant, in seconds. */
+const MELT = 22
+/** A bare patch gains this much height a second. */
+const REGROW = 0.16
+
+/**
+ * The natural height at x, as a share of the most a column can hold: three waves of
+ * different lengths that wander slowly, so the drifts change shape over a few minutes.
+ */
+function natural(x: number, phase: Heap['phase'], clock: number): number {
+  return 0.52 + 0.2 * Math.sin(x / 61 + phase[0] + clock * 0.011) + 0.12 * Math.sin(x / 23 + phase[1] - clock * 0.017) + 0.05 * Math.sin(x / 9 + phase[2])
+}
+
 export function makeHeap(width: number, max: number, taper: number, fill = 0, step = 4, random: () => number = Math.random): Heap {
   const n = Math.max(2, Math.ceil(width / step) + 1)
-  const heap: Heap = { step, h: new Float32Array(n), max: new Float32Array(n) }
-  // Three slow waves with random phases: drifts, not a ruler-straight slab.
-  const phase = [random() * 6.28, random() * 6.28, random() * 6.28]
+  const heap: Heap = { step, h: new Float32Array(n), max: new Float32Array(n), phase: [random() * 6.28, random() * 6.28, random() * 6.28] }
   for (let i = 0; i < n; i++) {
     const x = i * step
     const edge = taper > 0 ? Math.min(1, Math.min(x, (n - 1) * step - x) / taper) : 1
     heap.max[i] = max * Math.sqrt(Math.max(0, edge))
-    const wave = 0.6 + 0.22 * Math.sin(x / 61 + phase[0]) + 0.13 * Math.sin(x / 23 + phase[1]) + 0.05 * Math.sin(x / 9 + phase[2])
-    heap.h[i] = heap.max[i] * fill * wave
+    heap.h[i] = heap.max[i] * fill * natural(x, heap.phase, 0)
   }
   return heap
 }
@@ -87,9 +99,24 @@ export function settle(heap: Heap): boolean {
   return moved
 }
 
+/**
+ * Lets time pass: snow above the natural drift melts and bare patches fill in. Without it
+ * hours of snowfall would level every heap into a flat slab at its limit.
+ */
+export function age(heap: Heap, seconds: number, clock: number) {
+  const { h, max, step, phase } = heap
+  const melt = 1 - Math.exp(-seconds / MELT)
+  for (let i = 0; i < h.length; i++) {
+    const rest = max[i] * natural(i * step, phase, clock)
+    if (h[i] > rest) h[i] -= (h[i] - rest) * melt
+    else h[i] = Math.min(rest, h[i] + REGROW * seconds)
+  }
+}
+
 /** The same drift stretched to a new width, when a card or the window is resized. */
 export function resized(old: Heap, width: number, max: number, taper: number): Heap {
   const next = makeHeap(width, max, taper, 0, old.step)
+  next.phase = old.phase
   const last = old.h.length - 1
   for (let i = 0; i < next.h.length; i++) {
     next.h[i] = Math.min(next.max[i], old.h[Math.round((i / (next.h.length - 1)) * last)])
