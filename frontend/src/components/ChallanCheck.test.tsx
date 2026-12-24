@@ -264,7 +264,7 @@ describe('View challan', () => {
     ['how to pay online', { payment_kind: 'payable', payment_text: null }, /can be paid online/, true],
     ['not to pay twice', { payment_kind: 'verify', payment_text: null }, /Do not pay again/, true],
     ['that nothing was shown', { payment_kind: null, payment_text: null }, /showed nothing here/, true],
-    ['nothing was shown for an unread status', { payment_kind: 'status', payment_text: null }, /showed nothing here/, true],
+    ['that the message was not read', { payment_kind: 'status', payment_text: null }, /could not be read/, true],
   ])('Pay Challan shows %s', async (_name, over, text, link) => {
     const one = check({ status: 'done', total_count: 1, total_amount: '2000.00', checked_at: '2026-12-01T10:05:00Z', items: [item(over)] })
     stubFetch(base({ 'POST /api/v1/vehicles/5/challan-checks': () => jsonResponse(202, one) }))

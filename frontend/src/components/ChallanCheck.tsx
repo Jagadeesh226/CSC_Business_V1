@@ -468,7 +468,10 @@ function PaymentView({ item, checkedAt, onClose }: { item: Item; checkedAt: stri
       ? 'This challan can be paid online. Open the e-Challan site, search the vehicle again, tick this challan and pay there.'
       : kind === 'verify'
         ? 'An online payment was started for this challan and is not confirmed yet. Do not pay again: open the e-Challan site and press Verify for this challan.'
-        : (item.payment_text ?? 'The e-Challan site showed nothing here when it was checked. Check the challans again, or open the site.')
+        : kind === 'status'
+          ? (item.payment_text ?? 'The site has a message for this challan, but it could not be read. Check the challans again, or open the site and press Status.')
+          : 'The e-Challan site showed nothing here when it was checked. Check the challans again, or open the site.'
+  const fromSite = kind === 'status' && !!item.payment_text
   return (
     <section aria-label={`Payment for challan ${item.challan_no}`}>
       <p>
@@ -478,9 +481,13 @@ function PaymentView({ item, checkedAt, onClose }: { item: Item; checkedAt: stri
         <h3>Challan Status</h3>
         <p>{text}</p>
       </div>
-      {checkedAt && <p className="hint">As shown on the e-Challan site on {formatDateTime(checkedAt)}.</p>}
+      {checkedAt && (
+        <p className="hint">
+          {fromSite ? 'As shown on the e-Challan site on' : 'Checked'} {formatDateTime(checkedAt)}.
+        </p>
+      )}
       <div className="actions">
-        {!(kind === 'status' && item.payment_text) && (
+        {!fromSite && (
           <a className="btn btn-primary" href={CHALLAN_SITE_URL} target="_blank" rel="noopener noreferrer">
             Open the e-Challan site
           </a>
