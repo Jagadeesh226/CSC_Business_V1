@@ -182,7 +182,7 @@ test('employee takes a job from customer to paid receipt, admin audits it, emplo
 
   await test.step('admin sees the employee at work, sets a target with a bonus, and gives the bonus', async () => {
     await admin.getByRole('navigation').getByRole('link', { name: 'Employees' }).click()
-    const row = admin.getByRole('row', { name: /E2E Employee/ })
+    const row = admin.getByRole('table', { name: /^Employees in/ }).getByRole('row', { name: /E2E Employee/ })
     await expect(row).toContainText('1 of 20')
     await expect(row).toContainText('499 jobs to go')
     await admin.getByRole('button', { name: 'Targets and bonus' }).click()
