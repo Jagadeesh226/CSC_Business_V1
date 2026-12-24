@@ -50,9 +50,12 @@ def summary(db: Session, viewer: User) -> DashboardSummary:
                 user=AssigneeRef.model_validate(user),
                 open_jobs=open_jobs,
                 overdue=overdue,
-                completed_this_month=completed,
+                completed_today=done_today,
+                completed_this_month=done_month,
             )
-            for user, open_jobs, overdue, completed in repo.workload(db, today)
+            for user, open_jobs, overdue, done_today, done_month in repo.workload(
+                db, today
+            )
         ]
         unassigned = repo.unassigned_open(db)
     return DashboardSummary(
