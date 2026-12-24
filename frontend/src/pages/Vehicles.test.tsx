@@ -233,7 +233,7 @@ describe('add a vehicle from the customer page', () => {
     const post = fn.mock.calls.find(([u, i]) => String(u) === '/api/v1/vehicles' && (i as RequestInit).method === 'POST')!
     expect(JSON.parse(String((post[1] as RequestInit).body))).toEqual({
       customer_id: 7,
-      registration_number: 'ka09 zz 9999',
+      registration_number: 'KA09 ZZ 9999',
       category: 'two_wheeler',
       chassis_number: 'MA3EXAMPLE654321',
     })
