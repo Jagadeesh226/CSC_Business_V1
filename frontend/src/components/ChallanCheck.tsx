@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { components } from '../api/schema'
 import { ApiError, api, apiUrl, getBlob } from '../lib/api'
+import { copyText } from '../lib/clipboard'
 import { formatDateTime, formatDate, formatMoney, timestampMs } from '../lib/format'
 import { Dialog } from './Dialog'
 import { Icon } from './Icon'
@@ -248,7 +249,7 @@ function ChallanDialog({ vehicleId, registration, onClose }: { vehicleId: number
     ) : viewing.show === 'pictures' ? (
       <PictureViewer checkId={check.id} item={viewing.item} start={1} onClose={() => setViewing(null)} />
     ) : (
-      <PaymentView checkId={check.id} item={viewing.item} checkedAt={check.checked_at} onCheckAgain={tryAgain} onClose={() => setViewing(null)} />
+      <PaymentView checkId={check.id} registration={registration} item={viewing.item} checkedAt={check.checked_at} onCheckAgain={tryAgain} onClose={() => setViewing(null)} />
     )
   } else {
     body = (
@@ -590,9 +591,12 @@ function PreparePayment({ checkId, item, onCheckAgain }: { checkId: number; item
 }
 
 /** What the e-Challan site shows for paying this challan. Paying itself is done by a person on the site. */
-function PaymentView({ checkId, item, checkedAt, onCheckAgain, onClose }: { checkId: number; item: Item; checkedAt: string | null; onCheckAgain: () => void; onClose: () => void }) {
+function PaymentView({ checkId, registration, item, checkedAt, onCheckAgain, onClose }: { checkId: number; registration: string; item: Item; checkedAt: string | null; onCheckAgain: () => void; onClose: () => void }) {
   const closeRef = useRef<HTMLButtonElement>(null)
   useEffect(() => closeRef.current?.focus(), [])
+  // The site takes the number without spaces or dashes.
+  const vehicleNo = registration.replace(/[^a-z0-9]/gi, '').toUpperCase()
+  const [copied, setCopied] = useState<boolean | null>(null)
   const kind = item.payment_kind
   const text =
     kind === 'payable'
@@ -603,6 +607,7 @@ function PaymentView({ checkId, item, checkedAt, onCheckAgain, onClose }: { chec
           ? (item.payment_text ?? 'The site has a message for this challan, but it could not be read. Check the challans again, or open the site and press Status.')
           : 'The e-Challan site showed nothing here when it was checked. Check the challans again, or open the site.'
   const fromSite = kind === 'status' && !!item.payment_text
+  const showSite = !fromSite && !item.can_prepare_payment
   return (
     <section aria-label={`Payment for challan ${item.challan_no}`}>
       <p>
@@ -621,9 +626,24 @@ function PaymentView({ checkId, item, checkedAt, onCheckAgain, onClose }: { chec
           {fromSite ? 'As shown on the e-Challan site on' : 'Checked'} {formatDateTime(checkedAt)}.
         </p>
       )}
+      {showSite && (
+        <p className="hint" role="status">
+          {copied === null
+            ? 'Opening the site also copies the vehicle number, ready to paste.'
+            : copied
+              ? `${vehicleNo} copied. Paste it on the site.`
+              : `Could not copy. Type ${vehicleNo} on the site.`}
+        </p>
+      )}
       <div className="actions">
-        {!fromSite && !item.can_prepare_payment && (
-          <a className="btn btn-primary" href={CHALLAN_SITE_URL} target="_blank" rel="noopener noreferrer">
+        {showSite && (
+          <a
+            className="btn btn-primary"
+            href={CHALLAN_SITE_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            onClick={() => void copyText(vehicleNo).then(setCopied)}
+          >
             Open the e-Challan site
           </a>
         )}
