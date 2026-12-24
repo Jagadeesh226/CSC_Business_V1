@@ -75,7 +75,8 @@ PICTURE_TIMEOUT_MS = 20_000  # one picture in the viewer
 PICTURE_BUDGET_SECONDS = 45.0  # all pictures of one check
 PICTURE_BUDGET_BYTES = 5 * 1024 * 1024
 STATUS_TIMEOUT_MS = 3_000
-PAYMENT_BUDGET_SECONDS = 20.0
+LATE_POPUP_MS = 2_000
+PAYMENT_BUDGET_SECONDS = 8.0
 MAX_PICTURES_PER_CHECK = 30
 MAX_CAPTCHA_BYTES = 200_000
 RESULTS_SETTLE_SECONDS = 1.0  # row count unchanged this long = fully drawn
@@ -263,13 +264,13 @@ _ROWS_JS = (
 )
 
 _CLICK_STATUS_JS = (
-    "([ti, ri]) => {"
+    "([ti, ri, no]) => {"
     + _STATUS_BUTTON
     + """
   const root = document.querySelector('.results-table-for-fleet') || document;
   const table = root.querySelectorAll('table')[ti];
   const tr = table && table.querySelectorAll('tr')[ri];
-  const b = tr && statusButton(tr);
+  const b = tr && tr.textContent.includes(no) && statusButton(tr);
   if (!b) return false;
   b.click();
   return true;
@@ -285,7 +286,10 @@ _STATUS_TEXT_JS = (
   const swal = document.querySelector('.swal2-popup');
   if (!visible(swal)) return null;
   const box = swal.querySelector('.swal2-html-container, .swal2-content');
-  return clean(box ? textOf(box) : '') || null;
+  const title = swal.querySelector('.swal2-title');
+  const heading = clean(title ? textOf(title) : '');
+  return clean(box ? textOf(box) : '') ||
+    (/^challan status$/i.test(heading) ? null : heading) || null;
 }"""
 )
 
@@ -319,7 +323,9 @@ _VIEWER_STATE_JS = (
             at: m ? +m[1] : 1, of: m ? +m[2] : 1};
   }
   const swal = document.querySelector('.swal2-popup');
-  if (visible(swal)) return {kind: 'none'};
+  if (visible(swal)) {
+    return {kind: /no\\s*record/i.test(swal.textContent) ? 'none' : 'popup'};
+  }
   return null;
 }"""
 )
@@ -345,6 +351,21 @@ _POPUP_SHOWING_JS = (
   return visible(document.querySelector('.swal2-popup'));
 }"""
 )
+# Closes a pop-up without agreeing to anything: OK or Close by their exact
+# words, else the X. False when neither is there (then Escape is pressed).
+_CLOSE_POPUP_JS = """
+() => {
+  const swal = document.querySelector('.swal2-popup');
+  const says = (b) => /^(ok|okay|close)$/i.test((b.textContent || '').trim());
+  const ok = swal && swal.querySelector('.swal2-confirm');
+  const x = swal && swal.querySelector('.swal2-close');
+  const shown = (b) => !!b && b.getClientRects().length > 0;
+  const b = shown(ok) && says(ok) ? ok : shown(x) ? x : null;
+  if (!b) return false;
+  b.click();
+  return true;
+}
+"""
 _CLICK_JS = """
 (sel) => {
   const el = document.querySelector(sel);
@@ -710,8 +731,9 @@ class EChallanSession:
     def _dismiss_popup(self) -> None:
         try:
             if self._eval(_POPUP_SHOWING_JS):
-                self._click(".swal2-popup .swal2-confirm")
-                self._poll(_POPUP_GONE_JS, timeout=5_000)
+                if not self._eval(_CLOSE_POPUP_JS):
+                    self.page.keyboard.press("Escape")
+                self._poll(_POPUP_GONE_JS, timeout=2_000)
         except PlaywrightError:
             log.info("e-Challan pop-up did not close.")
 
@@ -783,13 +805,29 @@ class EChallanSession:
                     # The last row's message would be taken for this one's.
                     self._dismiss_popup()
                     self._poll(_POPUP_GONE_JS, timeout=2_000)
-                if self._eval(_CLICK_STATUS_JS, [row["table"], row["row"]]):
+                where = [row["table"], row["row"], challan.challan_no]
+                if self._eval(_CLICK_STATUS_JS, where):
                     text = self._poll(_STATUS_TEXT_JS, timeout=STATUS_TIMEOUT_MS)
-                    challan.payment_text = text[:500]
+                    challan.payment_text = (
+                        text if len(text) <= 500 else text[:499] + "\u2026"
+                    )
             except PlaywrightError as exc:
+                # Its message may still come: read no other row, or that one
+                # would get this row's text.
                 log.info("e-Challan status not read (%s).", type(exc).__name__)
+                deadline = 0.0
+                self._close_late_popup()
             self._dismiss_popup()
         self._close_other_pages()
+
+    def _close_late_popup(self) -> None:
+        try:
+            self._poll(
+                "() => (" + _POPUP_SHOWING_JS + ")() || null", timeout=LATE_POPUP_MS
+            )
+        except PlaywrightError:
+            return  # none came; _pictures closes one that comes even later
+        self._dismiss_popup()
 
     def _close_other_pages(self) -> None:
         """A status can open the court's page in a new tab: not needed."""
@@ -851,9 +889,11 @@ class EChallanSession:
         # taken for this row's.
         if not self._viewer_closed():
             return pictures, last_src
+        self._dismiss_popup()
         if not self._eval(_CLICK_VIEW_JS, [row["table"], row["row"]]):
             return pictures, last_src
         previous = last_src
+        popups = 0
         while len(pictures) < min(MAX_PICTURES_PER_CHALLAN, count_left):
             remaining_ms = int((deadline - time.monotonic()) * 1000)
             if remaining_ms <= 0:
@@ -868,7 +908,11 @@ class EChallanSession:
                 if not pictures:
                     raise
                 break  # keep the pictures of this row read so far
-            if state["kind"] == "none":
+            if state["kind"] == "popup" and popups < 2:
+                popups += 1  # a late status message, not about pictures
+                self._dismiss_popup()
+                continue
+            if state["kind"] in ("none", "popup"):
                 self._dismiss_popup()
                 return pictures, previous
             previous = state["src"]

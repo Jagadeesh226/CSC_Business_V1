@@ -353,7 +353,7 @@ class ChallanRunner:
                 status=found.status,
                 picture_count=len(pictures),
                 payment_kind=found.payment_kind,
-                payment_text=found.payment_text,
+                payment_text=(found.payment_text or None) and found.payment_text[:500],
             )
             db.add(item)
             db.flush()
