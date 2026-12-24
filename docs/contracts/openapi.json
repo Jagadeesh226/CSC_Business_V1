@@ -1195,6 +1195,27 @@
             ],
             "title": "Office"
           },
+          "payment_kind": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ChallanPaymentKind"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "payment_text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Payment Text"
+          },
           "picture_count": {
             "title": "Picture Count",
             "type": "integer"
@@ -1240,6 +1261,15 @@
         ],
         "title": "ChallanItemRead",
         "type": "object"
+      },
+      "ChallanPaymentKind": {
+        "enum": [
+          "status",
+          "verify",
+          "payable"
+        ],
+        "title": "ChallanPaymentKind",
+        "type": "string"
       },
       "ChangePasswordRequest": {
         "additionalProperties": false,
