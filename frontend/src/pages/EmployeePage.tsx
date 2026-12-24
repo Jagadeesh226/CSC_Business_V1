@@ -249,6 +249,7 @@ function CountedJobs({
                   <td>
                     <span className="cell-line">
                       {job.title}
+                      {job.vehicle && <span className="hint">{job.vehicle.registration_number}</span>}
                       {repeated && <span className="chip chip-amber">Repeated</span>}
                     </span>
                   </td>

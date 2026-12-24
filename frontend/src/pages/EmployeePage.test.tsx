@@ -17,7 +17,7 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-const paid = makeJob({ status: 'completed', payment_summary: { fees_total: '500.00', paid: '500.00', balance: '0.00', state: 'paid' } })
+const paid = makeJob({ status: 'completed', vehicle: { id: 5, registration_number: 'GA01AB1234' }, payment_summary: { fees_total: '500.00', paid: '500.00', balance: '0.00', state: 'paid' } })
 const jobs = (total: number, repeated: boolean | null) => ({
   items: [
     { job: paid, counted_at: '2026-12-12T06:12:00Z', repeated },
@@ -60,7 +60,7 @@ describe('one employee (admin)', () => {
     })
     expect(screen.getByRole('link', { name: 'All employees' }).getAttribute('href')).toBe('/employees')
     const row = await screen.findByRole('row', { name: /J-0021/ })
-    expect(within(row).getAllByRole('cell').map((c) => c.textContent)).toEqual(['J-0021', 'RC renewalRepeated', 'Ravi Kumar', '12-12-2026 11:42', 'Paid'])
+    expect(within(row).getAllByRole('cell').map((c) => c.textContent)).toEqual(['J-0021', 'RC renewalGA01AB1234Repeated', 'Ravi Kumar', '12-12-2026 11:42', 'Paid'])
   })
 
   it('lists the jobs of a day chosen in the chart, with the keyboard too', async () => {

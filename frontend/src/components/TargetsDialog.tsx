@@ -31,7 +31,7 @@ function problemsOf(v: Values): Partial<Values> {
   if (!(monthly >= 1 && monthly <= 30000)) problems.monthly = 'Enter a whole number from 1 to 30000.'
   else if (monthly < daily) problems.monthly = 'This cannot be less than the daily target.'
   if (cleanAmount(v.bonus)) problems.bonus = amountProblem(v.bonus)
-  if (cleanAmount(v.extra)) problems.extra = cleanAmount(v.bonus) ? amountProblem(v.extra) : 'Set the bonus above first.'
+  if (cleanAmount(v.extra)) problems.extra = cleanAmount(v.bonus) ? amountProblem(v.extra) : 'Set the bonus for the month first.'
   return problems
 }
 

@@ -206,7 +206,7 @@ describe('targets and bonus', () => {
     await type(/Extra for each job above/, '10')
     await user.click(screen.getByRole('button', { name: 'Save' }))
     expect(screen.getByText('Enter a whole number from 1 to 1000.')).toBeTruthy()
-    expect(screen.getByText('Set the bonus above first.')).toBeTruthy()
+    expect(screen.getByText('Set the bonus for the month first.')).toBeTruthy()
     await type(/Jobs a day/, '25')
     await type(/Jobs a month/, '20')
     expect(screen.getByText('This cannot be less than the daily target.')).toBeTruthy()
