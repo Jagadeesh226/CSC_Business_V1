@@ -9,6 +9,7 @@ from app.models import (
     OPEN_CHALLAN_STATUSES,
     ChallanCheck,
     ChallanCheckItem,
+    ChallanPayment,
     ChallanPicture,
 )
 
@@ -98,6 +99,61 @@ def get_picture(db: Session, item_id: int, position: int) -> ChallanPicture | No
             ChallanPicture.item_id == item_id, ChallanPicture.position == position
         )
     )
+
+
+# ---------- payments ----------
+
+
+def payment_for(
+    db: Session, check: ChallanCheck, item: ChallanCheckItem, reuse: timedelta
+) -> ChallanPayment | None:
+    """This item's payment; else one that is under way or was made ready a
+    moment ago for the same challan in another check of the vehicle."""
+    own = db.scalar(select(ChallanPayment).where(ChallanPayment.item_id == item.id))
+    if own is not None:
+        return own
+    return db.scalar(
+        select(ChallanPayment)
+        .join(ChallanCheckItem, ChallanCheckItem.id == ChallanPayment.item_id)
+        .join(ChallanCheck, ChallanCheck.id == ChallanCheckItem.check_id)
+        .where(
+            ChallanCheck.vehicle_id == check.vehicle_id,
+            ChallanCheckItem.challan_no == item.challan_no,
+            ChallanPayment.status.in_(("starting", "ready")),
+            ChallanPayment.created_at > _ago(reuse),
+        )
+        .order_by(ChallanPayment.id.desc())
+        .limit(1)
+    )
+
+
+def fail_overdue_payments(db: Session, deadline: timedelta, message: str) -> int:
+    return db.execute(
+        update(ChallanPayment)
+        .where(
+            ChallanPayment.status == "starting",
+            ChallanPayment.created_at < _ago(deadline),
+        )
+        .values(status="failed", message=message, finished_at=func.clock_timestamp())
+    ).rowcount
+
+
+def starting_payments(
+    db: Session, runner_id: str
+) -> list[tuple[ChallanPayment, ChallanCheckItem]]:
+    return [
+        (payment, item)
+        for payment, item in db.execute(
+            select(ChallanPayment, ChallanCheckItem)
+            .join(ChallanCheckItem, ChallanCheckItem.id == ChallanPayment.item_id)
+            .join(ChallanCheck, ChallanCheck.id == ChallanCheckItem.check_id)
+            .where(
+                ChallanPayment.status == "starting",
+                ChallanCheck.runner_id == runner_id,
+            )
+            .order_by(ChallanPayment.id)
+        )
+    ]
 
 
 def end_overdue(

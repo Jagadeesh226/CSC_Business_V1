@@ -26,6 +26,28 @@ class ChallanPaymentKind(StrEnum):
     PAYABLE = "payable"  # it can be paid online on the site
 
 
+class ChallanPaymentStatus(StrEnum):
+    STARTING = "starting"  # going through the site's payment steps
+    READY = "ready"  # the payment page is ready for a person
+    FAILED = "failed"  # see message
+
+
+class ChallanPaymentRead(BaseModel):
+    """Being taken to the page where a person pays a challan. Whether it was
+    paid is not known here; checking the challans again shows that."""
+
+    id: int
+    challan_no: str
+    status: ChallanPaymentStatus
+    message: str | None
+    amount: Decimal
+    # When ready: what the Goa payment page asks for, and that page with
+    # both already filled in (null when it has no such address).
+    echallan_no: str | None
+    payment_url: str | None
+    created_at: datetime
+
+
 class ChallanItemRead(BaseModel):
     id: int
     challan_no: str
@@ -42,6 +64,8 @@ class ChallanItemRead(BaseModel):
     # What the site shows under "Payment". Null when it was not read.
     payment_kind: ChallanPaymentKind | None = None
     payment_text: str | None = None
+    # POST .../payment can prepare the payment page for this challan.
+    can_prepare_payment: bool = False
 
 
 class ChallanCheckSummary(BaseModel):

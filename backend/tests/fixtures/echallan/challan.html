@@ -8,7 +8,11 @@
      other wrong answer shows a pop-up. The page also shows a permanent
      notice and tries to load a picture from a local address (must be
      blocked). The picture viewer keeps the last picture while the next one
-     loads, and every row has its own pictures. -->
+     loads, and every row has its own pictures.
+     #pay-<what>: the second GA challan can be paid online. Ticking it enables
+     "Pay Now", which goes to gateway.html (pay-ok, or any other mode that
+     page knows), asks to pay or contest (pay-contested), shows an error
+     (pay-refused) or does nothing (pay-dead). -->
 <html><head><meta charset="utf-8"><title>Fake e-Challan</title>
 <style>
   .carousel-slide { display: none; } .carousel-slide.active { display: block; }
@@ -77,12 +81,12 @@ function showStatus(b) { setTimeout(() => swal('Challan Status', b.dataset.text)
 const PAID = 'onclick="window.paid = true"';
 function pay(kind) {
   if (kind === 'verify') return '<button type="button" class="verify-btn-fleet" title="Click to Verify" ' + PAID + '>Verify</button>';
-  if (kind === 'payable') return '';
+  if (kind === 'payable' || kind === 'online') return '';
   if (kind === 'trap') return '<button type="button" class="status-btn-fleet" title="Status" ' + PAID + '>Pay Now</button>';
   return '<button type="button" class="status-btn-fleet" title="Click to Show Status" data-text="' + kind + '" onclick="showStatus(this)"> STATUS </button>';
 }
 function row(no, dept, office, date, amount, pics, payment) {
-  return '<tr><td><input type="checkbox" class="row-checkbox" ' + (payment === 'payable' ? PAID : 'disabled') + '></td><td>T*** U***R</td><td>' + no + '</td><td>' +
+  return '<tr><td><input type="checkbox" class="row-checkbox" ' + (payment === 'payable' ? PAID : payment === 'online' ? 'onclick="ticked()"' : 'disabled') + '></td><td>T*** U***R</td><td>' + no + '</td><td>' +
     dept + '</td><td>' + office + '</td><td>' + date + '</td><td class="amount-cell">' +
     amount + '</td><td>Pending</td><td><button type="button" class="view-btn" title="Challan Image" ' +
     'data-pics="' + pics + '" data-no="' + no + '">eye</button></td><td>' + pay(payment) + '</td></tr>';
@@ -92,9 +96,10 @@ function slide(state, rows, active) {
     '<h4>STATE : ' + state + '&nbsp; ' + rows.length + ' Challans</h4><div class="table-wrapper"><form><table>' +
     HEAD + '<tbody>' + rows.join('') + '</tbody></table></form></div></div></div>';
 }
+const ONLINE = MODE.startsWith('pay-') && MODE !== 'pay-kinds';
 const GA = [
   row('GA1234567890123456789', 'Traffic Police', 'Test Traffic Cell', '2026-11-02<br>10:15:00', '₹2,000', 2, 'The challan has been sent to court<br>TEST COURT on 2026-11-10'),
-  row('GA1234567890123456790', 'Transport', 'Test RTO', '2026-12-01<br>18:40:05', '₹500', 0, MODE === 'pay-kinds' ? 'verify' : 'Kindly contact <b>Test RTO</b>'),
+  row('GA1234567890123456790', 'Transport', 'Test RTO', '2026-12-01<br>18:40:05', '₹500', 0, ONLINE ? 'online' : MODE === 'pay-kinds' ? 'verify' : 'Kindly contact <b>Test RTO</b>'),
 ];
 const MH = [row('MH9876543210987654321', 'Traffic Police', 'Test Circle', '2025-06-30<br>08:00:00', '₹1,500', 1, MODE === 'pay-kinds' ? 'trap' : 'payable')];
 function results() {
@@ -102,12 +107,26 @@ function results() {
   const draw = (ga, mh) => {
     document.getElementById('results').innerHTML =
       '<div class="results-table-for-fleet"><p>Total : 3 Challans across 2 State</p>' +
-      slide('GA', ga, true) + slide('MH', mh, false) + '</div>';
+      slide('GA', ga, true) + slide('MH', mh, false) +
+      (ONLINE ? '<button type="button" id="paynow" disabled onclick="payNow()"> Pay Now </button>' : '') + '</div>';
   };
   draw([], []);
   setTimeout(() => draw(GA.slice(0, 1), []), 300);
   setTimeout(() => draw(GA, []), 600);
   setTimeout(() => draw(GA, MH), 900);
+}
+function ticked() {
+  document.getElementById('paynow').disabled = !document.querySelector('.row-checkbox:checked');
+}
+function payNow() {
+  if (MODE === 'pay-dead') return;
+  if (MODE === 'pay-refused') { swal('Previous transaction is pending'); return; }
+  if (MODE === 'pay-contested') {
+    document.body.insertAdjacentHTML('beforeend', '<div class="modern-modal-content"><h3>Choose Payment Option</h3>' +
+      '<label><input type="radio" ' + PAID + '>PAY NOW</label><label><input type="radio" ' + PAID + '>CONTEST</label></div>');
+    return;
+  }
+  setTimeout(() => { location.href = 'gateway.html#' + MODE; }, 100);
 }
 let shown = 0, count = 0, current = '';
 function showPicture() {

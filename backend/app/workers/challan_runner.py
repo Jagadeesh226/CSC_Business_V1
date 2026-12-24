@@ -21,6 +21,12 @@ and the runner meet in the database:
 - while one check's pictures are read, other checks' answers and new
   CAPTCHA requests are served between rows.
 
+After a check that found a challan to pay online, its page is kept for
+PAYMENT_WINDOW (``held``). When a person asks to pay (a ``starting``
+ChallanPayment), the runner goes on from that page to the payment page and
+saves its number and address; the person pays there. Each payment is tried
+once: the held page is used up by it.
+
 Unanswered CAPTCHAs expire after 5 minutes and their pages are closed.
 The browser is shut down after a few idle minutes to free memory.
 """
@@ -39,7 +45,12 @@ from decimal import Decimal
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.models import ChallanCheck, ChallanCheckItem, ChallanPicture
+from app.models import (
+    ChallanCheck,
+    ChallanCheckItem,
+    ChallanPayment,
+    ChallanPicture,
+)
 from app.repositories import challan_repository as repo
 from app.services import challan_service
 from app.services.integration.challan import (
@@ -47,6 +58,7 @@ from app.services.integration.challan import (
     ChallanResult,
     ChallanSession,
     ChallanSiteError,
+    PreparedPayment,
 )
 
 log = logging.getLogger("app.challan_runner")
@@ -62,6 +74,12 @@ IDLE_BROWSER_SECONDS = 300.0
 UNEXPECTED = "The e-Challan check failed unexpectedly. Please try again."
 WRONG_CAPTCHA = "The CAPTCHA was wrong. Please type the new one."
 TOO_MANY_WRONG = "The CAPTCHA was wrong 3 times. Please start a new check."
+
+PAYMENT_PAGE_GONE = (
+    "The payment was not started: the site's page is no longer open. Please "
+    "check the challans again."
+)
+PAYMENT_UNEXPECTED = challan_service.PAYMENT_INTERRUPTED
 
 SessionScope = Callable[[], AbstractContextManager[Session]]
 
@@ -102,6 +120,8 @@ class ChallanRunner:
         )
         self.max_open = max_open
         self.pages: dict[int, ChallanSession] = {}
+        # Finished checks' pages, kept for a payment: check id -> (page, until).
+        self.held: dict[int, tuple[ChallanSession, float]] = {}
         self._idle_since: float | None = time.monotonic()
         self._browser_used = False
 
@@ -120,11 +140,14 @@ class ChallanRunner:
         with self._scope() as db:
             if time.monotonic() - self._last_sweep >= SWEEP_SECONDS:
                 challan_service.end_overdue(db)
+                challan_service.end_overdue_payments(db)
                 self._last_sweep = time.monotonic()
             repo.renew_leases(db, self.runner_id, LEASE)
             db.commit()
             open_ids = {c.id for c in repo.owned_open(db, self.runner_id)}
         self._close_pages(set(self.pages) - open_ids)
+        done += self._pay()
+        self._drop_held()
         done += self._start_new()
         done += self._work()
         self._maybe_stop_browser()
@@ -147,14 +170,79 @@ class ChallanRunner:
             db.commit()
         return True
 
+    @staticmethod
+    def _close(page: ChallanSession) -> None:
+        try:
+            page.close()
+        except Exception as exc:  # noqa: BLE001
+            log.warning("Page close failed (%s).", type(exc).__name__)
+
     def _close_pages(self, check_ids: set[int]) -> None:
         for check_id in check_ids:
             page = self.pages.pop(check_id, None)
             if page is not None:
-                try:
-                    page.close()
-                except Exception as exc:  # noqa: BLE001
-                    log.warning("Page close failed (%s).", type(exc).__name__)
+                self._close(page)
+
+    # ---------- going to the payment page ----------
+
+    def _drop_held(self, keep: int | None = None) -> None:
+        """Close kept pages whose time is over; with ``keep``, also the
+        oldest ones until only that many are left."""
+        now = time.monotonic()
+        for check_id, (page, until) in list(self.held.items()):
+            if now >= until or (keep is not None and len(self.held) > keep):
+                del self.held[check_id]
+                self._close(page)
+
+    def _pay(self) -> int:
+        with self._scope() as db:
+            todo = [
+                (p.id, item.check_id, item.challan_no, p.amount)
+                for p, item in repo.starting_payments(db, self.runner_id)
+            ]
+            db.commit()
+        for payment_id, check_id, challan_no, amount in todo:
+            self.progress()
+            page, _ = self.held.pop(check_id, (None, 0.0))
+            if page is None:
+                self._save_payment(payment_id, message=PAYMENT_PAGE_GONE)
+                continue
+            ready, message = None, None
+            try:
+                ready = page.prepare_payment(challan_no, amount)
+            except ChallanSiteError as exc:
+                message = str(exc)
+            except Exception as exc:  # noqa: BLE001 - reported to the person
+                log.error(
+                    "Challan payment %s failed (%s).", payment_id, type(exc).__name__
+                )
+                message = PAYMENT_UNEXPECTED
+            finally:
+                self._close(page)
+                self.progress()
+            self._save_payment(payment_id, ready=ready, message=message)
+        return len(todo)
+
+    def _save_payment(
+        self,
+        payment_id: int,
+        *,
+        ready: PreparedPayment | None = None,
+        message: str | None = None,
+    ) -> None:
+        log.info("Challan payment %s: %s.", payment_id, "ready" if ready else "failed")
+        with self._scope() as db:
+            payment = db.get(ChallanPayment, payment_id, with_for_update=True)
+            if payment is None or payment.status != "starting":
+                db.rollback()
+                return
+            payment.status = "ready" if ready else "failed"
+            payment.message = (message or None) and message.strip()[:400]
+            if ready:
+                payment.echallan_no = ready.echallan_no
+                payment.payment_url = ready.url
+            payment.finished_at = db.scalar(select(func.clock_timestamp()))
+            db.commit()
 
     def _start_new(self) -> int:
         opened = 0
@@ -175,6 +263,8 @@ class ChallanRunner:
     def _open(self, check_id: int, registration: str) -> None:
         self._browser_used = True
         self._idle_since = None
+        # Kept pages give way to a new check.
+        self._drop_held(keep=max(0, self.max_open - len(self.pages) - 1))
         try:
             page = self.provider.open(registration)
             png = page.captcha()
@@ -260,6 +350,10 @@ class ChallanRunner:
         elif result.outcome == "no_records":
             self._finish(check_id, "no_records", result=result)
         elif result.outcome == "found":
+            if any(challan_service.can_prepare_payment(i) for i in result.items):
+                self.pages.pop(check_id, None)
+                until = challan_service.PAYMENT_WINDOW.total_seconds() + 15
+                self.held[check_id] = (page, time.monotonic() + until)
             self._finish(check_id, "done", result=result)
         else:
             self._finish(
@@ -370,7 +464,7 @@ class ChallanRunner:
     # ---------- browser lifetime ----------
 
     def _maybe_stop_browser(self) -> None:
-        if self.pages:
+        if self.pages or self.held:
             self._idle_since = None
             return
         now = time.monotonic()
@@ -390,6 +484,7 @@ class ChallanRunner:
             except Exception as exc:  # noqa: BLE001 - the lease runs out anyway
                 log.warning("Check %s not closed (%s).", check_id, type(exc).__name__)
         self._close_pages(set(self.pages))
+        self._drop_held(keep=0)
         self.provider.shutdown()
 
     # ---------- running in the worker ----------

@@ -28,7 +28,8 @@ Mapped on 20 Dec 2026 with a real look-up (an Angular app, few stable ids):
    CAPTCHA picture that changes with no other answer is a wrong CAPTCHA.
 
 The CAPTCHA is always typed by a person: this module only shows its picture
-and types the answer it is given. It never pays anything.
+and types the answer it is given. It never pays anything; ``prepare_payment``
+(challan_pay.py) goes as far as the page where a person pays.
 
 Robustness rules:
 - Every call into the page has a time limit. In-page reads go through
@@ -51,16 +52,20 @@ import logging
 import socket
 import time
 from collections.abc import Callable, Iterable
+from decimal import Decimal
 from urllib.parse import urlsplit
 
 from playwright.sync_api import Error as PlaywrightError
 from playwright.sync_api import TimeoutError as PlaywrightTimeout
 
+from app.services.integration import challan_pay
 from app.services.integration.challan import (
+    GOA_PAYMENT_HOST,
     MAX_PICTURES_PER_CHALLAN,
     ChallanResult,
     ChallanSiteError,
     FoundChallan,
+    PreparedPayment,
     classify_message,
     parse_amount,
     parse_date,
@@ -544,7 +549,9 @@ class EChallanSession:
         picture_budget_seconds: float = PICTURE_BUDGET_SECONDS,
         picture_budget_bytes: int = PICTURE_BUDGET_BYTES,
         captcha_timeout_ms: int = PAGE_TIMEOUT_MS,
+        allow_file: bool = False,
     ) -> None:
+        self.allow_file = allow_file
         self._context = context
         self.page = page
         self.answer_timeout_ms = answer_timeout_ms
@@ -953,6 +960,20 @@ class EChallanSession:
         except PlaywrightError:
             log.info("e-Challan picture viewer did not close.")
 
+    # ---------- paying ----------
+
+    def ready_for_payment(self) -> None:
+        """Nothing may cover the results or be mistaken for an answer."""
+        if not self._viewer_closed():
+            raise ChallanSiteError(PAGE_CHANGED)
+        self._ensure_no_popup()
+
+    @_site_errors
+    def prepare_payment(self, challan_no: str, amount: Decimal) -> PreparedPayment:
+        return challan_pay.prepare_payment(
+            self, challan_no, amount, allow_file=self.allow_file
+        )
+
     def close(self) -> None:
         try:
             self._context.close()
@@ -982,7 +1003,8 @@ class EChallanProvider:
         self.picture_budget_seconds = picture_budget_seconds
         self.picture_budget_bytes = picture_budget_bytes
         self.guard = RequestGuard(
-            allowed_hosts, allow_file=urlsplit(entry_url).scheme == "file"
+            (*allowed_hosts, GOA_PAYMENT_HOST),
+            allow_file=urlsplit(entry_url).scheme == "file",
         )
         self._playwright = None
         self._browser = None
@@ -1033,6 +1055,7 @@ class EChallanProvider:
                 picture_budget_seconds=self.picture_budget_seconds,
                 picture_budget_bytes=self.picture_budget_bytes,
                 captcha_timeout_ms=self.timeout_ms,
+                allow_file=self.guard.allow_file,
             )
             session.start(self.entry_url, registration, self.timeout_ms)
         except ChallanSiteError:

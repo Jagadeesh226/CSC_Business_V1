@@ -1,0 +1,15 @@
+<!doctype html>
+<!-- Test fixture imitating "Have e-Challan number?" of the Goa payment
+     gateway (fake, offline). Nothing here may ever be pressed or typed. -->
+<html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="script-src 'nonce-x'"><title>Fake Goa payment</title></head>
+<body>
+  <h3>Have e-Challan number ?</h3>
+  <input type="number" id="idechallanno" name="echallanno" value="000000000123" readonly>
+  <input type="number" id="idamount" name="amount" value="500" readonly>
+  <input type="text" id="txtCaptchaCode" name="CaptchaCode" value="">
+  <input type="submit" value="Submit">
+<script nonce="x">
+if (location.hash === '#pay-goa-amount') document.getElementById('idamount').value = '501';
+document.querySelector('[type=submit]').onclick = () => { document.title = 'PRESSED'; };
+</script>
+</body></html>

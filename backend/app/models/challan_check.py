@@ -35,6 +35,7 @@ CHALLAN_CHECK_STATUSES = (
 # What the site offers under "Payment": a status message, a payment that was
 # started and is not confirmed, or paying online there.
 CHALLAN_PAYMENT_KINDS = ("status", "verify", "payable")
+CHALLAN_PAYMENT_STATUSES = ("starting", "ready", "failed")
 OPEN_CHALLAN_STATUSES = ("starting", "waiting_captcha", "checking")
 
 
@@ -138,6 +139,45 @@ class ChallanCheckItem(Base):
     # Null: not read (an earlier check, or the site did not show it).
     payment_kind: Mapped[str | None] = mapped_column(String(20))
     payment_text: Mapped[str | None] = mapped_column(String(500))
+
+
+class ChallanPayment(Base):
+    """A person asked to be taken to the page where they pay one challan.
+
+    At most one per listed challan, so nothing is started twice. ``ready``
+    means the Goa payment page has it (``echallan_no``); whether it was paid
+    is not known here: checking the challans again shows that."""
+
+    __tablename__ = "challan_payments"
+    __table_args__ = (
+        UniqueConstraint("item_id", name="uq_challan_payments_item"),
+        CheckConstraint(
+            f"status IN ({_in(CHALLAN_PAYMENT_STATUSES)})",
+            name="ck_challan_payments_status",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    item_id: Mapped[int] = mapped_column(
+        ForeignKey(
+            "challan_check_items.id",
+            name="fk_challan_payments_item",
+            ondelete="CASCADE",
+        ),
+        nullable=False,
+    )
+    requested_by: Mapped[int | None] = mapped_column(
+        ForeignKey("users.id", name="fk_challan_payments_requested_by")
+    )
+    status: Mapped[str] = mapped_column(String(20), nullable=False)
+    message: Mapped[str | None] = mapped_column(String(400))
+    amount: Mapped[Decimal] = mapped_column(Numeric(12, 2), nullable=False)
+    echallan_no: Mapped[str | None] = mapped_column(String(20))
+    payment_url: Mapped[str | None] = mapped_column(String(1000))
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
 
 
 class ChallanPicture(Base):
