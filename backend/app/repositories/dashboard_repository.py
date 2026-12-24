@@ -1,25 +1,22 @@
 """Counts for the dashboard (Phase 6.0). Dates are the centre's calendar
 (India); ``visible_to`` limits everything to an employee's jobs."""
 
-from datetime import date, datetime, time, timedelta
-from zoneinfo import ZoneInfo
+from datetime import date, datetime, timedelta
 
 from sqlalchemy import ColumnElement, and_, func, select
-from sqlalchemy.orm import Session, aliased
+from sqlalchemy.orm import Session
 
-from app.models import Customer, Job, JobAssignment, JobStatusHistory, User
+from app.models import (
+    Customer,
+    Job,
+    JobAssignment,
+    JobCredit,
+    JobStatusHistory,
+    User,
+)
 from app.repositories.job_repository import _actively_assigned, follow_up_due_condition
-from app.repositories.readiness_repository import BUSINESS_TIMEZONE
+from app.repositories.readiness_repository import day_start, local_date
 from app.schemas.job import FINAL_STATUSES
-
-
-def _local_date(column) -> ColumnElement:
-    return func.date(func.timezone(BUSINESS_TIMEZONE, column))
-
-
-def _start(day: date) -> datetime:
-    """The first moment of a day on the centre's calendar."""
-    return datetime.combine(day, time.min, ZoneInfo(BUSINESS_TIMEZONE))
 
 
 def _scope(visible_to: int | None) -> list[ColumnElement[bool]]:
@@ -30,7 +27,7 @@ def job_counts(
     db: Session, today: date, visible_to: int | None, now: datetime
 ) -> dict[str, int]:
     month_start = today.replace(day=1)
-    created = _local_date(Job.created_at)
+    created = local_date(Job.created_at)
     is_open = Job.status.not_in(FINAL_STATUSES)
 
     def count(condition):
@@ -48,48 +45,45 @@ def job_counts(
         .select_from(Job)
         .where(*_scope(visible_to))
     ).one()
-    today_start, tomorrow = _start(today), _start(today + timedelta(days=1))
-    month_from = _start(month_start)
-    completed = _closed_at("completed", month_from)
-    cancelled = _closed_at("cancelled", month_from)
-    closed = db.execute(
-        select(
-            count(
-                and_(
-                    completed.c.closed_at >= today_start,
-                    completed.c.closed_at < tomorrow,
-                )
-            ).label("completed_today"),
-            count(completed.c.closed_at >= month_from).label("completed_this_month"),
-            count(cancelled.c.closed_at >= month_from).label("cancelled_this_month"),
-        )
+    month_from = day_start(month_start)
+    cancelled = _cancelled_since(month_from)
+    cancelled_this_month = db.scalar(
+        select(func.count())
         .select_from(Job)
-        .outerjoin(
-            completed,
-            and_(completed.c.job_id == Job.id, Job.status == "completed"),
-        )
-        .outerjoin(
-            cancelled,
-            and_(cancelled.c.job_id == Job.id, Job.status == "cancelled"),
-        )
-        .where(*_scope(visible_to))
-    ).one()
-    return {**row._asdict(), **closed._asdict()}
-
-
-def _closed_at(status: str, since: datetime):
-    """Per job, when it last moved to ``status``. Joined only to jobs whose
-    CURRENT status is that one: since completed jobs can be reopened
-    (12 Dec 2026), a job counts once, by its latest completion, and a
-    reopened job not at all. Only moves from ``since`` on are read (the
-    latest one in the period is the latest one, if it is there at all)."""
-    return (
+        .join(cancelled, cancelled.c.job_id == Job.id)
+        .where(Job.status == "cancelled", *_scope(visible_to))
+    )
+    finished = [JobCredit.reopened_at.is_(None), JobCredit.counted_at >= month_from]
+    if visible_to is not None:
+        finished.append(JobCredit.user_id == visible_to)
+    completed = db.execute(
         select(
-            JobStatusHistory.job_id.label("job_id"),
-            func.max(JobStatusHistory.changed_at).label("closed_at"),
+            count(_counted_on(today)).label("completed_today"),
+            func.count().label("completed_this_month"),
         )
+        .select_from(JobCredit)
+        .where(*finished)
+    ).one()
+    return {
+        **row._asdict(),
+        **completed._asdict(),
+        "cancelled_this_month": int(cancelled_this_month or 0),
+    }
+
+
+def _counted_on(day: date) -> ColumnElement[bool]:
+    return and_(
+        JobCredit.counted_at >= day_start(day),
+        JobCredit.counted_at < day_start(day + timedelta(days=1)),
+    )
+
+
+def _cancelled_since(since: datetime):
+    """Jobs moved to cancelled from ``since`` on."""
+    return (
+        select(JobStatusHistory.job_id.label("job_id"))
         .where(
-            JobStatusHistory.new_status == status,
+            JobStatusHistory.new_status == "cancelled",
             JobStatusHistory.changed_at >= since,
         )
         .group_by(JobStatusHistory.job_id)
@@ -98,32 +92,30 @@ def _closed_at(status: str, since: datetime):
 
 
 def workload(db: Session, today: date) -> list[tuple]:
-    """(user, open jobs, overdue, completed this month) for active staff.
-    Completed: distinct jobs that are completed now, by their latest
-    completion."""
-    month_start = today.replace(day=1)
+    """(user, open jobs, overdue, completed today, completed this month) for
+    active staff. Completed jobs are the person's credits (one per job), the
+    same numbers as on the leaderboard."""
     is_open = Job.status.not_in(FINAL_STATUSES)
-    completed = _closed_at("completed", _start(month_start))
-    done = aliased(Job)
-    completed_this_month = (
-        select(func.count())
-        .select_from(completed)
-        .join(done, done.id == completed.c.job_id)
-        .join(JobAssignment, JobAssignment.job_id == completed.c.job_id)
-        .where(
-            JobAssignment.user_id == User.id,
-            JobAssignment.unassigned_at.is_(None),
-            done.status == "completed",
-            completed.c.closed_at >= _start(month_start),
+    done = (
+        select(
+            JobCredit.user_id.label("user_id"),
+            func.count().filter(_counted_on(today)).label("today"),
+            func.count().label("month"),
         )
-        .scalar_subquery()
+        .where(
+            JobCredit.reopened_at.is_(None),
+            JobCredit.counted_at >= day_start(today.replace(day=1)),
+        )
+        .group_by(JobCredit.user_id)
+        .subquery()
     )
     return db.execute(
         select(
             User,
             func.count(Job.id).filter(is_open),
             func.count(Job.id).filter(and_(is_open, Job.due_date < today)),
-            completed_this_month,
+            func.coalesce(done.c.today, 0),
+            func.coalesce(done.c.month, 0),
         )
         .outerjoin(
             JobAssignment,
@@ -133,8 +125,9 @@ def workload(db: Session, today: date) -> list[tuple]:
             ),
         )
         .outerjoin(Job, Job.id == JobAssignment.job_id)
+        .outerjoin(done, done.c.user_id == User.id)
         .where(User.is_active.is_(True))
-        .group_by(User.id)
+        .group_by(User.id, done.c.today, done.c.month)
         .order_by(User.name, User.id)
     ).all()
 

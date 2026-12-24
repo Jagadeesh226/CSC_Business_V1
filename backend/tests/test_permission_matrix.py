@@ -93,6 +93,17 @@ MATRIX = {
     ("POST", "/api/v1/notifications/read-all"): STAFF,
     ("POST", "/api/v1/notifications/{notification_id}/read"): STAFF,
     ("POST", "/api/v1/payments/{payment_id}/void"): ADMIN,
+    # The leaderboard is for all staff. An employee's own page: them or an
+    # admin (record-level, checked in test_performance_access).
+    ("POST", "/api/v1/performance/bonuses/{bonus_id}/cancel"): ADMIN,
+    ("GET", "/api/v1/performance/employees"): ADMIN,
+    ("GET", "/api/v1/performance/employees/{user_id}"): STAFF,
+    ("POST", "/api/v1/performance/employees/{user_id}/bonus"): ADMIN,
+    ("GET", "/api/v1/performance/employees/{user_id}/jobs"): STAFF,
+    ("GET", "/api/v1/performance/leaderboard"): STAFF,
+    ("GET", "/api/v1/performance/me"): STAFF,
+    ("GET", "/api/v1/performance/targets"): STAFF,
+    ("PUT", "/api/v1/performance/targets"): ADMIN,
     ("GET", "/api/v1/receipts"): STAFF,
     ("GET", "/api/v1/receipts/{receipt_id}"): STAFF,
     ("POST", "/api/v1/receipts/{receipt_id}/print"): STAFF,
@@ -281,6 +292,10 @@ def test_the_matrix_matches_the_owners_permission_rules():
         ("GET", "/api/v1/reports/collections"),
         ("GET", "/api/v1/reports/billing"),
         ("POST", "/api/v1/documents/{document_id}/archive"),
+        ("GET", "/api/v1/performance/employees"),  # everybody's status
+        ("POST", "/api/v1/performance/employees/{user_id}/bonus"),
+        ("POST", "/api/v1/performance/bonuses/{bonus_id}/cancel"),
+        ("PUT", "/api/v1/performance/targets"),
     ]
     assert set(must_be_admin) <= admin_only
     staff = {r for r, level in MATRIX.items() if level == STAFF}
@@ -296,5 +311,7 @@ def test_the_matrix_matches_the_owners_permission_rules():
         ("POST", "/api/v1/reminders/{reminder_id}/done"),
         ("POST", "/api/v1/exports"),
         ("GET", "/api/v1/dues"),  # dues on their own jobs
+        ("GET", "/api/v1/performance/leaderboard"),
+        ("GET", "/api/v1/performance/me"),
     ]
     assert set(must_be_open_to_employees) <= staff

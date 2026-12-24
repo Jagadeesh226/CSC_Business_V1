@@ -243,3 +243,21 @@ def by_hand(monkeypatch):
     from app.services import document_service
 
     monkeypatch.setattr(document_service, "attach_saved_documents", lambda *_: None)
+
+
+@pytest.fixture
+def centre(
+    client, db_session, make_user, make_client, make_customer, make_service, monkeypatch
+):
+    """Employees finishing jobs on chosen days (targets, leaderboard, bonus)."""
+    from performance_helpers import Centre
+
+    return Centre(
+        client,
+        db_session,
+        make_user,
+        make_client,
+        make_customer,
+        make_service,
+        monkeypatch,
+    )

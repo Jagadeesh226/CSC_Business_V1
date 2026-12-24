@@ -49,6 +49,7 @@ from app.schemas.job import (
 from app.schemas.user import UserRole
 from app.services import (
     audit_service,
+    credit_service,
     document_service,
     fee_service,
     notification_service,
@@ -576,6 +577,11 @@ def _record_status_change(
             reason=reason,
         ),
     )
+    # Whose finished job it is, for the targets and the leaderboard.
+    if new_status == JobStatus.COMPLETED.value:
+        credit_service.job_finished(db, job, actor)
+    elif old_status == JobStatus.COMPLETED.value:
+        credit_service.job_reopened(db, job)
     details: dict[str, object] = {"from": old_status, "to": new_status}
     if reason:
         details["reason"] = reason
