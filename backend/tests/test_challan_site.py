@@ -157,6 +157,80 @@ def test_a_status_that_shows_nothing_does_not_spoil_the_check(provider, monkeypa
         page.close()
 
 
+@pytest.fixture
+def pay_page(provider):
+    page = provider.open("GA07AB1234")
+    yield page
+    page.close()
+
+
+def _button(page, text):
+    page.page.evaluate(
+        "(t) => { const b = document.querySelector('.swal2-confirm');"
+        " b.textContent = t; const old = b.onclick;"
+        " b.onclick = () => { if (t !== 'OK') window.paid = true; old(); };"
+        " document.addEventListener('keydown', (e) => { if (e.key === 'Escape')"
+        " document.querySelector('.swal2-popup').classList.remove('show'); }); }",
+        text,
+    )
+
+
+def test_a_pay_button_in_the_message_is_never_pressed(pay_page):
+    """Review B-1: the message is closed with Escape instead."""
+    _button(pay_page, "Proceed to Pay")
+    result = pay_page.submit("AB12C")
+    assert [i.payment_text is None for i in result.items] == [False, False, True]
+    assert [len(i.pictures) for i in result.items] == [2, 0, 1]
+    assert pay_page.page.evaluate("window.paid") is False
+
+
+def test_a_message_without_a_button_is_closed(pay_page):
+    """Review S-1."""
+    _button(pay_page, "OK")
+    pay_page.page.evaluate(
+        "document.querySelector('.swal2-confirm').style.display = 'none'"
+    )
+    result = pay_page.submit("AB12C")
+    assert [len(i.pictures) for i in result.items] == [2, 0, 1]
+
+
+@pytest.mark.parametrize("late_ms", [600, 3_000])
+def test_a_late_message_is_not_given_to_another_challan(pay_page, monkeypatch, late_ms):
+    """Review B-2: it comes after the wait, or even while pictures are read."""
+    from app.services.integration import challan_site
+
+    monkeypatch.setattr(challan_site, "STATUS_TIMEOUT_MS", 300)
+    pay_page.page.evaluate(
+        "(ms) => { let n = 0; showStatus = (b) => setTimeout("
+        "() => swal('Challan Status', b.dataset.text), n++ ? 20 : ms); }",
+        late_ms,
+    )
+    result = pay_page.submit("AB12C")
+    assert [i.payment_text for i in result.items] == [None, None, None]
+    assert [len(i.pictures) for i in result.items] == [2, 0, 1]
+
+
+def test_the_status_button_must_belong_to_the_challan(pay_page):
+    """Review S-2: the row is checked by its number, not only its place."""
+    from app.services.integration.challan_site import _CLICK_STATUS_JS
+
+    pay_page.submit("AB12C")
+    click = pay_page._eval
+    assert click(_CLICK_STATUS_JS, [0, 1, "GA0000"]) is False
+    assert click(_CLICK_STATUS_JS, [0, 1, "GA1234567890123456789"]) is True
+
+
+def test_a_message_only_in_the_title_and_a_long_one(pay_page):
+    """Review N-2 and N-3."""
+    pay_page.page.evaluate(
+        "() => { let n = 0; showStatus = (b) => n++ ? swal('Challan Status',"
+        " 'x'.repeat(600)) : swal('Contact Test RTO'); }"
+    )
+    first, second, _ = pay_page.submit("AB12C").items
+    assert first.payment_text == "Contact Test RTO"
+    assert len(second.payment_text) == 500 and second.payment_text.endswith("\u2026")
+
+
 def test_picture_budget_keeps_the_challans(provider):
     site = _sharing_browser(provider, picture_budget_bytes=1)
     page = site.open("GA07AB1234")
