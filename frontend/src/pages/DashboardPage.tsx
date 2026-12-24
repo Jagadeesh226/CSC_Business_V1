@@ -14,6 +14,7 @@ import { useCountUp } from '../lib/countUp'
 import { greetingFor, longDateInIndia } from '../lib/dayGreeting'
 import { useMe } from '../auth/useAuth'
 import { TableWrap } from '../components/TableWrap'
+import { LeaderboardCard, MyTargetCard } from '../components/HomePerformance'
 
 type DashboardData = components['schemas']['DashboardSummary']
 
@@ -114,6 +115,7 @@ function Greeting() {
 }
 
 export function DashboardPage() {
+  const isEmployee = useMe().data?.role === 'employee'
   const dashboard = useQuery({
     queryKey: ['dashboard'],
     queryFn: () => api.get('/api/v1/dashboard'),
@@ -122,6 +124,7 @@ export function DashboardPage() {
   return (
     <div className="home">
       <Greeting />
+      {isEmployee && <MyTargetCard />}
 
       <section aria-labelledby="jobs-heading">
         <h2 id="jobs-heading" className="visually-hidden">Jobs</h2>
@@ -137,6 +140,7 @@ export function DashboardPage() {
         </div>
 
         <div className="home-side">
+          <LeaderboardCard />
           <BirthdaysCard />
           <QuickActions />
           {dashboard.data?.workload && <Workload workload={dashboard.data.workload} />}
@@ -365,6 +369,10 @@ function Workload({ workload }: { workload: NonNullable<DashboardData['workload'
     <section className="card home-card home-card-flush" aria-labelledby="workload-heading">
       <div className="home-card-head">
         <h2 id="workload-heading">Team workload</h2>
+        <Link className="link-arrow" to="/employees">
+          Employees
+          <Icon name="arrow-right" />
+        </Link>
       </div>
       {workload.length === 0 ? (
         <p className="home-card-empty">No staff to show.</p>
@@ -375,20 +383,22 @@ function Workload({ workload }: { workload: NonNullable<DashboardData['workload'
             <thead>
               <tr>
                 <th scope="col">Employee</th>
-                <th scope="col" className="num">Open</th>
-                <th scope="col" className="num">Overdue</th>
                 <th scope="col" className="num">
-                  Done<span className="visually-hidden"> this month</span>
+                  Today<span className="visually-hidden">: completed</span>
                 </th>
+                <th scope="col" className="num">Pending</th>
+                <th scope="col" className="num">Overdue</th>
               </tr>
             </thead>
             <tbody>
               {workload.map((w) => (
                 <tr key={w.user.id}>
-                  <th scope="row">{w.user.name}</th>
+                  <th scope="row">
+                    <Link to={`/employees/${w.user.id}`}>{w.user.name}</Link>
+                  </th>
+                  <td className="num">{w.completed_today}</td>
                   <td className="num">{w.open_jobs}</td>
                   <td className={w.overdue > 0 ? 'num text-danger' : 'num'}>{w.overdue}</td>
-                  <td className="num">{w.completed_this_month}</td>
                 </tr>
               ))}
             </tbody>

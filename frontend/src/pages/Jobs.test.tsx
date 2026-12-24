@@ -3,6 +3,7 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { adminUser, employeeUser, jsonResponse, renderApp, stubFetch } from '../test/utils'
 import { makeChecklist, makeJob, page } from '../test/fixtures'
+import { makeMine } from '../test/performance'
 import { debounceConfig } from '../lib/hooks'
 import { toIstLocal } from '../lib/followUp'
 
@@ -305,6 +306,49 @@ describe('job detail', () => {
       await waitFor(() => expect(body).toEqual({ remark: 'Certificate handed over', outcome: 'end_service' }))
       expect(await screen.findByText('Update saved.')).toBeTruthy()
       expect((screen.getByLabelText('Remark') as HTMLTextAreaElement).value).toBe('')
+    })
+
+    it('tells an employee how far today is, with the number after this job, not before it', async () => {
+      let answer: (r: Response) => void = () => {}
+      const asked = new Promise<Response>((resolve) => (answer = resolve))
+      stubFetch(withUpdates(employeeUser, makeJob(), {
+        'POST /api/v1/jobs/21/updates': jsonResponse(201, upd({ outcome: 'end_service' })),
+        'GET /api/v1/performance/me': () => asked,
+      }))
+      const { client } = renderApp('/jobs/21')
+      // Home was open a moment ago, before this job was finished.
+      client.setQueryData(['performance', 'me'], makeMine({ completed_today: 18 }), { updatedAt: Date.now() - 5000 })
+      await user.type(await screen.findByLabelText('Remark'), 'Certificate handed over')
+      await user.click(screen.getByRole('button', { name: 'End service' }))
+      const saved = await screen.findByText('Update saved.')
+      expect(saved.textContent).toBe('Update saved.')
+      answer(jsonResponse(200, makeMine({ completed_today: 19 })))
+      expect(await screen.findByText('19 of 20 jobs today, 1 to go.')).toBeTruthy()
+    })
+
+    it('says when the job just finished reaches the target, and leaves admins and follow-ups out of it', async () => {
+      const routes = (me: object) => withUpdates(me, makeJob(), {
+        'POST /api/v1/jobs/21/updates': (_u: URL, init: RequestInit) => jsonResponse(201, upd({ outcome: JSON.parse(String(init.body)).outcome })),
+        'GET /api/v1/performance/me': makeMine({ completed_today: 20 }),
+      })
+      const finish = async (button: string) => {
+        await user.type(await screen.findByLabelText('Remark'), 'Done')
+        await user.click(screen.getByRole('button', { name: button }))
+        await screen.findByText('Update saved.')
+      }
+      stubFetch(routes(employeeUser))
+      const first = renderApp('/jobs/21')
+      await finish('Follow-up needed')
+      expect(screen.queryByText(/of 20 jobs today/)).toBeNull()
+      await finish('End service')
+      expect(await screen.findByText('20 of 20 jobs today, target reached!')).toBeTruthy()
+      first.unmount()
+
+      const fn = stubFetch(routes(adminUser))
+      renderApp('/jobs/21')
+      await finish('End service')
+      expect(screen.queryByText(/of 20 jobs today/)).toBeNull()
+      expect(fn.mock.calls.some(([u]) => String(u).includes('/performance/'))).toBe(false)
     })
 
     it('asks for a follow-up with the default time (nothing sent but the remark)', async () => {
