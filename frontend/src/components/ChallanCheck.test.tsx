@@ -3,7 +3,7 @@ import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { employeeUser, jsonResponse, renderApp, stubFetch } from '../test/utils'
 import { makeVehicle, page } from '../test/fixtures'
-import { CHALLAN_SITE_URL, GOA_PAYMENT_URL } from './ChallanCheck'
+import { CHALLAN_PAY_GIVE_UP_MS, CHALLAN_SITE_URL, GOA_PAYMENT_URL } from './ChallanCheck'
 
 const user = userEvent.setup({ applyAccept: false, advanceTimers: (ms) => vi.advanceTimersByTime(ms) })
 
@@ -342,6 +342,31 @@ describe('View challan', () => {
     expect(await screen.findByText(shown)).toBeTruthy()
     await user.click(screen.getByRole('button', { name: 'Check the challans again' }))
     await waitFor(() => expect(count(fn, 'POST', '/api/v1/vehicles/5/challan-checks')).toHaveLength(2))
+  })
+
+  it.each([
+    ['at once when the server refuses', 404, 1600],
+    ['after the time limit when the server is down', 500, CHALLAN_PAY_GIVE_UP_MS + 1600],
+  ])('stops waiting for the payment page %s', async (_name, status, wait) => {
+    const fn = await toPayment({ [`POST ${PAY}`]: () => jsonResponse(202, payment()), [`GET ${PAY}`]: () => jsonResponse(status, { detail: 'No.' }) })
+    await user.click(screen.getByRole('button', { name: 'Accept and continue' }))
+    await tick(wait)
+    expect(await screen.findByText(/may have recorded a payment as started/)).toBeTruthy()
+    const polls = count(fn, 'GET', PAY).length
+    await tick(6000)
+    expect(count(fn, 'GET', PAY)).toHaveLength(polls)
+  })
+
+  it('lets the employee ask again when the server did not answer', async () => {
+    let answers = 0
+    const fn = await toPayment({
+      [`POST ${PAY}`]: () => (++answers === 1 ? jsonResponse(500, { detail: 'Server error' }) : jsonResponse(202, payment({ status: 'ready', echallan_no: '000000000123' }))),
+      [`GET ${PAY}`]: () => jsonResponse(200, payment({ status: 'ready', echallan_no: '000000000123' })),
+    })
+    await user.click(screen.getByRole('button', { name: 'Accept and continue' }))
+    await user.click(await dlg().findByRole('button', { name: 'Try again' }))
+    expect(await screen.findByRole('link', { name: 'Open the payment page' })).toBeTruthy()
+    expect(count(fn, 'POST', PAY)).toHaveLength(2)
   })
 
   it.each([
