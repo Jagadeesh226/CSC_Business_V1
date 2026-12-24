@@ -161,6 +161,15 @@ test('employee takes a job from customer to paid receipt, admin audits it, emplo
     await expect(admin.getByRole('link', { name: receiptNumber })).toBeVisible()
   })
 
+  await test.step('admin sees the payments each person issued', async () => {
+    const issuedBy = admin.getByLabel('Issued by')
+    await expect(admin.getByRole('row', { name: new RegExp(receiptNumber) }).getByRole('cell', { name: 'E2E Employee' })).toBeVisible()
+    await issuedBy.selectOption({ label: 'E2E Admin' })
+    await expect(admin.getByText('No receipts match these filters.')).toBeVisible()
+    await issuedBy.selectOption({ label: 'E2E Employee' })
+    await expect(admin.getByRole('link', { name: receiptNumber })).toBeVisible()
+  })
+
   await test.step('opening a receipt never prints it', async () => {
     const adminPrints: string[] = []
     admin.on('request', (r) => {

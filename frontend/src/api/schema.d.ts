@@ -4238,6 +4238,7 @@ export interface components {
              * Format: date-time
              */
             issued_at: string;
+            issued_by?: components["schemas"]["AssigneeRef"] | null;
             /** Job Id */
             job_id: number;
             /** Job Number */
@@ -9711,6 +9712,8 @@ export interface operations {
                 job_id?: number | null;
                 method?: components["schemas"]["PaymentMethod"] | null;
                 status?: components["schemas"]["ReceiptStatus"] | null;
+                /** @description Only receipts this user issued (admins only) */
+                issued_by?: number | null;
                 /** @description Issued on or after (centre's calendar) */
                 date_from?: string | null;
                 /** @description Issued on or before (centre's calendar) */
