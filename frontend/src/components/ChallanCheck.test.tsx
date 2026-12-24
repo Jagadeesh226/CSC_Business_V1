@@ -3,6 +3,7 @@ import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { employeeUser, jsonResponse, renderApp, stubFetch } from '../test/utils'
 import { makeVehicle, page } from '../test/fixtures'
+import { CHALLAN_SITE_URL } from './ChallanCheck'
 
 const user = userEvent.setup({ applyAccept: false, advanceTimers: (ms) => vi.advanceTimersByTime(ms) })
 
@@ -28,6 +29,8 @@ const item = (over: Record<string, unknown> = {}) => ({
   status: 'Pending',
   picture_count: 2,
   pictures_available: true,
+  payment_kind: 'status',
+  payment_text: 'The challan has been sent to court TEST COURT on 2026-11-10',
   ...over,
 })
 const check = (over: Record<string, unknown> = {}) => ({
@@ -254,6 +257,25 @@ describe('View challan', () => {
     await user.click(screen.getByRole('button', { name: 'Close picture' }))
     expect(screen.getByText('₹2,500.00 to be paid')).toBeTruthy()
     expect(document.activeElement).toBe(screen.getByRole('button', { name: 'View picture for challan GA123456' }))
+  })
+
+  it.each([
+    ['the site message', {}, 'The challan has been sent to court TEST COURT on 2026-11-10', false],
+    ['how to pay online', { payment_kind: 'payable', payment_text: null }, /can be paid online/, true],
+    ['not to pay twice', { payment_kind: 'verify', payment_text: null }, /Do not pay again/, true],
+    ['that nothing was shown', { payment_kind: null, payment_text: null }, /showed nothing here/, true],
+    ['nothing was shown for an unread status', { payment_kind: 'status', payment_text: null }, /showed nothing here/, true],
+  ])('Pay Challan shows %s', async (_name, over, text, link) => {
+    const one = check({ status: 'done', total_count: 1, total_amount: '2000.00', checked_at: '2026-12-01T10:05:00Z', items: [item(over)] })
+    stubFetch(base({ 'POST /api/v1/vehicles/5/challan-checks': () => jsonResponse(202, one) }))
+    await open()
+    await user.click(await screen.findByRole('button', { name: 'Pay challan GA123456' }))
+    expect(screen.getByRole('heading', { name: 'Challan Status' })).toBeTruthy()
+    expect(screen.getByText(text)).toBeTruthy()
+    const site = screen.queryByRole('link', { name: 'Open the e-Challan site' })
+    expect(site?.getAttribute('href') ?? null).toBe(link ? CHALLAN_SITE_URL : null)
+    await user.click(screen.getByRole('button', { name: 'Back to the challans' }))
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Pay challan GA123456' }))
   })
 
   it.each([
