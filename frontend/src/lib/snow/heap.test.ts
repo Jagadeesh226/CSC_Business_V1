@@ -1,0 +1,61 @@
+import { describe, expect, it } from 'vitest'
+import { deposit, heightAt, makeHeap, resized, scoop, settle, type Heap } from './heap'
+
+const area = (heap: Heap) => heap.h.reduce((a, b) => a + b, 0) * heap.step
+const half = () => 0.5
+
+describe('settled snow', () => {
+  it('starts as a drift that tapers to nothing at both ends and never passes its limit', () => {
+    const heap = makeHeap(400, 10, 20, 1, 4, half)
+    expect(heap.h[0]).toBe(0)
+    expect(heap.h[heap.h.length - 1]).toBe(0)
+    expect(heightAt(heap, 200)).toBeGreaterThan(2)
+    heap.h.forEach((h, i) => expect(h).toBeLessThanOrEqual(heap.max[i]))
+  })
+
+  it('adds a mound where a flake lands and hands back what does not fit', () => {
+    const heap = makeHeap(400, 10, 0, 0)
+    expect(deposit(heap, 200, 60)).toBeCloseTo(0, 1)
+    expect(area(heap)).toBeCloseTo(60, 0)
+    expect(heightAt(heap, 200)).toBeGreaterThan(heightAt(heap, 180))
+    const left = deposit(heap, 200, 100_000)
+    expect(left).toBeGreaterThan(90_000)
+    heap.h.forEach((h, i) => expect(h).toBeLessThanOrEqual(heap.max[i]))
+  })
+
+  it('scoops snow away only near the pointer and says how much', () => {
+    const heap = makeHeap(400, 10, 0, 1, 4, half)
+    const before = area(heap)
+    const far = heightAt(heap, 40)
+    const got = scoop(heap, 200, 20)
+    expect(got).toBeGreaterThan(0)
+    expect(area(heap)).toBeCloseTo(before - got, 1)
+    expect(heightAt(heap, 200)).toBeCloseTo(0)
+    expect(heightAt(heap, 40)).toBe(far)
+  })
+
+  it('slides steep sides until they are gentle, without losing snow, and then rests', () => {
+    const heap = makeHeap(200, 40, 0, 0)
+    heap.h[25] = 40
+    const before = area(heap)
+    let rounds = 0
+    while (settle(heap) && rounds < 5000) rounds++
+    expect(rounds).toBeLessThan(5000)
+    expect(area(heap)).toBeCloseTo(before, 0)
+    for (let i = 1; i < heap.h.length; i++) expect(Math.abs(heap.h[i] - heap.h[i - 1])).toBeLessThan(2)
+  })
+
+  it('keeps the drift when its card is resized', () => {
+    const heap = makeHeap(400, 10, 0, 0)
+    deposit(heap, 200, 200)
+    const wide = resized(heap, 800, 10, 0)
+    expect(heightAt(wide, 400)).toBeCloseTo(heightAt(heap, 200), 1)
+    expect(heightAt(wide, 40)).toBe(0)
+  })
+
+  it('has nothing outside its ends', () => {
+    const heap = makeHeap(100, 10, 0, 1)
+    expect(heightAt(heap, -20)).toBe(0)
+    expect(heightAt(heap, 500)).toBe(0)
+  })
+})
