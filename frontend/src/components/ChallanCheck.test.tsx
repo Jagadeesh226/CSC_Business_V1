@@ -278,6 +278,20 @@ describe('View challan', () => {
     expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Pay challan GA123456' }))
   })
 
+  it.each([
+    ['copies the vehicle number', () => Promise.resolve(), 'KA01AB1234 copied. Paste it on the site.'],
+    ['shows the number when it cannot be copied', () => Promise.reject(new Error('refused')), 'Could not copy. Type KA01AB1234 on the site.'],
+  ])('opening the e-Challan site %s', async (_name, answer, message) => {
+    const one = check({ status: 'done', total_count: 1, total_amount: '2000.00', checked_at: '2026-12-01T10:05:00Z', items: [item({ payment_kind: 'verify', payment_text: null })] })
+    stubFetch(base({ 'POST /api/v1/vehicles/5/challan-checks': () => jsonResponse(202, one) }))
+    await open()
+    await user.click(await screen.findByRole('button', { name: 'Pay challan GA123456' }))
+    const writeText = vi.spyOn(navigator.clipboard, 'writeText').mockImplementation(answer)
+    await user.click(screen.getByRole('link', { name: 'Open the e-Challan site' }))
+    expect(await screen.findByText(message)).toBeTruthy()
+    expect(writeText).toHaveBeenCalledWith('KA01AB1234')
+  })
+
   const payable = check({
     status: 'done',
     total_count: 1,
