@@ -7,7 +7,7 @@ import pytest
 from performance_helpers import API, PERFORMANCE, ok
 from sqlalchemy import delete, text
 
-from app.models import JobFee
+from app.models import Job, JobFee, Vehicle
 
 
 @pytest.fixture
@@ -293,6 +293,41 @@ def test_what_is_worth_checking_before_a_bonus(centre, asha):
     no_fees = ok(centre.admin.get(url, params={"check": "no_fees"}))
     assert [i["job"]["id"] for i in no_fees["items"]] == [free]
     assert not no_fees["items"][0]["repeated"]
+
+
+def test_the_same_service_for_two_vehicles_is_not_a_repeat(centre, asha):
+    """An owner of two vehicles has two honest jobs; the same vehicle twice
+    is worth a look."""
+    owner = centre.make_customer()
+    cars = [
+        Vehicle(
+            customer_id=owner.id,
+            registration_number=f"GA01AB000{n}",
+            registration_key=f"GA01AB000{n}",
+            category="private_four_wheeler",
+        )
+        for n in (1, 2)
+    ]
+    centre.db.add_all(cars)
+    centre.db.flush()
+
+    def insured(car):
+        job = centre.finished_job(asha, customer=owner)
+        centre.db.get(Job, job).vehicle_id = car.id
+        centre.db.flush()
+        return job
+
+    first, second = insured(cars[0]), insured(cars[1])
+    assert centre.page(asha)["admin"]["repeated_jobs"] == 0
+    again = insured(cars[0])
+    assert centre.page(asha)["admin"]["repeated_jobs"] == 2
+    repeats = ok(
+        centre.admin.get(
+            f"{PERFORMANCE}/employees/{asha.id}/jobs", params={"check": "repeated"}
+        )
+    )
+    assert [i["job"]["id"] for i in repeats["items"]] == [first, again]
+    assert second not in {i["job"]["id"] for i in repeats["items"]}
 
 
 def test_money_the_employee_took(centre, asha):

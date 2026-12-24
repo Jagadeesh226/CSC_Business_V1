@@ -242,7 +242,8 @@ class DayCount(BaseModel):
 class JobCheck(StrEnum):
     """Counted jobs an admin may want to look at before giving a bonus."""
 
-    # The same service for the same customer more than once in the month.
+    # The same service for the same customer (and vehicle, if the job is for
+    # one) more than once in the month.
     REPEATED = "repeated"
     # No fee was entered and nothing was paid.
     NO_FEES = "no_fees"
@@ -274,7 +275,8 @@ class CountedJob(BaseModel):
     job: JobRead
     # When it counts: the first time it was finished (see the rules).
     counted_at: datetime
-    # The same service for the same customer more than once this month.
+    # The same service for the same customer (and vehicle) more than once
+    # this month.
     # Null for an employee looking at their own page.
     repeated: bool | None
 

@@ -94,7 +94,7 @@ MATRIX = {
     ("POST", "/api/v1/notifications/{notification_id}/read"): STAFF,
     ("POST", "/api/v1/payments/{payment_id}/void"): ADMIN,
     # The leaderboard is for all staff. An employee's own page: them or an
-    # admin (record-level, checked in test_performance_access).
+    # admin (record-level, checked in test_performance_boards).
     ("POST", "/api/v1/performance/bonuses/{bonus_id}/cancel"): ADMIN,
     ("GET", "/api/v1/performance/employees"): ADMIN,
     ("GET", "/api/v1/performance/employees/{user_id}"): STAFF,
