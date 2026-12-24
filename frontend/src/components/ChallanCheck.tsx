@@ -21,6 +21,10 @@ export const CHALLAN_SLOW_AFTER_MS = 60 * 1000
 export const CHALLAN_SLOW_POLL_MS = 3000
 /** The server's limit for one check is about 8 minutes. */
 export const CHALLAN_READ_GIVE_UP_MS = 9 * 60 * 1000
+/** The server ends a payment after 4 minutes of waiting and 4 of steps. */
+export const CHALLAN_PAY_GIVE_UP_MS = 8.5 * 60 * 1000
+const PAY_UNKNOWN =
+  'We could not find out whether the payment page is ready. The site may have recorded a payment as started. Check the challans again before trying again.'
 const FINAL = ['done', 'no_records', 'failed', 'expired']
 /** The site's own "Pay Challan" page, where a person pays. */
 export const CHALLAN_SITE_URL = 'https://echallan.parivahan.nic.in/challan/challan-services'
@@ -472,6 +476,8 @@ function goaLink(url: string | null): string | null {
   }
 }
 
+const refused = (e: unknown) => e instanceof ApiError && e.status >= 400 && e.status < 500 && e.status !== 429
+
 /** Takes the employee to Goa's payment page: the system does the steps before it, the employee pays there. */
 function PreparePayment({ checkId, item, onCheckAgain }: { checkId: number; item: Item; onCheckAgain: () => void }) {
   const qc = useQueryClient()
@@ -481,29 +487,44 @@ function PreparePayment({ checkId, item, onCheckAgain }: { checkId: number; item
     mutationFn: () => api.post('/api/v1/challan-checks/{check_id}/items/{item_id}/payment', { params }),
     onSuccess: (p: Payment) => qc.setQueryData(key, p),
   })
-  // Asked only after a start; the server ends a payment that takes over 4 minutes.
+  const [gaveUp, setGaveUp] = useState(false)
+  // Asked only after a start. A 4xx will not get better; anything else may be a short outage.
   const q = useQuery({
     queryKey: key,
     queryFn: () => api.get('/api/v1/challan-checks/{check_id}/items/{item_id}/payment', { params }),
     enabled: (query) => query.state.data !== undefined,
-    refetchInterval: (query) => (query.state.data?.status === 'starting' ? CHALLAN_POLL_MS : false),
+    refetchInterval: (query) => (query.state.data?.status === 'starting' && !gaveUp && !refused(query.state.error) ? CHALLAN_POLL_MS : false),
   })
   const payment = q.data
   const linkRef = useRef<HTMLAnchorElement>(null)
   const ready = payment?.status === 'ready'
+  const preparing = payment?.status === 'starting'
+  useEffect(() => {
+    if (!preparing) return
+    const t = setTimeout(() => setGaveUp(true), CHALLAN_PAY_GIVE_UP_MS)
+    return () => clearTimeout(t)
+  }, [preparing])
   useEffect(() => {
     if (ready) linkRef.current?.focus()
   }, [ready])
 
   const error = start.error ? (start.error instanceof ApiError ? start.error.message : 'Something went wrong. Please try again.') : null
-  if (error || payment?.status === 'failed') {
+  const unknown = preparing && (gaveUp || refused(q.error))
+  // No clear answer from the server: asking again is safe, it never starts the same payment twice.
+  const retry = error !== null && !refused(start.error)
+  if (error || unknown || payment?.status === 'failed') {
     return (
       <>
         <p role="alert" className="notice notice-error">
-          {error ?? payment?.message ?? 'The payment page could not be prepared. Check the challans again.'}
+          {error ?? (unknown ? PAY_UNKNOWN : payment?.message) ?? 'The payment page could not be prepared. Check the challans again.'}
         </p>
         <div className="actions">
-          <button type="button" className="btn btn-primary" onClick={onCheckAgain}>
+          {retry && (
+            <button type="button" className="btn btn-primary" onClick={() => start.mutate()}>
+              Try again
+            </button>
+          )}
+          <button type="button" className={retry ? 'btn' : 'btn btn-primary'} onClick={onCheckAgain}>
             Check the challans again
           </button>
         </div>
