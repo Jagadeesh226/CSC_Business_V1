@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { components } from '../api/schema'
 import { ApiError, api, apiUrl, getBlob } from '../lib/api'
@@ -479,8 +479,42 @@ function goaLink(url: string | null): string | null {
 
 const refused = (e: unknown) => e instanceof ApiError && e.status >= 400 && e.status < 500 && e.status !== 429
 
+/** The link to the e-Challan site, which also copies the vehicle number, beside the other buttons. */
+function SiteActions({ registration, second = false, children }: { registration: string; second?: boolean; children: ReactNode }) {
+  // The site takes the number without spaces or dashes.
+  const vehicleNo = registration.replace(/[^a-z0-9]/gi, '').toUpperCase()
+  const [copied, setCopied] = useState<boolean | null>(null)
+  const link = (
+    <a
+      className={second ? 'btn' : 'btn btn-primary'}
+      href={CHALLAN_SITE_URL}
+      target="_blank"
+      rel="noopener noreferrer"
+      onClick={() => void copyText(vehicleNo).then(setCopied)}
+    >
+      Open the e-Challan site
+    </a>
+  )
+  return (
+    <>
+      <p className="hint" role="status">
+        {copied === null
+          ? 'Opening the site also copies the vehicle number, ready to paste.'
+          : copied
+            ? `${vehicleNo} copied. Paste it on the site.`
+            : `Could not copy. Type ${vehicleNo} on the site.`}
+      </p>
+      <div className="actions">
+        {!second && link}
+        {children}
+        {second && link}
+      </div>
+    </>
+  )
+}
+
 /** Takes the employee to Goa's payment page: the system does the steps before it, the employee pays there. */
-function PreparePayment({ checkId, item, onCheckAgain }: { checkId: number; item: Item; onCheckAgain: () => void }) {
+function PreparePayment({ checkId, registration, item, onCheckAgain }: { checkId: number; registration: string; item: Item; onCheckAgain: () => void }) {
   const qc = useQueryClient()
   const key = paymentKey(checkId, item.id)
   const params = { check_id: checkId, item_id: item.id }
@@ -519,7 +553,8 @@ function PreparePayment({ checkId, item, onCheckAgain }: { checkId: number; item
         <p role="alert" className="notice notice-error">
           {error ?? (unknown ? PAY_UNKNOWN : payment?.message) ?? 'The payment page could not be prepared. Check the challans again.'}
         </p>
-        <div className="actions">
+        <p>You can also continue on the e-Challan site. Look at this challan there first: if it shows Verify, do not pay again.</p>
+        <SiteActions registration={registration} second>
           {retry && (
             <button type="button" className="btn btn-primary" onClick={() => start.mutate()}>
               Try again
@@ -528,7 +563,7 @@ function PreparePayment({ checkId, item, onCheckAgain }: { checkId: number; item
           <button type="button" className={retry ? 'btn' : 'btn btn-primary'} onClick={onCheckAgain}>
             Check the challans again
           </button>
-        </div>
+        </SiteActions>
       </>
     )
   }
@@ -594,9 +629,6 @@ function PreparePayment({ checkId, item, onCheckAgain }: { checkId: number; item
 function PaymentView({ checkId, registration, item, checkedAt, onCheckAgain, onClose }: { checkId: number; registration: string; item: Item; checkedAt: string | null; onCheckAgain: () => void; onClose: () => void }) {
   const closeRef = useRef<HTMLButtonElement>(null)
   useEffect(() => closeRef.current?.focus(), [])
-  // The site takes the number without spaces or dashes.
-  const vehicleNo = registration.replace(/[^a-z0-9]/gi, '').toUpperCase()
-  const [copied, setCopied] = useState<boolean | null>(null)
   const kind = item.payment_kind
   const text =
     kind === 'payable'
@@ -608,13 +640,18 @@ function PaymentView({ checkId, registration, item, checkedAt, onCheckAgain, onC
           : 'The e-Challan site showed nothing here when it was checked. Check the challans again, or open the site.'
   const fromSite = kind === 'status' && !!item.payment_text
   const showSite = !fromSite && !item.can_prepare_payment
+  const back = (
+    <button ref={closeRef} type="button" className="btn" onClick={onClose}>
+      Back to the challans
+    </button>
+  )
   return (
     <section aria-label={`Payment for challan ${item.challan_no}`}>
       <p>
         Challan <strong>{item.challan_no}</strong> · {formatMoney(item.amount)}
       </p>
       {item.can_prepare_payment ? (
-        <PreparePayment checkId={checkId} item={item} onCheckAgain={onCheckAgain} />
+        <PreparePayment checkId={checkId} registration={registration} item={item} onCheckAgain={onCheckAgain} />
       ) : (
         <div className="challan-status">
           <h3>Challan Status</h3>
@@ -626,31 +663,7 @@ function PaymentView({ checkId, registration, item, checkedAt, onCheckAgain, onC
           {fromSite ? 'As shown on the e-Challan site on' : 'Checked'} {formatDateTime(checkedAt)}.
         </p>
       )}
-      {showSite && (
-        <p className="hint" role="status">
-          {copied === null
-            ? 'Opening the site also copies the vehicle number, ready to paste.'
-            : copied
-              ? `${vehicleNo} copied. Paste it on the site.`
-              : `Could not copy. Type ${vehicleNo} on the site.`}
-        </p>
-      )}
-      <div className="actions">
-        {showSite && (
-          <a
-            className="btn btn-primary"
-            href={CHALLAN_SITE_URL}
-            target="_blank"
-            rel="noopener noreferrer"
-            onClick={() => void copyText(vehicleNo).then(setCopied)}
-          >
-            Open the e-Challan site
-          </a>
-        )}
-        <button ref={closeRef} type="button" className="btn" onClick={onClose}>
-          Back to the challans
-        </button>
-      </div>
+      {showSite ? <SiteActions registration={registration}>{back}</SiteActions> : <div className="actions">{back}</div>}
     </section>
   )
 }

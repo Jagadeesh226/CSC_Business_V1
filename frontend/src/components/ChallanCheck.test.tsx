@@ -371,6 +371,22 @@ describe('View challan', () => {
     expect(count(fn, 'GET', PAY)).toHaveLength(polls)
   })
 
+  it('offers the e-Challan site, with the vehicle number copied, when the payment page could not be prepared', async () => {
+    const failed = payment({ status: 'failed', message: 'The site did not answer.' })
+    await toPayment({ [`POST ${PAY}`]: () => jsonResponse(202, failed), [`GET ${PAY}`]: () => jsonResponse(200, failed) })
+    expect(screen.queryByRole('link', { name: 'Open the e-Challan site' })).toBeNull()
+    await user.click(screen.getByRole('button', { name: 'Accept and continue' }))
+    expect(await screen.findByText('The site did not answer.')).toBeTruthy()
+    expect(screen.getByText(/if it shows Verify, do not pay again/)).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Check the challans again' })).toBeTruthy()
+    const writeText = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue()
+    const site = screen.getByRole('link', { name: 'Open the e-Challan site' })
+    expect(site.getAttribute('href')).toBe(CHALLAN_SITE_URL)
+    await user.click(site)
+    expect(await screen.findByText('KA01AB1234 copied. Paste it on the site.')).toBeTruthy()
+    expect(writeText).toHaveBeenCalledWith('KA01AB1234')
+  })
+
   it('lets the employee ask again when the server did not answer', async () => {
     let answers = 0
     const fn = await toPayment({
