@@ -10,6 +10,7 @@ import { TableWrap } from './TableWrap'
 
 type Check = components['schemas']['ChallanCheckRead']
 type Item = components['schemas']['ChallanItemRead']
+type Payment = components['schemas']['ChallanPaymentRead']
 
 /** How often the server is asked how the check is going. */
 export const CHALLAN_POLL_MS = 1500
@@ -23,9 +24,12 @@ export const CHALLAN_READ_GIVE_UP_MS = 9 * 60 * 1000
 const FINAL = ['done', 'no_records', 'failed', 'expired']
 /** The site's own "Pay Challan" page, where a person pays. */
 export const CHALLAN_SITE_URL = 'https://echallan.parivahan.nic.in/challan/challan-services'
+/** Goa's payment page, for typing the e-Challan number and amount by hand. */
+export const GOA_PAYMENT_URL = 'https://echallanpg.goa.gov.in/HaveEchallan'
 const NO_PICTURE = 'This picture is no longer kept (pictures are kept 7 days).'
 
 const checkKey = (id: number | null) => ['challan-check', id] as const
+const paymentKey = (checkId: number, itemId: number) => ['challan-payment', checkId, itemId] as const
 const summaryKey = (vehicleId: number) => ['challan-summary', vehicleId] as const
 
 /** The blue "View challan" button for one vehicle, and the dialog it opens. */
@@ -240,7 +244,7 @@ function ChallanDialog({ vehicleId, registration, onClose }: { vehicleId: number
     ) : viewing.show === 'pictures' ? (
       <PictureViewer checkId={check.id} item={viewing.item} start={1} onClose={() => setViewing(null)} />
     ) : (
-      <PaymentView item={viewing.item} checkedAt={check.checked_at} onClose={() => setViewing(null)} />
+      <PaymentView checkId={check.id} item={viewing.item} checkedAt={check.checked_at} onCheckAgain={tryAgain} onClose={() => setViewing(null)} />
     )
   } else {
     body = (
@@ -458,8 +462,114 @@ function Results({ check, onView }: { check: Check; onView: (item: Item, show: '
   )
 }
 
+/** Only the Goa payment site is ever opened from an address the server sends. */
+function goaLink(url: string | null): string | null {
+  try {
+    const u = new URL(url ?? '')
+    return u.origin === new URL(GOA_PAYMENT_URL).origin ? u.href : null
+  } catch {
+    return null
+  }
+}
+
+/** Takes the employee to Goa's payment page: the system does the steps before it, the employee pays there. */
+function PreparePayment({ checkId, item, onCheckAgain }: { checkId: number; item: Item; onCheckAgain: () => void }) {
+  const qc = useQueryClient()
+  const key = paymentKey(checkId, item.id)
+  const params = { check_id: checkId, item_id: item.id }
+  const start = useMutation({
+    mutationFn: () => api.post('/api/v1/challan-checks/{check_id}/items/{item_id}/payment', { params }),
+    onSuccess: (p: Payment) => qc.setQueryData(key, p),
+  })
+  // Asked only after a start; the server ends a payment that takes over 4 minutes.
+  const q = useQuery({
+    queryKey: key,
+    queryFn: () => api.get('/api/v1/challan-checks/{check_id}/items/{item_id}/payment', { params }),
+    enabled: (query) => query.state.data !== undefined,
+    refetchInterval: (query) => (query.state.data?.status === 'starting' ? CHALLAN_POLL_MS : false),
+  })
+  const payment = q.data
+  const linkRef = useRef<HTMLAnchorElement>(null)
+  const ready = payment?.status === 'ready'
+  useEffect(() => {
+    if (ready) linkRef.current?.focus()
+  }, [ready])
+
+  const error = start.error ? (start.error instanceof ApiError ? start.error.message : 'Something went wrong. Please try again.') : null
+  if (error || payment?.status === 'failed') {
+    return (
+      <>
+        <p role="alert" className="notice notice-error">
+          {error ?? payment?.message ?? 'The payment page could not be prepared. Check the challans again.'}
+        </p>
+        <div className="actions">
+          <button type="button" className="btn btn-primary" onClick={onCheckAgain}>
+            Check the challans again
+          </button>
+        </div>
+      </>
+    )
+  }
+  if (payment && ready) {
+    const link = goaLink(payment.payment_url)
+    return (
+      <>
+        <div className="challan-status" role="status">
+          <h3>The payment page is ready</h3>
+          <dl className="challan-pay">
+            <dt>e-Challan No.</dt>
+            <dd>{payment.echallan_no}</dd>
+            <dt>Total Amount</dt>
+            <dd>{formatMoney(payment.amount)}</dd>
+          </dl>
+        </div>
+        <p>Type the letters there, press Submit, choose the bank and pay.</p>
+        <div className="actions">
+          <a ref={linkRef} className="btn btn-primary" href={link ?? GOA_PAYMENT_URL} target="_blank" rel="noopener noreferrer">
+            Open the payment page
+          </a>
+        </div>
+        {link ? (
+          <p className="hint">
+            If it does not open, use{' '}
+            <a href={GOA_PAYMENT_URL} target="_blank" rel="noopener noreferrer">
+              the empty payment page
+            </a>{' '}
+            and type the number and amount above.
+          </p>
+        ) : (
+          <p className="hint">Type the number and amount above on that page.</p>
+        )}
+      </>
+    )
+  }
+  if (payment || start.isPending) {
+    return (
+      <p className="challan-wait">
+        <Loading label="Preparing the payment page… this can take up to 2 minutes." visible />
+      </p>
+    )
+  }
+  return (
+    <>
+      <div className="challan-status">
+        <h3>Challan Status</h3>
+        <p>This challan can be paid online.</p>
+      </div>
+      <p>
+        By continuing you accept the payment site's terms: <strong>there is no automatic refund after paying.</strong> Nothing is paid until you pay on the next page.
+      </p>
+      <div className="actions">
+        <button type="button" className="btn btn-primary" onClick={() => start.mutate()}>
+          Accept and continue
+        </button>
+      </div>
+    </>
+  )
+}
+
 /** What the e-Challan site shows for paying this challan. Paying itself is done by a person on the site. */
-function PaymentView({ item, checkedAt, onClose }: { item: Item; checkedAt: string | null; onClose: () => void }) {
+function PaymentView({ checkId, item, checkedAt, onCheckAgain, onClose }: { checkId: number; item: Item; checkedAt: string | null; onCheckAgain: () => void; onClose: () => void }) {
   const closeRef = useRef<HTMLButtonElement>(null)
   useEffect(() => closeRef.current?.focus(), [])
   const kind = item.payment_kind
@@ -477,17 +587,21 @@ function PaymentView({ item, checkedAt, onClose }: { item: Item; checkedAt: stri
       <p>
         Challan <strong>{item.challan_no}</strong> · {formatMoney(item.amount)}
       </p>
-      <div className="challan-status">
-        <h3>Challan Status</h3>
-        <p>{text}</p>
-      </div>
+      {item.can_prepare_payment ? (
+        <PreparePayment checkId={checkId} item={item} onCheckAgain={onCheckAgain} />
+      ) : (
+        <div className="challan-status">
+          <h3>Challan Status</h3>
+          <p>{text}</p>
+        </div>
+      )}
       {checkedAt && (
         <p className="hint">
           {fromSite ? 'As shown on the e-Challan site on' : 'Checked'} {formatDateTime(checkedAt)}.
         </p>
       )}
       <div className="actions">
-        {!fromSite && (
+        {!fromSite && !item.can_prepare_payment && (
           <a className="btn btn-primary" href={CHALLAN_SITE_URL} target="_blank" rel="noopener noreferrer">
             Open the e-Challan site
           </a>

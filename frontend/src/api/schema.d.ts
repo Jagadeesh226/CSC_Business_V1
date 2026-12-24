@@ -151,6 +151,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/challan-checks/{check_id}/items/{item_id}/payment": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Payment */
+        get: operations["get_payment_api_v1_challan_checks__check_id__items__item_id__payment_get"];
+        put?: never;
+        /**
+         * Start Payment
+         * @description Go on to the page where the person pays this challan (only items with
+         *     ``can_prepare_payment``, within 5 minutes of the check). Call it only
+         *     after the person accepted the payment site's terms. Nothing is paid.
+         *     Asking again returns the same payment. Poll the GET until ``ready``.
+         */
+        post: operations["start_payment_api_v1_challan_checks__check_id__items__item_id__payment_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/challan-checks/{check_id}/items/{item_id}/pictures/{n}": {
         parameters: {
             query?: never;
@@ -2147,6 +2171,11 @@ export interface components {
         ChallanItemRead: {
             /** Amount */
             amount: string | null;
+            /**
+             * Can Prepare Payment
+             * @default false
+             */
+            can_prepare_payment: boolean;
             /** Challan Date */
             challan_date: string | null;
             /** Challan No */
@@ -2174,6 +2203,36 @@ export interface components {
          * @enum {string}
          */
         ChallanPaymentKind: "status" | "verify" | "payable";
+        /**
+         * ChallanPaymentRead
+         * @description Being taken to the page where a person pays a challan. Whether it was
+         *     paid is not known here; checking the challans again shows that.
+         */
+        ChallanPaymentRead: {
+            /** Amount */
+            amount: string;
+            /** Challan No */
+            challan_no: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Echallan No */
+            echallan_no: string | null;
+            /** Id */
+            id: number;
+            /** Message */
+            message: string | null;
+            /** Payment Url */
+            payment_url: string | null;
+            status: components["schemas"]["ChallanPaymentStatus"];
+        };
+        /**
+         * ChallanPaymentStatus
+         * @enum {string}
+         */
+        ChallanPaymentStatus: "starting" | "ready" | "failed";
         /** ChangePasswordRequest */
         ChangePasswordRequest: {
             /** Current Password */
@@ -5060,6 +5119,133 @@ export interface operations {
             };
             /** @description Not found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_payment_api_v1_challan_checks__check_id__items__item_id__payment_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                check_id: number;
+                item_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChallanPaymentRead"];
+                };
+            };
+            /** @description Not signed in or session expired */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not allowed, or CSRF missing */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    start_payment_api_v1_challan_checks__check_id__items__item_id__payment_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                check_id: number;
+                item_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChallanPaymentRead"];
+                };
+            };
+            /** @description Not signed in or session expired */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not allowed, or CSRF missing */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not offered for this challan, or the list is too old */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
