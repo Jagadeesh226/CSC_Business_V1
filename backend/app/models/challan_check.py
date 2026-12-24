@@ -32,6 +32,9 @@ CHALLAN_CHECK_STATUSES = (
     "failed",
     "expired",
 )
+# What the site offers under "Payment": a status message, a payment that was
+# started and is not confirmed, or paying online there.
+CHALLAN_PAYMENT_KINDS = ("status", "verify", "payable")
 OPEN_CHALLAN_STATUSES = ("starting", "waiting_captcha", "checking")
 
 
@@ -107,6 +110,10 @@ class ChallanCheckItem(Base):
     __tablename__ = "challan_check_items"
     __table_args__ = (
         UniqueConstraint("check_id", "position", name="uq_challan_check_items_pos"),
+        CheckConstraint(
+            f"payment_kind IN ({_in(CHALLAN_PAYMENT_KINDS)})",
+            name="ck_challan_check_items_payment_kind",
+        ),
     )
 
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -128,6 +135,9 @@ class ChallanCheckItem(Base):
     amount: Mapped[Decimal | None] = mapped_column(Numeric(12, 2))
     status: Mapped[str | None] = mapped_column(String(60))
     picture_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    # Null: not read (an earlier check, or the site did not show it).
+    payment_kind: Mapped[str | None] = mapped_column(String(20))
+    payment_text: Mapped[str | None] = mapped_column(String(500))
 
 
 class ChallanPicture(Base):

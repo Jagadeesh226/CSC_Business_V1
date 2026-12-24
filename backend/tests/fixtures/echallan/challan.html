@@ -28,7 +28,7 @@
   <input id="answer" placeholder="Enter Captcha Here" maxlength="6">
   <button class="get-details-btn" type="button">Get Details</button>
   <div id="results"></div>
-  <div class="swal2-popup"><h2 class="swal2-title"></h2><button class="swal2-confirm">OK</button></div>
+  <div class="swal2-popup"><h2 class="swal2-title"></h2><div class="swal2-html-container"></div><button class="swal2-confirm">OK</button></div>
   <div class="viewer"><span class="viewer-title"></span><img class="viewer-img" alt="picture">
     <button class="nav-btn next-btn">Next</button><button class="viewer-close-btn">x</button></div>
 <script>
@@ -54,9 +54,10 @@ function drawCaptcha() {
   }
   document.querySelector('.captcha-image').src = picture(CAPTCHAS[round % CAPTCHAS.length], 'image/png');
 }
-function swal(text) {
+function swal(text, html) {
   const p = document.querySelector('.swal2-popup');
-  p.querySelector('.swal2-title').textContent = text; p.classList.add('show');
+  p.querySelector('.swal2-title').textContent = text;
+  p.querySelector('.swal2-html-container').innerHTML = html || ''; p.classList.add('show');
 }
 document.querySelector('.swal2-confirm').onclick = () =>
   document.querySelector('.swal2-popup').classList.remove('show');
@@ -70,12 +71,21 @@ document.querySelector('.refresh-captcha-img').onclick = () => {
 const HEAD = '<thead><tr><th><input type="checkbox"></th><th>VIOLATOR NAME</th>' +
   '<th>CHALLAN NO</th><th>DEPARTMENT</th><th>RTO / CIRCLE</th><th>CHALLAN DATE</th>' +
   '<th>AMOUNT</th><th>STATUS</th><th>VIEW IMAGE</th><th>PAYMENT</th></tr></thead>';
-function row(no, dept, office, date, amount, pics) {
-  return '<tr><td><input type="checkbox"></td><td>T*** U***R</td><td>' + no + '</td><td>' +
+// Under PAYMENT, as on the site: a status message, "verify" for a payment
+// that was started, or nothing but an active tick box when it can be paid.
+function showStatus(b) { setTimeout(() => swal('Challan Status', b.dataset.text), 60); }
+const PAID = 'onclick="window.paid = true"';
+function pay(kind) {
+  if (kind === 'verify') return '<button type="button" class="verify-btn-fleet" title="Click to Verify" ' + PAID + '>Verify</button>';
+  if (kind === 'payable') return '';
+  if (kind === 'trap') return '<button type="button" class="status-btn-fleet" title="Status" ' + PAID + '>Pay Now</button>';
+  return '<button type="button" class="status-btn-fleet" title="Click to Show Status" data-text="' + kind + '" onclick="showStatus(this)"> STATUS </button>';
+}
+function row(no, dept, office, date, amount, pics, payment) {
+  return '<tr><td><input type="checkbox" class="row-checkbox" ' + (payment === 'payable' ? PAID : 'disabled') + '></td><td>T*** U***R</td><td>' + no + '</td><td>' +
     dept + '</td><td>' + office + '</td><td>' + date + '</td><td class="amount-cell">' +
     amount + '</td><td>Pending</td><td><button type="button" class="view-btn" title="Challan Image" ' +
-    'data-pics="' + pics + '" data-no="' + no + '">eye</button></td><td><button type="button" class="status-btn-fleet" ' +
-    'onclick="window.paid = true">Pay Now</button></td></tr>';
+    'data-pics="' + pics + '" data-no="' + no + '">eye</button></td><td>' + pay(payment) + '</td></tr>';
 }
 function slide(state, rows, active) {
   return '<div class="carousel-slide' + (active ? ' active' : '') + '"><div class="state-container">' +
@@ -83,10 +93,10 @@ function slide(state, rows, active) {
     HEAD + '<tbody>' + rows.join('') + '</tbody></table></form></div></div></div>';
 }
 const GA = [
-  row('GA1234567890123456789', 'Traffic Police', 'Test Traffic Cell', '2026-11-02<br>10:15:00', '₹2,000', 2),
-  row('GA1234567890123456790', 'Transport', 'Test RTO', '2026-12-01<br>18:40:05', '₹500', 0),
+  row('GA1234567890123456789', 'Traffic Police', 'Test Traffic Cell', '2026-11-02<br>10:15:00', '₹2,000', 2, 'The challan has been sent to court<br>TEST COURT on 2026-11-10'),
+  row('GA1234567890123456790', 'Transport', 'Test RTO', '2026-12-01<br>18:40:05', '₹500', 0, MODE === 'pay-kinds' ? 'verify' : 'Kindly contact <b>Test RTO</b>'),
 ];
-const MH = [row('MH9876543210987654321', 'Traffic Police', 'Test Circle', '2025-06-30<br>08:00:00', '₹1,500', 1)];
+const MH = [row('MH9876543210987654321', 'Traffic Police', 'Test Circle', '2025-06-30<br>08:00:00', '₹1,500', 1, MODE === 'pay-kinds' ? 'trap' : 'payable')];
 function results() {
   // Like a slow Angular page: the total first, then the rows one by one.
   const draw = (ga, mh) => {

@@ -126,6 +126,10 @@ def test_found_challans_with_pictures(client, runner, make_vehicle, db_session):
     assert first["status"] == "Pending"
     assert first["picture_count"] == 2 and first["pictures_available"] is True
     assert second["picture_count"] == 0 and second["pictures_available"] is False
+    # Pay Challan: what the site shows under Payment.
+    assert first["payment_kind"] == "status"
+    assert first["payment_text"].startswith("The challan has been sent to court")
+    assert (second["payment_kind"], second["payment_text"]) == ("payable", None)
 
     url = f"{API}/challan-checks/{check['id']}/items/{first['id']}/pictures"
     picture = client.get(f"{url}/2")

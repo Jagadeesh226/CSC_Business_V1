@@ -17,7 +17,12 @@ Mapped on 20 Dec 2026 with a real look-up (an Angular app, few stable ids):
    ``img.viewer-img`` ("Vehicle-Image (1 / 2)"), ``button.next-btn`` and
    ``button.viewer-close-btn``; a challan without pictures shows a
    SweetAlert "No record(s) found." instead.
-6. Any other SweetAlert, toast or message that appears after submitting is
+6. Under PAYMENT (mapped 24 Dec 2026) a row has ``button.status-btn-fleet``
+   ("Click to Show Status": a SweetAlert with a text the page already has),
+   or ``button.verify-btn-fleet`` (asks the bank about a payment that was
+   started), or neither, and then the row's tick box is active because it
+   can be paid online. Only the status button is ever pressed.
+7. Any other SweetAlert, toast or message that appears after submitting is
    classified by ``challan.classify_message`` (wrong CAPTCHA / no records /
    failed). Messages already on the page before submitting are ignored. A
    CAPTCHA picture that changes with no other answer is a wrong CAPTCHA.
@@ -69,6 +74,8 @@ STEP_TIMEOUT_MS = 10_000  # one read or click in the page
 PICTURE_TIMEOUT_MS = 20_000  # one picture in the viewer
 PICTURE_BUDGET_SECONDS = 45.0  # all pictures of one check
 PICTURE_BUDGET_BYTES = 5 * 1024 * 1024
+STATUS_TIMEOUT_MS = 3_000
+PAYMENT_BUDGET_SECONDS = 20.0
 MAX_PICTURES_PER_CHECK = 30
 MAX_CAPTCHA_BYTES = 200_000
 RESULTS_SETTLE_SECONDS = 1.0  # row count unchanged this long = fully drawn
@@ -201,11 +208,29 @@ _RESULTS_STATE_JS = (
 }"""
 )
 
+# The row's "Click to Show Status" button. Anything that could pay or verify
+# a payment is never taken for it, whatever its class.
+_STATUS_BUTTON = """
+  const statusButton = (tr) => {
+    const b = tr.querySelector('button.status-btn-fleet');
+    if (!b || b.disabled) return null;
+    const label = (b.textContent + ' ' + (b.title || '')).toLowerCase();
+    return label.includes('status') && !/pay|verify|proceed/.test(label) ? b : null;
+  };
+"""
+
 # Reads every challan row; cell text keeps <br> as a space.
 _ROWS_JS = (
     "() => {"
     + _TEXT_OF
+    + _STATUS_BUTTON
     + """
+  const payment = (tr) => {
+    if (statusButton(tr)) return 'status';
+    if (tr.querySelector('button.verify-btn-fleet')) return 'verify';
+    const tick = tr.querySelector('input.row-checkbox');
+    return tick && !tick.disabled ? 'payable' : null;
+  };
   const root = document.querySelector('.results-table-for-fleet') || document;
   const rows = [];
   root.querySelectorAll('table').forEach((table, ti) => {
@@ -228,11 +253,39 @@ _ROWS_JS = (
       rows.push({
         table: ti, row: ri, state: m ? m[1].toUpperCase() : null, values,
         view: !!tr.querySelector('button.view-btn, button[title="Challan Image"]'),
+        pay: payment(tr),
       });
     });
   });
   const total = clean(root.textContent || '').match(/Total\\s*:\\s*(\\d+)/i);
   return {rows, total: total ? parseInt(total[1], 10) : null};
+}"""
+)
+
+_CLICK_STATUS_JS = (
+    "([ti, ri]) => {"
+    + _STATUS_BUTTON
+    + """
+  const root = document.querySelector('.results-table-for-fleet') || document;
+  const table = root.querySelectorAll('table')[ti];
+  const tr = table && table.querySelectorAll('tr')[ri];
+  const b = tr && statusButton(tr);
+  if (!b) return false;
+  b.click();
+  return true;
+}"""
+)
+
+# The text of the status pop-up, once it is showing.
+_STATUS_TEXT_JS = (
+    "() => {"
+    + _VISIBLE
+    + _TEXT_OF
+    + """
+  const swal = document.querySelector('.swal2-popup');
+  if (!visible(swal)) return null;
+  const box = swal.querySelector('.swal2-html-container, .swal2-content');
+  return clean(box ? textOf(box) : '') || null;
 }"""
 )
 
@@ -712,8 +765,40 @@ class EChallanSession:
             )
         if not rows:
             raise ChallanSiteError(PAGE_CHANGED)
+        self._read_payments(rows)
         self._read_pictures(rows, between)
         return ChallanResult("found", items=[challan for challan, _ in rows])
+
+    def _read_payments(self, rows) -> None:
+        """What the site shows under Payment. The page already has these
+        texts, so it takes a moment per row; a row that shows nothing is left
+        without a text and never spoils the check."""
+        deadline = time.monotonic() + PAYMENT_BUDGET_SECONDS
+        for challan, row in rows:
+            challan.payment_kind = row["pay"]
+            if row["pay"] != "status" or time.monotonic() >= deadline:
+                continue
+            try:
+                if self._eval(_POPUP_SHOWING_JS):
+                    # The last row's message would be taken for this one's.
+                    self._dismiss_popup()
+                    self._poll(_POPUP_GONE_JS, timeout=2_000)
+                if self._eval(_CLICK_STATUS_JS, [row["table"], row["row"]]):
+                    text = self._poll(_STATUS_TEXT_JS, timeout=STATUS_TIMEOUT_MS)
+                    challan.payment_text = text[:500]
+            except PlaywrightError as exc:
+                log.info("e-Challan status not read (%s).", type(exc).__name__)
+            self._dismiss_popup()
+        self._close_other_pages()
+
+    def _close_other_pages(self) -> None:
+        """A status can open the court's page in a new tab: not needed."""
+        for page in self._context.pages:
+            if page != self.page:
+                try:
+                    page.close()
+                except PlaywrightError:
+                    log.info("e-Challan extra page did not close.")
 
     def _read_pictures(self, rows, between: Callable[[], None] | None) -> None:
         """Pictures within the check's budget; whatever was read is kept."""

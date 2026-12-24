@@ -20,6 +20,12 @@ class ChallanCheckStatus(StrEnum):
     EXPIRED = "expired"  # CAPTCHA not answered within 5 minutes
 
 
+class ChallanPaymentKind(StrEnum):
+    STATUS = "status"  # the site shows a message (payment_text)
+    VERIFY = "verify"  # an online payment was started and is not confirmed
+    PAYABLE = "payable"  # it can be paid online on the site
+
+
 class ChallanItemRead(BaseModel):
     id: int
     challan_no: str
@@ -33,6 +39,9 @@ class ChallanItemRead(BaseModel):
     # kept (they are removed after 7 days).
     picture_count: int
     pictures_available: bool
+    # What the site shows under "Payment". Null when it was not read.
+    payment_kind: ChallanPaymentKind | None = None
+    payment_text: str | None = None
 
 
 class ChallanCheckSummary(BaseModel):

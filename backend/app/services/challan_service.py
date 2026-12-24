@@ -134,6 +134,8 @@ def _read(db: Session, check: ChallanCheck) -> ChallanCheckRead:
                 status=i.status,
                 picture_count=i.picture_count,
                 pictures_available=stored.get(i.id, 0) > 0,
+                payment_kind=i.payment_kind,
+                payment_text=i.payment_text,
             )
             for i in items
         ],

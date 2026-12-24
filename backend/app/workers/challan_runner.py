@@ -352,6 +352,8 @@ class ChallanRunner:
                 amount=found.amount,
                 status=found.status,
                 picture_count=len(pictures),
+                payment_kind=found.payment_kind,
+                payment_text=found.payment_text,
             )
             db.add(item)
             db.flush()

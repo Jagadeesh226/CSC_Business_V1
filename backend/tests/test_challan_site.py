@@ -108,12 +108,53 @@ def test_found_after_wrong_captchas_with_pictures(provider):
             _expected_picture(page, "MH9876543210987654321 #1")
         ]
         assert all(p.startswith(JPEG) for i in result.items for p in i.pictures)
-        # Read only: the pay button was never pressed.
+        # What the site shows under Payment, each row its own message.
+        assert [(i.payment_kind, i.payment_text) for i in result.items] == [
+            (
+                "status",
+                "The challan has been sent to court TEST COURT on 2026-11-10",
+            ),
+            ("status", "Kindly contact Test RTO"),
+            ("payable", None),
+        ]
+        # Read only: nothing that pays was ever pressed.
         assert page.page.evaluate("window.paid") is False
     finally:
         page.close()
     # The page's request to a local address was blocked.
     assert "127.0.0.1" in provider.guard.blocked
+
+
+def test_verify_and_pay_buttons_are_never_pressed(provider):
+    site = _form_page(provider, "pay-kinds", timeout_ms=15_000)
+    page = site.open("GA07AB1234")
+    try:
+        result = page.submit("AB12C")
+        # The last one has the status button's class but says "Pay Now".
+        assert [i.payment_kind for i in result.items] == ["status", "verify", None]
+        assert [i.payment_text is None for i in result.items] == [False, True, True]
+        assert len(result.items[0].pictures) == 2  # pictures are still read
+        assert page.page.evaluate("window.paid") is False
+    finally:
+        page.close()
+
+
+def test_a_status_that_shows_nothing_does_not_spoil_the_check(provider, monkeypatch):
+    from app.services.integration import challan_site
+
+    monkeypatch.setattr(challan_site, "STATUS_TIMEOUT_MS", 300)
+    page = provider.open("GA07AB1234")
+    try:
+        page.page.evaluate("showStatus = () => {}")
+        result = page.submit("AB12C")
+        assert [(i.payment_kind, i.payment_text) for i in result.items] == [
+            ("status", None),
+            ("status", None),
+            ("payable", None),
+        ]
+        assert [len(i.pictures) for i in result.items] == [2, 0, 1]
+    finally:
+        page.close()
 
 
 def test_picture_budget_keeps_the_challans(provider):

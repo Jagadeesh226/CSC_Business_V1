@@ -40,6 +40,8 @@ class FoundChallan:
     office: str | None = None
     amount: Decimal | None = None
     status: str | None = None
+    payment_kind: Literal["status", "verify", "payable"] | None = None
+    payment_text: str | None = None  # the site's message, at most 500 letters
     pictures: list[bytes] = field(default_factory=list)  # JPEG/PNG bytes
 
 
@@ -204,6 +206,11 @@ class FakeChallanSession:
                     office="Test Traffic Cell",
                     amount=Decimal("2000.00"),
                     status="Pending",
+                    payment_kind="status",
+                    payment_text=(
+                        "The challan has been sent to court TEST COURT AT PANAJI on "
+                        "2026-11-10 Please dispose the challan in court"
+                    ),
                     pictures=[_jpeg_with_text("Picture 1"), _jpeg_with_text("2")],
                 ),
                 FoundChallan(
@@ -214,6 +221,7 @@ class FakeChallanSession:
                     office="Test RTO",
                     amount=Decimal("500.00"),
                     status="Pending",
+                    payment_kind="payable",
                 ),
             ],
         )
