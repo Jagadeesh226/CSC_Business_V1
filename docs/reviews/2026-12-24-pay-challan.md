@@ -65,3 +65,13 @@ The real site was not opened. Whether its pop-ups ever come late or have a diffe
 - The contract only adds two optional fields and one enum; the models have the same fields and required list, and `schema.d.ts` matches.
 - Focus goes to "Back to the challans" and returns to the same row's Pay Challan button, separate from the picture button. Each button's name includes the challan number.
 - "Do not pay again" for an unconfirmed payment is the right warning.
+
+## Resolution (owner, 2026-12-24)
+
+- **B-1 fixed.** A pop-up is closed only with a button that says exactly OK or Close, else the X, else Escape. Tested with a "Proceed to Pay" button. On the live site the button said OK on all four challans.
+- **B-2 fixed.** After one message that does not come, no other row is asked; a late pop-up is waited for briefly and closed. While pictures are read, only a "no record" pop-up means "no pictures"; any other is closed. Tested with a message that comes after the wait and one that comes later still.
+- **S-1 fixed** with B-1, and tested. **S-2 fixed:** the row must contain the challan number.
+- **S-3 fixed:** the time for messages is now 8 s instead of 20 s.
+- **S-4 fixed:** an unread message is said to be unread.
+- **N-1 to N-4 fixed.**
+- Open: rows that can be paid online, and rows with "Verify", were seen only in the site's page code, not live.
