@@ -7122,6 +7122,16 @@
             "title": "Issued At",
             "type": "string"
           },
+          "issued_by": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AssigneeRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "job_id": {
             "title": "Job Id",
             "type": "integer"
@@ -16906,6 +16916,26 @@
                 }
               ],
               "title": "Status"
+            }
+          },
+          {
+            "description": "Only receipts this user issued (admins only)",
+            "in": "query",
+            "name": "issued_by",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "exclusiveMinimum": 0,
+                  "maximum": 2147483647,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only receipts this user issued (admins only)",
+              "title": "Issued By"
             }
           },
           {

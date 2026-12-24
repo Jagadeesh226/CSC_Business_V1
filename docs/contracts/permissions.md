@@ -38,6 +38,7 @@ The Read-only / Auditor role was removed by owner decision on 2026-11-19. The on
 | Add job fees | Full | Until a payment is received |
 | Edit or delete job fees | Full | No |
 | View job history | Full | Assigned |
+| Filter payments by who issued them | Full | No |
 | Upload documents | Full | Assigned + permitted customer workflows |
 | View documents | Full | Authorized records |
 | Download documents | Full | Authorized records |
