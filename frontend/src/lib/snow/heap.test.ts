@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { deposit, heightAt, makeHeap, resized, scoop, settle, type Heap } from './heap'
+import { age, deposit, heightAt, makeHeap, resized, scoop, settle, type Heap } from './heap'
 
 const area = (heap: Heap) => heap.h.reduce((a, b) => a + b, 0) * heap.step
 const half = () => 0.5
@@ -43,6 +43,44 @@ describe('settled snow', () => {
     expect(rounds).toBeLessThan(5000)
     expect(area(heap)).toBeCloseTo(before, 0)
     for (let i = 1; i < heap.h.length; i++) expect(Math.abs(heap.h[i] - heap.h[i - 1])).toBeLessThan(2)
+  })
+
+  it('melts old snow, so a day of snowfall never levels it into a flat strip at its limit', () => {
+    const max = 40
+    const heap = makeHeap(1440, max, 0, 1, 4, half)
+    let seed = 7
+    const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647
+    const shape = () => {
+      const mean = heap.h.reduce((a, b) => a + b, 0) / heap.h.length
+      return { mean, spread: Math.sqrt(heap.h.reduce((a, b) => a + (b - mean) ** 2, 0) / heap.h.length), top: Math.max(...heap.h) }
+    }
+    // One hour, a flake every tenth of a second: a heavy snowfall.
+    let early: number[] = []
+    for (let tick = 0; tick < 36_000; tick++) {
+      deposit(heap, random() * 1440, 36)
+      if (tick % 3 === 0) {
+        settle(heap)
+        age(heap, 0.3, tick / 10)
+      }
+      if (tick === 6000) early = [...heap.h]
+      if (tick > 3000 && tick % 3000 === 0) {
+        const { mean, spread, top } = shape()
+        expect(mean / max).toBeGreaterThan(0.4)
+        expect(mean / max).toBeLessThan(0.8)
+        expect(spread).toBeGreaterThan(2)
+        expect(top).toBeLessThan(max)
+      }
+    }
+    // The drifts have moved in the meantime.
+    expect(Math.max(...heap.h.map((h, i) => Math.abs(h - early[i])))).toBeGreaterThan(4)
+  })
+
+  it('fills a swept patch in again', () => {
+    const heap = makeHeap(400, 10, 0, 1, 4, half)
+    scoop(heap, 200, 30)
+    expect(heightAt(heap, 200)).toBeCloseTo(0)
+    age(heap, 60, 0)
+    expect(heightAt(heap, 200)).toBeGreaterThan(2)
   })
 
   it('keeps the drift when its card is resized', () => {

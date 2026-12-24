@@ -4,7 +4,7 @@
  *  - air:  fixed to the window; flakes, loose snow, the snowball and the bottom drift.
  *  - land: scrolls with the page; snow lying on the cards, so it never slips off them.
  */
-import { deposit, heightAt, makeHeap, resized, scoop, settle, type Heap } from './heap'
+import { age, deposit, heightAt, makeHeap, resized, scoop, settle, type Heap } from './heap'
 
 export interface SnowCanvases {
   air: HTMLCanvasElement
@@ -207,6 +207,7 @@ export function startSnow({ air, land }: SnowCanvases): () => void {
   const pointer = { x: -999, y: -999, vx: 0, vy: 0, at: 0, inside: false }
   let scrollY = window.scrollY
   let time = 0
+  let agedAt = 0
 
   // ---- sizes ----------------------------------------------------------------
 
@@ -317,7 +318,7 @@ export function startSnow({ air, land }: SnowCanvases): () => void {
     if (pill && p && p.width > 40 && p.bottom > 0) next.push(place(pill, false, p.left, p.top, p.width, p.height, p.height / 2, () => 5, 0.8))
 
     const base = phoneBar && phoneBar.height > 0 ? phoneBar.top : H
-    const deep = W < 768 ? 15 : clamp(H * 0.045, 24, 40)
+    const deep = W < 768 ? 15 : clamp(H * 0.036, 20, 32)
     floor = place(null, false, 0, base, W, 0, 0, () => deep, 0.5)
     next.push(floor)
     ledges = next
@@ -515,12 +516,14 @@ export function startSnow({ air, land }: SnowCanvases): () => void {
         touched(l)
       }
       if (settle(l.heap)) touched(l)
-      // Bare patches fill in slowly by themselves, so a swept edge turns white again.
-      const { h, max } = l.heap
-      const n = Math.max(1, Math.round(h.length * dt * 0.5))
-      for (let i = 0; i < n; i++) {
-        const c = (Math.random() * h.length) | 0
-        if (h[c] < max[c] * 0.45) h[c] = Math.min(max[c], h[c] + 0.3)
+    }
+    // Old snow melts and swept patches turn white again, a few times a second.
+    const passed = time - agedAt
+    if (passed > 0.25) {
+      agedAt = time
+      for (const l of ledges) {
+        age(l.heap, passed, time)
+        touched(l)
       }
     }
   }
