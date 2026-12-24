@@ -44,6 +44,19 @@ All were fixed in this round.
 
 **R-4. The targets form could open with old numbers.** It now waits for fresh ones, like the bonus form.
 
+## Added the same day: payments by who issued them
+
+Asked after the owner had tried the round: "inside payment add one more option issued by". Built on top of this round (backend `ca849d3`, contract `ec9ba82`, frontend `120496d`).
+
+- The admin has an "Issued by" list on Payments. It works together with the other filters, and a new column names who issued each payment.
+- People who left are in the list too, marked "(inactive)", because their payments stay on record.
+- A cancelled payment stays under the person who issued it, marked Cancelled. Status "Issued" leaves those out.
+- Employees see neither the list nor the column. The server refuses them the option (403), so a changed address does not help.
+- No database change: every receipt already had this person on it. It is the same person the receipt names as "Received by", so employees learn nothing new from the rows.
+- The audit log's "Who" list now uses the same component, and works as before.
+
+Nothing was found that had to be fixed.
+
 ## Accepted limits
 
 - The target is the same for everyone. It is not reduced for someone who joins in the middle of a month or is on leave.
@@ -72,3 +85,10 @@ On `owner/round-14-targets-leaderboard`, all three parts together:
 On the trial branch, together with rounds 11, 12 and 13: 1121 frontend tests and the browser test pass. The migrations ran on the trial data, and its one completed job is counted for the right employee.
 
 Every screen was looked at with made-up data: computer, tablet and phone, light and dark, empty lists, past months and forms with errors. The trial site itself was not opened in a browser by the reviewer, because its certificate is self-signed.
+
+After "payments by who issued them" was added, everything was run again:
+
+- `check.sh backend`: PASS, 2542 tests (two new). `check.sh frontend`: PASS, 1077 tests (three new).
+- `check.sh e2e`: PASS. The admin now also picks people on Payments: the employee's receipt shows under the employee, not under the admin. A first run could not start because the test database was still at the trial branch's version; it was put back and the test run again.
+- On the trial branch: 1124 frontend tests and the browser test pass. On the trial data the payments of all people add up to the whole list, and an employee is refused the option.
+- Ownership check: PASS for the backend and the frontend part.
