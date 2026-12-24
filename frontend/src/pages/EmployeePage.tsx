@@ -187,7 +187,8 @@ function CountedJobs({
 }) {
   const query = { month, day, check, page, page_size: PAGE_SIZE }
   const jobs = useQuery({
-    queryKey: [...PERFORMANCE_KEY, 'employee', d.user.id, 'jobs', query],
+    // The number above is part of the key: when it changes, the list is fetched again.
+    queryKey: [...PERFORMANCE_KEY, 'employee', d.user.id, 'jobs', query, d.completed],
     queryFn: () => api.get('/api/v1/performance/employees/{user_id}/jobs', { params: { user_id: d.user.id }, query }),
     placeholderData: keepPreviousData,
   })
@@ -200,7 +201,7 @@ function CountedJobs({
     : []
   const items = jobs.data?.items ?? []
   // Jobs that were handed to a colleague later still count, but only an admin may open them.
-  const hidden = !isAdmin && !day && jobs.data ? d.completed - jobs.data.total : 0
+  const hidden = !isAdmin && !day && jobs.data && !jobs.isPlaceholderData ? d.completed - jobs.data.total : 0
   return (
     <section className="card home-card home-card-flush counted" aria-labelledby="counted-heading" data-stale={jobs.isPlaceholderData || undefined}>
       <div className="home-card-head">

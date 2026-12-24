@@ -1,7 +1,7 @@
 import { Link } from 'react-router-dom'
 import { useMe } from '../auth/useAuth'
-import { bonusRuleText, monthName, nobodyText, rupees, standingText, useLeaderboard, useMyPerformance } from '../lib/performance'
-import type { MyPerformance } from '../lib/types'
+import { bonusRuleText, jobsText, monthName, nobodyText, rupees, standingText, useLeaderboard, useMyPerformance } from '../lib/performance'
+import type { BonusState, MyPerformance } from '../lib/types'
 import { Icon } from './Icon'
 import { PlaceStar } from './PlaceStar'
 import { ErrorNotice, Loading } from './Status'
@@ -13,6 +13,8 @@ export function MyTargetCard() {
   const mine = useMyPerformance()
   const board = useLeaderboard('today')
   const d = mine.data
+  // A new month starts at 0, but last month's bonus may still be on its way.
+  const lastMonth = d && bonusNews(d.last_month.bonus)
   return (
     <section className="card my-target" aria-labelledby="my-target-heading">
       <div>
@@ -36,6 +38,11 @@ export function MyTargetCard() {
             <p className="target-note">
               {monthNote(d)} <Link to="/leaderboard/me">My jobs</Link>
             </p>
+            {lastMonth && (
+              <p className="target-note">
+                {monthName(d.last_month.month)}: {jobsText(d.last_month.completed)}. {lastMonth}
+              </p>
+            )}
           </TargetProgress>
         </div>
       )}
@@ -43,10 +50,16 @@ export function MyTargetCard() {
   )
 }
 
-/** The bonus this month: what it is, that it was earned, or that it was given. */
+/** What became of a month's bonus; null before the target is reached. */
+function bonusNews({ bonus, status }: BonusState): string | null {
+  if (bonus) return `You got a bonus of ${rupees(bonus.amount)}.`
+  return status === 'due' ? 'You earned the bonus. An admin will give it.' : null
+}
+
+/** The bonus this month: that it was earned or given, else what it is. */
 function monthNote(d: MyPerformance): string {
-  if (d.bonus.bonus) return `You got a bonus of ${rupees(d.bonus.bonus.amount)}.`
-  if (d.bonus.status === 'due') return 'You earned the bonus. An admin will give it.'
+  const news = bonusNews(d.bonus)
+  if (news) return news
   const rule = bonusRuleText(d.targets)
   return rule ? `Bonus: ${rule}.` : `${d.bonus.jobs_to_go} more to reach the target.`
 }

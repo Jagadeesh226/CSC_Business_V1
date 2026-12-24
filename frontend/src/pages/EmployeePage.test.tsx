@@ -178,6 +178,29 @@ describe("an employee's own page", () => {
     expect(screen.queryByRole('button', { name: 'Give bonus' })).toBeNull()
   })
 
+  it('fetches the list again when a job is finished meanwhile, and never calls that job handed over', async () => {
+    let done = 412
+    let list: (r: Response) => void = () => {}
+    const { queries } = setup(own, {
+      me: employeeUser,
+      more: {
+        'GET /api/v1/performance/employees/2': () => jsonResponse(200, { ...own, completed: done }),
+        'GET /api/v1/performance/employees/2/jobs': () => (done === 412 ? jsonResponse(200, jobs(412, null)) : new Promise((resolve) => (list = resolve))),
+      },
+    })
+    const { client } = renderApp('/leaderboard/me')
+    await screen.findByRole('row', { name: /J-0021/ })
+    done = 413
+    // The page asks for the numbers again every minute.
+    void client.invalidateQueries({ queryKey: ['performance', 'employee', 2, 'now'] })
+    expect(await screen.findByText('413')).toBeTruthy()
+    await waitFor(() => expect(queries('/jobs')).toHaveLength(2))
+    expect(screen.queryByText(/handed to someone else/)).toBeNull()
+    list(jsonResponse(200, jobs(413, null)))
+    await waitFor(() => expect(document.querySelector('.counted')?.hasAttribute('data-stale')).toBe(false))
+    expect(screen.queryByText(/handed to someone else/)).toBeNull()
+  })
+
   it('sends an admin, who is not on the board, to the leaderboard', async () => {
     stubFetch({ 'GET /api/v1/auth/me': adminUser, 'GET /api/v1/performance/leaderboard': makeBoard([]) })
     const { router } = renderApp('/leaderboard/me')

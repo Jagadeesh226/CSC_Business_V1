@@ -38,11 +38,13 @@ function problemsOf(v: Values): Partial<Values> {
 /** Admins: the targets, and what reaching the month's target earns. */
 export function TargetsDialog({ onClose, onSaved }: { onClose: () => void; onSaved: () => void }) {
   const saved = useQuery({ queryKey: [...PERFORMANCE_KEY, 'targets'], queryFn: () => api.get('/api/v1/performance/targets') })
+  // Never the numbers kept from an earlier look: another admin may have changed them.
+  const fresh = saved.isFetchedAfterMount && !saved.isError ? saved.data : undefined
   return (
     <Dialog title="Targets and bonus" onClose={onClose}>
-      {saved.isPending && <Loading label="Loading the targets..." />}
+      {!fresh && !saved.isError && <Loading label="Loading the targets..." />}
       {saved.isError && <ErrorNotice error={saved.error} onRetry={() => void saved.refetch()} />}
-      {saved.data && <TargetsForm saved={saved.data} onClose={onClose} onSaved={onSaved} />}
+      {fresh && <TargetsForm saved={fresh} onClose={onClose} onSaved={onSaved} />}
     </Dialog>
   )
 }
