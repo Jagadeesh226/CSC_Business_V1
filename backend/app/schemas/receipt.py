@@ -87,10 +87,12 @@ class ReceiptListItem(BaseModel):
     customer_name: str  # as printed on the receipt
     amount: Decimal
     method: PaymentMethod
-    # The job's service (as on the receipt), and the balance left after this
-    # payment, from the receipt. Always returned; optional for older clients.
+    # The job's service (as on the receipt), the balance left after this
+    # payment, from the receipt, and who issued it. Always returned; optional
+    # for older clients.
     service_name: str | None = None
     balance_after: Decimal | None = None
+    issued_by: AssigneeRef | None = None
 
 
 class ReceiptListResponse(BaseModel):
@@ -109,6 +111,7 @@ class ReceiptFilters(BaseModel):
     job_id: int | None = None
     method: PaymentMethod | None = None
     status: ReceiptStatus | None = None
+    issued_by: int | None = None  # admins only
     # Issue dates in the centre's calendar (Asia/Kolkata), inclusive.
     date_from: date | None = None
     date_to: date | None = None
