@@ -52,6 +52,7 @@ function setup(extra: Record<string, unknown> = {}) {
 }
 
 const radios = () => screen.queryAllByRole('radio') as HTMLInputElement[]
+const pictures = () => Array.from(document.querySelectorAll<HTMLElement>('.type-logo')).map((l) => l.dataset.picture ?? l.textContent)
 const chosen = () => radios().find((r) => r.checked)?.value
 const title = () => screen.getByLabelText('Job title') as HTMLInputElement
 
@@ -76,6 +77,7 @@ describe('a service that comes in types, under Departments', () => {
     const links = within(main).getAllByRole('link').map((l) => l.textContent)
     expect(links).toEqual(['Back to Police', 'IndividualOne person', 'FamilyOne family', 'Group of IndividualsCo-workers or friends', 'Company or BusinessCommercial spaces'])
 
+    expect(pictures()).toEqual(['person', 'family', 'group', 'company'])
     await user.click(within(main).getByRole('link', { name: /^Individual/ }))
     expect(router.state.location.pathname).toBe('/jobs/new')
     await waitFor(async () => expect((await serviceBox()).value).toBe(`${NAME}/Individual`))
@@ -116,6 +118,9 @@ describe('a service that comes in types, on New Job', () => {
     const group = screen.getByRole('group', { name: 'Select the type' })
     expect(radios().map((r) => r.value)).toEqual(types.map((t) => t.name))
     expect(within(group).getByText('Co-workers or friends')).toBeTruthy()
+    expect(pictures()).toEqual(['person', 'family', 'group', 'company'])
+    // The picture adds nothing to what a screen reader says.
+    expect(screen.getByRole('radio', { name: /^Individual ?One person$/ })).toBeTruthy()
     expect(chosen()).toBeUndefined()
     expect((await serviceBox()).value).toBe(NAME)
 
@@ -135,6 +140,15 @@ describe('a service that comes in types, on New Job', () => {
     await user.click(screen.getByRole('button', { name: 'Create job' }))
     await waitFor(() => expect(posted).toHaveLength(1))
     expect(posted[0]).toMatchObject({ service_id: 4, service_type: 'Family', title: `${NAME}/Family` })
+  })
+
+  it('a type without a picture shows its first letter', async () => {
+    const other = { ...tenant, types: [{ name: 'Senior citizen', note: null }, { name: 'Family', note: null }] }
+    setup({ 'GET /api/v1/services/4': other })
+    renderApp('/departments/2/services/4')
+    await screen.findByRole('heading', { name: 'Select the type' })
+    expect(pictures()).toEqual(['S', 'family'])
+    expect(screen.getByRole('link', { name: 'Senior citizen' })).toBeTruthy()
   })
 
   it('is found by the name of a type', async () => {
