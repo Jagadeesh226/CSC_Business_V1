@@ -245,3 +245,12 @@ Privacy:
 - Setting and removing a picture is audited. Looking at one is not.
 
 A customer without a picture is shown as one person in blue on light blue.
+
+## 18. Payment Types
+
+Changed by owner request on 2026-12-25.
+
+- Staff record a payment as Cash, UPI or Card. The server refuses every other type.
+- The Type filter on the Payments page offers the same three.
+- Bank transfer, Cheque and Other were possible before. A payment saved with one of them keeps it, and still shows in lists, receipts and reports.
+- A UPI payment needs its 12-digit transaction ID, and a card payment its 6-character approval code, as before.
