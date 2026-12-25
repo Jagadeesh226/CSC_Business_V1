@@ -195,6 +195,17 @@ def load_pages(data: bytes, content_type: str):
         raise OcrUnsupportedError(UNREADABLE) from None
 
 
+def read_pages(data: bytes, content_type: str, timeout_seconds: float):
+    """``load_pages`` for callers outside an OCR run: PDFium is not
+    thread-safe, so it waits its turn like one."""
+    if not _extract_lock.acquire(timeout=max(1.0, timeout_seconds)):
+        raise OcrTemporaryError(TIMED_OUT)
+    try:
+        return load_pages(data, content_type)
+    finally:
+        _extract_lock.release()
+
+
 def on_white(image):
     """RGB; transparent parts become white (not black)."""
     from PIL import Image

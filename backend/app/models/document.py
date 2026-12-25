@@ -73,6 +73,8 @@ class Document(Base):
         ForeignKey("users.id", name="fk_documents_reuse_blocked_by_users")
     )
     reuse_block_reason: Mapped[str | None] = mapped_column(Text)
+    # The version already looked at for the customer's profile picture.
+    photo_checked_version: Mapped[int | None] = mapped_column(Integer)
     # Legacy column from the first schema; OCR results get their own table.
     ocr_text: Mapped[str | None] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(
