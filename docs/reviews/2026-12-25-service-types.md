@@ -13,6 +13,7 @@
 | Under Police, clicking tenant verification shows all tenant types | Departments → Police → the service → "Select the type" |
 | Choosing "Individual" makes the service "Police Form/Tenant Verification/Individual" | The job, its title, its service fee, the receipt and the jobs list |
 | The same choice inside New Job | New Job, under the service box once the service is picked |
+| A logo for each type, such as one man for Individual | Both places: one man, a family, a group, an office building |
 
 ## Decisions
 
@@ -31,5 +32,6 @@ All were fixed in this round.
 
 ## Limits
 
+- The picture of a type is chosen by words in its name (individual, family, group, company...). A type with another name shows its first letter; a picture cannot be uploaded for a type.
 - The four types come from the catalogue file. A site gets them when the catalogue loader is run on it, or when an admin types them in.
 - Searching the jobs list by service still lists all types together. The type is in the name of each job.
