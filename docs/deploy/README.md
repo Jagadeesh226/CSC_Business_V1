@@ -85,8 +85,8 @@ nano /etc/csc-crm/production.env
 ```
 
 Contents (replace everything in `<...>`). **Rules for this file:** put
-any value that has spaces or symbols (an address, a centre name) in single
-quotes, like `CENTRE_ADDRESS='Shop #12, Main Road'`; without them,
+any value that has spaces or symbols (such as the centre name) in single
+quotes, like `CENTRE_NAME='Shop #12, Main Road'`; without them,
 everything after ` #` is dropped. The generated passwords and key need no
 quotes (letters, digits, `-` and `_` only); never use `$` in a value.
 
@@ -114,10 +114,10 @@ REDIS_URL=redis://:<same redis password>@redis:6379/0
 # --- documents ---
 DOCUMENT_ENCRYPTION_KEY=<the third value above>
 
-# --- receipts ---
+# --- the name at the end of WhatsApp messages ---
 CENTRE_NAME='<Your Centre Name>'
-CENTRE_ADDRESS='<address printed on receipts>'
-CENTRE_PHONE='<phone printed on receipts>'
+# Receipts say TS COMPUTERS at the top. Only to print another name:
+# RECEIPT_HEADING='<name>'
 
 # --- OCR (runs on this server; nothing is sent out) ---
 OCR_PROVIDER=local
