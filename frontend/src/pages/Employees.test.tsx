@@ -157,6 +157,7 @@ describe('paying at the end of the month', () => {
     expect(within(dialog).getByRole('link', { name: '3 jobs without a fee' }).getAttribute('href')).toBe('/employees/2?month=2026-12&check=no_fees#counted-heading')
     expect(within(dialog).getByRole('link', { name: '2 jobs for the same customer and service more than once' })).toBeTruthy()
     expect(within(dialog).getByText('December is not over yet.')).toBeTruthy()
+    expect(dialog.textContent).toContain('The bonus and extra money show on the leaderboard, the salary and these words only to Asha Rao.')
 
     await user.type(extra, 'some')
     await user.click(within(dialog).getByRole('button', { name: 'Mark ₹15,500 as paid' }))

@@ -174,7 +174,7 @@ function ToPay({ d, pay, onNews, onLeave }: { d: EmployeePerformance; pay: PaySt
           <Icon name="check" />
           {record.isPending ? 'Saving...' : `Mark ${rupees(total)} as paid`}
         </button>
-        <p className="hint">Pay the money yourself; this keeps the record. Only {d.user.name} sees these words.</p>
+        <p className="hint">Pay the money yourself; this keeps the record. The bonus and extra money show on the leaderboard, the salary and these words only to {d.user.name}.</p>
       </div>
     </form>
   )
