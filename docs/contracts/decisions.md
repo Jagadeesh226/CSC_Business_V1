@@ -63,6 +63,7 @@ Permissions are defined in `permissions.md`.
 - Administrators manage available services.
 - Employees can view available services.
 - Service changes must not silently alter historical job records.
+- A service can come in types (owner request, 2026-12-25). For example, a tenant verification is for an individual, a family, a group or a company. A new job for such a service needs one type, and its service is then called by it: "Police Form/Tenant Verification/Individual". The types share the service's fee and required documents.
 
 ## 7. Job Management
 
@@ -217,5 +218,5 @@ Bonus:
 - Nothing is given by itself. An admin gives the bonus, can change the amount and can add a note for the employee.
 - One bonus per employee and month. An admin can undo it with a reason; the record stays.
 - Giving a bonus is a record. The app moves no money.
-- Before giving it, an admin sees how many counted jobs were repeated (the same customer, service and vehicle in the month) and how many have no fees.
+- Before giving it, an admin sees how many counted jobs were repeated (the same customer, service (with its type) and vehicle in the month) and how many have no fees.
 - Changes of the targets and every bonus given or undone are audited.

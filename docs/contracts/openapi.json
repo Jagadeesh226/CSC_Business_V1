@@ -5095,6 +5095,19 @@
             "title": "Service Id",
             "type": "integer"
           },
+          "service_type": {
+            "anyOf": [
+              {
+                "maxLength": 60,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Service Type"
+          },
           "title": {
             "maxLength": 200,
             "minLength": 1,
@@ -8017,6 +8030,16 @@
             "minimum": 0.0,
             "title": "Sort Order",
             "type": "integer"
+          },
+          "types": {
+            "default": [],
+            "description": "The kinds this service comes in, in the order shown. When there are any, a new job must name one (service_type) and its service is then called \"<service>/<type>\".",
+            "items": {
+              "$ref": "#/components/schemas/ServiceTypeOption"
+            },
+            "maxItems": 20,
+            "title": "Types",
+            "type": "array"
           }
         },
         "required": [
@@ -8105,6 +8128,15 @@
           "sort_order": {
             "title": "Sort Order",
             "type": "integer"
+          },
+          "types": {
+            "default": [],
+            "description": "The kinds this service comes in, in the order shown. When there are any, a new job must name one (service_type) and its service is then called \"<service>/<type>\".",
+            "items": {
+              "$ref": "#/components/schemas/ServiceTypeOption"
+            },
+            "title": "Types",
+            "type": "array"
           }
         },
         "required": [
@@ -8145,6 +8177,36 @@
           "code"
         ],
         "title": "ServiceRef",
+        "type": "object"
+      },
+      "ServiceTypeOption": {
+        "additionalProperties": false,
+        "description": "One kind a service comes in, such as \"Family\" for tenant verification.",
+        "properties": {
+          "name": {
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "maxLength": 100,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "ServiceTypeOption",
         "type": "object"
       },
       "ServiceUpdate": {
@@ -8247,6 +8309,22 @@
               }
             ],
             "title": "Sort Order"
+          },
+          "types": {
+            "anyOf": [
+              {
+                "description": "The kinds this service comes in, in the order shown. When there are any, a new job must name one (service_type) and its service is then called \"<service>/<type>\".",
+                "items": {
+                  "$ref": "#/components/schemas/ServiceTypeOption"
+                },
+                "maxItems": 20,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Types"
           }
         },
         "title": "ServiceUpdate",
