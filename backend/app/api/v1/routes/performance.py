@@ -19,10 +19,14 @@ from app.schemas.performance import (
     Leaderboard,
     LeaderboardPeriod,
     MyPerformance,
+    PayCreate,
+    PayRead,
+    PayState,
+    SalaryUpdate,
     TargetsRead,
     TargetsUpdate,
 )
-from app.services import performance_service, target_service
+from app.services import pay_service, performance_service, target_service
 
 # The leaderboard and the targets are for all staff; an employee's own page
 # is for them and for admins; the rest is for admins only.
@@ -58,7 +62,7 @@ def leaderboard(
 def employees(
     user: AdminUser, db: DbSession, month: MonthQuery = None
 ) -> EmployeesOverview:
-    """Admins: every employee's status in a month, and bonuses to give."""
+    """Admins: every employee's status in a month, and what to pay them."""
     return performance_service.employees(db, month)
 
 
@@ -104,8 +108,58 @@ def employee_jobs(
     )
 
 
+@router.put(
+    "/employees/{user_id}/salary",
+    response_model=PayState,
+    responses={**EMPLOYEE_404, 422: RULE_422},
+)
+def set_salary(
+    user_id: Id, payload: SalaryUpdate, user: AdminUser, db: DbSession
+) -> PayState:
+    """Admins: set the monthly salary from a month on. Answers with what to
+    pay for that month now."""
+    return pay_service.set_salary(db, user_id, payload, user)
+
+
+@router.post(
+    "/employees/{user_id}/pay",
+    response_model=PayRead,
+    status_code=status.HTTP_201_CREATED,
+    responses={
+        **EMPLOYEE_404,
+        409: {
+            "model": ErrorResponse,
+            "description": "Already paid for that month, or the amount changed",
+        },
+        422: RULE_422,
+    },
+)
+def pay_employee(
+    user_id: Id, payload: PayCreate, user: AdminUser, db: DbSession
+) -> PayRead:
+    """Admins: record that an employee was paid for a month (salary, bonus
+    and extra money). It is a record only; no money is moved."""
+    return pay_service.pay(db, user_id, payload, user)
+
+
+@router.post(
+    "/pays/{pay_id}/cancel",
+    response_model=PayRead,
+    responses={
+        404: {"model": ErrorResponse, "description": "Pay not found"},
+        409: {"model": ErrorResponse, "description": "Already undone"},
+    },
+)
+def cancel_pay(
+    pay_id: Id, payload: BonusCancel, user: AdminUser, db: DbSession
+) -> PayRead:
+    """Admins: undo a pay recorded by mistake. The record is kept."""
+    return pay_service.cancel_pay(db, pay_id, payload.reason, user)
+
+
 @router.post(
     "/employees/{user_id}/bonus",
+    deprecated=True,
     response_model=BonusRead,
     status_code=status.HTTP_201_CREATED,
     responses={
@@ -117,13 +171,14 @@ def employee_jobs(
 def give_bonus(
     user_id: Id, payload: BonusCreate, user: AdminUser, db: DbSession
 ) -> BonusRead:
-    """Admins: record the bonus for a month whose target was reached. It is
-    a record only; no money is moved."""
-    return performance_service.give_bonus(db, user_id, payload, user)
+    """Admins: use /pay instead. Records the month's pay (the salary, and
+    this amount as the bonus) for a month whose target was reached."""
+    return pay_service.give_bonus(db, user_id, payload, user)
 
 
 @router.post(
     "/bonuses/{bonus_id}/cancel",
+    deprecated=True,
     response_model=BonusRead,
     responses={
         404: {"model": ErrorResponse, "description": "Bonus not found"},
@@ -133,8 +188,8 @@ def give_bonus(
 def cancel_bonus(
     bonus_id: Id, payload: BonusCancel, user: AdminUser, db: DbSession
 ) -> BonusRead:
-    """Admins: undo a bonus given by mistake. The record is kept."""
-    return performance_service.cancel_bonus(db, bonus_id, payload.reason, user)
+    """Admins: use /pays/{pay_id}/cancel instead. Undoes the whole pay."""
+    return pay_service.cancel_bonus(db, bonus_id, payload.reason, user)
 
 
 @router.get("/targets", response_model=TargetsRead)

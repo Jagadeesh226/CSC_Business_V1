@@ -19,6 +19,8 @@ BEFORE = "b3c4d5e6f7a9"
 AFTER = "e6f7a8b9c0d2"
 MARK = "migration-test-credits"
 TABLES = {"job_credits", "performance_targets", "employee_bonuses"}
+# employee_bonuses became employee_pays later (e3f4a5b6c7d9).
+NOW = {"job_credits", "performance_targets", "employee_pays"}
 
 
 def _clean(engine: Engine) -> None:
@@ -204,4 +206,4 @@ def test_credits_are_filled_in_from_the_history(alembic, test_engine):
     assert kinds == ["job_assigned"]
     # And up once more on the same data.
     alembic("heads")
-    assert set(inspect(test_engine).get_table_names()) >= TABLES
+    assert set(inspect(test_engine).get_table_names()) >= NOW

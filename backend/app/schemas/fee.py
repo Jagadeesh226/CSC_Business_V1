@@ -41,6 +41,11 @@ Amount = Annotated[
     Field(gt=0, max_digits=12, decimal_places=2),
     AfterValidator(lambda v: v.quantize(Decimal("0.01"))),
 ]
+AmountOrZero = Annotated[
+    Decimal,
+    Field(ge=0, max_digits=12, decimal_places=2),
+    AfterValidator(lambda v: v.quantize(Decimal("0.01"))),
+]
 # Optional (owner decision, 23 Dec 2026): blank is stored as "".
 FeeDescription = Annotated[
     str, StringConstraints(strip_whitespace=True, max_length=500)

@@ -11,7 +11,8 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from app.models import (
-    EmployeeBonus,
+    EmployeePay,
+    EmployeeSalary,
     Job,
     JobAssignment,
     JobCredit,
@@ -348,35 +349,99 @@ def remove_targets(db: Session, month: date) -> None:
     db.execute(delete(PerformanceTarget).where(PerformanceTarget.month == month))
 
 
-# ---------- bonuses ----------
+# ---------- salaries ----------
 
 
-def standing_bonus(db: Session, user_id: int, month: date) -> EmployeeBonus | None:
+def salaries(db: Session, month: date) -> dict[int, Decimal]:
+    """The salary in force in a month, per person who has one."""
+    rows = db.execute(
+        select(EmployeeSalary.user_id, EmployeeSalary.amount)
+        .where(EmployeeSalary.month <= month)
+        .order_by(EmployeeSalary.user_id, EmployeeSalary.month)
+    )
+    # The latest month of each person comes last, so it wins.
+    return {user_id: amount for user_id, amount in rows}
+
+
+def salary(db: Session, user_id: int, month: date) -> Decimal | None:
     return db.scalar(
-        select(EmployeeBonus).where(
-            EmployeeBonus.user_id == user_id,
-            EmployeeBonus.month == month,
-            EmployeeBonus.cancelled_at.is_(None),
+        select(EmployeeSalary.amount)
+        .where(EmployeeSalary.user_id == user_id, EmployeeSalary.month <= month)
+        .order_by(EmployeeSalary.month.desc())
+        .limit(1)
+    )
+
+
+def save_salary(
+    db: Session, user_id: int, month: date, amount: Decimal, set_by: int
+) -> None:
+    changed = {"amount": amount, "set_by": set_by}
+    db.execute(
+        insert(EmployeeSalary)
+        .values(user_id=user_id, month=month, **changed)
+        .on_conflict_do_update(
+            constraint="uq_employee_salaries_month",
+            set_={**changed, "set_at": func.now()},
         )
     )
 
 
-def standing_bonuses(db: Session, month: date) -> dict[int, EmployeeBonus]:
-    """This month's bonuses that were given and not undone, per person."""
+# ---------- pays ----------
+
+
+def standing_pay(db: Session, user_id: int, month: date) -> EmployeePay | None:
+    return db.scalar(
+        select(EmployeePay).where(
+            EmployeePay.user_id == user_id,
+            EmployeePay.month == month,
+            EmployeePay.cancelled_at.is_(None),
+        )
+    )
+
+
+def paid_bonus(db: Session, user_id: int, month: date) -> EmployeePay | None:
+    """The month's pay, if a bonus for its finished jobs is in it."""
+    pay = standing_pay(db, user_id, month)
+    return pay if pay is not None and pay.bonus > 0 else None
+
+
+def standing_pays(db: Session, month: date) -> dict[int, EmployeePay]:
+    """What was paid for this month and not undone, per person."""
     return {
-        b.user_id: b
-        for b in db.scalars(
-            select(EmployeeBonus).where(
-                EmployeeBonus.month == month, EmployeeBonus.cancelled_at.is_(None)
+        p.user_id: p
+        for p in db.scalars(
+            select(EmployeePay).where(
+                EmployeePay.month == month, EmployeePay.cancelled_at.is_(None)
             )
         )
     }
 
 
-def bonus_for_update(db: Session, bonus_id: int) -> EmployeeBonus | None:
+def last_pays(db: Session, user_id: int, limit: int) -> list[EmployeePay]:
+    return list(
+        db.scalars(
+            select(EmployeePay)
+            .where(EmployeePay.user_id == user_id, EmployeePay.cancelled_at.is_(None))
+            .order_by(EmployeePay.month.desc())
+            .limit(limit)
+        )
+    )
+
+
+def last_month_with_bonuses(db: Session) -> date | None:
+    """The latest month for which bonus or extra money was paid."""
     return db.scalar(
-        select(EmployeeBonus)
-        .where(EmployeeBonus.id == bonus_id)
+        select(func.max(EmployeePay.month)).where(
+            EmployeePay.cancelled_at.is_(None),
+            EmployeePay.bonus + EmployeePay.extra > 0,
+        )
+    )
+
+
+def pay_for_update(db: Session, pay_id: int) -> EmployeePay | None:
+    return db.scalar(
+        select(EmployeePay)
+        .where(EmployeePay.id == pay_id)
         .with_for_update()
         .execution_options(populate_existing=True)
     )

@@ -1,4 +1,4 @@
-"""Targets, leaderboard, employees' status and bonuses (25 Dec 2026).
+"""Targets, leaderboard, employees' status, bonuses and pay (25 Dec 2026).
 
 "Completed" always means finished jobs that count now: one job counts once,
 for one person, on the centre's calendar (India). Pending and cancelled jobs
@@ -17,7 +17,7 @@ from pydantic import (
     model_validator,
 )
 
-from app.schemas.fee import Amount
+from app.schemas.fee import Amount, AmountOrZero
 from app.schemas.job import AssigneeRef, JobRead, Reason
 
 MONTH_PATTERN = r"^20\d{2}-(0[1-9]|1[0-2])$"
@@ -131,6 +131,92 @@ class BonusCancel(BaseModel):
     reason: Reason
 
 
+# ---------- salary and pay ----------
+
+
+class SalaryUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    # From this month on, until another salary is set.
+    month: Month
+    amount: AmountOrZero
+
+
+class PayRead(BaseModel):
+    """What an employee was paid for a month. A record only: the app moves
+    no money."""
+
+    id: int
+    user: AssigneeRef
+    month: str
+    # As they were when it was paid.
+    completed_jobs: int
+    monthly_target: int
+    salary: Decimal
+    bonus: Decimal
+    extra: Decimal
+    # salary + bonus + extra
+    total: Decimal
+    compliment: str | None
+    improvement: str | None
+    paid_by: AssigneeRef
+    paid_at: datetime
+    # Set when an admin undid it.
+    cancelled_at: datetime | None
+    cancelled_by: AssigneeRef | None
+    cancel_reason: str | None
+
+
+class PayState(BaseModel):
+    """What to pay an employee for a month (admins)."""
+
+    # In force in that month; null until an admin sets it.
+    salary: Decimal | None
+    # What the finished jobs earned so far; 0 below the monthly target.
+    bonus: Decimal
+    # salary + bonus, before any extra money.
+    total: Decimal
+    paid: PayRead | None
+
+
+class PayCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    month: Month
+    # Added to the salary and the bonus.
+    extra: AmountOrZero = Decimal("0.00")
+    # Both are shown to the employee only.
+    compliment: BonusNote | None = None
+    improvement: BonusNote | None = None
+    # The total the admin saw, extra included: refused (409) when a salary
+    # or a finished job changed it in the meantime.
+    total: Amount
+
+
+class PayDue(BaseModel):
+    """A month that is over and not (fully) paid yet."""
+
+    user: AssigneeRef
+    month: str
+    salary: Decimal | None
+    bonus: Decimal
+    total: Decimal
+    # Paid already, but the target was reached after that: the bonus is
+    # missing in it.
+    bonus_missing: bool
+
+
+class PaidBonus(BaseModel):
+    user: AssigneeRef
+    # The bonus and any extra money. Never the salary.
+    amount: Decimal
+
+
+class PaidBonuses(BaseModel):
+    month: str
+    items: list[PaidBonus]
+
+
 # ---------- leaderboard and own progress ----------
 
 
@@ -150,6 +236,9 @@ class LeaderboardEntry(BaseModel):
     target_met: bool
     # Days of the month in first place (days that are over).
     gold_stars: int
+    # Bonus and extra money paid for the month shown, for everybody to see
+    # (owner, 25 Dec 2026). Null when none, and with period=today.
+    bonus_paid: Decimal | None = None
 
 
 class DayWinners(BaseModel):
@@ -168,6 +257,9 @@ class Leaderboard(BaseModel):
     items: list[LeaderboardEntry]
     # Who won the last gold star (only with period=today).
     last_winners: DayWinners | None
+    # The latest month in which bonuses were paid, highest first; null while
+    # none was.
+    latest_bonuses: PaidBonuses | None = None
 
 
 class MonthResult(BaseModel):
@@ -213,6 +305,8 @@ class EmployeeStatus(BaseModel):
     overdue: int
     follow_ups_due: int
     bonus: BonusState
+    # Null for an employee looking at their own page.
+    pay: PayState | None = None
 
 
 class BonusDue(BaseModel):
@@ -232,6 +326,8 @@ class EmployeesOverview(BaseModel):
     employees: list[EmployeeStatus]
     # Reached the target this month or last month, bonus not given yet.
     bonuses_due: list[BonusDue]
+    # Of the last months that are over, the longest waiting first.
+    pays_due: list[PayDue] = []
 
 
 class DayCount(BaseModel):
@@ -269,6 +365,8 @@ class EmployeePerformance(EmployeeStatus):
     open_again: int
     # Null for an employee looking at their own page.
     admin: EmployeeAdminDetails | None
+    # What they were paid for the last months, the latest first.
+    pays: list[PayRead] = []
 
 
 class CountedJob(BaseModel):

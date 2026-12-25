@@ -1,6 +1,7 @@
 """Targets and the bonus (client change, 25 Dec 2026): 20 completed jobs a
-day and 500 a month; reaching the month's target earns a bonus that an admin
-gives. Every name here is fake."""
+day and 500 a month; reaching the month's target earns a bonus. The bonus is
+part of the month's pay (test_performance_pay); the routes that give it by
+itself still work. Every name here is fake."""
 
 import json
 import threading
@@ -12,9 +13,9 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.security import hash_password
-from app.models import AuditLog, EmployeeBonus, Notification, User
+from app.models import AuditLog, EmployeePay, Notification, User
 from app.schemas.performance import BonusCreate
-from app.services import performance_service
+from app.services import pay_service
 from app.services.errors import ConflictError
 
 
@@ -240,18 +241,22 @@ def test_giving_the_bonus(centre, asha, ravi, admin_user):
     state = centre.status(asha)["bonus"]
     assert (state["status"], state["bonus"]["id"]) == ("given", given["id"])
     assert centre.overview()["bonuses_due"] == []
-    # She sees it herself; a colleague does not see it anywhere.
+    # She sees it herself, and her colleagues see it on the leaderboard.
     mine = ok(asha.client.get(f"{PERFORMANCE}/me"))
     assert mine["bonus"]["bonus"]["amount"] == "2000.00"
-    assert "2000" not in json.dumps(centre.board(viewer=ravi.client))
-    assert audit(centre.db, "bonus_given") == [
+    [entry, _] = centre.board("this_month", viewer=ravi.client)["items"]
+    assert (entry["user"]["id"], entry["bonus_paid"]) == (asha.id, "2000.00")
+    # It is the month's pay: here of someone without a salary.
+    assert audit(centre.db, "employee_paid") == [
         {
             "user_id": asha.id,
             "month": "2026-12",
             "completed_jobs": 2,
             "monthly_target": 2,
-            "calculated_amount": "2000.00",
-            "amount": "2000.00",
+            "salary": "0.00",
+            "bonus": "2000.00",
+            "extra": "0.00",
+            "total": "2000.00",
         }
     ]
 
@@ -311,7 +316,7 @@ def test_a_wrong_bonus_is_refused(centre, asha, body):
     centre.finished_job(asha)
     url = f"{PERFORMANCE}/employees/{asha.id}/bonus"
     assert centre.admin.post(url, json=body).status_code == 422
-    assert centre.db.scalar(select(func.count()).select_from(EmployeeBonus)) == 0
+    assert centre.db.scalar(select(func.count()).select_from(EmployeePay)) == 0
 
 
 def test_nobody_gives_themselves_a_bonus(centre, asha, admin_user):
@@ -351,11 +356,11 @@ def test_undoing_a_bonus_keeps_the_record(centre, asha, admin_user):
     assert undone["cancel_reason"] == "Wrong amount"
     assert undone["cancelled_by"]["id"] == admin_user.id
     assert undone["cancelled_at"] is not None
-    assert audit(centre.db, "bonus_cancelled") == [
+    assert audit(centre.db, "pay_cancelled") == [
         {
             "user_id": asha.id,
             "month": "2026-12",
-            "amount": "20.00",
+            "total": "20.00",
             "reason": "Wrong amount",
         }
     ]
@@ -363,7 +368,7 @@ def test_undoing_a_bonus_keeps_the_record(centre, asha, admin_user):
     # It can be given again, properly.
     assert centre.status(asha)["bonus"]["status"] == "due"
     ok(centre.give(asha, "2026-12", amount="200"), 201)
-    assert centre.db.scalar(select(func.count()).select_from(EmployeeBonus)) == 2
+    assert centre.db.scalar(select(func.count()).select_from(EmployeePay)) == 2
     unknown = centre.admin.post(
         f"{PERFORMANCE}/bonuses/999999/cancel", json={"reason": "x"}
     )
@@ -395,9 +400,9 @@ def test_reaching_the_target_tells_the_employee_and_the_admins_once(
     assert len(notes(centre.db, admin_user.id, "bonus_due")) == 1
 
     given = ok(centre.give(asha, "2026-12", amount="1250.50", note="Well done"), 201)
-    [got] = notes(centre.db, asha.id, "bonus_given")
-    assert got.title == "You got a bonus of ₹1,250.50"
-    assert got.body == ("For 3 completed jobs in December 2026. Thank you! Well done")
+    [got] = notes(centre.db, asha.id, "paid")
+    assert got.title == "Your pay for December 2026: ₹1,250.50"
+    assert got.body == "Bonus ₹1,250.50.\nWell done"
     # Nobody needs to give it any more.
     for admin in (admin_user, other_admin):
         assert notes(centre.db, admin.id, "bonus_due")[0].read_at is not None
@@ -406,7 +411,7 @@ def test_reaching_the_target_tells_the_employee_and_the_admins_once(
             f"{PERFORMANCE}/bonuses/{given['id']}/cancel", json={"reason": "Mistake"}
         )
     )
-    assert notes(centre.db, asha.id, "bonus_given")[0].read_at is not None
+    assert notes(centre.db, asha.id, "paid")[0].read_at is not None
 
 
 def test_a_lower_target_that_is_reached_already_is_told_too(centre, asha, ravi):
@@ -426,7 +431,7 @@ def committed_month(test_engine):
         with test_engine.begin() as conn:
             conn.execute(
                 text(
-                    "TRUNCATE employee_bonuses, performance_targets, job_credits, "
+                    "TRUNCATE employee_pays, performance_targets, job_credits, "
                     "notifications, audit_logs, jobs, customers, services, "
                     "service_categories, user_sessions, users "
                     "RESTART IDENTITY CASCADE"
@@ -484,7 +489,7 @@ def test_two_admins_cannot_give_the_same_bonus(test_engine, committed_month):
             start.wait(timeout=10)
             try:
                 results.append(
-                    performance_service.give_bonus(
+                    pay_service.give_bonus(
                         session,
                         employee_id,
                         BonusCreate(month="2026-11", amount="100"),
@@ -501,14 +506,14 @@ def test_two_admins_cannot_give_the_same_bonus(test_engine, committed_month):
         thread.join(timeout=20)
     assert sorted(type(r).__name__ for r in results) == ["BonusRead", "ConflictError"]
     with Session(test_engine) as session:
-        assert session.scalar(select(func.count()).select_from(EmployeeBonus)) == 1
+        assert session.scalar(select(func.count()).select_from(EmployeePay)) == 1
         # And if the lock were ever forgotten, the database still refuses.
-        with pytest.raises(IntegrityError, match="uq_employee_bonuses_standing"):
+        with pytest.raises(IntegrityError, match="uq_employee_pays_standing"):
             session.execute(
                 text(
-                    "INSERT INTO employee_bonuses (user_id, month, completed_jobs, "
-                    "monthly_target, amount, given_by) "
-                    "VALUES (:u, '2026-11-01', 1, 1, 5, :a)"
+                    "INSERT INTO employee_pays (user_id, month, completed_jobs, "
+                    "monthly_target, salary, bonus, extra, total, paid_by) "
+                    "VALUES (:u, '2026-11-01', 1, 1, 0, 5, 0, 5, :a)"
                 ),
                 {"u": employee_id, "a": admin_id},
             )

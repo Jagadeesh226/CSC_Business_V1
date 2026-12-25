@@ -84,7 +84,7 @@ def _finished_again(
 ) -> None:
     opened_at, credit.reopened_at = credit.reopened_at, None
     counted_on = _day(credit.counted_at)
-    if credit.as_employee and repo.standing_bonus(
+    if credit.as_employee and repo.paid_bonus(
         db, credit.user_id, target_service.month_of(counted_on)
     ):
         return

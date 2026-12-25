@@ -103,8 +103,11 @@ MATRIX = {
     ("GET", "/api/v1/performance/employees/{user_id}"): STAFF,
     ("POST", "/api/v1/performance/employees/{user_id}/bonus"): ADMIN,
     ("GET", "/api/v1/performance/employees/{user_id}/jobs"): STAFF,
+    ("POST", "/api/v1/performance/employees/{user_id}/pay"): ADMIN,
+    ("PUT", "/api/v1/performance/employees/{user_id}/salary"): ADMIN,
     ("GET", "/api/v1/performance/leaderboard"): STAFF,
     ("GET", "/api/v1/performance/me"): STAFF,
+    ("POST", "/api/v1/performance/pays/{pay_id}/cancel"): ADMIN,
     ("GET", "/api/v1/performance/targets"): STAFF,
     ("PUT", "/api/v1/performance/targets"): ADMIN,
     ("GET", "/api/v1/receipts"): STAFF,
@@ -300,6 +303,9 @@ def test_the_matrix_matches_the_owners_permission_rules():
         ("GET", "/api/v1/performance/employees"),  # everybody's status
         ("POST", "/api/v1/performance/employees/{user_id}/bonus"),
         ("POST", "/api/v1/performance/bonuses/{bonus_id}/cancel"),
+        ("PUT", "/api/v1/performance/employees/{user_id}/salary"),
+        ("POST", "/api/v1/performance/employees/{user_id}/pay"),
+        ("POST", "/api/v1/performance/pays/{pay_id}/cancel"),
         ("PUT", "/api/v1/performance/targets"),
     ]
     assert set(must_be_admin) <= admin_only
