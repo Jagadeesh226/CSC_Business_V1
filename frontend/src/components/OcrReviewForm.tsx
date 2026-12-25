@@ -5,6 +5,7 @@ import { invalidateDocument, reviewErrorMessage } from '../lib/documents'
 import type { Customer, CustomerField, DocumentDetail, OcrField, OcrRead } from '../lib/types'
 import { Empty } from './Status'
 import { UnsavedWarning } from './UnsavedWarning'
+import { fieldBox, fieldText } from '../lib/capitals'
 
 const CUSTOMER_FIELDS: { key: CustomerField; label: string }[] = [
   { key: 'name', label: 'Name' },
@@ -173,7 +174,11 @@ export function OcrReviewForm({
               autoComplete="off"
               value={valueOf(f)}
               aria-describedby={flagText ? hintId : undefined}
-              onChange={(e) => setEdits((prev) => ({ ...prev, [f.key]: e.target.value }))}
+              {...fieldBox(f.key)}
+              onChange={(e) => {
+                const text = fieldText(f.key, e)
+                setEdits((prev) => ({ ...prev, [f.key]: text }))
+              }}
             />
             {flagText && (
               <span id={hintId} className={warn ? 'flag-text' : 'hint'}>
