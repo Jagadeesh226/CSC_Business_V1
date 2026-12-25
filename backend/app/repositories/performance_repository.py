@@ -218,11 +218,16 @@ def collected(db: Session, user_id: int, first: date, after: date) -> Decimal:
 
 def _counted(user_id: int, first: date, after: date):
     """The person's counted jobs of the period. ``repeated``: the same
-    service for the same customer more than once in it; for a customer with
-    several vehicles, more than once for the same vehicle."""
+    service (and type of it) for the same customer more than once in it; for
+    a customer with several vehicles, more than once for the same vehicle."""
     fees, paid = money_columns()
     same = func.count().over(
-        partition_by=(Job.customer_id, Job.service_id, Job.vehicle_id)
+        partition_by=(
+            Job.customer_id,
+            Job.service_id,
+            Job.service_type,
+            Job.vehicle_id,
+        )
     )
     return (
         select(
@@ -230,6 +235,7 @@ def _counted(user_id: int, first: date, after: date):
             JobCredit.counted_at.label("counted_at"),
             Job.customer_id.label("customer_id"),
             Job.service_id.label("service_id"),
+            Job.service_type.label("service_type"),
             Job.vehicle_id.label("vehicle_id"),
             (same > 1).label("repeated"),
             and_(fees == 0, paid == 0).label("no_fees"),
@@ -277,6 +283,7 @@ def counted_jobs(
         [
             jobs.c.customer_id,
             jobs.c.service_id,
+            jobs.c.service_type,
             jobs.c.vehicle_id,
             jobs.c.counted_at,
             jobs.c.job_id,

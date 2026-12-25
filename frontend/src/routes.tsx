@@ -23,6 +23,7 @@ import { NotificationsPage } from './pages/NotificationsPage'
 import { NotFoundPage } from './pages/NotFoundPage'
 import { UsersPage } from './pages/UsersPage'
 import { ServicesPage } from './pages/ServicesPage'
+import { ServiceTypesPage } from './pages/ServiceTypesPage'
 import { ServiceDetailPage } from './pages/ServiceDetailPage'
 import { AuditLogPage } from './pages/AuditLogPage'
 import { BackgroundPage } from './pages/BackgroundPage'
@@ -47,6 +48,7 @@ export function AppRoutes() {
             <Route path="customers/:id" element={<CustomerDetailPage />} />
             <Route path="departments" element={<DepartmentsPage />} />
             <Route path="departments/:id" element={<DepartmentPage />} />
+            <Route path="departments/:id/services/:serviceId" element={<ServiceTypesPage />} />
             <Route path="documents" element={<DocumentsPage />} />
             <Route path="documents/:id" element={<DocumentReviewPage />} />
             <Route path="jobs" element={<JobsPage />} />

@@ -1,5 +1,6 @@
 import type { Service } from './types'
 import { normalizeText, searchWords } from './departmentSearch'
+import { typesOf } from './serviceTypes'
 
 export interface Group {
   id: number
@@ -7,8 +8,8 @@ export interface Group {
   items: Service[]
 }
 
-/** The text a service is found by: its name, its department's name, and both codes. */
-const haystack = (s: Service) => normalizeText(`${s.name} ${s.category.name} ${s.code} ${s.category.code}`)
+/** The text a service is found by: its name and types, its department's name, and both codes. */
+const haystack = (s: Service) => normalizeText([s.name, ...typesOf(s).map((t) => t.name), s.category.name, s.code, s.category.code].join(' '))
 
 /**
  * Services that hold every typed word (inside words too: "tenant" finds

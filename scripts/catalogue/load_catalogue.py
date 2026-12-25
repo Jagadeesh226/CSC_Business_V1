@@ -6,6 +6,8 @@ old jobs keep their history), and created only when neither is found. Nothing
 is deleted. Sample (TRIAL_) items and RTO-panel items are never taken over by
 name. Only changed fields are written, so a second run changes nothing. A logo
 is uploaded when the item has none, or when a "replace_logo" item is renamed.
+A service's "types" (what an employee chooses from on a new job) are written
+when the catalogue lists them; types of other services are left alone.
 
 Documents: each new entry in "document_types" is created by its code (no OCR
 fields). Each service's "documents" become its document requirements: a missing
@@ -109,6 +111,22 @@ def clear_name(api: "Api", items: list, path: str, name: str) -> None:
             print(f"  renaming old sample {item['name']!r} -> {new!r}")
             api.write("PATCH", f"{path}/{item['id']}", json={"name": new})
             item["name"] = new
+
+
+def service_body(svc: dict, category_id: int, order: int) -> dict:
+    """What the catalogue says about one service, as the API takes it."""
+    body = {
+        "category_id": category_id,
+        "name": svc["name"],
+        "description": fee_text(svc),
+        "fee_type": "variable" if svc.get("fee") is None else "fixed",
+        "default_service_fee": svc.get("fee"),
+        "requires_vehicle": bool(svc.get("requires_vehicle", False)),
+        "sort_order": order * 10,
+    }
+    if "types" in svc:
+        body["types"] = svc["types"]
+    return body
 
 
 def changed(found: dict, body: dict) -> dict:
@@ -307,15 +325,7 @@ def main() -> None:
             )
 
         for order, svc in enumerate(cat["services"], start=1):
-            body = {
-                "category_id": cat_id,
-                "name": svc["name"],
-                "description": fee_text(svc),
-                "fee_type": "variable" if svc.get("fee") is None else "fixed",
-                "default_service_fee": svc.get("fee"),
-                "requires_vehicle": bool(svc.get("requires_vehicle", False)),
-                "sort_order": order * 10,
-            }
+            body = service_body(svc, cat_id, order)
             found = find(services, svc)
             if found:
                 diff = changed(found, {**body, "is_active": True})

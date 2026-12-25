@@ -5,19 +5,28 @@ import { formatMoney } from '../lib/format'
 import type { Service } from '../lib/types'
 import { Logo } from './Logo'
 import { ServiceCombobox } from './ServiceCombobox'
+import { fullServiceName, typesOf } from '../lib/serviceTypes'
 import { ErrorNotice, Loading } from './Status'
+import { TypeRadios } from './TypeChoice'
 
 /**
- * Search or browse the services (grouped by department) and pick one. Admins get a link to the
- * Service catalogue.
+ * Search or browse the services (grouped by department) and pick one. A service that comes in
+ * types then asks for the type, and is called by it. Admins get a link to the Service catalogue.
  */
 export function ServicePicker({
   value,
   onChange,
+  type,
+  onTypeChange,
+  typeError,
   disabled,
 }: {
   value: Service | null
   onChange: (service: Service | null) => void
+  /** The chosen type, for a service that comes in types. */
+  type: string | null
+  onTypeChange: (type: string) => void
+  typeError?: string
   disabled?: boolean
 }) {
   const isAdmin = useMe().data?.role === 'admin'
@@ -46,11 +55,15 @@ export function ServicePicker({
   if (services.isPending) return <Loading label="Loading services..." />
   if (services.isError) return <ErrorNotice error={services.error} onRetry={() => void services.refetch()} />
 
+  const types = value ? typesOf(value) : []
+  // The box and the summary call the service by its type once one is chosen.
+  const shown = value && { ...value, name: fullServiceName(value, type) }
   const order = new Map((categories.data ?? []).map((c, i) => [c.id, i]))
 
   return (
     <div>
-      <ServiceCombobox services={services.data} categoryOrder={order} value={value} onChange={onChange} disabled={disabled} />
+      <ServiceCombobox services={services.data} categoryOrder={order} value={shown} onChange={onChange} disabled={disabled} />
+      {types.length > 0 && <TypeRadios types={types} value={type} onChange={onTypeChange} disabled={disabled} error={typeError} />}
       {isAdmin && (
         <p className="hint">
           Service not listed?{' '}
@@ -59,12 +72,12 @@ export function ServicePicker({
           </a>
         </p>
       )}
-      {value && (
+      {value && shown && (
         <div className="notice" aria-live="polite">
           <p style={{ margin: 0, display: 'flex', alignItems: 'center', gap: 8 }}>
             <Logo kind="service" id={value.id} version={value.logo_version} name={value.name} size="sm" />
             <span>
-            <strong>{value.name}</strong>:{' '}
+            <strong>{shown.name}</strong>:{' '}
             {value.fee_type === 'fixed' && value.default_service_fee
               ? `service fee ${formatMoney(value.default_service_fee)}`
               : 'service fee decided per job'}

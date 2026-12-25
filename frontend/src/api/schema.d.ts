@@ -3596,6 +3596,8 @@ export interface components {
             due_date?: string | null;
             /** Service Id */
             service_id: number;
+            /** Service Type */
+            service_type?: string | null;
             /** Title */
             title: string;
             /** Vehicle Id */
@@ -4538,6 +4540,12 @@ export interface components {
              * @default 0
              */
             sort_order: number;
+            /**
+             * Types
+             * @description The kinds this service comes in, in the order shown. When there are any, a new job must name one (service_type) and its service is then called "<service>/<type>".
+             * @default []
+             */
+            types: components["schemas"]["ServiceTypeOption"][];
         };
         /**
          * ServiceFeeType
@@ -4574,6 +4582,12 @@ export interface components {
             requires_vehicle: boolean;
             /** Sort Order */
             sort_order: number;
+            /**
+             * Types
+             * @description The kinds this service comes in, in the order shown. When there are any, a new job must name one (service_type) and its service is then called "<service>/<type>".
+             * @default []
+             */
+            types: components["schemas"]["ServiceTypeOption"][];
         };
         /** ServiceRef */
         ServiceRef: {
@@ -4583,6 +4597,16 @@ export interface components {
             id: number;
             /** Name */
             name: string;
+        };
+        /**
+         * ServiceTypeOption
+         * @description One kind a service comes in, such as "Family" for tenant verification.
+         */
+        ServiceTypeOption: {
+            /** Name */
+            name: string;
+            /** Note */
+            note?: string | null;
         };
         /** ServiceUpdate */
         ServiceUpdate: {
@@ -4601,6 +4625,8 @@ export interface components {
             requires_vehicle?: boolean | null;
             /** Sort Order */
             sort_order?: number | null;
+            /** Types */
+            types?: components["schemas"]["ServiceTypeOption"][] | null;
         };
         /** SnapshotCustomer */
         SnapshotCustomer: {

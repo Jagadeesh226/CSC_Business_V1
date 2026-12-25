@@ -7,6 +7,8 @@ import { ServiceTile } from '../components/ServiceTile'
 import { accentClass } from '../lib/accent'
 import { Empty, ErrorNotice, Loading } from '../components/Status'
 import { matchDepartment, searchWords } from '../lib/departmentSearch'
+import { newJobPath, serviceStartPath } from '../lib/serviceTypes'
+import type { Service } from '../lib/types'
 
 const VEHICLE_TABS = ['rto_vahan', 'rto_sarthi', 'vehicle_insurance'] as const
 const VEHICLE_TILE = { name: 'Vehicle Insurance & RTO', description: 'RTO Vahan, RTO Sarthi and vehicle insurance vehicle rto vahan sarthi' }
@@ -104,7 +106,7 @@ export function DepartmentsPage() {
               <ServiceTile kind="category" id={d.id} name={d.name} logoVersion={d.logo_version} subtitle={d.description} to={`/departments/${d.id}`} accentClass={accentClass(d.id)}>
                 <span className="dept-count">{n === undefined ? (services.isSuccess ? '0 services' : '') : n === 1 ? '1 service' : `${n} services`}</span>
               </ServiceTile>
-              <MatchedServices label={d.name} services={match.services} />
+              <MatchedServices label={d.name} services={match.services} path={serviceStartPath} />
             </li>
           )
         })}
@@ -118,7 +120,7 @@ export function DepartmentsPage() {
             <span className="dept-name">Vehicle Insurance &amp; RTO</span>
             <span className="dept-meta">RTO Vahan, RTO Sarthi and vehicle insurance</span>
           </Link>
-          {vehicleMatch && <MatchedServices label={VEHICLE_TILE.name} services={vehicleMatch.services} />}
+          {vehicleMatch && <MatchedServices label={VEHICLE_TILE.name} services={vehicleMatch.services} path={(sv) => newJobPath(sv.id)} />}
         </li>
         )}
       </ul>
@@ -127,14 +129,14 @@ export function DepartmentsPage() {
 }
 
 /** The services that matched the search (at most 3), each starting a job like the department page's tiles do. */
-function MatchedServices({ label, services }: { label: string; services: { id: number; name: string }[] }) {
+function MatchedServices({ label, services, path }: { label: string; services: Service[]; path: (service: Service) => string }) {
   if (services.length === 0) return null
   const more = services.length - 3
   return (
     <ul className="dept-matches" aria-label={`Matching services in ${label}`}>
       {services.slice(0, 3).map((sv) => (
         <li key={sv.id}>
-          <Link to={`/jobs/new?service_id=${sv.id}`}>{sv.name}</Link>
+          <Link to={path(sv)}>{sv.name}</Link>
         </li>
       ))}
       {more > 0 && <li className="hint">and {more} more</li>}

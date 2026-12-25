@@ -101,6 +101,7 @@ describe('Services: add service with documents', () => {
         default_service_fee: '120.50',
         requires_vehicle: false,
         sort_order: 0,
+        types: [],
       },
     ])
     expect(reqBodies).toEqual([
@@ -315,6 +316,32 @@ describe('Service page: edit and activate', () => {
     await waitFor(() => expect(patches(fn)).toHaveLength(1))
     expect(patches(fn)[0].name).toBe('RC renewal 2')
     expect((await screen.findByRole('status')).textContent).toMatch(/RC renewal 2 was updated/)
+  })
+
+  it('shows the types and edits them, one on each line', async () => {
+    const typed = { ...service, types: [{ name: 'Individual', note: 'One person' }, { name: 'Family', note: null }] }
+    const fn = detail({ 'GET /api/v1/services/3': typed, 'PATCH /api/v1/services/3': jsonResponse(200, typed) })
+    renderApp('/services/3')
+    expect((await screen.findByText('Types:')).closest('p')?.textContent).toBe('Types: Individual, Family')
+    await user.click(screen.getByRole('button', { name: 'Edit service' }))
+    const dialog = await screen.findByRole('dialog', { name: /Edit service/ })
+    const box = within(dialog).getByLabelText('Types (optional)') as HTMLTextAreaElement
+    expect(box.value).toBe('Individual - One person\nFamily')
+
+    await user.type(box, '\nfamily')
+    await user.click(within(dialog).getByRole('button', { name: 'Save changes' }))
+    expect(await within(dialog).findByText('family is there twice.')).toBeTruthy()
+    expect(box.getAttribute('aria-invalid')).toBe('true')
+    expect(patches(fn)).toHaveLength(0)
+
+    await user.clear(box)
+    await user.type(box, 'Individual - One person\nCompany or Business')
+    await user.click(within(dialog).getByRole('button', { name: 'Save changes' }))
+    await waitFor(() => expect(patches(fn)).toHaveLength(1))
+    expect(patches(fn)[0].types).toEqual([
+      { name: 'Individual', note: 'One person' },
+      { name: 'Company or Business', note: null },
+    ])
   })
 
   it('deactivates after confirmation and activates again without one', async () => {
