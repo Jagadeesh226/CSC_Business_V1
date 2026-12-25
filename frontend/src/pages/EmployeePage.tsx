@@ -13,6 +13,8 @@ import { DayChart } from '../components/DayChart'
 import { HowJobsCount } from '../components/HowJobsCount'
 import { MonthSelect } from '../components/MonthSelect'
 import { Pagination } from '../components/Pagination'
+import { PayHistory } from '../components/PayHistory'
+import { PaySlip } from '../components/PaySlip'
 import { GoldStars, PlaceStar } from '../components/PlaceStar'
 import { ErrorNotice, Loading } from '../components/Status'
 import { TableWrap } from '../components/TableWrap'
@@ -56,7 +58,7 @@ function Progress({ userId, isAdmin }: { userId: number; isAdmin: boolean }) {
   useRefresh(employee.refetch)
   const [news, setNews] = useState('')
   const list = useRef<HTMLHeadingElement>(null)
-  // The bonus dialog links to the jobs worth checking (#counted-heading).
+  // The pay form links to the jobs worth checking (#counted-heading).
   const { hash, key } = useLocation()
   const ready = employee.isSuccess && !employee.isPlaceholderData
   useEffect(() => {
@@ -75,7 +77,7 @@ function Progress({ userId, isAdmin }: { userId: number; isAdmin: boolean }) {
       <p>{isAdmin ? <Link to={month ? `/employees?month=${month}` : '/employees'}>All employees</Link> : <Link to="/leaderboard">Leaderboard</Link>}</p>
       <div className="page-head">
         <div className="title-help">
-          <h1>{isAdmin ? (d?.user.name ?? 'Employee') : 'My jobs'}</h1>
+          <h1>{isAdmin ? (d?.user.name ?? 'Employee') : 'My jobs and pay'}</h1>
           <HowJobsCount />
         </div>
         <MonthSelect month={month} today={today} onChange={(m) => update({ month: m, day: '', check: '' })} />
@@ -98,7 +100,13 @@ function Progress({ userId, isAdmin }: { userId: number; isAdmin: boolean }) {
               <GoldStars count={d.gold_stars} />
             </p>
           )}
-          <section className="card my-target" aria-label={`Targets and bonus in ${monthLabel(d.month)}`}>
+          {d.pay && (
+            <section className="card section pay-card" aria-labelledby="pay-heading">
+              <h2 id="pay-heading">Pay for {monthLabel(d.month)}</h2>
+              <PaySlip key={d.month} d={d} pay={d.pay} onNews={setNews} />
+            </section>
+          )}
+          <section className="card my-target" aria-label={`Targets in ${monthLabel(d.month)}`}>
             {d.completed_today !== null && (
               <div>
                 <h2>Today</h2>
@@ -111,8 +119,9 @@ function Progress({ userId, isAdmin }: { userId: number; isAdmin: boolean }) {
                 {d.days_left !== null && <p className="target-note">{d.days_left === 1 ? 'Today is the last day.' : `${d.days_left} days left, today included.`}</p>}
               </TargetProgress>
             </div>
-            <BonusPanel d={d} isAdmin={isAdmin} onNews={setNews} />
+            {!isAdmin && <BonusPanel d={d} />}
           </section>
+          {!isAdmin && <PayHistory title="My pay" pays={d.pays} />}
           <Facts d={d} />
           <section className="card section" aria-labelledby="days-heading">
             <h2 id="days-heading">Jobs each day</h2>
@@ -138,6 +147,7 @@ function Progress({ userId, isAdmin }: { userId: number; isAdmin: boolean }) {
             update={update}
             headingRef={list}
           />
+          {isAdmin && <PayHistory title="Paid before" pays={d.pays.filter((p) => p.month !== d.month)} />}
         </div>
       )}
     </div>
@@ -165,7 +175,7 @@ function Facts({ d }: { d: EmployeePerformance }) {
 
 const PAGE_SIZE = 20
 
-/** The jobs behind the number. Admins can pick out those worth checking before a bonus. */
+/** The jobs behind the number. Admins can pick out those worth checking before they pay. */
 function CountedJobs({
   d,
   month,

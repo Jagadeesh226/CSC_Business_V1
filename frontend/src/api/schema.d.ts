@@ -1092,7 +1092,8 @@ export interface paths {
         put?: never;
         /**
          * Cancel Bonus
-         * @description Admins: undo a bonus given by mistake. The record is kept.
+         * @deprecated
+         * @description Admins: use /pays/{pay_id}/cancel instead. Undoes the whole pay.
          */
         post: operations["cancel_bonus_api_v1_performance_bonuses__bonus_id__cancel_post"];
         delete?: never;
@@ -1110,7 +1111,7 @@ export interface paths {
         };
         /**
          * Employees
-         * @description Admins: every employee's status in a month, and bonuses to give.
+         * @description Admins: every employee's status in a month, and what to pay them.
          */
         get: operations["employees_api_v1_performance_employees_get"];
         put?: never;
@@ -1152,8 +1153,9 @@ export interface paths {
         put?: never;
         /**
          * Give Bonus
-         * @description Admins: record the bonus for a month whose target was reached. It is
-         *     a record only; no money is moved.
+         * @deprecated
+         * @description Admins: use /pay instead. Records the month's pay (the salary, and
+         *     this amount as the bonus) for a month whose target was reached.
          */
         post: operations["give_bonus_api_v1_performance_employees__user_id__bonus_post"];
         delete?: never;
@@ -1175,6 +1177,48 @@ export interface paths {
          */
         get: operations["employee_jobs_api_v1_performance_employees__user_id__jobs_get"];
         put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/performance/employees/{user_id}/pay": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Pay Employee
+         * @description Admins: record that an employee was paid for a month (salary, bonus
+         *     and extra money). It is a record only; no money is moved.
+         */
+        post: operations["pay_employee_api_v1_performance_employees__user_id__pay_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/performance/employees/{user_id}/salary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set Salary
+         * @description Admins: set the monthly salary from a month on. Answers with what to
+         *     pay for that month now.
+         */
+        put: operations["set_salary_api_v1_performance_employees__user_id__salary_put"];
         post?: never;
         delete?: never;
         options?: never;
@@ -1216,6 +1260,26 @@ export interface paths {
         get: operations["my_performance_api_v1_performance_me_get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/performance/pays/{pay_id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cancel Pay
+         * @description Admins: undo a pay recorded by mistake. The record is kept.
+         */
+        post: operations["cancel_pay_api_v1_performance_pays__pay_id__cancel_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3262,6 +3326,12 @@ export interface components {
             open_again: number;
             /** Overdue */
             overdue: number;
+            pay?: components["schemas"]["PayState"] | null;
+            /**
+             * Pays
+             * @default []
+             */
+            pays: components["schemas"]["PayRead"][];
             /** Pending */
             pending: number;
             /** Place */
@@ -3290,6 +3360,7 @@ export interface components {
             last_finished_at: string | null;
             /** Overdue */
             overdue: number;
+            pay?: components["schemas"]["PayState"] | null;
             /** Pending */
             pending: number;
             /** Place */
@@ -3333,6 +3404,11 @@ export interface components {
             employees: components["schemas"]["EmployeeStatus"][];
             /** Month */
             month: string;
+            /**
+             * Pays Due
+             * @default []
+             */
+            pays_due: components["schemas"]["PayDue"][];
             targets: components["schemas"]["Targets"];
         };
         /** ErrorResponse */
@@ -3902,12 +3978,15 @@ export interface components {
             /** Items */
             items: components["schemas"]["LeaderboardEntry"][];
             last_winners: components["schemas"]["DayWinners"] | null;
+            latest_bonuses?: components["schemas"]["PaidBonuses"] | null;
             period: components["schemas"]["LeaderboardPeriod"];
             /** Target */
             target: number;
         };
         /** LeaderboardEntry */
         LeaderboardEntry: {
+            /** Bonus Paid */
+            bonus_paid?: string | null;
             /** Completed */
             completed: number;
             /** Gold Stars */
@@ -4130,10 +4209,108 @@ export interface components {
             /** Pending */
             pending: number;
         };
+        /** PaidBonus */
+        PaidBonus: {
+            /** Amount */
+            amount: string;
+            user: components["schemas"]["AssigneeRef"];
+        };
+        /** PaidBonuses */
+        PaidBonuses: {
+            /** Items */
+            items: components["schemas"]["PaidBonus"][];
+            /** Month */
+            month: string;
+        };
         /** PasswordReset */
         PasswordReset: {
             /** Temporary Password */
             temporary_password: string;
+        };
+        /** PayCreate */
+        PayCreate: {
+            /** Compliment */
+            compliment?: string | null;
+            /**
+             * Extra
+             * @default 0.00
+             */
+            extra: number | string;
+            /** Improvement */
+            improvement?: string | null;
+            /** Month */
+            month: string;
+            /** Total */
+            total: number | string;
+        };
+        /**
+         * PayDue
+         * @description A month that is over and not (fully) paid yet.
+         */
+        PayDue: {
+            /** Bonus */
+            bonus: string;
+            /** Bonus Missing */
+            bonus_missing: boolean;
+            /** Month */
+            month: string;
+            /** Salary */
+            salary: string | null;
+            /** Total */
+            total: string;
+            user: components["schemas"]["AssigneeRef"];
+        };
+        /**
+         * PayRead
+         * @description What an employee was paid for a month. A record only: the app moves
+         *     no money.
+         */
+        PayRead: {
+            /** Bonus */
+            bonus: string;
+            /** Cancel Reason */
+            cancel_reason: string | null;
+            /** Cancelled At */
+            cancelled_at: string | null;
+            cancelled_by: components["schemas"]["AssigneeRef"] | null;
+            /** Completed Jobs */
+            completed_jobs: number;
+            /** Compliment */
+            compliment: string | null;
+            /** Extra */
+            extra: string;
+            /** Id */
+            id: number;
+            /** Improvement */
+            improvement: string | null;
+            /** Month */
+            month: string;
+            /** Monthly Target */
+            monthly_target: number;
+            /**
+             * Paid At
+             * Format: date-time
+             */
+            paid_at: string;
+            paid_by: components["schemas"]["AssigneeRef"];
+            /** Salary */
+            salary: string;
+            /** Total */
+            total: string;
+            user: components["schemas"]["AssigneeRef"];
+        };
+        /**
+         * PayState
+         * @description What to pay an employee for a month (admins).
+         */
+        PayState: {
+            /** Bonus */
+            bonus: string;
+            paid: components["schemas"]["PayRead"] | null;
+            /** Salary */
+            salary: string | null;
+            /** Total */
+            total: string;
         };
         /** PaymentCreate */
         PaymentCreate: {
@@ -4628,6 +4805,13 @@ export interface components {
             total: number;
             /** Total Pages */
             total_pages: number;
+        };
+        /** SalaryUpdate */
+        SalaryUpdate: {
+            /** Amount */
+            amount: number | string;
+            /** Month */
+            month: string;
         };
         /**
          * Sensitivity
@@ -9995,6 +10179,139 @@ export interface operations {
             };
         };
     };
+    pay_employee_api_v1_performance_employees__user_id__pay_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                user_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PayCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PayRead"];
+                };
+            };
+            /** @description Not signed in or session expired */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not allowed, or CSRF missing */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Employee not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Already paid for that month, or the amount changed */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation error, or a business rule (e.g. the job is closed) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"] | components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    set_salary_api_v1_performance_employees__user_id__salary_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                user_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SalaryUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PayState"];
+                };
+            };
+            /** @description Not signed in or session expired */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not allowed, or CSRF missing */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Employee not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation error, or a business rule (e.g. the job is closed) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"] | components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     leaderboard_api_v1_performance_leaderboard_get: {
         parameters: {
             query?: {
@@ -10078,6 +10395,77 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    cancel_pay_api_v1_performance_pays__pay_id__cancel_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pay_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BonusCancel"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PayRead"];
+                };
+            };
+            /** @description Not signed in or session expired */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not allowed, or CSRF missing */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Pay not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Already undone */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

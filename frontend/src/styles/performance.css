@@ -17,23 +17,76 @@
 .gold-stars path { stroke-width: 3; }
 .you { margin-left: var(--space-2); padding: 0.0625rem 0.4375rem; border-radius: var(--radius-pill); font-size: 0.6875rem; font-weight: 700; color: var(--color-primary-text); background: var(--color-primary); }
 
-/* ---------- Leaderboard: a race to the finish line ---------- */
+/* ---------- Colleagues: initials in the person's own colour ---------- */
+.face { display: inline-grid; place-items: center; flex: none; width: 2.25rem; height: 2.25rem; border-radius: 50%; color: var(--on-accent); font-size: 0.8125rem; font-weight: 700; letter-spacing: 0.02em; }
+.face[data-accent='1'] { background: var(--accent-1); }
+.face[data-accent='2'] { background: var(--accent-2); }
+.face[data-accent='3'] { background: var(--accent-3); }
+.face[data-accent='4'] { background: var(--accent-4); }
+.face[data-accent='5'] { background: var(--accent-5); }
+.face[data-accent='6'] { background: var(--accent-6); }
+.face[data-accent='7'] { background: var(--accent-7); }
+.face[data-accent='8'] { background: var(--accent-8); }
+
+/* ---------- Leaderboard: the podium, then a race to the finish line ---------- */
+.board-page { display: grid; gap: var(--space-4); align-items: start; }
+@media (min-width: 1100px) { .board-page:has(.bonus-card) { grid-template-columns: minmax(0, 1fr) 20rem; } }
 .race { padding: 0; overflow: hidden; }
-.race-head { padding: 1.25rem 1.25rem var(--space-3); }
-.race-head h2 { margin: 0; font-size: 1.25rem; text-wrap: balance; }
-.race-head p { margin: 0.25rem 0 0; color: var(--color-text-muted); }
-.race .empty { margin: 0 1.25rem 1.25rem; }
+.race-head { padding: var(--space-5) 1.25rem 0; color: #fff; text-align: center; background: var(--gradient-rto-vahan); }
+.race-head h2 { margin: 0; color: inherit; font-size: 1.375rem; text-wrap: balance; }
+.race-head > p { margin: 0.25rem 0 0; padding-bottom: var(--space-4); }
+.race .empty { margin: 1.25rem; }
 .race-foot { padding: var(--space-4) 1.25rem; border-top: 1px solid var(--color-border-soft); background: var(--color-surface-muted); color: var(--color-text-muted); font-size: 0.9375rem; }
 .race-foot p { margin: 0 0 var(--space-1); }
 .race-foot p:first-child:not(:only-child) { color: var(--color-text); font-weight: 600; }
 .race-foot a { display: inline-block; font-weight: 600; padding: var(--space-1) 0; }
 
+.podium { display: grid; grid-template-columns: repeat(3, minmax(0, 13rem)); justify-content: center; align-items: end; gap: var(--space-2); margin: 0; padding: var(--space-3) 0 0; list-style: none; }
+/* Second, first, third, as on a real one; read out in order. */
+.step { display: grid; gap: var(--space-3); min-width: 0; }
+.step[data-medal='silver'] { order: -1; }
+.step-block { display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 0; height: var(--rise); padding-top: var(--space-3); border-radius: var(--radius-md) var(--radius-md) 0 0; color: var(--star-ink); background: var(--star); line-height: 1.2; font-weight: 600; }
+.step[data-medal='gold'] { --rise: 9.5rem; }
+.step[data-medal='silver'] { --rise: 7.25rem; }
+.step[data-medal='bronze'] { --rise: 5.75rem; }
+.step-block strong { font-size: 2.25rem; font-weight: 800; line-height: 1; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; }
+.step[data-medal='gold'] .step-block strong { font-size: 3rem; }
+.step-met { display: inline-flex; align-items: center; gap: 0.25rem; margin-top: var(--space-1); font-size: var(--font-size-xs); }
+.step-met .icon { width: 0.875rem; height: 0.875rem; }
+.step[data-empty] .step-block { color: #fff; background: rgba(255, 255, 255, 0.14); }
+/* Equal numbers: side by side on the same step, under each other where it is narrow. */
+.step-people { display: flex; flex-wrap: wrap; justify-content: center; align-items: flex-start; gap: var(--space-3) var(--space-1); }
+.winner { flex: 1 1 5.5rem; display: flex; flex-direction: column; align-items: center; gap: var(--space-1); min-width: 0; }
+.winner-face { position: relative; }
+.winner-face .face { width: 3.5rem; height: 3.5rem; font-size: 1.125rem; box-shadow: 0 0 0 3px var(--star); }
+.step[data-medal='gold'] .winner:only-of-type .face { width: 4.5rem; height: 4.5rem; font-size: 1.5rem; }
+.winner-face .place { position: absolute; right: -0.875rem; bottom: -0.625rem; width: 2rem; height: 2rem; }
+.winner .lane-who { flex-direction: column; gap: 0; max-width: 100%; text-align: center; font-weight: 600; }
+.winner .lane-who .you { margin: 0; color: var(--color-forest); background: #fff; }
+.winner .gold-stars { color: inherit; }
+.race-head a:focus-visible { box-shadow: 0 0 0 2px #1d3c34, 0 0 0 4px #fff; border-radius: 4px; }
+.bonus-chip { display: inline-flex; align-items: center; gap: 0.25rem; padding: 0.125rem 0.5rem; border-radius: var(--radius-pill); color: var(--medal-gold-ink); background: var(--medal-gold); font-size: 0.8125rem; font-weight: 700; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.bonus-chip .icon { width: 0.875rem; height: 0.875rem; }
+
+.bonus-card h2 { display: flex; align-items: center; gap: var(--space-2); margin: 0 0 var(--space-2); }
+.bonus-card h2 .icon { width: 1.25rem; height: 1.25rem; color: var(--color-primary); }
+.bonus-card h3 { margin: var(--space-4) 0 var(--space-1); padding-top: var(--space-4); border-top: 1px solid var(--color-border-soft); font-size: 0.9375rem; }
+.bonus-prize { margin: 0; }
+.bonus-prize strong { display: block; font-size: 2rem; line-height: 1.15; letter-spacing: -0.02em; }
+.bonus-card ul { margin: 0; padding: 0; list-style: none; }
+.bonus-card li { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-2) 0; }
+.bonus-card li > span:nth-child(2) { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.bonus-card li strong { font-variant-numeric: tabular-nums; }
+
 .lanes ol { margin: 0; padding: 0; list-style: none; }
 .lane, .lanes-finish {
-  display: grid; grid-template-columns: 3rem minmax(9rem, 16rem) minmax(0, 1fr) 4.5rem;
+  display: grid; grid-template-columns: 2.5rem minmax(11rem, 18rem) minmax(0, 1fr) 4.5rem;
   align-items: center; column-gap: var(--space-4); padding: 0 1.25rem;
 }
+.lanes { padding-top: var(--space-3); }
 .lane { min-height: 3.75rem; border-top: 1px solid var(--color-border-soft); }
+.lane-person { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--space-3); min-width: 0; }
+.lane-person .lane-who { flex: 1; }
 .lane .place { justify-self: center; }
 .lane[data-me] { background: var(--color-mint); }
 .lane-who { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--space-3); min-width: 0; overflow-wrap: anywhere; font-weight: 500; }
@@ -61,21 +114,22 @@
 .lane-jobs { display: grid; grid-template-columns: 1fr 1.25rem; align-items: center; justify-items: end; gap: var(--space-1); font-size: 1.25rem; font-weight: 700; font-variant-numeric: tabular-nums; }
 .lane-met { display: inline-flex; color: var(--color-success); }
 .lane-met .icon { width: 1.25rem; height: 1.25rem; }
-/* The leader. */
-.lane[data-place='1'] { min-height: 5rem; }
-.lane[data-place='1'] .place { width: 3.25rem; height: 3.25rem; }
-.lane[data-place='1'] .place-number { font-size: 1.0625rem; }
-.lane[data-place='1'] .lane-who { font-size: 1.125rem; font-weight: 700; }
-.lane[data-place='1'] .lane-jobs { font-size: 1.625rem; }
-/* On arrival the bars run once, then the gold star lands. */
+/* On arrival the bars run once and the steps rise, the first one last; then the gold star lands. */
 .lane-track > span { animation: lane-run 700ms var(--ease) backwards; }
-.lane[data-place='1'] .place svg { animation: star-land 420ms var(--ease) 480ms backwards; }
+.step { animation: step-rise 480ms var(--ease) backwards; }
+.step[data-medal='silver'] { animation-delay: 120ms; }
+.step[data-medal='gold'] { animation-delay: 260ms; }
+.step[data-medal='gold'] .place { animation: star-land 420ms var(--ease) 640ms backwards; }
 @keyframes lane-run { from { width: 0; } }
+@keyframes step-rise { from { opacity: 0; transform: translateY(2.5rem); } }
 @keyframes star-land { from { opacity: 0; transform: scale(0.3) rotate(-50deg); } 70% { opacity: 1; transform: scale(1.14) rotate(5deg); } }
 
 @media screen and (max-width: 767.98px) {
-  .race-head { padding: var(--space-4) var(--space-4) var(--space-2); }
+  .race-head { padding: var(--space-4) var(--space-3) 0; }
   .race-head h2 { font-size: 1.125rem; }
+  .winner-face .face { width: 3rem; height: 3rem; font-size: 1rem; }
+  .step[data-medal='gold'] .winner:only-of-type .face { width: 3.5rem; height: 3.5rem; font-size: 1.25rem; }
+  .step-met { font-size: 0.6875rem; }
   .race-foot { padding: var(--space-4); }
   /* The bar goes under the name. */
   .lane, .lanes-finish { grid-template-columns: 2.75rem minmax(0, 1fr) auto; column-gap: var(--space-3); padding: 0 var(--space-4); }
@@ -85,7 +139,6 @@
   .lane-track { grid-column: 2 / -1; grid-row: 2; background-size: 100% 0.625rem; }
   .lane-track > span { height: 0.625rem; }
   .lane-jobs { grid-template-columns: auto auto; }
-  .lane[data-place='1'] .place { width: 2.75rem; height: 2.75rem; }
 }
 
 /* The jobs table keeps the card's own edges on phones, like the cards on Home. */
@@ -115,8 +168,6 @@
 .my-target > div { min-width: 0; padding: var(--space-4) 1.25rem 1.125rem; }
 .my-target > div + div { border-top: 1px solid var(--color-border-soft); }
 .my-target h2 { margin: 0 0 var(--space-1); font-size: 1rem; font-weight: 650; }
-.my-target .btn { margin-top: var(--space-3); }
-.my-target .btn-quiet { margin: var(--space-1) 0 0 calc(-1 * var(--space-3)); }
 @media (min-width: 860px) {
   .my-target { grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
   .my-target > div + div { border-top: 0; border-left: 1px solid var(--color-border-soft); }
@@ -143,11 +194,61 @@
 .month-select > .icon { position: absolute; right: 0.875rem; width: 1rem; height: 1rem; color: var(--color-text-muted); pointer-events: none; }
 .performance-line { margin: 0 0 var(--space-3); color: var(--color-text-muted); }
 .performance-line strong { color: var(--color-text); }
-.bonuses-due { margin-bottom: var(--space-4); padding: var(--space-4) 1.25rem var(--space-2); border-left: 4px solid var(--medal-gold); }
-.bonuses-due h2 { margin: 0; }
-.bonuses-due ul { margin: 0; padding: 0; list-style: none; }
-.bonuses-due li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2) var(--space-4); padding: var(--space-2) 0; }
-.bonuses-due li + li { border-top: 1px solid var(--color-border-soft); }
+.pays-due { margin-bottom: var(--space-4); padding: var(--space-4) 1.25rem var(--space-2); border-left: 4px solid var(--medal-gold); }
+.pays-due h2 { margin: 0; }
+.pays-due ul { margin: 0; padding: 0; list-style: none; }
+.pays-due li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2) var(--space-4); padding: var(--space-2) 0; }
+.pays-due li + li { border-top: 1px solid var(--color-border-soft); }
+.text-success { color: var(--color-success); }
+.salary-button { margin-left: calc(-1 * var(--space-2)); white-space: nowrap; }
+.employees-table .hint { white-space: nowrap; }
+.pay-cell { display: flex; align-items: center; gap: var(--space-3); white-space: nowrap; }
+.pay-cell .btn { min-height: 2.25rem; margin-left: auto; }
+@media screen and (max-width: 767.98px) { .pay-cell .btn { min-height: var(--target-size); margin-left: 0; } }
+.pay-total { margin: var(--space-3) 0 0; text-align: right; }
+
+/* ---------- What to pay: a payslip on the left, the words on the right ---------- */
+.pay-card > h2 { margin-bottom: var(--space-4); }
+.slip { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); gap: var(--space-4) var(--space-6); align-items: start; }
+.slip dl { margin: 0; }
+.slip-sheet { padding: var(--space-3) 1.25rem; border-radius: var(--radius-lg); background: var(--color-mint); color: var(--color-mint-ink); }
+.slip-sheet .field, .slip-sheet .salary-form { margin: 0; padding: var(--space-3) 0; border-bottom: 1px dashed var(--color-control); }
+.slip-sheet .salary-form .field { padding: 0; border: 0; }
+.slip-sheet .hint { color: inherit; }
+/* Extra money stands in the column of the amounts. */
+.slip-sheet > .field { display: grid; grid-template-columns: minmax(0, 1fr) 8rem; align-items: center; gap: var(--space-1) var(--space-3); }
+.slip-sheet > .field label { margin: 0; font-weight: 600; }
+.slip-sheet > .field input { min-width: 0; width: 100%; text-align: right; font-weight: 700; font-variant-numeric: tabular-nums; }
+.slip-sheet > .field .field-error { grid-column: 1 / -1; }
+.slip-line { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); min-height: 3.25rem; padding: var(--space-2) 0; border-bottom: 1px dashed var(--color-control); }
+.slip-line dt { font-weight: 600; }
+.slip-line dd { display: flex; flex-direction: column; align-items: flex-end; margin: 0; font-size: 1.125rem; font-weight: 700; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.slip-note { display: block; font-size: var(--font-size-sm); font-weight: 400; }
+.slip-change { min-height: 0; margin-right: calc(-1 * var(--space-2)); padding: 0 var(--space-2); font-size: var(--font-size-sm); }
+.slip-total { border-bottom: 0; padding-top: var(--space-3); }
+.slip-total dt { font-size: 1.125rem; }
+.slip-total dd { font-size: 2rem; line-height: 1.1; letter-spacing: -0.02em; }
+.slip-words > :last-child { margin-bottom: 0; }
+.slip-words .field { max-width: none; }
+.slip-pay { width: 100%; }
+.slip-pay + .hint { margin: var(--space-2) 0 0; }
+.slip-paid { display: flex; align-items: center; gap: var(--space-2); margin: 0 0 var(--space-3); color: var(--color-success); font-weight: 600; }
+.slip-paid .icon { width: 1.25rem; height: 1.25rem; }
+.slip-start > p { margin: 0 0 var(--space-3); }
+.pay-close { margin-top: var(--space-4); }
+.pay-words { display: grid; gap: var(--space-3); margin: var(--space-3) 0; }
+.pay-words > div { padding-left: var(--space-3); border-left: 3px solid var(--medal-gold); }
+.pay-words > [data-improve] { border-left-color: var(--color-primary); }
+.pay-words dt { color: var(--color-text-muted); font-size: var(--font-size-sm); font-weight: 600; }
+.pay-words dd { margin: 0; overflow-wrap: anywhere; white-space: pre-line; }
+.pay-history ul { margin: 0; padding: 0; list-style: none; }
+.pay-history li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 var(--space-4); padding: var(--space-3) 0; }
+.pay-history li + li { border-top: 1px solid var(--color-border-soft); }
+.pay-history li > :is(h3, p) { margin: 0; }
+.pay-history li > :not(h3, .pay-amount) { grid-column: 1 / -1; }
+.pay-history li > p { color: var(--color-text-muted); font-size: 0.9375rem; }
+.pay-amount { font-size: 1.25rem; font-variant-numeric: tabular-nums; }
+.pay-history .pay-words { margin-bottom: 0; }
 .notice .link-button { color: inherit; text-decoration: underline; }
 .cell-line { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-2); }
 .employees-table .row-link:hover th[scope='row'] { background: var(--color-row-hover); }
@@ -160,7 +261,6 @@
 .counted h2 { scroll-margin-top: 5rem; }
 .counted .pager { margin: 0; padding: var(--space-3) 1.25rem; border-top: 1px solid var(--color-border-soft); }
 .own-place { display: flex; align-items: center; gap: var(--space-2); margin: calc(-1 * var(--space-3)) 0 var(--space-4); font-weight: 600; }
-.bonus-note { margin: var(--space-2) 0 0; padding-left: var(--space-3); border-left: 3px solid var(--medal-gold); overflow-wrap: anywhere; }
 
 .field-pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr)); gap: 0 var(--space-4); align-items: start; }
 .example { margin: 0 0 var(--space-3); padding: var(--space-3) var(--space-4); border-radius: var(--radius-md); background: var(--color-surface-muted); font-weight: 600; }

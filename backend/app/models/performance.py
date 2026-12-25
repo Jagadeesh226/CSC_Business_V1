@@ -11,6 +11,7 @@ from sqlalchemy import (
     Numeric,
     String,
     Text,
+    UniqueConstraint,
     func,
     text,
 )
@@ -94,56 +95,94 @@ class PerformanceTarget(Base):
     )
 
 
-class EmployeeBonus(Base):
-    """A bonus an admin gave an employee for one month. It is a record: the
-    app moves no money. A mistake is undone with a reason and kept, never
-    deleted; one bonus per person and month can stand."""
+class EmployeeSalary(Base):
+    """What an employee earns a month, from a month on. A month without a
+    row uses the latest earlier row, like the targets."""
 
-    __tablename__ = "employee_bonuses"
+    __tablename__ = "employee_salaries"
+    __table_args__ = (
+        UniqueConstraint("user_id", "month", name="uq_employee_salaries_month"),
+        CheckConstraint(
+            "EXTRACT(DAY FROM month) = 1", name="ck_employee_salaries_month"
+        ),
+        CheckConstraint("amount >= 0", name="ck_employee_salaries_amount"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id", name="fk_employee_salaries_user"), nullable=False
+    )
+    # The first day of the month.
+    month: Mapped[date] = mapped_column(Date, nullable=False)
+    amount: Mapped[Decimal] = mapped_column(Numeric(12, 2), nullable=False)
+    set_by: Mapped[int] = mapped_column(
+        ForeignKey("users.id", name="fk_employee_salaries_set_by"), nullable=False
+    )
+    set_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+
+
+class EmployeePay(Base):
+    """What an employee was paid for one month: salary, the bonus for the
+    month's target, and extra money. It is a record: the app moves no money.
+    A mistake is undone with a reason and kept, never deleted; one pay per
+    person and month can stand."""
+
+    __tablename__ = "employee_pays"
     __table_args__ = (
         Index(
-            "uq_employee_bonuses_standing",
+            "uq_employee_pays_standing",
             "user_id",
             "month",
             unique=True,
             postgresql_where=text("cancelled_at IS NULL"),
         ),
+        CheckConstraint("EXTRACT(DAY FROM month) = 1", name="ck_employee_pays_month"),
         CheckConstraint(
-            "EXTRACT(DAY FROM month) = 1", name="ck_employee_bonuses_month"
+            "salary >= 0 AND bonus >= 0 AND extra >= 0 AND total > 0 "
+            "AND total = salary + bonus + extra",
+            name="ck_employee_pays_amounts",
         ),
-        CheckConstraint("amount > 0", name="ck_employee_bonuses_amount"),
-        # Only completed jobs earn it.
+        # Only completed jobs earn the bonus.
         CheckConstraint(
-            "completed_jobs >= monthly_target", name="ck_employee_bonuses_reached"
+            "bonus = 0 OR completed_jobs >= monthly_target",
+            name="ck_employee_pays_bonus",
         ),
         CheckConstraint(
             "(cancelled_at IS NULL) = (cancelled_by IS NULL) AND "
             "(cancelled_at IS NULL) = (cancel_reason IS NULL)",
-            name="ck_employee_bonuses_cancelled",
+            name="ck_employee_pays_cancelled",
         ),
     )
 
     id: Mapped[int] = mapped_column(primary_key=True)
     user_id: Mapped[int] = mapped_column(
-        ForeignKey("users.id", name="fk_employee_bonuses_user"), nullable=False
+        ForeignKey("users.id", name="fk_employee_pays_user"), nullable=False
     )
     # The first day of the month it is for.
     month: Mapped[date] = mapped_column(Date, nullable=False)
-    # As they were when it was given.
+    # As they were when it was paid.
     completed_jobs: Mapped[int] = mapped_column(Integer, nullable=False)
     monthly_target: Mapped[int] = mapped_column(Integer, nullable=False)
-    # What the rule worked out; null when no amount was set.
-    calculated_amount: Mapped[Decimal | None] = mapped_column(Numeric(12, 2))
-    amount: Mapped[Decimal] = mapped_column(Numeric(12, 2), nullable=False)
-    note: Mapped[str | None] = mapped_column(String(500))
-    given_by: Mapped[int] = mapped_column(
-        ForeignKey("users.id", name="fk_employee_bonuses_given_by"), nullable=False
+    salary: Mapped[Decimal] = mapped_column(Numeric(16, 2), nullable=False)
+    # What the rule of the month worked out; null when it earned nothing.
+    calculated_bonus: Mapped[Decimal | None] = mapped_column(Numeric(16, 2))
+    # The bonus paid; 0 when the target was not reached.
+    bonus: Mapped[Decimal] = mapped_column(Numeric(16, 2), nullable=False)
+    # Added by the admin; 0 when nothing was.
+    extra: Mapped[Decimal] = mapped_column(Numeric(16, 2), nullable=False)
+    total: Mapped[Decimal] = mapped_column(Numeric(16, 2), nullable=False)
+    compliment: Mapped[str | None] = mapped_column(String(500))
+    improvement: Mapped[str | None] = mapped_column(String(500))
+    paid_by: Mapped[int] = mapped_column(
+        ForeignKey("users.id", name="fk_employee_pays_paid_by"), nullable=False
     )
-    given_at: Mapped[datetime] = mapped_column(
+    paid_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )
     cancelled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     cancelled_by: Mapped[int | None] = mapped_column(
-        ForeignKey("users.id", name="fk_employee_bonuses_cancelled_by")
+        ForeignKey("users.id", name="fk_employee_pays_cancelled_by")
     )
     cancel_reason: Mapped[str | None] = mapped_column(Text)

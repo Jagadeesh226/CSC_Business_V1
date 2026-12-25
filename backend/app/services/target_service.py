@@ -17,6 +17,7 @@ from app.repositories.readiness_repository import business_today
 from app.schemas.job import AssigneeRef
 from app.schemas.performance import Targets, TargetsFrom, TargetsRead, TargetsUpdate
 from app.services import audit_service, notification_service
+from app.services.errors import BusinessRuleError
 
 DEFAULT_DAILY_TARGET = 20
 DEFAULT_MONTHLY_TARGET = 500
@@ -35,6 +36,16 @@ def next_month(month: date) -> date:
 
 def previous_month(month: date) -> date:
     return month_of(month_of(month) - timedelta(days=1))
+
+
+def chosen_month(month: str | None, today: date) -> date:
+    """'2026-12' as its first day; this month's when not given."""
+    if month is None:
+        return month_of(today)
+    first = date(int(month[:4]), int(month[5:]), 1)
+    if first > today:
+        raise BusinessRuleError("Choose this month or an earlier one.")
+    return first
 
 
 def month_text(month: date) -> str:
@@ -149,7 +160,7 @@ def _announce(db: Session, month: date, rule: Rule) -> None:
 
 
 def _tell(db: Session, user_id: int, month: date, rule: Rule) -> None:
-    if repo.standing_bonus(db, user_id, month) is not None:
+    if repo.paid_bonus(db, user_id, month) is not None:
         return
     notification_service.target_reached(
         db,

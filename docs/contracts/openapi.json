@@ -3914,6 +3914,24 @@
             "title": "Overdue",
             "type": "integer"
           },
+          "pay": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PayState"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "pays": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/PayRead"
+            },
+            "title": "Pays",
+            "type": "array"
+          },
           "pending": {
             "title": "Pending",
             "type": "integer"
@@ -4016,6 +4034,16 @@
           "overdue": {
             "title": "Overdue",
             "type": "integer"
+          },
+          "pay": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PayState"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "pending": {
             "title": "Pending",
@@ -4126,6 +4154,14 @@
           "month": {
             "title": "Month",
             "type": "string"
+          },
+          "pays_due": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/PayDue"
+            },
+            "title": "Pays Due",
+            "type": "array"
           },
           "targets": {
             "$ref": "#/components/schemas/Targets"
@@ -5832,6 +5868,16 @@
               }
             ]
           },
+          "latest_bonuses": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PaidBonuses"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "period": {
             "$ref": "#/components/schemas/LeaderboardPeriod"
           },
@@ -5854,6 +5900,17 @@
       },
       "LeaderboardEntry": {
         "properties": {
+          "bonus_paid": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bonus Paid"
+          },
           "completed": {
             "title": "Completed",
             "type": "integer"
@@ -6511,6 +6568,44 @@
         "title": "OpenJobCounts",
         "type": "object"
       },
+      "PaidBonus": {
+        "properties": {
+          "amount": {
+            "title": "Amount",
+            "type": "string"
+          },
+          "user": {
+            "$ref": "#/components/schemas/AssigneeRef"
+          }
+        },
+        "required": [
+          "user",
+          "amount"
+        ],
+        "title": "PaidBonus",
+        "type": "object"
+      },
+      "PaidBonuses": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/PaidBonus"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "month": {
+            "title": "Month",
+            "type": "string"
+          }
+        },
+        "required": [
+          "month",
+          "items"
+        ],
+        "title": "PaidBonuses",
+        "type": "object"
+      },
       "PasswordReset": {
         "additionalProperties": false,
         "properties": {
@@ -6525,6 +6620,281 @@
           "temporary_password"
         ],
         "title": "PasswordReset",
+        "type": "object"
+      },
+      "PayCreate": {
+        "additionalProperties": false,
+        "properties": {
+          "compliment": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Compliment"
+          },
+          "extra": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "default": "0.00",
+            "title": "Extra"
+          },
+          "improvement": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Improvement"
+          },
+          "month": {
+            "pattern": "^20\\d{2}-(0[1-9]|1[0-2])$",
+            "title": "Month",
+            "type": "string"
+          },
+          "total": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Total"
+          }
+        },
+        "required": [
+          "month",
+          "total"
+        ],
+        "title": "PayCreate",
+        "type": "object"
+      },
+      "PayDue": {
+        "description": "A month that is over and not (fully) paid yet.",
+        "properties": {
+          "bonus": {
+            "title": "Bonus",
+            "type": "string"
+          },
+          "bonus_missing": {
+            "title": "Bonus Missing",
+            "type": "boolean"
+          },
+          "month": {
+            "title": "Month",
+            "type": "string"
+          },
+          "salary": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Salary"
+          },
+          "total": {
+            "title": "Total",
+            "type": "string"
+          },
+          "user": {
+            "$ref": "#/components/schemas/AssigneeRef"
+          }
+        },
+        "required": [
+          "user",
+          "month",
+          "salary",
+          "bonus",
+          "total",
+          "bonus_missing"
+        ],
+        "title": "PayDue",
+        "type": "object"
+      },
+      "PayRead": {
+        "description": "What an employee was paid for a month. A record only: the app moves\nno money.",
+        "properties": {
+          "bonus": {
+            "title": "Bonus",
+            "type": "string"
+          },
+          "cancel_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cancel Reason"
+          },
+          "cancelled_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cancelled At"
+          },
+          "cancelled_by": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AssigneeRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "completed_jobs": {
+            "title": "Completed Jobs",
+            "type": "integer"
+          },
+          "compliment": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Compliment"
+          },
+          "extra": {
+            "title": "Extra",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "improvement": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Improvement"
+          },
+          "month": {
+            "title": "Month",
+            "type": "string"
+          },
+          "monthly_target": {
+            "title": "Monthly Target",
+            "type": "integer"
+          },
+          "paid_at": {
+            "format": "date-time",
+            "title": "Paid At",
+            "type": "string"
+          },
+          "paid_by": {
+            "$ref": "#/components/schemas/AssigneeRef"
+          },
+          "salary": {
+            "title": "Salary",
+            "type": "string"
+          },
+          "total": {
+            "title": "Total",
+            "type": "string"
+          },
+          "user": {
+            "$ref": "#/components/schemas/AssigneeRef"
+          }
+        },
+        "required": [
+          "id",
+          "user",
+          "month",
+          "completed_jobs",
+          "monthly_target",
+          "salary",
+          "bonus",
+          "extra",
+          "total",
+          "compliment",
+          "improvement",
+          "paid_by",
+          "paid_at",
+          "cancelled_at",
+          "cancelled_by",
+          "cancel_reason"
+        ],
+        "title": "PayRead",
+        "type": "object"
+      },
+      "PayState": {
+        "description": "What to pay an employee for a month (admins).",
+        "properties": {
+          "bonus": {
+            "title": "Bonus",
+            "type": "string"
+          },
+          "paid": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PayRead"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "salary": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Salary"
+          },
+          "total": {
+            "title": "Total",
+            "type": "string"
+          }
+        },
+        "required": [
+          "salary",
+          "bonus",
+          "total",
+          "paid"
+        ],
+        "title": "PayState",
         "type": "object"
       },
       "PaymentCreate": {
@@ -8125,6 +8495,34 @@
           "total_pages"
         ],
         "title": "ReviewQueueResponse",
+        "type": "object"
+      },
+      "SalaryUpdate": {
+        "additionalProperties": false,
+        "properties": {
+          "amount": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Amount"
+          },
+          "month": {
+            "pattern": "^20\\d{2}-(0[1-9]|1[0-2])$",
+            "title": "Month",
+            "type": "string"
+          }
+        },
+        "required": [
+          "month",
+          "amount"
+        ],
+        "title": "SalaryUpdate",
         "type": "object"
       },
       "Sensitivity": {
@@ -16755,7 +17153,8 @@
     },
     "/api/v1/performance/bonuses/{bonus_id}/cancel": {
       "post": {
-        "description": "Admins: undo a bonus given by mistake. The record is kept.",
+        "deprecated": true,
+        "description": "Admins: use /pays/{pay_id}/cancel instead. Undoes the whole pay.",
         "operationId": "cancel_bonus_api_v1_performance_bonuses__bonus_id__cancel_post",
         "parameters": [
           {
@@ -16850,7 +17249,7 @@
     },
     "/api/v1/performance/employees": {
       "get": {
-        "description": "Admins: every employee's status in a month, and bonuses to give.",
+        "description": "Admins: every employee's status in a month, and what to pay them.",
         "operationId": "employees_api_v1_performance_employees_get",
         "parameters": [
           {
@@ -17031,7 +17430,8 @@
     },
     "/api/v1/performance/employees/{user_id}/bonus": {
       "post": {
-        "description": "Admins: record the bonus for a month whose target was reached. It is\na record only; no money is moved.",
+        "deprecated": true,
+        "description": "Admins: use /pay instead. Records the month's pay (the salary, and\nthis amount as the bonus) for a month whose target was reached.",
         "operationId": "give_bonus_api_v1_performance_employees__user_id__bonus_post",
         "parameters": [
           {
@@ -17293,6 +17693,200 @@
         ]
       }
     },
+    "/api/v1/performance/employees/{user_id}/pay": {
+      "post": {
+        "description": "Admins: record that an employee was paid for a month (salary, bonus\nand extra money). It is a record only; no money is moved.",
+        "operationId": "pay_employee_api_v1_performance_employees__user_id__pay_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "user_id",
+            "required": true,
+            "schema": {
+              "exclusiveMinimum": 0,
+              "maximum": 2147483647,
+              "title": "User Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PayCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PayRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not signed in or session expired"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not allowed, or CSRF missing"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Employee not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Already paid for that month, or the amount changed"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/HTTPValidationError"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ErrorResponse"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Validation error, or a business rule (e.g. the job is closed)"
+          }
+        },
+        "summary": "Pay Employee",
+        "tags": [
+          "performance"
+        ]
+      }
+    },
+    "/api/v1/performance/employees/{user_id}/salary": {
+      "put": {
+        "description": "Admins: set the monthly salary from a month on. Answers with what to\npay for that month now.",
+        "operationId": "set_salary_api_v1_performance_employees__user_id__salary_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "user_id",
+            "required": true,
+            "schema": {
+              "exclusiveMinimum": 0,
+              "maximum": 2147483647,
+              "title": "User Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SalaryUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PayState"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not signed in or session expired"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not allowed, or CSRF missing"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Employee not found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/HTTPValidationError"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ErrorResponse"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Validation error, or a business rule (e.g. the job is closed)"
+          }
+        },
+        "summary": "Set Salary",
+        "tags": [
+          "performance"
+        ]
+      }
+    },
     "/api/v1/performance/leaderboard": {
       "get": {
         "description": "Employees by completed jobs. Pending and cancelled jobs never count.",
@@ -17393,6 +17987,101 @@
           }
         },
         "summary": "My Performance",
+        "tags": [
+          "performance"
+        ]
+      }
+    },
+    "/api/v1/performance/pays/{pay_id}/cancel": {
+      "post": {
+        "description": "Admins: undo a pay recorded by mistake. The record is kept.",
+        "operationId": "cancel_pay_api_v1_performance_pays__pay_id__cancel_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pay_id",
+            "required": true,
+            "schema": {
+              "exclusiveMinimum": 0,
+              "maximum": 2147483647,
+              "title": "Pay Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BonusCancel"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PayRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not signed in or session expired"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not allowed, or CSRF missing"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Pay not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Already undone"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Cancel Pay",
         "tags": [
           "performance"
         ]

@@ -3,7 +3,7 @@ import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { adminUser, employeeUser, jsonResponse, renderApp, stubFetch } from '../test/utils'
 import { makeJob } from '../test/fixtures'
-import { NOW, makeBoard, makeBonus, makeBonusState, makePerformance } from '../test/performance'
+import { NOW, makeBoard, makeBonusState, makePay, makePayState, makePerformance, makeTargets } from '../test/performance'
 import type { EmployeePerformance } from '../lib/types'
 
 const user = userEvent.setup()
@@ -42,16 +42,19 @@ const facts = () => Object.fromEntries([...document.querySelectorAll('.facts > d
 const chart = () => screen.getByRole('group', { name: /Completed jobs each day/ })
 
 describe('one employee (admin)', () => {
-  it('shows today, the month, the bonus, open work and money', async () => {
+  it('shows what to pay, today, the month, open work and money', async () => {
     setup(makePerformance({ open_again: 1, admin: { collected: '48350.00', repeated_jobs: 2, jobs_without_fees: 0 } }))
     renderApp('/employees/2')
     expect(await screen.findByRole('heading', { level: 1, name: 'Asha Rao' })).toBeTruthy()
     expect(document.querySelector('.own-place')?.textContent).toContain('1st in December')
-    const card = screen.getByRole('region', { name: 'Targets and bonus in December 2026' })
+    const pay = screen.getByRole('region', { name: 'Pay for December 2026' })
+    expect(pay.textContent).toContain('Salary₹15,000')
+    expect(pay.textContent).toContain('Bonus412 of 500 jobs: 88 to go for ₹2,000₹0')
+    expect(within(pay).getByRole('button', { name: 'Mark ₹15,000 as paid' })).toBeTruthy()
+    const card = screen.getByRole('region', { name: 'Targets in December 2026' })
     expect(card.textContent).toContain('13 of 20 jobs7 to go')
     expect(card.textContent).toContain('412 of 500 jobs88 to go')
     expect(card.textContent).toContain('8 days left, today included.')
-    expect(card.textContent).toContain('88 jobs to go₹2,000 for 500 jobs, plus ₹10 for every job above.')
     // One mark per job of the day's target.
     expect(card.querySelectorAll('.meter-marks > span')).toHaveLength(20)
     expect(card.querySelectorAll('.meter-marks > [data-done]')).toHaveLength(13)
@@ -90,14 +93,12 @@ describe('one employee (admin)', () => {
     await waitFor(() => expect(queries('/jobs').at(-1)).not.toHaveProperty('day'))
   })
 
-  it('picks out repeated jobs and jobs without a fee, also from the link in the bonus dialog', async () => {
+  it('picks out repeated jobs and jobs without a fee, also from the link by the pay', async () => {
     const { queries } = setup(
-      makePerformance({ completed: 512, bonus: makeBonusState({ status: 'due', jobs_to_go: 0, calculated_amount: '2120.00' }), admin: { collected: '0.00', repeated_jobs: 2, jobs_without_fees: 3 } }),
+      makePerformance({ completed: 512, pay: makePayState({ bonus: '500.00', total: '15500.00' }), admin: { collected: '0.00', repeated_jobs: 2, jobs_without_fees: 3 } }),
     )
     const { router } = renderApp('/employees/2')
-    await user.click(await screen.findByRole('button', { name: 'Give bonus' }))
     await user.click(await screen.findByRole('link', { name: '3 jobs without a fee' }))
-    expect(screen.queryByRole('dialog')).toBeNull()
     expect(screen.getByRole('button', { name: 'No fee (3)' }).getAttribute('aria-pressed')).toBe('true')
     await waitFor(() => expect(queries('/jobs').at(-1)).toMatchObject({ check: 'no_fees' }))
     // The list itself is in view and next for the keyboard.
@@ -108,41 +109,85 @@ describe('one employee (admin)', () => {
   })
 
   it('looks back at a month that is over', async () => {
-    const past = makePerformance({ month: '2026-11', days_left: null, completed_today: null, days: [{ day: '2026-11-02', completed: 21 }], bonus: makeBonusState() })
+    const past = makePerformance({ month: '2026-11', days_left: null, completed_today: null, days: [{ day: '2026-11-02', completed: 21 }], bonus: makeBonusState(), pays: [makePay({ month: '2026-10' })] })
     const { queries } = setup(past)
     renderApp('/employees/2?month=2026-11')
-    const card = await screen.findByRole('region', { name: 'Targets and bonus in November 2026' })
-    expect(within(card).getAllByRole('heading').map((h) => h.textContent)).toEqual(['November', 'Bonus'])
+    const card = await screen.findByRole('region', { name: 'Targets in November 2026' })
+    expect(within(card).getAllByRole('heading').map((h) => h.textContent)).toEqual(['November'])
     expect(card.textContent).toContain('412 of 500 jobs88 short')
-    expect(card.textContent).toContain('Not reached in November')
+    expect(screen.getByRole('region', { name: 'Pay for November 2026' }).textContent).toContain('412 of 500 jobs: not reached')
+    expect(screen.getByRole('region', { name: 'Paid before' }).textContent).toContain('October 2026₹15,750Salary ₹15,000 + bonus ₹500 + extra ₹250. Paid on 24-12-2026.')
     expect(Object.keys(facts())).toEqual(['Days on target', 'Money collected'])
     expect(queries('/employees/2')[0]).toEqual({ month: '2026-11' })
   })
 
-  it('undoes a bonus with a reason', async () => {
-    const given = makePerformance({ completed: 512, bonus: makeBonusState({ status: 'given', jobs_to_go: 0, calculated_amount: '2120.00', bonus: makeBonus({ note: 'Best month so far.' }) }) })
-    const { posted } = setup(given, { more: { 'POST /api/v1/performance/bonuses/9/cancel': makeBonus({ cancelled_at: '2026-12-24T09:30:00Z' }) } })
+  it('changes the salary right there', async () => {
+    let salary = '15000.00'
+    const put: unknown[] = []
+    setup(makePerformance(), {
+      more: {
+        'GET /api/v1/performance/employees/2': () => jsonResponse(200, makePerformance({ pay: makePayState({ salary, total: salary }) })),
+        'PUT /api/v1/performance/employees/2/salary': (_: URL, init: RequestInit) => {
+          put.push(JSON.parse(String(init.body)))
+          salary = '16000.00'
+          return jsonResponse(200, makePayState({ salary, total: salary }))
+        },
+      },
+    })
     renderApp('/employees/2')
-    const card = await screen.findByRole('region', { name: /Targets and bonus/ })
-    expect(card.textContent).toContain('₹2,120 givenOn 24-12-2026 by Asha Admin, for 512 jobs.Best month so far.')
-    await user.click(within(card).getByRole('button', { name: 'Undo' }))
-    const dialog = screen.getByRole('alertdialog', { name: 'Undo this bonus' })
-    await user.type(within(dialog).getByLabelText(/Why/), 'Wrong amount.')
-    await user.click(within(dialog).getByRole('button', { name: 'Undo bonus' }))
-    expect(await screen.findByText('The bonus for December 2026 was undone.')).toBeTruthy()
-    expect(posted('/cancel')).toEqual([{ reason: 'Wrong amount.' }])
-    expect(screen.queryByRole('alertdialog')).toBeNull()
+    const pay = await screen.findByRole('region', { name: 'Pay for December 2026' })
+    await user.click(within(pay).getByRole('button', { name: 'Change the salary' }))
+    const amount = within(pay).getByLabelText(/Monthly salary/) as HTMLInputElement
+    expect(amount.value).toBe('15000')
+    // Nothing can be paid while the salary is being changed.
+    expect((within(pay).getByRole('button', { name: /as paid/ }) as HTMLButtonElement).disabled).toBe(true)
+    await user.clear(amount)
+    await user.type(amount, '16000{Enter}')
+    expect(await within(pay).findByRole('button', { name: 'Mark ₹16,000 as paid' })).toBeTruthy()
+    expect(put).toEqual([{ month: '2026-12', amount: '16000' }])
   })
 
-  it('gives a bonus that is due', async () => {
-    const dueNow = makePerformance({ completed: 512, bonus: makeBonusState({ status: 'due', jobs_to_go: 0, calculated_amount: '2120.00' }) })
-    const { posted } = setup(dueNow, { more: { 'POST /api/v1/performance/employees/2/bonus': () => jsonResponse(201, makeBonus()) } as Record<string, object> })
+  it('records the pay, and shows what was paid', async () => {
+    let pay = makePayState({ bonus: '500.00', total: '15500.00' })
+    const { posted } = setup(makePerformance(), {
+      more: {
+        'GET /api/v1/performance/employees/2': () => jsonResponse(200, makePerformance({ completed: 512, days_left: null, pay, pays: pay.paid ? [pay.paid] : [] })),
+        'POST /api/v1/performance/employees/2/pay': () => {
+          pay = { ...pay, paid: makePay() }
+          return jsonResponse(201, pay.paid)
+        },
+      },
+    })
     renderApp('/employees/2')
-    await user.click(await screen.findByRole('button', { name: 'Give bonus' }))
-    const dialog = await screen.findByRole('dialog', { name: 'Bonus for Asha Rao' })
-    await user.click(await within(dialog).findByRole('button', { name: 'Give bonus' }))
-    expect(await screen.findByText('Bonus of ₹2,120 saved for Asha Rao.')).toBeTruthy()
-    expect(posted('/bonus')).toEqual([{ month: '2026-12', amount: '2120', note: null }])
+    const card = await screen.findByRole('region', { name: 'Pay for December 2026' })
+    // The month is over and nothing stands out: no warning.
+    expect(within(card).queryByText('Before you pay')).toBeNull()
+    await user.type(within(card).getByLabelText('Extra money'), '250')
+    await user.click(within(card).getByRole('button', { name: 'Mark ₹15,750 as paid' }))
+    expect(await screen.findByText('₹15,750 for December 2026 saved as paid to Asha Rao.')).toBeTruthy()
+    expect(posted('/pay')).toEqual([{ month: '2026-12', extra: '250', compliment: null, improvement: null, total: '15750.00' }])
+    expect(await within(card).findByText('Paid on 24-12-2026 by Asha Admin')).toBeTruthy()
+    expect([...card.querySelectorAll('.slip-line')].map((l) => l.textContent)).toEqual(['Salary₹15,000', 'Bonus512 of 500 jobs₹500', 'Extra money₹250', 'Paid₹15,750'])
+    expect(card.textContent).toContain('ComplimentVery good with customers.Improvement neededEnter the fee on every job.')
+    // The month on top is not listed a second time.
+    expect(screen.queryByRole('region', { name: 'Paid before' })).toBeNull()
+  })
+
+  it('undoes a pay with a reason, for example when the bonus is missing in it', async () => {
+    const paid = makePay({ bonus: '0.00', extra: '0.00', total: '15000.00', completed_jobs: 498 })
+    const { posted } = setup(makePerformance({ completed: 512, targets: makeTargets({ bonus_amount: '500.00' }), pay: makePayState({ bonus: '500.00', total: '15500.00', paid }) }), {
+      more: { 'POST /api/v1/performance/pays/7/cancel': makePay({ cancelled_at: '2026-12-24T09:30:00Z' }) },
+    })
+    renderApp('/employees/2')
+    const card = await screen.findByRole('region', { name: 'Pay for December 2026' })
+    expect(within(card).getByText('Asha Rao reached the target after this was paid. Undo it and pay again to add the bonus of ₹500.')).toBeTruthy()
+    await user.click(within(card).getByRole('button', { name: 'Undo' }))
+    const dialog = screen.getByRole('alertdialog', { name: 'Undo this pay' })
+    await user.type(within(dialog).getByLabelText(/Why/), 'The bonus was missing.')
+    await user.click(within(dialog).getByRole('button', { name: 'Undo pay' }))
+    expect(await screen.findByText('The pay of Asha Rao for December 2026 was undone.')).toBeTruthy()
+    expect(posted('/cancel')).toEqual([{ reason: 'The bonus was missing.' }])
+    expect(screen.queryByRole('alertdialog')).toBeNull()
   })
 
   it('says when there is no such employee', async () => {
@@ -154,28 +199,39 @@ describe('one employee (admin)', () => {
 })
 
 describe("an employee's own page", () => {
-  const own = makePerformance({ user: { id: 2, name: 'Ravi Employee' }, place: 2, admin: null })
+  const own = makePerformance({ user: { id: 2, name: 'Ravi Employee' }, place: 2, admin: null, pay: null })
 
   it('shows their numbers without the admin parts', async () => {
     setup(own, { me: employeeUser })
     renderApp('/leaderboard/me')
-    expect(await screen.findByRole('heading', { level: 1, name: 'My jobs' })).toBeTruthy()
+    expect(await screen.findByRole('heading', { level: 1, name: 'My jobs and pay' })).toBeTruthy()
     expect(await screen.findByText('2nd in December')).toBeTruthy()
     await screen.findByRole('row', { name: /J-0021/ })
     expect(facts()).not.toHaveProperty('Money collected')
     expect(screen.queryByText('Repeated')).toBeNull()
-    expect(screen.queryByRole('button', { name: /Repeated|No fee|Give bonus|Undo/ })).toBeNull()
+    expect(screen.queryByRole('button', { name: /Repeated|No fee|as paid|salary|Undo/ })).toBeNull()
     expect(within(document.getElementById('main') as HTMLElement).getByRole('link', { name: 'Leaderboard' }).getAttribute('href')).toBe('/leaderboard')
     expect(screen.queryByText(/handed to someone else/)).toBeNull()
+    expect(screen.queryByRole('heading', { name: 'My pay' })).toBeNull()
+  })
+
+  it('shows what they were paid, with the compliment and what to improve', async () => {
+    setup({ ...own, pays: [makePay(), makePay({ id: 6, month: '2026-11', bonus: '0.00', extra: '0.00', total: '15000.00', compliment: null, improvement: null })] }, { me: employeeUser })
+    renderApp('/leaderboard/me')
+    const pays = within(await screen.findByRole('region', { name: 'My pay' })).getAllByRole('listitem').map((l) => l.textContent)
+    expect(pays).toEqual([
+      'December 2026₹15,750Salary ₹15,000 + bonus ₹500 + extra ₹250. Paid on 24-12-2026.ComplimentVery good with customers.Improvement neededEnter the fee on every job.',
+      'November 2026₹15,000Salary ₹15,000. Paid on 24-12-2026.',
+    ])
   })
 
   it('explains an earned bonus, and jobs that count but are no longer theirs to open', async () => {
     setup({ ...own, completed: 512, bonus: makeBonusState({ status: 'due', jobs_to_go: 0, calculated_amount: '2120.00' }) }, { me: employeeUser, total: 508 })
     renderApp('/leaderboard/me')
-    expect(await screen.findByText('You reached the target. An admin will give it.')).toBeTruthy()
+    expect(await screen.findByText('You reached the target. It comes with your pay.')).toBeTruthy()
     expect(screen.getByText('₹2,120')).toBeTruthy()
     expect(await screen.findByText('4 more jobs count for you. They were handed to someone else later.')).toBeTruthy()
-    expect(screen.queryByRole('button', { name: 'Give bonus' })).toBeNull()
+    expect(screen.queryByRole('button', { name: /as paid/ })).toBeNull()
   })
 
   it('fetches the list again when a job is finished meanwhile, and never calls that job handed over', async () => {

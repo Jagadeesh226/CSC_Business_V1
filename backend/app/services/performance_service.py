@@ -1,13 +1,13 @@
-"""Leaderboard, own progress, every employee's status, and giving the bonus
-(client change, 25 Dec 2026).
+"""Leaderboard, own progress, and every employee's status with what to pay
+them (client change, 25 Dec 2026; paying itself is in ``pay_service``).
 
 Every number of finished jobs here is a count of job credits (see
 ``credit_service`` for whom a job counts for and when); places, gold stars
 and the bonus are worked out by the plain rules in ``performance_rules``.
 
-Who sees what: the leaderboard (names and numbers of jobs) is for all staff;
-an employee sees their own page and bonus; admins see everybody's, and only
-admins give or undo a bonus and set targets."""
+Who sees what: the leaderboard (names, numbers of jobs, bonus paid) is for
+all staff; an employee sees their own page and pay; admins see everybody's,
+and only admins set salaries and targets and pay."""
 
 import calendar
 import math
@@ -15,17 +15,15 @@ from collections import Counter
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 
-from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.models import EmployeeBonus, User
+from app.models import User
 from app.repositories import performance_repository as repo
 from app.repositories import user_repository
 from app.repositories.document_repository import users_by_id
 from app.repositories.readiness_repository import business_today
 from app.schemas.job import AssigneeRef
 from app.schemas.performance import (
-    BonusCreate,
     BonusDue,
     BonusRead,
     BonusState,
@@ -44,17 +42,17 @@ from app.schemas.performance import (
     LeaderboardPeriod,
     MonthResult,
     MyPerformance,
+    PayDue,
+    PayState,
 )
-from app.services import audit_service, job_service, notification_service
+from app.services import job_service, pay_service
 from app.services.errors import (
     BusinessRuleError,
-    ConflictError,
     NotFoundError,
     PermissionDeniedError,
 )
 from app.services.performance_rules import (
     Score,
-    bonus_for,
     day_winners,
     gold_stars,
     places,
@@ -62,6 +60,7 @@ from app.services.performance_rules import (
 )
 from app.services.target_service import (
     Rule,
+    chosen_month,
     month_name,
     month_of,
     month_text,
@@ -71,23 +70,14 @@ from app.services.target_service import (
     targets_read,
 )
 
-EMPLOYEE = "employee"
-EMPLOYEE_NOT_FOUND = "Employee not found."
+EMPLOYEE = pay_service.EMPLOYEE
 # How far back the last gold star is looked for (holidays, a long weekend).
 LAST_STAR_DAYS = 14
+# How many months that are over are looked through for unpaid ones.
+MONTHS_TO_PAY = 3
 
 
 # ---------- a month and everyone's numbers in it ----------
-
-
-def _first_day(month: str | None, today: date) -> date:
-    """'2026-12' as its first day; this month's when not given."""
-    if month is None:
-        return month_of(today)
-    first = date(int(month[:4]), int(month[5:]), 1)
-    if first > today:
-        raise BusinessRuleError("Choose this month or an earlier one.")
-    return first
 
 
 def _days_left(month: date, today: date) -> int | None:
@@ -159,6 +149,7 @@ def leaderboard(db: Session, period: LeaderboardPeriod) -> Leaderboard:
         for u in board
     }
     place = places(completed)
+    paid = {} if daily else pay_service.bonuses_paid(db, m.month)
     # By place; those without a finished job last. Names are in order already.
     no_place = len(board) + 1
     board = sorted(board, key=lambda u: place.get(u.id, no_place))
@@ -175,10 +166,12 @@ def leaderboard(db: Session, period: LeaderboardPeriod) -> Leaderboard:
                 completed=completed[u.id],
                 target_met=completed[u.id] >= target,
                 gold_stars=m.stars[u.id],
+                bonus_paid=paid.get(u.id),
             )
             for u in board
         ],
         last_winners=_last_winners(db, today) if daily else None,
+        latest_bonuses=pay_service.latest_bonuses(db),
     )
 
 
@@ -204,35 +197,6 @@ def _last_winners(db: Session, today: date) -> DayWinners | None:
 # ---------- bonus ----------
 
 
-def _bonus_reads(db: Session, bonuses: list[EmployeeBonus]) -> dict[int, BonusRead]:
-    users = users_by_id(
-        db,
-        {i for b in bonuses for i in (b.user_id, b.given_by, b.cancelled_by)},
-    )
-
-    def ref(user_id: int | None) -> AssigneeRef | None:
-        return AssigneeRef.model_validate(users[user_id]) if user_id else None
-
-    return {
-        b.id: BonusRead(
-            id=b.id,
-            user=ref(b.user_id),
-            month=month_text(b.month),
-            completed_jobs=b.completed_jobs,
-            monthly_target=b.monthly_target,
-            calculated_amount=b.calculated_amount,
-            amount=b.amount,
-            note=b.note,
-            given_by=ref(b.given_by),
-            given_at=b.given_at,
-            cancelled_at=b.cancelled_at,
-            cancelled_by=ref(b.cancelled_by),
-            cancel_reason=b.cancel_reason,
-        )
-        for b in bonuses
-    }
-
-
 def _bonus_state(rule: Rule, completed: int, given: BonusRead | None) -> BonusState:
     if given is not None:
         status = BonusStatus.GIVEN
@@ -243,115 +207,14 @@ def _bonus_state(rule: Rule, completed: int, given: BonusRead | None) -> BonusSt
     return BonusState(
         status=status,
         jobs_to_go=max(0, rule.monthly_target - completed),
-        calculated_amount=_calculated(rule, completed),
+        calculated_amount=pay_service.earned(rule, completed),
         bonus=given,
     )
 
 
-def _calculated(rule: Rule, completed: int):
-    return bonus_for(
-        completed, rule.monthly_target, rule.bonus_amount, rule.extra_per_job
-    )
-
-
 def _own_bonus(db: Session, user_id: int, month: date) -> BonusRead | None:
-    bonus = repo.standing_bonus(db, user_id, month)
-    return _bonus_reads(db, [bonus])[bonus.id] if bonus else None
-
-
-def give_bonus(db: Session, user_id: int, data: BonusCreate, actor: User) -> BonusRead:
-    """Record the bonus of one employee for one month (admins only, checked
-    by the route). Only for a month whose target was reached, and once."""
-    month = _first_day(data.month, business_today(db))
-    # The person's row is locked, so two admins cannot give it at once.
-    user = user_repository.get_user_for_update(db, user_id)
-    if user is None:
-        raise NotFoundError(EMPLOYEE_NOT_FOUND)
-    name = month_name(month)
-    already = f"{user.name} already got the bonus for {name}."
-    if repo.standing_bonus(db, user_id, month) is not None:
-        raise ConflictError(already)
-    rule = rule_for(db, month)
-    completed = repo.completed_in(db, user_id, month, next_month(month))
-    if completed < rule.monthly_target:
-        raise BusinessRuleError(
-            f"The bonus needs {rule.monthly_target} completed jobs in a month. "
-            f"{user.name} completed {completed} in {name}."
-        )
-    bonus = EmployeeBonus(
-        user_id=user_id,
-        month=month,
-        completed_jobs=completed,
-        monthly_target=rule.monthly_target,
-        calculated_amount=_calculated(rule, completed),
-        amount=data.amount,
-        note=data.note or None,
-        given_by=actor.id,
-    )
-    try:
-        db.add(bonus)
-        db.flush()
-    except IntegrityError:
-        db.rollback()
-        raise ConflictError(already) from None
-    audit_service.record(
-        db,
-        action="bonus_given",
-        entity_type="employee_bonus",
-        entity_id=bonus.id,
-        user_id=actor.id,
-        details={
-            "user_id": user_id,
-            "month": data.month,
-            "completed_jobs": completed,
-            "monthly_target": rule.monthly_target,
-            "calculated_amount": bonus.calculated_amount,
-            "amount": data.amount,
-        },
-    )
-    notification_service.bonus_given(
-        db,
-        bonus_id=bonus.id,
-        user_id=user_id,
-        month=data.month,
-        month_name=name,
-        completed=completed,
-        amount=f"₹{data.amount:,.2f}",
-        note=bonus.note,
-    )
-    db.commit()
-    db.refresh(bonus)
-    return _bonus_reads(db, [bonus])[bonus.id]
-
-
-def cancel_bonus(db: Session, bonus_id: int, reason: str, actor: User) -> BonusRead:
-    """Undo a bonus given by mistake (admins only, checked by the route).
-    The record stays, with who undid it and why; it can be given again."""
-    bonus = repo.bonus_for_update(db, bonus_id)
-    if bonus is None:
-        raise NotFoundError("Bonus not found.")
-    if bonus.cancelled_at is not None:
-        raise ConflictError("This bonus was already undone.")
-    bonus.cancelled_at = datetime.now(UTC)
-    bonus.cancelled_by = actor.id
-    bonus.cancel_reason = reason
-    audit_service.record(
-        db,
-        action="bonus_cancelled",
-        entity_type="employee_bonus",
-        entity_id=bonus.id,
-        user_id=actor.id,
-        details={
-            "user_id": bonus.user_id,
-            "month": month_text(bonus.month),
-            "amount": bonus.amount,
-            "reason": reason,
-        },
-    )
-    notification_service.bonus_cancelled(db, bonus.id)
-    db.commit()
-    db.refresh(bonus)
-    return _bonus_reads(db, [bonus])[bonus.id]
+    pay = repo.paid_bonus(db, user_id, month)
+    return pay_service.bonus_reads(db, [pay])[pay.id] if pay else None
 
 
 # ---------- own progress ----------
@@ -393,6 +256,7 @@ def _status(
     place: int | None,
     work: tuple[int, int, int],
     given: BonusRead | None,
+    pay: PayState | None,
 ) -> EmployeeStatus:
     score = m.score(user.id)
     pending, overdue, follow_ups_due = work
@@ -410,6 +274,7 @@ def _status(
         overdue=overdue,
         follow_ups_due=follow_ups_due,
         bonus=_bonus_state(m.rule, score.completed, given),
+        pay=pay,
     )
 
 
@@ -422,29 +287,72 @@ NO_WORK = (0, 0, 0)
 
 def employees(db: Session, month: str | None) -> EmployeesOverview:
     today = business_today(db)
-    m = _load(db, _first_day(month, today), today)
+    m = _load(db, chosen_month(month, today), today)
     people = _people(db, m)
     place = _month_places(m, people)
     work = repo.open_work(db, today, datetime.now(UTC))
-    standing = repo.standing_bonuses(db, m.month)
-    reads = _bonus_reads(db, list(standing.values()))
+    salaries = repo.salaries(db, m.month)
+    standing = repo.standing_pays(db, m.month)
+    paid = pay_service.reads(db, list(standing.values()))
+    given = pay_service.bonus_reads(db, list(standing.values()))
+
+    def status(user: User) -> EmployeeStatus:
+        pay_id = standing[user.id].id if user.id in standing else None
+        return _status(
+            m,
+            user,
+            place.get(user.id),
+            work.get(user.id, NO_WORK),
+            given.get(pay_id),
+            pay_service.state(
+                m.rule,
+                m.score(user.id).completed,
+                salaries.get(user.id),
+                paid.get(pay_id),
+            ),
+        )
+
     return EmployeesOverview(
         as_of=today,
         month=month_text(m.month),
         days_left=_days_left(m.month, today),
         targets=targets_read(m.month, m.rule),
-        employees=[
-            _status(
-                m,
-                user,
-                place.get(user.id),
-                work.get(user.id, NO_WORK),
-                reads[standing[user.id].id] if user.id in standing else None,
-            )
-            for user in people
-        ],
+        employees=[status(user) for user in people],
         bonuses_due=_bonuses_due(db, today),
+        pays_due=_pays_due(db, today),
     )
+
+
+def _pays_due(db: Session, today: date) -> list[PayDue]:
+    """Months that are over and not fully paid, the longest waiting first."""
+    due = []
+    month = month_of(today)
+    for _ in range(MONTHS_TO_PAY):
+        month = previous_month(month)
+        m = _load(db, month, today)
+        salaries = repo.salaries(db, month)
+        standing = repo.standing_pays(db, month)
+        waiting = []
+        for user in _people(db, m):
+            state = pay_service.state(
+                m.rule, m.score(user.id).completed, salaries.get(user.id), None
+            )
+            paid = standing.get(user.id)
+            # Paid before the month was over, and the target reached after.
+            missing = paid is not None and paid.bonus == 0 and state.bonus > 0
+            if state.total > 0 and (paid is None or missing):
+                waiting.append(
+                    PayDue(
+                        user=AssigneeRef.model_validate(user),
+                        month=month_text(month),
+                        salary=state.salary,
+                        bonus=state.bonus,
+                        total=state.total,
+                        bonus_missing=missing,
+                    )
+                )
+        due = waiting + due
+    return due
 
 
 def _bonuses_due(db: Session, today: date) -> list[BonusDue]:
@@ -453,7 +361,9 @@ def _bonuses_due(db: Session, today: date) -> list[BonusDue]:
     this_month = month_of(today)
     for month in (previous_month(this_month), this_month):
         rule = rule_for(db, month)
-        given = repo.standing_bonuses(db, month)
+        given = {
+            who for who, pay in repo.standing_pays(db, month).items() if pay.bonus > 0
+        }
         scores = scores_from(repo.daily_counts(db, month, next_month(month)))
         reached = {
             who: score.completed
@@ -467,7 +377,7 @@ def _bonuses_due(db: Session, today: date) -> list[BonusDue]:
                 month=month_text(month),
                 completed=completed,
                 monthly_target=rule.monthly_target,
-                calculated_amount=_calculated(rule, completed),
+                calculated_amount=pay_service.earned(rule, completed),
             )
             for who, completed in sorted(
                 reached.items(), key=lambda item: (-item[1], users[item[0]].name)
@@ -484,8 +394,8 @@ def _employee_for(db: Session, viewer: User, user_id: int) -> User:
     if not job_service.is_admin(viewer) and viewer.id != user_id:
         raise PermissionDeniedError("You can only see your own work.")
     user = user_repository.get_user(db, user_id)
-    if user is None or (user.role != EMPLOYEE and not repo.was_employee(db, user_id)):
-        raise NotFoundError(EMPLOYEE_NOT_FOUND)
+    if not pay_service.is_employee(db, user):
+        raise NotFoundError(pay_service.EMPLOYEE_NOT_FOUND)
     return user
 
 
@@ -494,27 +404,37 @@ def employee(
 ) -> EmployeePerformance:
     user = _employee_for(db, viewer, user_id)
     today = business_today(db)
-    m = _load(db, _first_day(month, today), today)
+    m = _load(db, chosen_month(month, today), today)
     after = next_month(m.month)
     place = _month_places(m, _people(db, m))
     work = repo.open_work(db, today, datetime.now(UTC), user_id)
-    status = _status(
-        m,
-        user,
-        place.get(user_id),
-        work.get(user_id, NO_WORK),
-        _own_bonus(db, user_id, m.month),
-    )
     last_day = min(today, after - timedelta(days=1))
     score = m.score(user_id)
-    details = None
+    pays = repo.last_pays(db, user_id, pay_service.LAST_PAYS)
+    paid = pay_service.reads(db, pays)
+    details = pay = None
     if job_service.is_admin(viewer):
+        standing = repo.standing_pay(db, user_id, m.month)
+        pay = pay_service.state(
+            m.rule,
+            score.completed,
+            repo.salary(db, user_id, m.month),
+            pay_service.reads(db, [standing])[standing.id] if standing else None,
+        )
         repeated, without_fees = repo.worth_checking(db, user_id, m.month, after)
         details = EmployeeAdminDetails(
             collected=repo.collected(db, user_id, m.month, after),
             repeated_jobs=repeated,
             jobs_without_fees=without_fees,
         )
+    status = _status(
+        m,
+        user,
+        place.get(user_id),
+        work.get(user_id, NO_WORK),
+        _own_bonus(db, user_id, m.month),
+        pay,
+    )
     return EmployeePerformance(
         **status.model_dump(),
         as_of=today,
@@ -530,6 +450,7 @@ def employee(
         ],
         open_again=repo.open_again(db, user_id, m.month, after),
         admin=details,
+        pays=[paid[p.id] for p in pays],
     )
 
 
@@ -550,7 +471,7 @@ def employee_jobs(
     admin = job_service.is_admin(viewer)
     if check is not None and not admin:
         raise PermissionDeniedError("Admin access required.")
-    first = _first_day(month, business_today(db))
+    first = chosen_month(month, business_today(db))
     if day is not None and month_of(day) != first:
         raise BusinessRuleError(f"The day must be in {month_name(first)}.")
     rows, total = repo.counted_jobs(

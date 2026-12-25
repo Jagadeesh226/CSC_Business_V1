@@ -132,7 +132,7 @@ export function NotificationsPage() {
                   {unreadItem && <span className="hint"> (unread)</span>}
                   {n.occurrences > 1 && <span className="hint"> ({n.occurrences} times)</span>}
                 </h2>
-                <p style={{ margin: 0 }}>{n.body}</p>
+                <p style={{ margin: 0, whiteSpace: 'pre-line' }}>{n.body}</p>
                 <p className="hint" style={{ margin: '4px 0' }}>
                   <time dateTime={n.created_at}>
                     {relativeTime(n.created_at)} ({formatDateTime(n.created_at)})

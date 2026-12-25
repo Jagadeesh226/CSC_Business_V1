@@ -26,7 +26,12 @@ from app.models.job_update import JOB_UPDATE_OUTCOMES, JobUpdateEntry
 from app.models.login_failure import LoginFailure
 from app.models.ocr import OcrResult
 from app.models.payment import PAYMENT_METHODS, Payment
-from app.models.performance import EmployeeBonus, JobCredit, PerformanceTarget
+from app.models.performance import (
+    EmployeePay,
+    EmployeeSalary,
+    JobCredit,
+    PerformanceTarget,
+)
 from app.models.receipt import Receipt
 from app.models.reminder import DailyRun, Notification, VehicleReminder
 from app.models.report_export import EXPORT_KINDS, ReportExport
@@ -71,7 +76,8 @@ __all__ = [
     "DocumentRead",
     "DocumentType",
     "DocumentVersion",
-    "EmployeeBonus",
+    "EmployeePay",
+    "EmployeeSalary",
     "Job",
     "JobAssignment",
     "JobChecklistItem",

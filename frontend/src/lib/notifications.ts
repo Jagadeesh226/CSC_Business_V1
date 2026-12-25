@@ -51,8 +51,10 @@ export function notificationTarget(n: NotificationRead): NotificationTarget | nu
     case 'birthdays':
       return { type: 'link', to: '/#birthdays', label: 'Open birthdays' }
     case 'target_reached':
-    case 'bonus_given':
       return { type: 'link', to: '/leaderboard/me', label: 'Open my jobs' }
+    case 'bonus_given':
+    case 'paid':
+      return { type: 'link', to: '/leaderboard/me', label: 'Open my pay' }
     case 'bonus_due':
       return { type: 'link', to: '/employees', label: 'Open Employees' }
     case 'task_failed':
