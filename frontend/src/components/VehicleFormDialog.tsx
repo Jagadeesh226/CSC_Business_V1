@@ -8,6 +8,7 @@ import { CATEGORIES, EXPIRY_TYPES, errorText, expiryLabel } from '../lib/vehicle
 import { Dialog } from './Dialog'
 import { Field } from './Field'
 import { FillFromDocument } from './FillFromDocument'
+import { CAPITALS_BOX, capitals } from '../lib/capitals'
 
 type Create = NonNullable<Parameters<typeof api.post<'/api/v1/vehicles'>>[1]>['body']
 type Update = NonNullable<Parameters<typeof api.patch<'/api/v1/vehicles/{vehicle_id}'>>[1]>['body']
@@ -340,7 +341,7 @@ export function VehicleFormDialog({
           </>
         )}
         <Field label="Registration number" error={errors.registration_number}>
-          {(p) => <input {...describe(p, 'registration', 'docnum')} data-autofocus value={v.registration} maxLength={30} autoComplete="off" onChange={(e) => set('registration', e.target.value)} />}
+          {(p) => <input {...describe(p, 'registration', 'docnum')} data-autofocus value={v.registration} maxLength={30} autoComplete="off" {...CAPITALS_BOX} onChange={(e) => set('registration', capitals(e))} />}
         </Field>
         {flag('registration')}
         {numberDiffers && (
@@ -408,11 +409,11 @@ export function VehicleFormDialog({
         {canNumbers && (
           <>
             <Field label="Chassis number (optional)" hint={numberHint} error={errors.chassis_number}>
-              {(p) => <input {...describe(p, 'chassis')} value={v.chassis} autoComplete="off" maxLength={40} onChange={(e) => set('chassis', e.target.value)} />}
+              {(p) => <input {...describe(p, 'chassis')} value={v.chassis} autoComplete="off" maxLength={40} {...CAPITALS_BOX} onChange={(e) => set('chassis', capitals(e))} />}
             </Field>
         {flag('chassis')}
             <Field label="Engine number (optional)" hint={numberHint} error={errors.engine_number}>
-              {(p) => <input {...describe(p, 'engine')} value={v.engine} autoComplete="off" maxLength={40} onChange={(e) => set('engine', e.target.value)} />}
+              {(p) => <input {...describe(p, 'engine')} value={v.engine} autoComplete="off" maxLength={40} {...CAPITALS_BOX} onChange={(e) => set('engine', capitals(e))} />}
             </Field>
         {flag('engine')}
           </>

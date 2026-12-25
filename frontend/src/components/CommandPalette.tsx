@@ -4,6 +4,7 @@ import { useNavigate } from 'react-router-dom'
 import { api } from '../lib/api'
 import { statusLabel } from '../lib/format'
 import { ErrorNotice } from './Status'
+import { vehicleSearchText } from '../lib/capitals'
 
 interface Item {
   id: string
@@ -149,7 +150,7 @@ export function CommandPalette({ onClose }: { onClose: (opts: { restoreFocus: bo
           placeholder="Search customers, jobs, vehicles..."
           value={term}
           onChange={(e) => {
-            setTerm(e.target.value)
+            setTerm(vehicleSearchText(e))
             setActive(0)
           }}
         />
