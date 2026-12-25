@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useForm, useWatch } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
@@ -10,6 +10,7 @@ import { formatDate } from '../lib/format'
 import { isRealDate, isGender, genderLabel } from '../lib/people'
 import { todayInIndia } from '../lib/format'
 import type { ReadFieldKey, ReadFields } from '../lib/documentRead'
+import { DocumentTypeCombobox } from './DocumentTypeCombobox'
 import { Field } from './Field'
 import { SuggestBox } from './SuggestBox'
 import { CUSTOMER_NOTES } from '../lib/suggestions'
@@ -86,7 +87,7 @@ export function CustomerForm({
   const watched = useWatch({ control })
   const namedOther = docTypes.data !== undefined && (docTypes.data.find((t) => t.id === saveAs)?.code ?? 'OTHER_DOCUMENT') === 'OTHER_DOCUMENT'
   // Screenshots belong to a vehicle, not to a new customer.
-  const savedAsTypes = (docTypes.data ?? []).filter((t) => t.vehicle_role !== 'vehicle_status_screenshot')
+  const savedAsTypes = useMemo(() => (docTypes.data ?? []).filter((t) => t.vehicle_role !== 'vehicle_status_screenshot'), [docTypes.data])
 
   useEffect(() => {
     if (conflict) headingRef.current?.focus()
@@ -308,18 +309,14 @@ export function CustomerForm({
         }}
       />
       {documentReadId !== null && (
-        <Field label="Save this document as" hint={namedOther ? 'Choose what it is, so that jobs that need it get it by themselves. "Other document" is only kept with the customer.' : 'Jobs that need this document will then get it by themselves (not one-time papers such as bills).'}>
-          {(p) => (
-            <select {...p} value={saveAs ?? ''} onChange={(e) => setSaveAs(e.target.value ? Number(e.target.value) : recognised)}>
-              {!savedAsTypes.some((t) => t.id === saveAs) && <option value={saveAs ?? ''}>{docTypes.isPending ? 'Loading...' : 'Choose the document'}</option>}
-              {savedAsTypes.map((t) => (
-                <option key={t.id} value={t.id}>
-                  {t.name}
-                </option>
-              ))}
-            </select>
-          )}
-        </Field>
+        <DocumentTypeCombobox
+          label="Save this document as"
+          hint={namedOther ? 'Choose what it is, so that jobs that need it get it by themselves. "Other document" is only kept with the customer.' : 'Jobs that need this document will then get it by themselves (not one-time papers such as bills).'}
+          types={savedAsTypes}
+          loading={docTypes.isPending}
+          value={savedAsTypes.find((t) => t.id === saveAs) ?? null}
+          onChange={(t) => setSaveAs(t.id)}
+        />
       )}
       <Field label="Mobile number" error={errors.phone?.message}>
         {(p) => <input {...p} type="tel" inputMode="tel" autoComplete="off" {...register('phone')} />}

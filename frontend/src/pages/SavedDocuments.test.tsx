@@ -38,9 +38,15 @@ describe('the document used to fill in a new customer', () => {
     await user.type(screen.getByLabelText('Name'), 'Jagu Fakename')
     await user.upload(screen.getByLabelText('Choose the document file'), new File(['x'], 'card.png', { type: 'image/png' }))
     await user.click(await screen.findByRole('button', { name: 'Read the document' }))
-    const select = (await screen.findByLabelText('Save this document as')) as HTMLSelectElement
-    await within(select).findByRole('option', { name: 'Aadhaar card' })
-    return { select, save: async () => {
+    const box = (await screen.findByRole('combobox', { name: 'Save this document as' })) as HTMLInputElement
+    await waitFor(() => expect(box.disabled).toBe(false))
+    const names = () => within(screen.getByRole('listbox', { name: 'Documents', hidden: true })).queryAllByRole('option').map((o) => o.textContent)
+    const choose = async (typed: string, name: string) => {
+      await user.click(box)
+      if (typed) await user.keyboard(typed)
+      await user.click(screen.getByRole('option', { name }))
+    }
+    return { box, names, choose, save: async () => {
       await user.click(screen.getByRole('button', { name: 'Save customer' }))
       await waitFor(() => expect(sent).toBeTruthy())
       return sent
@@ -48,43 +54,60 @@ describe('the document used to fill in a new customer', () => {
   }
 
   it('is saved as what was recognised, without naming a type', async () => {
-    const { select, save } = await open({ document_type: 'aadhaar', document_type_id: 1 })
-    expect(select.selectedOptions[0].textContent).toBe('Aadhaar card')
+    const { box, save } = await open({ document_type: 'aadhaar', document_type_id: 1 })
+    expect(box.value).toBe('Aadhaar card')
     const sent = await save()
     expect(sent).toMatchObject({ document_read_id: 5 })
     expect(sent).not.toHaveProperty('document_type_id')
   })
 
   it('can be named by the person when it was not recognised', async () => {
-    const { select, save } = await open({})
-    expect(select.selectedOptions[0].textContent).toBe('Other document')
-    expect(within(select).queryByRole('option', { name: 'Vehicle status screenshot' })).toBeNull()
-    await user.selectOptions(select, 'Voter ID card (EPIC)')
+    const { box, names, save } = await open({})
+    expect(box.value).toBe('Other document')
+    await user.click(box)
+    // Opened, it shows them all; a screenshot belongs to a vehicle.
+    expect(names()).toEqual(['Aadhaar card', 'Voter ID card (EPIC)', 'Other document'])
+    // Typing searches. Enter picks, and does not send the form.
+    await user.keyboard('vote')
+    expect(names()).toEqual(['Voter ID card (EPIC)'])
+    await user.keyboard('{Enter}')
+    expect(box.value).toBe('Voter ID card (EPIC)')
+    expect(names()).toEqual([])
     expect(await save()).toMatchObject({ document_read_id: 5, document_type_id: 17 })
   })
 
   it('asks what it is when the reading takes too long', async () => {
     readPollConfig.limitMs = 30
-    const { select, save } = await open({ status: 'pending' })
-    expect(select.selectedOptions[0].textContent).toBe('Choose the document')
-    expect(within(select).getAllByRole('option', { name: 'Other document' })).toHaveLength(1)
+    const { box, choose, save } = await open({ status: 'pending' })
+    expect([box.value, box.placeholder]).toEqual(['', 'Search or choose the document'])
     expect(screen.getByText(/Choose what it is, so that jobs/)).toBeTruthy()
-    await user.selectOptions(select, 'Aadhaar card')
+    await choose('aadhar', 'Aadhaar card')
     expect(screen.queryByText(/Choose what it is, so that jobs/)).toBeNull()
     expect(await save()).toMatchObject({ document_read_id: 5, document_type_id: 1 })
   })
 
   it('is kept when the result could not be fetched', async () => {
-    const { select, save } = await open(null)
-    await user.selectOptions(select, 'Aadhaar card')
+    const { choose, save } = await open(null)
+    await choose('', 'Aadhaar card')
     expect(await save()).toMatchObject({ document_read_id: 5, document_type_id: 1 })
   }, 10000)
 
   it('is kept when it could not be read', async () => {
-    const { select, save } = await open({ status: 'failed' })
+    const { choose, save } = await open({ status: 'failed' })
     expect(screen.getByText(/The picture will still be saved with this customer/)).toBeTruthy()
-    await user.selectOptions(select, 'Aadhaar card')
+    await choose('card', 'Aadhaar card')
     expect(await save()).toMatchObject({ document_read_id: 5, document_type_id: 1 })
+  })
+
+  it('keeps what was chosen when a search finds nothing or is left with Escape', async () => {
+    const { box, names, save } = await open({ document_type: 'aadhaar', document_type_id: 1 })
+    await user.click(box)
+    await user.keyboard('zebra')
+    expect(names()).toEqual([])
+    expect(screen.getAllByText('No document matches "zebra".')).toHaveLength(2) // shown, and read out
+    await user.keyboard('{Enter}{Escape}')
+    expect(box.value).toBe('Aadhaar card')
+    expect(await save()).not.toHaveProperty('document_type_id')
   })
 })
 
