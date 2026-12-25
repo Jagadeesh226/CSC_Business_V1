@@ -98,6 +98,8 @@
 
   /* Logos keep a white backing in both modes, so they look as designed. */
   --logo-backing: #ffffff;
+  --color-person-bg: #d8e7fa;       /* customers without a picture */
+  --color-person: #4a86d0;          /* 3.0:1 on it */
 
   /* Motion: short and calm; all of it is switched off under prefers-reduced-motion. */
   --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
@@ -165,6 +167,8 @@
   --shadow-md: 0 20px 44px -12px rgba(0, 0, 0, 0.7);
   --shadow-primary: 0 1px 2px rgba(0, 0, 0, 0.4);
 
+  --color-person-bg: #1d3553;
+  --color-person: #8bb8ec;
   --color-table-head: #1a2722;
   --color-edge-fade: rgba(0, 0, 0, 0.55);
   --color-row-hover: #1b2823;

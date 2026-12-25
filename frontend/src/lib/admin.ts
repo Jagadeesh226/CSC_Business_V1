@@ -31,6 +31,7 @@ export const TASK_TYPES: [TaskType, string][] = [
   ['document_ocr', 'Reading a document (OCR)'],
   ['document_read_ocr', 'Reading a document for the checklist (OCR)'],
   ['report_export', 'Report export'],
+  ['customer_photo', "Finding a customer's picture"],
 ]
 export const taskTypeLabel = (t: string) => TASK_TYPES.find(([v]) => v === t)?.[1] ?? t
 
