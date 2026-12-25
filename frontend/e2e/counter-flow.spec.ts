@@ -210,10 +210,10 @@ test('employee takes a job from customer to paid receipt, admin audits it, emplo
   await test.step('that job puts the employee on top of the leaderboard, with the gold star', async () => {
     await page.getByRole('navigation').getByRole('link', { name: 'Leaderboard' }).click()
     await expect(page.getByRole('heading', { name: 'You are in the lead today.' })).toBeVisible()
-    const first = page.locator('ol > .lane').first()
+    const first = page.locator('.podium > .step').first()
     await expect(first).toContainText('E2E Employee')
     await expect(first).toContainText('1st place, gold star')
-    await expect(first).toContainText('1 of 20 jobs')
+    await expect(first).toContainText('1of 20 job')
   })
 
   await test.step('a service that comes in types asks for one, from its department and on New Job', async () => {
@@ -317,7 +317,7 @@ test('employee takes a job from customer to paid receipt, admin audits it, emplo
     }
   })
 
-  await test.step('admin sees the employee at work, sets a target with a bonus, and gives the bonus', async () => {
+  await test.step('admin sees the employee at work, sets a fixed bonus and the salary, and pays the month', async () => {
     await admin.getByRole('navigation').getByRole('link', { name: 'Employees' }).click()
     const row = admin.getByRole('table', { name: /^Employees in/ }).getByRole('row', { name: /E2E Employee/ })
     await expect(row).toContainText('1 of 20')
@@ -328,29 +328,42 @@ test('employee takes a job from customer to paid receipt, admin audits it, emplo
     await targets.getByLabel('Jobs a month').fill('1')
     await targets.getByLabel('Bonus for the month').fill('500')
     await targets.getByRole('button', { name: 'Save' }).click()
-    await expect(row).toContainText('To give')
+    await expect(row).toContainText('₹500')
 
-    await admin.getByRole('button', { name: 'Give bonus to E2E Employee' }).click()
-    const bonus = admin.getByRole('dialog', { name: 'Bonus for E2E Employee' })
-    await expect(bonus.getByLabel('Amount')).toHaveValue('500')
-    await bonus.getByLabel('Note').fill('Well done.')
-    await bonus.getByRole('button', { name: 'Give bonus' }).click()
-    await expect(admin.getByRole('status').filter({ hasText: 'Bonus of ₹500 saved for E2E Employee.' })).toBeVisible()
-    await expect(row).toContainText('₹500 given')
-    await expect(admin.getByRole('heading', { name: 'Bonus to give' })).toHaveCount(0)
+    await row.getByRole('button', { name: 'Set salary of E2E Employee' }).click()
+    const salary = admin.getByRole('dialog', { name: 'Salary of E2E Employee' })
+    await salary.getByLabel('Monthly salary').fill('15000')
+    await salary.getByRole('button', { name: 'Save salary' }).click()
+    await expect(row).toContainText('₹15,500')
+
+    await row.getByRole('button', { name: 'Pay E2E Employee' }).click()
+    const pay = admin.getByRole('dialog', { name: /^E2E Employee, / })
+    await pay.getByLabel('Extra money').fill('250')
+    await pay.getByLabel('Compliment').fill('Well done.')
+    await pay.getByLabel('Improvement needed').fill('Enter the fee on every job.')
+    await pay.getByRole('button', { name: 'Mark ₹15,750 as paid' }).click()
+    await expect(admin.getByRole('status').filter({ hasText: 'saved as paid to E2E Employee.' })).toContainText('₹15,750')
+    await expect(row).toContainText('Paid ₹15,750')
+    // Anywhere on the row opens the month of that person, with what was paid.
+    await row.getByRole('cell').first().click()
+    await expect(admin.getByRole('region', { name: /^Pay for/ })).toContainText('Paid on')
   })
   await adminContext.close()
 
   const againContext = await browser.newContext()
   const again = await againContext.newPage()
-  await test.step('the employee is told, and sees the bonus with its note', async () => {
+  await test.step('the employee is told, and sees the pay with its words; everybody sees the bonus', async () => {
     await signIn(again, env('E2E_EMPLOYEE_EMAIL'), env('E2E_EMPLOYEE_PASSWORD'))
     await again.goto('/notifications')
-    await again.getByRole('link', { name: /Open my jobs/ }).first().click()
-    const card = again.getByRole('region', { name: /^Targets and bonus/ })
-    await expect(card).toContainText('₹500 given')
-    await expect(card).toContainText('Well done.')
-    await expect(card.getByRole('button')).toHaveCount(0)
+    await again.getByRole('link', { name: /Open my pay/ }).first().click()
+    const pay = again.getByRole('region', { name: 'My pay' })
+    await expect(pay).toContainText('Salary ₹15,000 + bonus ₹500 + extra ₹250.')
+    await expect(pay).toContainText('Well done.')
+    await expect(pay).toContainText('Enter the fee on every job.')
+    await expect(again.getByRole('button', { name: /as paid|Undo|salary/ })).toHaveCount(0)
+    await again.goto('/leaderboard?period=this_month')
+    await expect(again.getByRole('region', { name: 'Bonus' }).getByRole('listitem')).toContainText('₹750')
+    await expect(again.locator('.podium > .step').first()).toContainText('₹750')
   })
   await againContext.close()
 })

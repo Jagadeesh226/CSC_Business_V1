@@ -46,7 +46,7 @@ describe('Home: my target', () => {
     const first = renderApp('/')
     expect(await screen.findByText('Target reached, 2 more')).toBeTruthy()
     expect(screen.getByText('Target reached, 12 more')).toBeTruthy()
-    expect(screen.getByText(/You earned the bonus\. An admin will give it\./)).toBeTruthy()
+    expect(screen.getByText(/You earned the bonus\. It comes with your pay\./)).toBeTruthy()
     first.unmount()
 
     home(employeeUser, makeMine({ ...reached, bonus: makeBonusState({ status: 'given', jobs_to_go: 0, bonus: makeBonus() }) }))
@@ -59,7 +59,7 @@ describe('Home: my target', () => {
       makeMine({ completed_today: 0, completed_this_month: 0, targets: makeTargets({ month: '2027-01' }), last_month: { month: '2026-12', completed: 512, monthly_target: 500, bonus: makeBonusState(), ...last } })
     home(employeeUser, mine({ bonus: makeBonusState({ status: 'due', jobs_to_go: 0, calculated_amount: '2120.00' }) }))
     const waiting = renderApp('/')
-    expect(await screen.findByText('December: 512 jobs. You earned the bonus. An admin will give it.')).toBeTruthy()
+    expect(await screen.findByText('December: 512 jobs. You earned the bonus. It comes with your pay.')).toBeTruthy()
     expect(screen.getByRole('heading', { name: 'January' })).toBeTruthy()
     waiting.unmount()
 

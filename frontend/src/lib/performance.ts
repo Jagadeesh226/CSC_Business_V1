@@ -2,7 +2,7 @@ import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { api } from './api'
 import { formatMoney } from './format'
 import { useVisiblePolling } from './hooks'
-import type { DayWinners, Leaderboard, LeaderboardEntry, LeaderboardPeriod, Targets } from './types'
+import type { DayWinners, Leaderboard, LeaderboardEntry, LeaderboardPeriod, PayRead, PayState, Targets } from './types'
 
 /** Numbers of finished jobs on screen are fetched again this often (only while the tab is visible). */
 export const REFRESH_MS = 60_000
@@ -26,6 +26,9 @@ export function useLeaderboard(period: LeaderboardPeriod) {
   useRefresh(query.refetch)
   return query
 }
+
+/** The targets and the bonus of this month, for everybody to see. */
+export const useTargets = () => useQuery({ queryKey: [...PERFORMANCE_KEY, 'targets'], queryFn: () => api.get('/api/v1/performance/targets') })
 
 /** Admins: every employee in a month (this month when none is given). */
 export function useEmployees(month: string | undefined) {
@@ -130,12 +133,27 @@ const AMOUNT = /^\d{1,9}(\.\d{1,2})?$/
 /** What someone typed as an amount: '₹2,000' and '2 000' are 2000. */
 export const cleanAmount = (typed: string) => typed.replace(/[₹,\s]/g, '')
 /** What is wrong with an amount, or undefined. */
-export function amountProblem(typed: string): string | undefined {
+export function amountProblem(typed: string, { zero = false } = {}): string | undefined {
   const amount = cleanAmount(typed)
-  return AMOUNT.test(amount) && Number(amount) > 0 ? undefined : 'Enter an amount in rupees, for example 2000.'
+  return AMOUNT.test(amount) && (zero || Number(amount) > 0) ? undefined : 'Enter an amount in rupees, for example 2000.'
+}
+/** Amounts added up in paise, so nothing is lost: ('15000.00', '500', '0.50') -> '15500.50'. */
+export function addAmounts(...amounts: string[]): string {
+  const paise = amounts.reduce((sum, a) => sum + Math.round(Number(a) * 100), 0)
+  return `${Math.floor(paise / 100)}.${String(paise % 100).padStart(2, '0')}`
 }
 /** An amount from the server as it goes into a field: '2000.00' -> '2000'. */
 export const amountInput = (amount: string | null) => (amount ?? '').replace(/\.00$/, '')
+
+/** 'Salary ₹15,000 + bonus ₹500 + extra ₹250', without the parts that are nothing. */
+export function payParts(p: PayRead): string {
+  const parts = [['salary', p.salary], ['bonus', p.bonus], ['extra', p.extra]].filter(([, amount]) => Number(amount) > 0)
+  const text = parts.map(([word, amount]) => `${word} ${rupees(amount)}`).join(' + ')
+  return text.charAt(0).toUpperCase() + text.slice(1)
+}
+
+/** Paid before the month was over, and the target reached after that. */
+export const bonusMissing = (pay: PayState) => pay.paid !== null && Number(pay.paid.bonus) === 0 && Number(pay.bonus) > 0
 
 // ---------- places ----------
 
