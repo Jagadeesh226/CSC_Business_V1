@@ -220,3 +220,28 @@ Bonus:
 - Giving a bonus is a record. The app moves no money.
 - Before giving it, an admin sees how many counted jobs were repeated (the same customer, service (with its type) and vehicle in the month) and how many have no fees.
 - Changes of the targets and every bonus given or undone are audited.
+
+## 17. Customers' Profile Pictures
+
+Added by owner request on 2026-12-25.
+
+Where the picture comes from:
+- The app takes it from the customer's document by itself: the document the customer was created from, and later their identity cards and passport-size photos.
+- A later document is used only when the name read on it is the customer's (or when no name is read from that kind of document). Vehicle documents are never used.
+- The app only finds where a face is. It never compares faces and never works out who somebody is.
+- When it is not clear who the person is (two people of the same size on one page), no picture is taken.
+- Documents saved before this change are looked at once.
+
+What staff can do:
+- Admins and employees can choose another picture, take a photo, or remove the picture.
+- What staff chose or removed is never changed by a document.
+- When a document is rejected, archived or gets another file, the picture taken from it goes too.
+
+Privacy:
+- Everyone who can open the customer can see the picture, as with the name and address. Without signing in nobody can.
+- The document itself keeps its own, stricter access rules.
+- The picture is small (at most 320 pixels a side), without the photo's own data (place, camera), and is stored encrypted in the database, like the logos. Documents themselves stay in file storage (section 8).
+- All of it happens on the CRM's own computer. No picture is sent anywhere.
+- Setting and removing a picture is audited. Looking at one is not.
+
+A customer without a picture is shown as one person in blue on light blue.
