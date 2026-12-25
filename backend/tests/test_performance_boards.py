@@ -421,3 +421,27 @@ def test_an_admin_is_not_an_employee(centre, admin_user):
         response = centre.admin.get(f"{PERFORMANCE}/employees/{user_id}")
         assert response.status_code == 404
         assert response.json() == {"detail": "Employee not found."}
+
+
+def test_another_type_of_the_same_service_is_not_a_repeat(centre, asha):
+    """An owner who registers a family and a company as tenants has two
+    honest jobs; two families are worth a look."""
+    owner = centre.make_customer()
+
+    def verified(kind):
+        job = centre.finished_job(asha, customer=owner)
+        centre.db.get(Job, job).service_type = kind
+        centre.db.flush()
+        return job
+
+    first, other = verified("Family"), verified("Company or Business")
+    assert centre.page(asha)["admin"]["repeated_jobs"] == 0
+    again = verified("Family")
+    assert centre.page(asha)["admin"]["repeated_jobs"] == 2
+    repeats = ok(
+        centre.admin.get(
+            f"{PERFORMANCE}/employees/{asha.id}/jobs", params={"check": "repeated"}
+        )
+    )
+    assert [i["job"]["id"] for i in repeats["items"]] == [first, again]
+    assert other not in {i["job"]["id"] for i in repeats["items"]}
