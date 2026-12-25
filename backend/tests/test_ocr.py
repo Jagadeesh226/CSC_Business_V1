@@ -508,7 +508,9 @@ def committed(test_engine):
                     "document_versions, documents, job_checklist_items, job_fees, "
                     "job_status_history, job_assignments, jobs, sequence_counters, "
                     "customers, service_document_requirements, document_types, "
-                    "services, service_categories, user_sessions, users "
+                    "services, service_categories, user_sessions, users, "
+                    # The worker also notes which daily jobs it did today.
+                    "daily_runs "
                     "RESTART IDENTITY CASCADE"
                 )
             )

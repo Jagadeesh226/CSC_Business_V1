@@ -30,7 +30,8 @@ def factory(test_engine):
             conn.execute(
                 text(
                     "TRUNCATE background_tasks, worker_heartbeats, audit_logs, "
-                    "user_sessions, users "
+                    # The worker also notes which daily jobs it did today.
+                    "user_sessions, users, daily_runs "
                     "RESTART IDENTITY CASCADE"
                 )
             )

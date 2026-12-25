@@ -6,12 +6,12 @@ from datetime import timedelta
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import func, select, update
+from sqlalchemy import delete, func, select, update
 
 from app.core.config import Settings, get_settings
 from app.core.startup_checks import UnsafeConfiguration, check_production, problems
 from app.main import app
-from app.models import AuditLog, LoginFailure
+from app.models import AuditLog, DailyRun, LoginFailure
 from app.services import cleanup_service
 from tests.conftest import TEST_PASSWORD
 
@@ -232,7 +232,18 @@ def test_me_never_carries_a_lock_field_value(employee_client):
 # ---------- clean-up ----------
 
 
-def test_daily_cleanup_removes_day_old_failures(anon_client, db_session, admin_user):
+@pytest.fixture
+def no_cleanup_today(db_session):
+    """It runs once a day: not yet today, whatever ran before this test."""
+    db_session.execute(
+        delete(DailyRun).where(DailyRun.name == cleanup_service.DAILY_JOB)
+    )
+    db_session.flush()
+
+
+def test_daily_cleanup_removes_day_old_failures(
+    anon_client, db_session, admin_user, no_cleanup_today
+):
     for _ in range(3):
         login(anon_client, "nobody@example.com")
     login(anon_client, "recent@example.com")
@@ -600,7 +611,9 @@ def test_previous_session_stays_revoked_when_the_sign_in_is_refused(
     assert signed_in.get("/api/v1/auth/me").status_code == 401
 
 
-def test_cleanup_stops_at_a_batch_and_carries_on(anon_client, db_session, monkeypatch):
+def test_cleanup_stops_at_a_batch_and_carries_on(
+    anon_client, db_session, monkeypatch, no_cleanup_today
+):
     for i in range(3):
         login(anon_client, f"old{i}@example.com")
     db_session.execute(
