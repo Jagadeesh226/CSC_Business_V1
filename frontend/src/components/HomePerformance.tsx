@@ -53,7 +53,7 @@ export function MyTargetCard() {
 /** What became of a month's bonus; null before the target is reached. */
 function bonusNews({ bonus, status }: BonusState): string | null {
   if (bonus) return `You got a bonus of ${rupees(bonus.amount)}.`
-  return status === 'due' ? 'You earned the bonus. An admin will give it.' : null
+  return status === 'due' ? 'You earned the bonus. It comes with your pay.' : null
 }
 
 /** The bonus this month: that it was earned or given, else what it is. */

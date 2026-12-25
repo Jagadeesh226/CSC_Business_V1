@@ -8,6 +8,8 @@ import type {
   LeaderboardEntry,
   LeaderboardPeriod,
   MyPerformance,
+  PayRead,
+  PayState,
   Targets,
 } from '../lib/types'
 
@@ -50,24 +52,47 @@ export const makeBonus = (o: Partial<BonusRead> = {}): BonusRead => ({
   ...o,
 })
 
-/** [id, name, completed, place, gold stars] */
-type Row = [number, string, number, number | null, number?]
+export const makePay = (o: Partial<PayRead> = {}): PayRead => ({
+  id: 7,
+  user: { id: 2, name: 'Asha Rao' },
+  month: '2026-12',
+  completed_jobs: 512,
+  monthly_target: 500,
+  salary: '15000.00',
+  bonus: '500.00',
+  extra: '250.00',
+  total: '15750.00',
+  compliment: 'Very good with customers.',
+  improvement: 'Enter the fee on every job.',
+  paid_by: { id: 1, name: 'Asha Admin' },
+  paid_at: '2026-12-24T06:00:00Z',
+  cancelled_at: null,
+  cancelled_by: null,
+  cancel_reason: null,
+  ...o,
+})
+
+export const makePayState = (o: Partial<PayState> = {}): PayState => ({ salary: '15000.00', bonus: '0.00', total: '15000.00', paid: null, ...o })
+
+/** [id, name, completed, place, gold stars, bonus paid] */
+type Row = [number, string, number, number | null, number?, string?]
 
 export function makeBoard(rows: Row[], period: LeaderboardPeriod = 'today', o: Partial<Leaderboard> = {}): Leaderboard {
   const target = period === 'today' ? 20 : 500
-  const items: LeaderboardEntry[] = rows.map(([id, name, completed, place, gold_stars = 0]) => ({
+  const items: LeaderboardEntry[] = rows.map(([id, name, completed, place, gold_stars = 0, bonus_paid]) => ({
     user: { id, name },
     completed,
     place,
     target_met: completed >= target,
     gold_stars,
+    bonus_paid: bonus_paid ?? null,
   }))
   const dates = {
     today: [TODAY, TODAY],
     this_month: ['2026-12-01', TODAY],
     last_month: ['2026-11-01', '2026-11-30'],
   }[period]
-  return { period, as_of: TODAY, date_from: dates[0], date_to: dates[1], target, items, last_winners: null, ...o }
+  return { period, as_of: TODAY, date_from: dates[0], date_to: dates[1], target, items, last_winners: null, latest_bonuses: null, ...o }
 }
 
 export const makeMine = (o: Partial<MyPerformance> = {}): MyPerformance => ({
@@ -97,6 +122,7 @@ export const makeStatus = (o: Partial<EmployeeStatus> = {}): EmployeeStatus => (
   overdue: 1,
   follow_ups_due: 2,
   bonus: makeBonusState(),
+  pay: makePayState(),
   ...o,
 })
 
@@ -107,6 +133,7 @@ export const makeOverview = (employees: EmployeeStatus[], o: Partial<EmployeesOv
   targets: makeTargets(),
   employees,
   bonuses_due: [],
+  pays_due: [],
   ...o,
 })
 
@@ -119,5 +146,6 @@ export const makePerformance = (o: Partial<EmployeePerformance> = {}): EmployeeP
   days: Array.from({ length: 24 }, (_, i) => ({ day: `2026-12-${String(i + 1).padStart(2, '0')}`, completed: i === 11 ? 23 : i % 7 === 5 ? 0 : 15 })),
   open_again: 0,
   admin: { collected: '48350.00', repeated_jobs: 0, jobs_without_fees: 0 },
+  pays: [],
   ...o,
 })

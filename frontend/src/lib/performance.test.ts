@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { makeBoard, makeTargets } from '../test/performance'
+import { makeBoard, makePay, makeTargets } from '../test/performance'
 import {
+  addAmounts,
   amountInput,
   amountProblem,
   bonusRuleText,
@@ -12,6 +13,7 @@ import {
   monthParam,
   namesText,
   ordinal,
+  payParts,
   rupees,
   shiftMonth,
   standingText,
@@ -73,6 +75,19 @@ describe('words and amounts', () => {
     expect(amountInput('2000.00')).toBe('2000')
     expect(amountInput('10.50')).toBe('10.50')
     expect(amountInput(null)).toBe('')
+    expect(amountProblem('0', { zero: true })).toBeUndefined()
+    expect(amountProblem('', { zero: true })).toBeTruthy()
+  })
+
+  it('adds amounts up to the paisa', () => {
+    expect(addAmounts('15000.00', '500', '0.50')).toBe('15500.50')
+    expect(addAmounts('0.10', '0.20')).toBe('0.30')
+    expect(addAmounts()).toBe('0.00')
+  })
+
+  it('writes down what a pay is made of', () => {
+    expect(payParts(makePay())).toBe('Salary ₹15,000 + bonus ₹500 + extra ₹250')
+    expect(payParts(makePay({ salary: '0.00', extra: '0.00' }))).toBe('Bonus ₹500')
     expect(rupees('2120.00')).toBe('₹2,120')
     expect(rupees('10.50')).toBe('₹10.50')
   })

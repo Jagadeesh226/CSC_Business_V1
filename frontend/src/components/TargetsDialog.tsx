@@ -59,6 +59,8 @@ function TargetsForm({ saved, onClose, onSaved }: { saved: TargetsRead; onClose:
   const values = typed ?? valuesOf(from === 'this_month' ? now : next)
   const [touched, setTouched] = useState(false)
   const problems = problemsOf(values)
+  // The bonus is one fixed amount; the extra for each job is only there where it was set before.
+  const withExtra = now.extra_per_job !== null || next.extra_per_job !== null
   const shown = touched ? problems : {}
   const nextMonth = monthLabel(shiftMonth(now.month, 1))
 
@@ -122,9 +124,11 @@ function TargetsForm({ saved, onClose, onSaved }: { saved: TargetsRead; onClose:
         <Field label="Bonus for the month (₹)" error={shown.bonus} hint="For reaching the month's target. Empty means no amount yet.">
           {(p) => <input {...p} {...input('bonus', 'decimal')} />}
         </Field>
-        <Field label="Extra for each job above (₹)" error={shown.extra} hint="Optional.">
-          {(p) => <input {...p} {...input('extra', 'decimal')} />}
-        </Field>
+        {withExtra && (
+          <Field label="Extra for each job above (₹)" error={shown.extra} hint="Optional.">
+            {(p) => <input {...p} {...input('extra', 'decimal')} />}
+          </Field>
+        )}
       </div>
       <Example values={values} valid={!Object.values(problems).some(Boolean)} />
       {save.isError && (

@@ -1,18 +1,12 @@
 import { useState } from 'react'
 import { apiUrl } from '../lib/api'
+import { initialsOf } from '../lib/initials'
 
 export type LogoKind = 'category' | 'service'
 
 function logoPath(kind: LogoKind, id: number, version: number): string {
   const base = kind === 'category' ? '/api/v1/service-categories' : '/api/v1/services'
   return apiUrl(`${base}/${id}/logo?v=${version}`)
-}
-
-/** Up to two capital letters from the name: "Income Tax" gives "IT". */
-function initialsOf(name: string): string {
-  const words = name.trim().split(/\s+/).filter(Boolean)
-  const letters = words.length > 1 ? words[0][0] + words[1][0] : (words[0] ?? '').slice(0, 2)
-  return letters.toUpperCase() || '?'
 }
 
 /**
