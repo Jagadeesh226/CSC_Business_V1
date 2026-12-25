@@ -465,6 +465,19 @@ describe('unconfirmed payment survives a reload (sessionStorage)', () => {
     expect(sessionStorage.getItem(storeKey())).toBeNull() // success clears
   })
 
+  it('retries an attempt kept with a type that is no longer offered as cash, with the same key', async () => {
+    sessionStorage.setItem(storeKey(), stored({ method: 'cheque', reference: '123456' }))
+    const fn = stubFetch(routes(employeeUser, undefined, { 'POST /api/v1/jobs/21/payments': jsonResponse(409, { detail: 'Key reused.' }) }))
+    renderApp('/jobs/21')
+    await screen.findByText(/We couldn't confirm this payment/)
+    expect((screen.getByLabelText('Method') as HTMLSelectElement).value).toBe('cash')
+    await user.click(screen.getByRole('button', { name: 'Record payment' }))
+    await waitFor(() => expect(postsTo(fn).length).toBe(1))
+    expect(keyOf(postsTo(fn)[0])).toBe('stored-key-12345')
+    expect(JSON.parse(String(postsTo(fn)[0][1].body))).toMatchObject({ method: 'cash', reference_number: null })
+    await waitFor(() => expect(sessionStorage.getItem(storeKey())).toBeNull())
+  })
+
   it('loads the payments list when it restores an attempt', async () => {
     sessionStorage.setItem(storeKey(), stored())
     const fn = stubFetch(routes(employeeUser))
@@ -558,17 +571,11 @@ describe('unconfirmed payment survives a reload (sessionStorage)', () => {
 describe('transaction reference rules', () => {
   const refLabel: Record<string, string> = {
     upi: 'UPI transaction ID (12 digits)',
-    cheque: 'Cheque number (6 digits)',
     card: 'Card approval code (6 letters or digits)',
-    bank_transfer: 'Bank transfer reference (12 to 22 letters or digits)',
-    other: 'Transaction reference',
   }
   const refError: Record<string, string> = {
     upi: 'A UPI transaction ID must be exactly 12 digits.',
-    cheque: 'A cheque number must be exactly 6 digits.',
     card: 'A card approval code must be exactly 6 letters or digits.',
-    bank_transfer: 'A bank transfer reference (UTR) must be 12 to 22 letters or digits.',
-    other: 'Enter a reference for this payment.',
   }
 
   async function submitWith(method: string, typed: string, extra: Record<string, unknown> = {}) {
@@ -586,7 +593,7 @@ describe('transaction reference rules', () => {
     renderApp('/jobs/21')
     await screen.findByLabelText('Amount received (INR)')
     expect(screen.queryByLabelText(/reference|transaction ID|Cheque number|approval code/i)).toBeNull()
-    for (const method of ['upi', 'cheque', 'card', 'bank_transfer', 'other']) {
+    for (const method of ['upi', 'card']) {
       await user.selectOptions(screen.getByLabelText('Method'), method)
       const input = screen.getByLabelText(refLabel[method])
       expect(input.getAttribute('aria-describedby')).toBeTruthy()
@@ -595,6 +602,13 @@ describe('transaction reference rules', () => {
     expect(screen.getByText(/approval code on the card-machine slip/)).toBeTruthy()
     await user.selectOptions(screen.getByLabelText('Method'), 'cash')
     expect(screen.queryByLabelText(refLabel.card)).toBeNull()
+  })
+
+  it('offers only cash, UPI and card', async () => {
+    stubFetch(routes(employeeUser))
+    renderApp('/jobs/21')
+    const method = (await screen.findByLabelText('Method')) as HTMLSelectElement
+    expect([...method.options].map((o) => [o.value, o.text])).toEqual([['cash', 'Cash'], ['upi', 'UPI'], ['card', 'Card']])
   })
 
   it('sends no reference for cash', async () => {
@@ -606,16 +620,8 @@ describe('transaction reference rules', () => {
   const valid: [string, string, string][] = [
     ['upi', '123456789012', '123456789012'],
     ['upi', '1234 5678-9012', '123456789012'], // spaces and dashes are removed
-    ['cheque', '123456', '123456'],
-    ['cheque', '12-34 56', '123456'],
     ['card', 'AB12cd', 'AB12CD'], // codes are sent upper-case
     ['card', 'ab 12-34', 'AB1234'],
-    ['bank_transfer', 'hdfc12345678', 'HDFC12345678'],
-    ['bank_transfer', 'HDFC12345678', 'HDFC12345678'], // 12
-    ['bank_transfer', 'ABCDEFGHIJ0123456789AB', 'ABCDEFGHIJ0123456789AB'], // 22
-    ['bank_transfer', 'HDFC 1234-5678 99', 'HDFC123456789' + '9'],
-    ['other', 'Deposited at branch', 'Deposited at branch'], // free text is kept as typed
-    ['other', '  utr-12 3 ', 'utr-12 3'], // only trimmed
   ]
   it.each(valid)('accepts %s reference %j and sends the normalised value', async (method, typed, sent) => {
     const fn = await submitWith(method, typed)
@@ -628,17 +634,11 @@ describe('transaction reference rules', () => {
     ['upi', '12345678901'], // 11 digits
     ['upi', '1234567890123'], // 13 digits
     ['upi', '12345678901A'],
-    ['cheque', '12345'],
-    ['cheque', '1234567'],
-    ['cheque', '12345A'],
+    ['card', ''],
+    ['card', '   '],
     ['card', 'AB12C'],
     ['card', 'AB12CDE'],
     ['card', 'AB12C!'],
-    ['bank_transfer', 'HDFC1234567'], // 11
-    ['bank_transfer', 'ABCDEFGHIJ0123456789ABC'], // 23
-    ['bank_transfer', 'HDFC1234567!'],
-    ['other', ''],
-    ['other', '   '],
   ]
   it.each(invalid)('rejects %s reference %j with an inline error and does not submit', async (method, typed) => {
     const fn = await submitWith(method, typed)
