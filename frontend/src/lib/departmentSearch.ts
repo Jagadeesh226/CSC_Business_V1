@@ -23,6 +23,8 @@ const has = (haystack: string, word: string) => haystack.includes(word)
 export interface Searchable {
   name: string
   description?: string | null
+  /** The kinds a service comes in; it is found by their names too. */
+  types?: { name: string }[] | null
 }
 
 export interface DepartmentMatch<S extends Searchable> {
@@ -39,7 +41,7 @@ export interface DepartmentMatch<S extends Searchable> {
 export function matchDepartment<S extends Searchable>(words: string[], department: Searchable, services: S[]): DepartmentMatch<S> | null {
   if (words.length === 0) return { services: [] }
   const own = normalizeText(`${department.name} ${department.description ?? ''}`)
-  const texts = services.map((s) => normalizeText(`${s.name} ${s.description ?? ''}`))
+  const texts = services.map((s) => normalizeText([s.name, s.description ?? '', ...(s.types ?? []).map((t) => t.name)].join(' ')))
   const everyWord = words.every((w) => has(own, w) || texts.some((t) => has(t, w)))
   if (!everyWord) return null
   // Services are listed for the words the department's own text does not hold.

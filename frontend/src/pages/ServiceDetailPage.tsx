@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ApiError, api } from '../lib/api'
 import { positiveId } from '../lib/admin'
 import { formatMoney } from '../lib/format'
+import { typesOf } from '../lib/serviceTypes'
 import type { Requirement } from '../lib/types'
 import { Logo } from '../components/Logo'
 import { RequirementDialog, ServiceDialog } from '../components/CatalogueDialogs'
@@ -121,6 +122,14 @@ export function ServiceDetailPage() {
         {s.requires_vehicle ? 'needs a vehicle' : 'no vehicle needed'}
       </p>
       {s.description && <p className="notes">{s.description}</p>}
+      {typesOf(s).length > 0 && (
+        <p>
+          <strong>Types:</strong>{' '}
+          {typesOf(s)
+            .map((t) => t.name)
+            .join(', ')}
+        </p>
+      )}
       <div className="page-head">
         <h2 style={{ margin: 0 }}>Documents needed</h2>
         <button type="button" className="btn btn-primary" disabled={!requirements.data || !docTypes.data} onClick={() => setActing({ kind: 'add' })}>

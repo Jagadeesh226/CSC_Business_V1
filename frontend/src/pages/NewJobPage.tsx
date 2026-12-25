@@ -14,6 +14,7 @@ import { Field } from '../components/Field'
 import { FeesPanel } from '../components/FeesPanel'
 import { hasReceivedPayment, isCancelled, isClosed } from '../lib/jobs'
 import { ServicePicker } from '../components/ServicePicker'
+import { fullServiceName, typesOf } from '../lib/serviceTypes'
 import { SuggestBox } from '../components/SuggestBox'
 import { jobNoteSuggestions } from '../lib/suggestions'
 import { VehicleFormDialog } from '../components/VehicleFormDialog'
@@ -30,6 +31,7 @@ export function NewJobPage() {
     if (params.has('service_id')) {
       const next = new URLSearchParams(params)
       next.delete('service_id')
+      next.delete('service_type')
       setParams(next, { replace: true })
     }
     setRun((n) => n + 1)
@@ -46,6 +48,7 @@ function Wizard({ onAnother }: { onAnother: () => void }) {
 
   const urlServiceId = positiveId(params.get('service_id')) ?? 0
   const [pickedService, setPickedService] = useState<Service | null | undefined>(undefined)
+  const [pickedType, setPickedType] = useState<string | null | undefined>(undefined)
   const [mobile, setMobile] = useState('')
   const [picked, setPicked] = useState<PickedCustomer | null | undefined>(undefined)
   const [titleText, setTitleText] = useState<string | null>(null) // null: follow the service name
@@ -77,12 +80,19 @@ function Wizard({ onAnother }: { onAnother: () => void }) {
   })
   const urlService = serviceFromUrl.data?.is_active ? serviceFromUrl.data : null
   const service = pickedService !== undefined ? pickedService : urlService
+  // The type of a service that comes in types (from its page under Departments, or chosen here).
+  const types = service ? typesOf(service) : []
+  const urlType = params.get('service_type')
+  const wantedType = pickedType !== undefined ? pickedType : urlType
+  const serviceType = types.some((t) => t.name === wantedType) ? wantedType : null
   const urlCustomer: PickedCustomer | null = fromUrl.data
     ? { id: fromUrl.data.id, name: fromUrl.data.name, phone: fromUrl.data.phone }
     : null
   const customer = picked !== undefined ? picked : urlCustomer
   // A vehicle belongs to one customer and one kind of service: start again when either changes.
   const chooseService = (next: Service | null) => {
+    // Choosing the same service again keeps its type.
+    if (next?.id !== service?.id) setPickedType(null)
     setPickedService(next)
     setVehicleId('')
     setVehicleWarning('')
@@ -93,7 +103,7 @@ function Wizard({ onAnother }: { onAnother: () => void }) {
     setVehicleWarning('')
   }
 
-  const title = titleText ?? service?.name ?? ''
+  const title = titleText ?? (service ? fullServiceName(service, serviceType) : '')
 
   const vehicles = useQuery({
     queryKey: ['vehicles', { customer_id: customer?.id }],
@@ -114,6 +124,7 @@ function Wizard({ onAnother }: { onAnother: () => void }) {
         body: {
           customer_id: customer?.id ?? 0,
           service_id: service?.id ?? 0,
+          ...(serviceType ? { service_type: serviceType } : {}),
           title: title.trim(),
           due_date: dueDate || null,
           description: description.trim() || null,
@@ -130,13 +141,14 @@ function Wizard({ onAnother }: { onAnother: () => void }) {
 
   const errors = {
     service: service ? undefined : 'Choose a service.',
+    type: types.length > 0 && !serviceType ? 'Choose the type.' : undefined,
     customer: customer ? undefined : 'Choose or create a customer.',
     title: title.trim() ? (title.trim().length > 200 ? 'Use 200 characters or fewer.' : undefined) : 'Enter a job title.',
   }
   const submit = (e: FormEvent) => {
     e.preventDefault()
     setTouched(true)
-    if (errors.service || errors.customer || errors.title) return
+    if (errors.service || errors.type || errors.customer || errors.title) return
     void once(() => create.mutateAsync())
   }
 
@@ -146,6 +158,7 @@ function Wizard({ onAnother }: { onAnother: () => void }) {
   const created = createdId !== null
   const beforeDirty =
     (pickedService !== undefined && (pickedService?.id ?? null) !== (urlService?.id ?? null)) ||
+    (serviceType !== null && serviceType !== urlType) ||
     mobile.trim() !== '' ||
     titleText !== null ||
     dueDate !== '' ||
@@ -170,7 +183,13 @@ function Wizard({ onAnother }: { onAnother: () => void }) {
         <>
           <section className="card section" aria-labelledby="step-service">
             <h2 id="step-service">1. Service</h2>
-            <ServicePicker value={service} onChange={chooseService} />
+            <ServicePicker
+              value={service}
+              onChange={chooseService}
+              type={serviceType}
+              onTypeChange={setPickedType}
+              typeError={touched ? errors.type : undefined}
+            />
             {urlServiceId > 0 && serviceFromUrl.isError && <ErrorNotice error={serviceFromUrl.error} onRetry={() => void serviceFromUrl.refetch()} />}
             {serviceFromUrl.data && !serviceFromUrl.data.is_active && pickedService === undefined && (
               <div role="status" className="notice">

@@ -339,6 +339,17 @@ async function seed() {
   await admin.request('POST', `/api/v1/services/${service.id}/document-requirements`, {
     document_type_id: aadhaar.id,
   })
+  await admin.request('POST', '/api/v1/services', {
+    category_id: category.id,
+    name: 'E2E Tenant Form',
+    code: 'E2ETENANT',
+    fee_type: 'fixed',
+    default_service_fee: '150.00',
+    types: [
+      { name: 'Individual', note: 'One person' },
+      { name: 'Family', note: 'One family' },
+    ],
+  })
 }
 
 const checkNotInterrupted = () => {
