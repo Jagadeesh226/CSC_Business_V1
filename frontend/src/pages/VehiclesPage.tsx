@@ -21,6 +21,7 @@ import { TableWrap } from '../components/TableWrap'
 import { MoreFilters } from '../components/MoreFilters'
 import { countActive } from '../lib/filters'
 import { Help } from '../components/Help'
+import { vehicleSearchText } from '../lib/capitals'
 
 type View = 'vehicles' | 'expiries'
 type VehicleQuery = NonNullable<GetQuery<'/api/v1/vehicles'>>
@@ -168,7 +169,7 @@ function VehiclesView() {
               value={text}
               autoComplete="off"
               onChange={(e) => {
-                setText(e.target.value)
+                setText(vehicleSearchText(e))
                 if (params.has('page')) update({})
               }}
             />
