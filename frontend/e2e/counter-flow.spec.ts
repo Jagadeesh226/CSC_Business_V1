@@ -257,13 +257,14 @@ test('employee takes a job from customer to paid receipt, admin audits it, emplo
 
   await test.step('the picture can be taken away and another one chosen', async () => {
     await page.getByRole('link', { name: PHOTO_CUSTOMER, exact: true }).click()
+    const top = page.locator('.job-head').getByTestId('customer-photo')
     await page.getByRole('button', { name: 'Change profile picture' }).click()
     await page.getByRole('button', { name: 'Remove', exact: true }).click()
-    await expect(page.getByTestId('customer-photo')).toHaveAttribute('data-photo', 'no')
+    await expect(top).toHaveAttribute('data-photo', 'no')
     await page.getByRole('button', { name: 'Add profile picture' }).click()
     await page.getByLabel('Picture file').setInputFiles({ name: 'me.png', mimeType: 'image/png', buffer: await fakeCardWithFace(page) })
     await expect(page.getByRole('dialog')).toHaveCount(0)
-    await expect(page.getByTestId('customer-photo')).toHaveAttribute('data-photo', 'yes')
+    await expect(top).toHaveAttribute('data-photo', 'yes')
   })
 
   await test.step('an employee is refused the users page and the employees page', async () => {
