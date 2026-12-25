@@ -33,9 +33,19 @@ def photo() -> bytes:
     return PNG + f"passport-photo-{next(_unique)}".encode()
 
 
-def run_worker(db_session, expect: int) -> None:
+def _photo_attempts(connection) -> int:
+    return connection.scalar(
+        select(func.coalesce(func.sum(BackgroundTask.attempts), 0)).where(
+            BackgroundTask.task_type == "customer_photo"
+        )
+    )
+
+
+def run_worker(db_session, expect: int, photos: int | None = None) -> None:
     """One tick of the real worker, on the test's connection; ``expect`` is
-    how many tasks it must run.
+    how many tasks it must run. Looking for a customer's picture on an
+    identity card (``customer_photo``) is counted apart: exactly ``photos``
+    of those when given, else any number.
 
     Inside the test transaction ``now()`` never moves, so a task scheduled
     for "later" (a retry, a backoff) is made due first, as if time passed.
@@ -61,7 +71,11 @@ def run_worker(db_session, expect: int) -> None:
         join_transaction_mode="create_savepoint",
         autoflush=False,
     )
-    assert worker.tick() == expect
+    before = _photo_attempts(connection)
+    done = worker.tick()
+    looked = _photo_attempts(connection) - before
+    assert done - looked == expect
+    assert photos is None or looked == photos
     # The handler's SET LOCAL limits would otherwise last for the rest of
     # the test transaction.
     for setting in (

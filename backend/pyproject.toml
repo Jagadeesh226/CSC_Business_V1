@@ -10,6 +10,9 @@ dependencies = [
     "fastapi[standard]>=0.150.0",
     "fpdf2>=2.8",
     "onnxruntime>=1.32.0",
+    # Finding the person's photo on a document (customer pictures). Already
+    # installed (rapidocr needs it); declared because the app imports it.
+    "opencv-python-headless>=5.1",
     "openpyxl>=3.1",
     # Catalogue logo thumbnails. Already installed (fpdf2, rapidocr need it);
     # declared because the app now imports it directly.

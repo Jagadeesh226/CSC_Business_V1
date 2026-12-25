@@ -12,6 +12,7 @@ GPS, text chunks, ICC profiles, comments).
 import hashlib
 import io
 import threading
+from contextlib import contextmanager
 from dataclasses import dataclass
 
 from PIL import Image, ImageOps
@@ -69,9 +70,11 @@ def _to_8_bit(image: Image.Image) -> Image.Image:
     return image
 
 
-def normalise_logo(data: bytes) -> Logo:
-    if len(data) > MAX_LOGO_BYTES:
-        raise FileTooLargeError(TOO_LARGE)
+@contextmanager
+def decoded(data: bytes, *, max_pixels: int, draft_side: int, too_many: str):
+    """An untrusted picture, checked, decoded and upright (RGB or RGBA).
+    Any failure inside the block becomes a 422 with a fixed message. Shared
+    by logos and customers' profile pictures."""
     if not data:
         raise BusinessRuleError("The file is empty.")
     image_format = _sniff(data)
@@ -90,30 +93,40 @@ def normalise_logo(data: bytes) -> Logo:
                 or height < 1
                 or width > MAX_LOGO_SIDE
                 or height > MAX_LOGO_SIDE
-                or width * height > MAX_LOGO_PIXELS
+                or width * height > max_pixels
             ):
-                raise BusinessRuleError(TOO_MANY_PIXELS)
+                raise BusinessRuleError(too_many)
             if image_format == "JPEG":
                 # Let the JPEG decoder scale down while decoding (less memory).
-                image.draft("RGB", (LOGO_SIZE * 2, LOGO_SIZE * 2))
+                image.draft("RGB", (draft_side, draft_side))
             image.load()
             # Turn the picture upright as the camera recorded, before the
             # EXIF that says so is dropped.
             image = ImageOps.exif_transpose(image)
             image = _to_8_bit(image)
-            mode = "RGBA" if _has_alpha(image) else "RGB"
-            image = image.convert(mode)
-            image.thumbnail((LOGO_SIZE, LOGO_SIZE), Image.Resampling.LANCZOS)
-            # A new image from bare pixels: no info, EXIF, ICC or text.
-            clean = Image.frombytes(mode, image.size, image.tobytes())
-            out = io.BytesIO()
-            clean.save(out, format="PNG", optimize=True)
+            yield image.convert("RGBA" if _has_alpha(image) else "RGB")
     except BusinessRuleError:
         raise
     except Image.DecompressionBombError:
-        raise BusinessRuleError(TOO_MANY_PIXELS) from None
+        raise BusinessRuleError(too_many) from None
     except Exception as exc:  # any decode failure of an untrusted file
         raise BusinessRuleError("The image could not be read.") from exc
+
+
+def normalise_logo(data: bytes) -> Logo:
+    if len(data) > MAX_LOGO_BYTES:
+        raise FileTooLargeError(TOO_LARGE)
+    with decoded(
+        data,
+        max_pixels=MAX_LOGO_PIXELS,
+        draft_side=LOGO_SIZE * 2,
+        too_many=TOO_MANY_PIXELS,
+    ) as image:
+        image.thumbnail((LOGO_SIZE, LOGO_SIZE), Image.Resampling.LANCZOS)
+        # A new image from bare pixels: no info, EXIF, ICC or text.
+        clean = Image.frombytes(image.mode, image.size, image.tobytes())
+        out = io.BytesIO()
+        clean.save(out, format="PNG", optimize=True)
     encoded = out.getvalue()
     return Logo(
         data=encoded,

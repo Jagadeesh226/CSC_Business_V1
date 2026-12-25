@@ -17,6 +17,8 @@ class TaskType(StrEnum):
     REPORT_EXPORT = "report_export"
     # Aadhaar/PAN read before the customer exists (POST /document-reads).
     DOCUMENT_READ_OCR = "document_read_ocr"
+    # Finding the customer's profile picture on a document.
+    CUSTOMER_PHOTO = "customer_photo"
 
 
 class TaskRead(BaseModel):

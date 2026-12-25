@@ -1025,6 +1025,10 @@ def test_migration_downgrades_with_attached_reads_and_upgrades_again(
     )
     db_session.flush()
     connection = db_session.connection()
+    # The newest migration goes down first and takes its own tasks with it.
+    connection.execute(
+        text("DELETE FROM background_tasks WHERE task_type = 'customer_photo'")
+    )
     # Inside this test's transaction (rolled back afterwards).
     with Operations.context(MigrationContext.configure(connection)):
         migration.downgrade()

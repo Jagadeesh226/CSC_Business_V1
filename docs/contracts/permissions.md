@@ -24,6 +24,7 @@ The Read-only / Auditor role was removed by owner decision on 2026-11-19. The on
 | View customers | Full | Full |
 | Create customers | Full | Full |
 | Update customers | Full | Full |
+| View, change or remove a customer's profile picture | Full | Full |
 | Delete customers | Restricted | No |
 | View services | Full | Read |
 | Create services | Full | No |

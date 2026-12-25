@@ -557,7 +557,7 @@ describe('customers list and detail', () => {
     const row = await screen.findByRole('row', { name: /Ravi Kumar/ })
     expect(screen.getAllByRole('columnheader').map((h) => h.textContent)).toEqual(['Customer', 'Mobile number', 'Vehicle', 'Open jobs', 'Balance due', 'Actions'])
     const cells = within(row).getAllByRole('cell').map((c) => c.textContent)
-    expect(cells.slice(0, 5)).toEqual(['Ravi KumarID 7', '9876543210', 'KA01AB1234', '2', '₹0.00'])
+    expect(cells.slice(0, 5)).toEqual(['Ravi Kumar', '9876543210', 'KA01AB1234', '2', '₹0.00'])
     expect(cells.join(' ')).not.toContain('10-12-2026')
     const docs = within(row).getByRole('link', { name: 'Documents: Ravi Kumar' })
     expect(docs.getAttribute('href')).toMatch(/^\/customers\/\d+\?tab=documents$/)

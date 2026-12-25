@@ -8,7 +8,7 @@ otherwise reads the body with a running count, answering 413 as soon as the
 limit is crossed. Accepted bodies are replayed to the app unchanged.
 
 Catalogue logo uploads (PUT .../logo) get the same treatment with a 2 MB
-limit.
+limit, and customers' profile pictures (PUT .../photo) with 10 MB.
 
 A reverse proxy limit (e.g. nginx client_max_body_size) is still advised.
 """
@@ -23,6 +23,9 @@ UPLOAD_PATHS = re.compile(
 # The 10 MB file limit plus room for multipart headers and form fields.
 MAX_UPLOAD_BODY = 10 * 1024 * 1024 + 256 * 1024
 UPLOAD_TOO_LARGE = b'{"detail":"Files can be at most 10 MB."}'
+
+PHOTO_PATHS = re.compile(r"^/api/v1/customers/\d+/photo/?$")
+PHOTO_TOO_LARGE = b'{"detail":"Pictures can be at most 10 MB."}'
 
 # Catalogue logos (PUT, admin only): 2 MB plus room for multipart headers.
 LOGO_PATHS = re.compile(r"^/api/v1/(service-categories|services)/\d+/logo/?$")
@@ -57,6 +60,8 @@ class UploadBodyLimit:
             return self.max_body, UPLOAD_TOO_LARGE
         if scope["method"] == "PUT" and LOGO_PATHS.match(scope["path"]):
             return MAX_LOGO_BODY, LOGO_TOO_LARGE
+        if scope["method"] == "PUT" and PHOTO_PATHS.match(scope["path"]):
+            return self.max_body, PHOTO_TOO_LARGE
         return None
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
