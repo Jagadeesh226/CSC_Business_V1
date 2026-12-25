@@ -109,10 +109,6 @@ export function CustomerDetailPage() {
         <h1 className="profile-name">{c.name}</h1>
         <dl className="facts">
           <div>
-            <dt>Customer ID</dt>
-            <dd>{c.id}</dd>
-          </div>
-          <div>
             <dt>Mobile number</dt>
             <dd>{c.phone ?? '-'}</dd>
           </div>

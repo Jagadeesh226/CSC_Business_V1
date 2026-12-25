@@ -178,12 +178,9 @@ export function CustomersPage() {
                         <td>
                           <span className="customer-cell">
                             <CustomerPhoto id={c.id} version={c.photo_version} />
-                            <span>
-                              <Link className="customer-name" to={`/customers/${c.id}`}>
-                                {c.name}
-                              </Link>
-                              <span className="customer-id">ID {c.id}</span>
-                            </span>
+                            <Link className="customer-name" to={`/customers/${c.id}`}>
+                              {c.name}
+                            </Link>
                           </span>
                         </td>
                         <td className="muted">{c.phone ?? c.phone_masked ?? '—'}</td>
