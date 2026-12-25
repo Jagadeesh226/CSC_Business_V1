@@ -1291,9 +1291,9 @@ export interface paths {
         put?: never;
         /**
          * Print Receipt
-         * @description Print one copy: the first is the original, every later one says
-         *     DUPLICATE COPY. A POST (CSRF-protected), so reloading a page, a
-         *     prefetch or a link from another site can never use up the original.
+         * @description Print one copy. Every copy looks the same; each print is counted and
+         *     audited. A POST (CSRF-protected), so reloading a page, a prefetch or a
+         *     link from another site is never counted as a print.
          */
         post: operations["print_receipt_api_v1_receipts__receipt_id__print_post"];
         delete?: never;
