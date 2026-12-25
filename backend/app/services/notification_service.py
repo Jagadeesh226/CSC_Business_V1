@@ -10,9 +10,9 @@ needs them.
   a system reason (retries used up, timeouts, no handler; not expected
   outcomes such as an unreadable scan); one notification per type per
   hour, counting them.
-- ``target_reached``, ``bonus_due`` (admins) and ``bonus_given``: an
-  employee completed the month's target of jobs, and got the bonus for it
-  (25 Dec 2026); one per person and month, or per bonus.
+- ``target_reached``, ``bonus_due`` (admins) and ``paid``: an employee
+  completed the month's target of jobs, and was paid (25 Dec 2026); one per
+  person and month, or per pay. (``bonus_given`` came before ``paid``.)
 
 Each is created in the caller's transaction (never committed here), at
 most once per person and event (``event_key``). When the work no longer
@@ -429,7 +429,7 @@ def target_reached(
     admin_ids: list[int],
 ) -> None:
     """Once per person and month: well done to the employee, and to every
-    admin that a bonus can be given."""
+    admin that a bonus is due."""
     if user.is_active:
         _insert(
             db,
@@ -437,7 +437,7 @@ def target_reached(
             "target_reached",
             f"target_reached:{month}",
             title=f"Target reached: {target} completed jobs in {month_name}",
-            body="Well done! You have earned the bonus. An admin will give it.",
+            body="Well done! You have earned the bonus. It comes with your pay.",
         )
     for admin_id in admin_ids:
         _insert(
@@ -446,7 +446,7 @@ def target_reached(
             "bonus_due",
             _bonus_due_key(user.id, month),
             title=f"{user.name} completed {target} jobs in {month_name}",
-            body="The bonus can be given now. Open Employees to give it.",
+            body="The bonus is added to their pay. Open Employees to see it.",
         )
 
 
@@ -454,32 +454,34 @@ def _bonus_due_key(user_id: int, month: str) -> str:
     return f"bonus_due:{user_id}:{month}"
 
 
-def bonus_given(
+def paid(
     db: Session,
     *,
-    bonus_id: int,
+    pay_id: int,
     user_id: int,
     month: str,
     month_name: str,
-    completed: int,
-    amount: str,
-    note: str | None,
+    total: str,
+    parts: str,
+    compliment: str | None,
+    improvement: str | None,
 ) -> None:
-    """Tell the employee; no admin needs to give it any more."""
+    """Tell the employee; the bonus is not waiting any more."""
     settle(db, kinds=("bonus_due",), event_key=_bonus_due_key(user_id, month))
     if _active(db, user_id) is None:
         return
-    body = f"For {completed} completed jobs in {month_name}. Thank you!"
+    body = [parts, compliment, f"To improve: {improvement}" if improvement else None]
     _insert(
         db,
         user_id,
-        "bonus_given",
-        f"bonus_given:{bonus_id}",
-        title=f"You got a bonus of {amount}",
-        body=f"{body} {note}" if note else body,
+        "paid",
+        f"paid:{pay_id}",
+        title=f"Your pay for {month_name}: {total}",
+        body="\n".join(line for line in body if line),
     )
 
 
-def bonus_cancelled(db: Session, bonus_id: int) -> None:
+def pay_cancelled(db: Session, pay_id: int) -> None:
     """An admin undid it: the message no longer holds."""
-    settle(db, kinds=("bonus_given",), event_key=f"bonus_given:{bonus_id}")
+    settle(db, kinds=("paid",), event_key=f"paid:{pay_id}")
+    settle(db, kinds=("bonus_given",), event_key=f"bonus_given:{pay_id}")

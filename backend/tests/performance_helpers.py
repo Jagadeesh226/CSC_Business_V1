@@ -14,6 +14,7 @@ from app.models import JobCredit, User
 from app.services import (
     credit_service,
     dashboard_service,
+    pay_service,
     performance_service,
     target_service,
 )
@@ -59,7 +60,12 @@ class Centre:
         self.now = datetime(2026, 12, 16, 11, 0, tzinfo=IST)
         self.service = make_service(name="PAN card")
         monkeypatch.setattr(credit_service, "_now", lambda _db: self.now)
-        for module in (performance_service, target_service, dashboard_service):
+        for module in (
+            performance_service,
+            pay_service,
+            target_service,
+            dashboard_service,
+        ):
             monkeypatch.setattr(module, "business_today", lambda _db: self.today)
 
     @property
@@ -215,4 +221,23 @@ class Centre:
         return self.admin.post(
             f"{PERFORMANCE}/employees/{person.id}/bonus",
             json={"month": month, "amount": amount, **more},
+        )
+
+    # ---------- salary and pay ----------
+
+    def set_salary(self, person: Person, amount: str, month="2026-12", viewer=None):
+        return (viewer or self.admin).put(
+            f"{PERFORMANCE}/employees/{person.id}/salary",
+            json={"month": month, "amount": amount},
+        )
+
+    def pay(self, person: Person, total: str, month="2026-12", viewer=None, **more):
+        return (viewer or self.admin).post(
+            f"{PERFORMANCE}/employees/{person.id}/pay",
+            json={"month": month, "total": total, **more},
+        )
+
+    def undo_pay(self, pay_id: int, reason="Mistake", viewer=None):
+        return (viewer or self.admin).post(
+            f"{PERFORMANCE}/pays/{pay_id}/cancel", json={"reason": reason}
         )

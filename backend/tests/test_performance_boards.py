@@ -135,18 +135,19 @@ def test_someone_who_becomes_an_admin_keeps_their_past(centre, asha, ravi):
     assert "Asha One" not in [n for _, n, _ in lines(centre.board("this_month"))]
 
 
-def test_employees_see_the_leaderboard_with_numbers_only(centre, asha, ravi):
+def test_what_employees_see_on_the_leaderboard(centre, asha, ravi):
     ok(centre.set_targets(amount="2000"))
     centre.finished(ravi, "2026-12-16", 2)
     board = centre.board(viewer=asha.client)
     assert lines(board) == [(1, "Ravi Two", 2), (None, "Asha One", 0)]
-    # Numbers of jobs, never money or a colleague's bonus.
+    # Numbers of jobs, and the bonus that was paid (test_performance_pay).
     assert set(board["items"][0]) == {
         "user",
         "place",
         "completed",
         "target_met",
         "gold_stars",
+        "bonus_paid",
     }
 
 
