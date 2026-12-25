@@ -277,8 +277,7 @@ describe('job detail', () => {
       expect(await screen.findByRole('button', { name: 'Follow-up needed' })).toBeTruthy()
       expect(screen.getByRole('button', { name: 'End service' })).toBeTruthy()
       expect(screen.queryByRole('group', { name: 'Change status' })).toBeNull()
-      // A suggested phrase may say "submitted"; no action button does.
-      const actions = screen.queryAllByRole('button', { name: /Override|submitted|Start work/i }).filter((b) => !b.classList.contains('suggest-use'))
+      const actions = screen.queryAllByRole('button', { name: /Override|submitted|Start work/i })
       expect(actions).toEqual([])
     })
 

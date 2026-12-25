@@ -608,9 +608,12 @@ td.mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   .customers-page .page-head .actions > * { flex: 1 1 auto; justify-content: center; }
 }
 
-/* ---------- Service search box (New Job) ---------- */
+/* ---------- Search boxes with a list (the service on New Job, what a document is saved as) ---------- */
 .combo { position: relative; display: grid; gap: 0.375rem; max-width: 40rem; margin-bottom: var(--space-3); }
 .combo-label { font-weight: 600; font-size: 0.9375rem; }
+.combo-field { display: grid; gap: 0.375rem; margin-bottom: var(--space-4); }
+.combo-field > .combo { width: 100%; margin-bottom: 0; }
+.combo-field > .hint { font-size: 0.8125rem; line-height: 1.4; }
 /* The types of a service (Individual, Family...): links under Departments, radio buttons on New Job. */
 .type-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); gap: var(--space-3); max-width: 40rem; margin: 0; padding: 0; list-style: none; }
 .type-card {
@@ -737,10 +740,10 @@ td.mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 }
 .suggest-typed { visibility: hidden; }
 .suggest-rest { color: var(--color-text-muted); font-style: italic; }
-.suggest-box:not(.suggest-line) > textarea, .suggest-box:not(.suggest-line) > .suggest-ghost { padding-bottom: 44px; }
+.suggest-touch:not(.suggest-line) > textarea, .suggest-touch:not(.suggest-line) > .suggest-ghost { padding-bottom: 44px; }
 .suggest-line > .suggest-ghost { display: flex; align-items: center; white-space: pre; overflow: hidden; }
 .suggest-line .suggest-rest { overflow: hidden; text-overflow: ellipsis; }
-.suggest-line.suggest-on > input, .suggest-line.suggest-on > .suggest-ghost { padding-right: 100px; }
+.suggest-line.suggest-on > input, .suggest-line.suggest-on > .suggest-ghost { padding-right: 64px; }
 .suggest-use {
   position: absolute; right: 6px; bottom: 6px; min-height: 32px; padding: 0 10px; font: inherit; font-size: 0.8rem; font-weight: 600;
   color: var(--color-mint-ink); background: var(--color-mint); border: 0; border-radius: var(--radius-sm); cursor: pointer;
