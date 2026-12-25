@@ -79,6 +79,8 @@ describe('customer page', () => {
     expect(photo.querySelector('img')?.getAttribute('src')).toContain('/photo?v=12')
     expect(photo.compareDocumentPosition(heading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     expect(screen.getByRole('button', { name: 'Change profile picture' })).toBeTruthy()
+    // The owner does not want the customer's number under the picture.
+    expect([...document.querySelectorAll('.job-head dt')].map((dt) => dt.textContent)).toEqual(['Mobile number', 'Visits'])
   })
 
   it('uploads a chosen picture and shows it at once', async () => {

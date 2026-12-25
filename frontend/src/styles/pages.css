@@ -570,7 +570,6 @@ td.muted { color: var(--color-text-muted); }
 
 /* The table: name with the ID under it, registration in monospace, money right-aligned. */
 .customers-table .customer-name { display: block; color: var(--color-text); font-weight: 600; }
-.customers-table .customer-id { display: block; margin-top: 0.125rem; font-size: var(--font-size-xs); color: var(--color-text-muted); }
 td.mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; letter-spacing: 0.03em; white-space: nowrap; }
 .money { font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .money-clear { color: var(--color-success); }
