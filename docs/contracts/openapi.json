@@ -6048,6 +6048,16 @@
         "title": "MyPerformance",
         "type": "object"
       },
+      "NewPaymentMethod": {
+        "description": "The types staff can record (owner rule, 25 Dec 2026).",
+        "enum": [
+          "cash",
+          "upi",
+          "card"
+        ],
+        "title": "NewPaymentMethod",
+        "type": "string"
+      },
       "NotificationListResponse": {
         "properties": {
           "items": {
@@ -6533,7 +6543,7 @@
             "title": "Amount"
           },
           "method": {
-            "$ref": "#/components/schemas/PaymentMethod"
+            "$ref": "#/components/schemas/NewPaymentMethod"
           },
           "notes": {
             "anyOf": [
@@ -6598,7 +6608,7 @@
         "type": "object"
       },
       "PaymentMethod": {
-        "description": "Matches the ck_payments_method database constraint.",
+        "description": "Every type a saved payment can have (the ck_payments_method database\nconstraint). New payments take only the types in NewPaymentMethod.",
         "enum": [
           "cash",
           "upi",
