@@ -10,6 +10,7 @@ import { useMe } from '../auth/useAuth'
 import { ErrorNotice, Loading } from './Status'
 import { VehicleFormDialog } from './VehicleFormDialog'
 import { TableWrap } from './TableWrap'
+import { CAPITALS_BOX, capitals, fieldBox, fieldText } from '../lib/capitals'
 
 /** The expiry dates a status screenshot can carry, in the order they are shown. */
 const EXPIRY_KEYS: [IntakeField, string][] = [
@@ -317,7 +318,11 @@ function ScreenshotReview({ doc, intake, canSave, vehicleId, onReloaded }: { doc
             value={typed.registration_number}
             aria-invalid={numberError ? true : undefined}
             aria-describedby={`${id}-number-hint`}
-            onChange={(e) => setTyped((prev) => ({ ...prev, registration_number: e.target.value }))}
+            {...CAPITALS_BOX}
+            onChange={(e) => {
+              const number = capitals(e)
+              setTyped((prev) => ({ ...prev, registration_number: number }))
+            }}
           />
           <span id={`${id}-number-hint`} className="flag-text">
             <span aria-hidden="true">⚠ </span>
@@ -410,7 +415,7 @@ function DoubtfulInput({ id, field, label, value, onChange }: { id: string; fiel
     )
   }
   const isDate = field.endsWith('_valid_until') || field === 'registration_date'
-  return <input id={id} aria-label={name} type={isDate ? 'date' : 'text'} maxLength={isDate ? undefined : 150} autoComplete="off" value={value} onChange={(e) => onChange(e.target.value)} />
+  return <input id={id} aria-label={name} type={isDate ? 'date' : 'text'} maxLength={isDate ? undefined : 150} autoComplete="off" value={value} {...fieldBox(field)} onChange={(e) => onChange(fieldText(field, e))} />
 }
 
 function IntakeResolveForm({ doc, intake, onReloaded }: { doc: DocumentDetail; intake: IntakeRead; onReloaded: (m: string) => void }) {
@@ -449,7 +454,11 @@ function IntakeResolveForm({ doc, intake, onReloaded }: { doc: DocumentDetail; i
               autoComplete="off"
               value={values[c.key] ?? ''}
               aria-describedby={hint}
-              onChange={(e) => setValues((prev) => ({ ...prev, [c.key]: e.target.value }))}
+              {...fieldBox(c.key)}
+              onChange={(e) => {
+                const text = fieldText(c.key, e)
+                setValues((prev) => ({ ...prev, [c.key]: text }))
+              }}
             />
             <span id={hint} className="flag-text">
               <span aria-hidden="true">⚠ </span>

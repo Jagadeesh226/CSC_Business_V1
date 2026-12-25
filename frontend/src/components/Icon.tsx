@@ -27,6 +27,7 @@ export type IconName =
   | 'sun'
   | 'moon'
   | 'monitor'
+  | 'snow'
   | 'chevron-right'
   | 'chevron-down'
   | 'arrow-right'
@@ -51,6 +52,7 @@ export type IconName =
 
 /** Simple 24x24 stroke paths. Decorative: the text next to an icon always says the same thing. */
 const PATHS: Record<IconName, string[]> = {
+  snow: ['M12 2.5v19', 'M3.8 7.25l16.4 9.5', 'M3.8 16.75l16.4-9.5', 'M9.5 4.5L12 7l2.5-2.5', 'M9.5 19.5L12 17l2.5 2.5', 'M3.7 11l3.4-.9-.9-3.4', 'M20.3 13l-3.4.9.9 3.4', 'M20.3 11l-3.4-.9.9-3.4', 'M3.7 13l3.4.9-.9 3.4'],
   dashboard: ['M3 3h7v9H3z', 'M14 3h7v5h-7z', 'M14 12h7v9h-7z', 'M3 16h7v5H3z'],
   customers: ['M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2', 'M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8z', 'M22 21v-2a4 4 0 0 0-3-3.9', 'M16 3.1a4 4 0 0 1 0 7.8'],
   plus: ['M12 5v14', 'M5 12h14'],

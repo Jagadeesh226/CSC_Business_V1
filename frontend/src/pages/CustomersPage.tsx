@@ -16,6 +16,7 @@ import { whatsAppUrlFor } from '../lib/whatsapp'
 import { PendingPayments } from '../components/PendingPayments'
 import { Empty, ErrorNotice, Loading } from '../components/Status'
 import { TableWrap } from '../components/TableWrap'
+import { vehicleSearchText } from '../lib/capitals'
 
 const PAGE_SIZE = 20
 const SORTS = [
@@ -123,7 +124,7 @@ export function CustomersPage() {
             id="customer-search"
             type="search"
             value={text}
-            onChange={(e) => onSearch(e.target.value)}
+            onChange={(e) => onSearch(vehicleSearchText(e))}
             autoComplete="off"
             placeholder="Search name, phone, ID or vehicle..."
             aria-describedby="customer-search-hint"
