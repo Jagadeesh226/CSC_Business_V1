@@ -84,7 +84,6 @@ def test_from_walk_in_to_paid_receipt(client, desk, priya, db_session):
     original = pdf_text(desk.print_receipt(first_receipt["id"]))
     for expected in (
         first_receipt["receipt_number"],
-        job["job_number"],
         "Ravi Kumar",
         "+91 98765 43210",  # in full (owner decision, 12 Dec 2026)
         "Rs. 157.00",
@@ -95,6 +94,7 @@ def test_from_walk_in_to_paid_receipt(client, desk, priya, db_session):
     ):
         assert expected in original, expected
     assert "DUPLICATE" not in original
+    assert job["job_number"] not in original  # owner request, 25 Dec 2026
     assert "1234" not in original  # no Aadhaar number on a receipt
 
     # Money has been received: the employee can no longer add fees.

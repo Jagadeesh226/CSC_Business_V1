@@ -3,8 +3,10 @@
 import io
 import itertools
 import json
-from datetime import timedelta
+import re
+from datetime import datetime, timedelta
 from decimal import Decimal
+from zoneinfo import ZoneInfo
 
 import pytest
 from pypdf import PdfReader
@@ -160,10 +162,7 @@ def test_first_print_is_the_original_then_duplicates(client, make_job, db_sessio
         == f'inline; filename="{second_payment["receipt"]["receipt_number"]}.pdf"'
     )
     for expected in (
-        "PAYMENT RECEIPT",
-        get_settings().centre_name,
         second_payment["receipt"]["receipt_number"],
-        job["job_number"],
         "RC Renewal",
         "Ravi Kumar",
         "9876543210",  # in full (owner decision, 12 Dec 2026)
@@ -181,9 +180,23 @@ def test_first_print_is_the_original_then_duplicates(client, make_job, db_sessio
     ):
         assert expected in text, expected
     assert "DUPLICATE" not in text
+    # The top is the shop's name alone; no job number and no time of day
+    # (owner request, 25 Dec 2026).
+    lines = text.splitlines()
+    assert lines[0].strip() == "TS COMPUTERS"
+    assert lines[1].startswith("Receipt no.")
+    assert "PAYMENT RECEIPT" not in text
+    assert get_settings().centre_name not in text
+    assert "Job no" not in text and job["job_number"] not in text
+    issued = datetime.fromisoformat(second_payment["receipt"]["issued_at"])
+    day = issued.astimezone(ZoneInfo("Asia/Kolkata")).strftime("%d-%m-%Y")
+    assert day in text
+    assert not re.search(r"\d:\d\d|\b[AP]M\b", text)
 
     again = pdf_text(client.post(url))
-    assert "DUPLICATE COPY" in again
+    # A reprint says so at the end: the top stays the shop's name alone.
+    assert again.splitlines()[:2] == lines[:2]
+    assert again.index("DUPLICATE COPY") > again.index("Received by")
     assert client.get(f"{API}/receipts/{receipt_id}").json()["print_count"] == 2
     entries = db_session.scalars(
         select(AuditLog)
@@ -226,7 +239,10 @@ def test_cancelled_receipt_prints_cancelled(client, make_job):
         f"{API}/payments/{payment['id']}/void", json={"reason": "Entered twice"}
     )
     text = pdf_text(client.post(f"{API}/receipts/{payment['receipt']['id']}/print"))
-    assert "CANCELLED" in text
+    assert [line.strip() for line in text.splitlines()[:2]] == [
+        "TS COMPUTERS",
+        "CANCELLED",
+    ]
     assert "Reason: Entered twice" in text
     detail = client.get(f"{API}/receipts/{payment['receipt']['id']}").json()
     assert (detail["status"], detail["cancel_reason"]) == ("cancelled", "Entered twice")
@@ -519,7 +535,7 @@ def test_missing_font_file_falls_back(client, make_job, monkeypatch):
     monkeypatch.setattr(get_settings(), "receipt_font_path", "/nonexistent/font.ttf")
     payment = pay(client, make_job()["id"])
     text = pdf_text(client.post(f"{API}/receipts/{payment['receipt']['id']}/print"))
-    assert "PAYMENT RECEIPT" in text
+    assert "TS COMPUTERS" in text
 
 
 def test_negative_amounts_have_no_words():

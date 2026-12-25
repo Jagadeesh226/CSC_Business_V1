@@ -1,9 +1,10 @@
 """Draw a receipt as an A5 PDF (half an A4 sheet).
 
 Everything printed comes from the receipt's frozen snapshot, so a reprint
-shows exactly what the customer was first given. Every print after the
-first says DUPLICATE COPY; a cancelled receipt says CANCELLED with the
-reason. No identity numbers are printed; the phone is printed as frozen
+shows exactly what the customer was first given. The top holds only the
+shop's name (owner request, 25 Dec 2026). Every print after the first says
+DUPLICATE COPY at the end; a cancelled receipt says CANCELLED with the
+reason under the name, where nobody can miss it. No identity numbers are printed; the phone is printed as frozen
 in the snapshot (in full since 12 Dec 2026, owner decision).
 
 Fonts: the built-in Helvetica covers English (Latin-1). For names in other
@@ -48,8 +49,8 @@ def _rs(value: Decimal) -> str:
     return f"Rs. {value:,.2f}"
 
 
-def _local(moment: datetime) -> str:
-    return moment.astimezone(ZoneInfo(BUSINESS_TIMEZONE)).strftime("%d-%m-%Y %I:%M %p")
+def _local_date(moment: datetime) -> str:
+    return moment.astimezone(ZoneInfo(BUSINESS_TIMEZONE)).strftime("%d-%m-%Y")
 
 
 class _Receipt(FPDF):
@@ -153,35 +154,22 @@ def render(
     pdf.add_page()
     width = pdf.epw
 
-    # Centre
-    pdf.use(13, bold=True)
+    # The shop's name, alone
+    pdf.use(16, bold=True)
     pdf.cell(
         width,
-        7,
-        pdf.safe(settings.centre_name),
+        9,
+        pdf.safe(settings.receipt_heading),
         align="C",
         new_x="LMARGIN",
         new_y="NEXT",
     )
-    pdf.use(8)
-    for line in (settings.centre_address, settings.centre_phone):
-        if line:
-            pdf.cell(
-                width, 4.5, pdf.safe(line), align="C", new_x="LMARGIN", new_y="NEXT"
-            )
-    pdf.ln(2)
-
-    # Title and copy marks
-    pdf.use(11, bold=True)
-    pdf.cell(width, 7, "PAYMENT RECEIPT", align="C", new_x="LMARGIN", new_y="NEXT")
-    for mark, shown in (
-        ("DUPLICATE COPY", duplicate),
-        ("CANCELLED", cancelled_reason is not None),
-    ):
-        if shown:
-            pdf.use(10, bold=True)
-            pdf.cell(width, 6, mark, border=1, align="C", new_x="LMARGIN", new_y="NEXT")
     if cancelled_reason is not None:
+        pdf.ln(1)
+        pdf.use(10, bold=True)
+        pdf.cell(
+            width, 6, "CANCELLED", border=1, align="C", new_x="LMARGIN", new_y="NEXT"
+        )
         reason = (
             cancelled_reason
             if len(cancelled_reason) <= 300
@@ -189,14 +177,13 @@ def render(
         )
         pdf.use(8)
         pdf.multi_cell(width, 4.5, pdf.safe(f"Reason: {reason}"), align="C")
-    pdf.ln(2)
+    pdf.ln(3)
 
     # Who and what
     job, customer = snapshot.job, snapshot.customer
     for label, value in (
         ("Receipt no.", receipt_number),
-        ("Date", _local(issued_at)),
-        ("Job no.", job.job_number),
+        ("Date", _local_date(issued_at)),
         ("Service", job.service_name or job.title),
         ("Customer", customer.name),
         ("Phone", customer.phone or "-"),
@@ -229,6 +216,9 @@ def render(
     pdf.row("Paid by", method)
     pdf.row("Received by", snapshot.received_by)
     pdf.ln(4)
+    if duplicate:
+        pdf.use(8, bold=True)
+        pdf.cell(width, 5, "DUPLICATE COPY", align="C", new_x="LMARGIN", new_y="NEXT")
     pdf.use(7)
     pdf.multi_cell(
         width,
