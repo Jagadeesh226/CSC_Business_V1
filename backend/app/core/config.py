@@ -37,11 +37,11 @@ class Settings(BaseSettings):
     csrf_cookie_name: str = "csc_csrf"
     csrf_header_name: str = "X-CSRF-Token"
 
-    # Printed at the top of every receipt (CENTRE_NAME, CENTRE_ADDRESS,
-    # CENTRE_PHONE). Defaults keep receipts printable before they are set.
+    # The name in WhatsApp messages to customers (CENTRE_NAME).
     centre_name: str = "Common Service Centre"
-    centre_address: str = ""
-    centre_phone: str = ""
+    # The only thing printed above a receipt's details (owner request,
+    # 25 Dec 2026).
+    receipt_heading: str = "TS COMPUTERS"
     # Optional TTF font for receipts (RECEIPT_FONT_PATH), for names in
     # characters the built-in font cannot print.
     receipt_font_path: str = ""
