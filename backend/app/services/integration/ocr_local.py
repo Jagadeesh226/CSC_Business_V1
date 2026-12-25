@@ -40,6 +40,8 @@ values never appear in logs, task results or errors.
 
 import hashlib
 import io
+import math
+import statistics
 import threading
 import time
 import unicodedata
@@ -322,17 +324,47 @@ class PageReading:
         return self.score / chars if chars else 0.0
 
 
+STRAIGHT = 0.3  # degrees: below this the boxes are used as found
+MAX_TILT = 20.0
+
+
+def page_tilt(boxes) -> float:
+    """How many degrees the page's text runs downhill: the median over the
+    boxes long enough to tell. A phone photo is never quite straight, and
+    two or three degrees are enough to put a label and its value on
+    different rows."""
+    angles = []
+    for (x0, y0), (x1, y1), _, (x3, y3) in boxes:
+        width, height = math.hypot(x1 - x0, y1 - y0), math.hypot(x3 - x0, y3 - y0)
+        if width > 4 * height:
+            angles.append(math.degrees(math.atan2(y1 - y0, x1 - x0)))
+    if not angles:
+        return 0.0
+    tilt = statistics.median(angles)
+    return tilt if STRAIGHT < abs(tilt) <= MAX_TILT else 0.0
+
+
+def straight_box(box, tilt: float) -> tuple[float, float, float, float]:
+    """(x0, y0, x1, y1) of a text box with the page's tilt taken out."""
+    if tilt:
+        cos, sin = math.cos(math.radians(tilt)), math.sin(math.radians(tilt))
+        box = [(x * cos + y * sin, y * cos - x * sin) for x, y in box]
+    xs, ys = [p[0] for p in box], [p[1] for p in box]
+    return min(xs), min(ys), max(xs), max(ys)
+
+
 def read_page(image) -> PageReading:
     import numpy as np
 
     result = get_engine()(np.ascontiguousarray(np.asarray(image)[:, :, ::-1]))
     lines: list[Line] = []
     vertical = 0
-    boxes = result.boxes if result.boxes is not None else []
+    found = result.boxes if result.boxes is not None else []
+    boxes = [[(float(p[0]), float(p[1])) for p in box] for box in found]
+    tilt = page_tilt(boxes)
     for box, text, score in zip(boxes, result.txts or (), result.scores or ()):
-        xs = [float(p[0]) for p in box]
-        ys = [float(p[1]) for p in box]
-        width, height = max(xs) - min(xs), max(ys) - min(ys)
+        x0, y0, x1, y1 = straight_box(box, tilt)
+        width, height = x1 - x0, y1 - y0
         if height > width * 1.5 and len(text) > 2:
             vertical += 1
             continue
@@ -340,7 +372,7 @@ def read_page(image) -> PageReading:
         if clean:
             kept, lost = clean
             confidence = min(float(score), UNCERTAIN) if lost else float(score)
-            lines.append(Line(kept, confidence, min(xs), min(ys), max(xs), max(ys)))
+            lines.append(Line(kept, confidence, x0, y0, x1, y1))
     return PageReading(reading_order(lines), vertical)
 
 
