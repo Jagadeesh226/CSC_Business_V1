@@ -157,6 +157,8 @@ MATRIX = {
     ("GET", "/api/v1/challan-checks/{check_id}/captcha"): STAFF,
     ("POST", "/api/v1/challan-checks/{check_id}/new-captcha"): STAFF,
     ("GET", "/api/v1/challan-checks/{check_id}/items/{item_id}/pictures/{n}"): STAFF,
+    ("GET", "/api/v1/challan-checks/{check_id}/items/{item_id}/payment"): STAFF,
+    ("POST", "/api/v1/challan-checks/{check_id}/items/{item_id}/payment"): STAFF,
     ("POST", "/api/v1/vehicles"): STAFF,
     ("GET", "/api/v1/vehicles/{vehicle_id}"): STAFF,
     ("PATCH", "/api/v1/vehicles/{vehicle_id}"): STAFF,

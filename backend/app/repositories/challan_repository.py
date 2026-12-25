@@ -9,6 +9,7 @@ from app.models import (
     OPEN_CHALLAN_STATUSES,
     ChallanCheck,
     ChallanCheckItem,
+    ChallanPayment,
     ChallanPicture,
 )
 
@@ -98,6 +99,98 @@ def get_picture(db: Session, item_id: int, position: int) -> ChallanPicture | No
             ChallanPicture.item_id == item_id, ChallanPicture.position == position
         )
     )
+
+
+# ---------- payments ----------
+
+
+def payment_for(
+    db: Session, check: ChallanCheck, item: ChallanCheckItem, reuse: timedelta
+) -> ChallanPayment | None:
+    """This item's payment; else one that is under way or was made ready a
+    moment ago for the same challan in another check of the vehicle."""
+    own = db.scalar(select(ChallanPayment).where(ChallanPayment.item_id == item.id))
+    if own is not None:
+        return own
+    return db.scalar(
+        select(ChallanPayment)
+        .join(ChallanCheckItem, ChallanCheckItem.id == ChallanPayment.item_id)
+        .join(ChallanCheck, ChallanCheck.id == ChallanCheckItem.check_id)
+        .where(
+            ChallanCheck.vehicle_id == check.vehicle_id,
+            ChallanCheckItem.challan_no == item.challan_no,
+            ChallanPayment.status.in_(("starting", "ready")),
+            ChallanPayment.created_at > _ago(reuse),
+        )
+        .order_by(ChallanPayment.id.desc())
+        .limit(1)
+    )
+
+
+def failed_since(db: Session, check: ChallanCheck, item: ChallanCheckItem) -> bool:
+    """Whether a payment of this challan was taken to the site and failed
+    after this check began: its list may be from before that."""
+    return bool(
+        db.scalar(
+            select(func.count())
+            .select_from(ChallanPayment)
+            .join(ChallanCheckItem, ChallanCheckItem.id == ChallanPayment.item_id)
+            .join(ChallanCheck, ChallanCheck.id == ChallanCheckItem.check_id)
+            .where(
+                ChallanCheck.vehicle_id == check.vehicle_id,
+                ChallanCheckItem.challan_no == item.challan_no,
+                ChallanPayment.status == "failed",
+                ChallanPayment.taken_at.is_not(None),
+                ChallanPayment.finished_at > check.created_at,
+            )
+        )
+    )
+
+
+def fail_overdue_payments(
+    db: Session, deadline: timedelta, not_started: str, interrupted: str
+) -> int:
+    """Each part has its own time: waiting for the worker, then its steps."""
+    changed = 0
+    for condition, message in (
+        (
+            and_(
+                ChallanPayment.taken_at.is_(None),
+                ChallanPayment.created_at < _ago(deadline),
+            ),
+            not_started,
+        ),
+        (ChallanPayment.taken_at < _ago(deadline), interrupted),
+    ):
+        changed += db.execute(
+            update(ChallanPayment)
+            .where(ChallanPayment.status == "starting", condition)
+            .values(
+                status="failed", message=message, finished_at=func.clock_timestamp()
+            )
+        ).rowcount
+    return changed
+
+
+def waiting_payments(
+    db: Session, runner_id: str
+) -> list[tuple[ChallanPayment, ChallanCheckItem]]:
+    """Not yet taken to the site, oldest first; their rows are locked."""
+    return [
+        (payment, item)
+        for payment, item in db.execute(
+            select(ChallanPayment, ChallanCheckItem)
+            .join(ChallanCheckItem, ChallanCheckItem.id == ChallanPayment.item_id)
+            .join(ChallanCheck, ChallanCheck.id == ChallanCheckItem.check_id)
+            .where(
+                ChallanPayment.status == "starting",
+                ChallanPayment.taken_at.is_(None),
+                ChallanCheck.runner_id == runner_id,
+            )
+            .order_by(ChallanPayment.id)
+            .with_for_update(of=ChallanPayment)
+        )
+    ]
 
 
 def end_overdue(

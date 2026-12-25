@@ -3,14 +3,19 @@ from typing import Annotated
 from fastapi import APIRouter, Path, Query, Response, status
 
 from app.core.dependencies import AUTH_RESPONSES, CurrentUser, DbSession
-from app.schemas.challan import ChallanAnswer, ChallanCheckRead, ChallanCheckSummary
+from app.schemas.challan import (
+    ChallanAnswer,
+    ChallanCheckRead,
+    ChallanCheckSummary,
+    ChallanPaymentRead,
+)
 from app.schemas.error import ErrorResponse
 from app.schemas.job import MAX_DB_INT
 from app.services import challan_service as svc
 
 # e-Challan checks ("View challan" on a vehicle). Who may: anyone who may
 # view the vehicle (others get 404). The CAPTCHA is always typed by a
-# person. Nothing is ever paid.
+# person. Nothing is ever paid here: a person pays on the payment page.
 router = APIRouter(tags=["challans"], responses=AUTH_RESPONSES)
 
 Id = Annotated[int, Path(gt=0, le=MAX_DB_INT)]
@@ -136,3 +141,36 @@ def picture(
     """Picture ``n`` (from 1) of a challan; audited. Kept for 7 days."""
     data, content_type = svc.picture(db, check_id, item_id, n, user)
     return Response(content=data, media_type=content_type, headers=PRIVATE_IMAGE)
+
+
+@router.post(
+    "/challan-checks/{check_id}/items/{item_id}/payment",
+    response_model=ChallanPaymentRead,
+    status_code=status.HTTP_202_ACCEPTED,
+    responses={
+        **NOT_FOUND,
+        409: {
+            "model": ErrorResponse,
+            "description": "Not offered for this challan, or the list is too old",
+        },
+    },
+)
+def start_payment(
+    check_id: Id, item_id: Id, user: CurrentUser, db: DbSession
+) -> ChallanPaymentRead:
+    """Go on to the page where the person pays this challan (only items with
+    ``can_prepare_payment``, within 5 minutes of the check). Call it only
+    after the person accepted the payment site's terms. Nothing is paid.
+    Asking again returns the same payment. Poll the GET until ``ready``."""
+    return svc.start_payment(db, check_id, item_id, user)
+
+
+@router.get(
+    "/challan-checks/{check_id}/items/{item_id}/payment",
+    response_model=ChallanPaymentRead,
+    responses=NOT_FOUND,
+)
+def get_payment(
+    check_id: Id, item_id: Id, user: CurrentUser, db: DbSession
+) -> ChallanPaymentRead:
+    return svc.get_payment(db, check_id, item_id, user)

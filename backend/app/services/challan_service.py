@@ -21,13 +21,14 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
-from app.models import ChallanCheck, User
+from app.models import ChallanCheck, ChallanCheckItem, ChallanPayment, User
 from app.repositories import challan_repository as repo
 from app.repositories.document_repository import users_by_id
 from app.schemas.challan import (
     ChallanCheckRead,
     ChallanCheckSummary,
     ChallanItemRead,
+    ChallanPaymentRead,
 )
 from app.schemas.job import AssigneeRef
 from app.services import audit_service, vehicle_service
@@ -46,7 +47,30 @@ CLAIMED_START_DEADLINE = timedelta(minutes=3)  # opening the site
 CHECKING_DEADLINE = timedelta(minutes=6)  # reading the answer and pictures
 TOTAL_DEADLINE = timedelta(minutes=20)  # anything, all tries included
 RETRY_AFTER_SECONDS = 30
+# The site's page is kept this long after a check, to go on to the payment
+# without another CAPTCHA.
+PAYMENT_WINDOW = timedelta(minutes=5)
+# For waiting for the worker, and again for its steps (at most 2 minutes).
+PAYMENT_DEADLINE = timedelta(minutes=4)
+PAYMENT_REUSE = timedelta(minutes=30)
 
+PAYMENT_NOT_OFFERED = "The payment page cannot be prepared for this challan."
+PAYMENT_TOO_LATE = (
+    "This list is too old to go on to the payment. Please check the challans again."
+)
+PAYMENT_OTHER_AMOUNT = (
+    "A payment page for a different amount was prepared for this challan a short "
+    "while ago. Please check on the e-Challan site directly."
+)
+PAYMENT_NOT_PICKED_UP = (
+    "The payment was not started: the site's page is no longer open. Please "
+    "check the challans again."
+)
+PAYMENT_INTERRUPTED = (
+    "The payment page was not ready in time. The site may have recorded a "
+    "payment as started, but nothing was paid. Check the challans again before "
+    "trying again."
+)
 CHECK_NOT_FOUND = "Challan check not found."
 EXPIRED_MESSAGE = "The CAPTCHA was not typed within 5 minutes. Please start again."
 UNCLAIMED_MESSAGE = (
@@ -108,6 +132,16 @@ def _summary_fields(check: ChallanCheck, users: dict[int, User]) -> dict:
     }
 
 
+def can_prepare_payment(item) -> bool:
+    """Only Goa's challans: other states use payment pages not seen yet."""
+    return (
+        item.payment_kind == "payable"
+        and (item.state or "").upper() == "GA"
+        and item.amount is not None
+        and item.amount > 0
+    )
+
+
 def _read(db: Session, check: ChallanCheck) -> ChallanCheckRead:
     users = users_by_id(db, {check.requested_by})
     items = repo.items(db, check.id)
@@ -134,6 +168,9 @@ def _read(db: Session, check: ChallanCheck) -> ChallanCheckRead:
                 status=i.status,
                 picture_count=i.picture_count,
                 pictures_available=stored.get(i.id, 0) > 0,
+                payment_kind=i.payment_kind,
+                payment_text=i.payment_text,
+                can_prepare_payment=can_prepare_payment(i),
             )
             for i in items
         ],
@@ -292,3 +329,96 @@ def request_new_captcha(db: Session, check_id: int, actor: User) -> ChallanCheck
     db.commit()
     db.refresh(check)
     return _read(db, check)
+
+
+# ---------- going to the payment page ----------
+
+
+def _payment_read(payment: ChallanPayment, item: ChallanCheckItem):
+    return ChallanPaymentRead(
+        id=payment.id,
+        challan_no=item.challan_no,
+        status=payment.status,
+        message=payment.message,
+        amount=payment.amount,
+        echallan_no=payment.echallan_no,
+        payment_url=payment.payment_url,
+        created_at=payment.created_at,
+    )
+
+
+def _payment_item(
+    db: Session, check_id: int, item_id: int, viewer: User
+) -> tuple[ChallanCheck, ChallanCheckItem]:
+    check = _visible_check(db, check_id, viewer)
+    item = repo.get_item(db, check.id, item_id)
+    if item is None:
+        raise NotFoundError("Challan not found.")
+    return check, item
+
+
+def end_overdue_payments(db: Session) -> int:
+    return repo.fail_overdue_payments(
+        db, PAYMENT_DEADLINE, PAYMENT_NOT_PICKED_UP, PAYMENT_INTERRUPTED
+    )
+
+
+def start_payment(
+    db: Session, check_id: int, item_id: int, actor: User
+) -> ChallanPaymentRead:
+    """Ask the worker to go to the page where the person pays this challan.
+    Asking again gives the same payment: nothing is started twice."""
+    check, item = _payment_item(db, check_id, item_id, actor)
+    repo.lock_starts(db)
+    end_overdue_payments(db)
+    existing = repo.payment_for(db, check, item, PAYMENT_REUSE)
+    if existing is not None:
+        db.commit()
+        db.refresh(existing)
+        if existing.amount != item.amount:
+            raise ConflictError(PAYMENT_OTHER_AMOUNT)
+        return _payment_read(existing, item)
+    if not can_prepare_payment(item):
+        raise ConflictError(PAYMENT_NOT_OFFERED)
+    if (
+        check.finished_at is None
+        or check.finished_at + PAYMENT_WINDOW < _now(db)
+        or repo.failed_since(db, check, item)
+    ):
+        raise ConflictError(PAYMENT_TOO_LATE)
+    payment = ChallanPayment(
+        item_id=item.id,
+        requested_by=actor.id,
+        status="starting",
+        amount=item.amount,
+    )
+    db.add(payment)
+    db.flush()
+    audit_service.record(
+        db,
+        action="challan_payment_started",
+        entity_type="challan_check",
+        entity_id=check.id,
+        user_id=actor.id,
+        details={
+            "vehicle_id": check.vehicle_id,
+            "item_id": item.id,
+            "challan_payment_id": payment.id,
+        },
+    )
+    db.commit()
+    db.refresh(payment)
+    return _payment_read(payment, item)
+
+
+def get_payment(
+    db: Session, check_id: int, item_id: int, viewer: User
+) -> ChallanPaymentRead:
+    check, item = _payment_item(db, check_id, item_id, viewer)
+    if end_overdue_payments(db):
+        db.commit()
+    payment = repo.payment_for(db, check, item, PAYMENT_REUSE)
+    if payment is None:
+        raise NotFoundError("No payment was started for this challan.")
+    db.refresh(payment)
+    return _payment_read(payment, item)

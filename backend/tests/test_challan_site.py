@@ -13,7 +13,9 @@ from pathlib import Path
 
 import pytest
 
+from app.services.integration import challan_pay
 from app.services.integration.challan import (
+    GOA_PAYMENT_HOST,
     INDIA,
     ChallanSiteError,
     classify_message,
@@ -108,12 +110,127 @@ def test_found_after_wrong_captchas_with_pictures(provider):
             _expected_picture(page, "MH9876543210987654321 #1")
         ]
         assert all(p.startswith(JPEG) for i in result.items for p in i.pictures)
-        # Read only: the pay button was never pressed.
+        # What the site shows under Payment, each row its own message.
+        assert [(i.payment_kind, i.payment_text) for i in result.items] == [
+            (
+                "status",
+                "The challan has been sent to court TEST COURT on 2026-11-10",
+            ),
+            ("status", "Kindly contact Test RTO"),
+            ("payable", None),
+        ]
+        # Read only: nothing that pays was ever pressed.
         assert page.page.evaluate("window.paid") is False
     finally:
         page.close()
     # The page's request to a local address was blocked.
     assert "127.0.0.1" in provider.guard.blocked
+
+
+def test_verify_and_pay_buttons_are_never_pressed(provider):
+    site = _form_page(provider, "pay-kinds", timeout_ms=15_000)
+    page = site.open("GA07AB1234")
+    try:
+        result = page.submit("AB12C")
+        # The last one has the status button's class but says "Pay Now".
+        assert [i.payment_kind for i in result.items] == ["status", "verify", None]
+        assert [i.payment_text is None for i in result.items] == [False, True, True]
+        assert len(result.items[0].pictures) == 2  # pictures are still read
+        assert page.page.evaluate("window.paid") is False
+    finally:
+        page.close()
+
+
+def test_a_status_that_shows_nothing_does_not_spoil_the_check(provider, monkeypatch):
+    from app.services.integration import challan_site
+
+    monkeypatch.setattr(challan_site, "STATUS_TIMEOUT_MS", 300)
+    page = provider.open("GA07AB1234")
+    try:
+        page.page.evaluate("showStatus = () => {}")
+        result = page.submit("AB12C")
+        assert [(i.payment_kind, i.payment_text) for i in result.items] == [
+            ("status", None),
+            ("status", None),
+            ("payable", None),
+        ]
+        assert [len(i.pictures) for i in result.items] == [2, 0, 1]
+    finally:
+        page.close()
+
+
+@pytest.fixture
+def pay_page(provider):
+    page = provider.open("GA07AB1234")
+    yield page
+    page.close()
+
+
+def _button(page, text):
+    page.page.evaluate(
+        "(t) => { const b = document.querySelector('.swal2-confirm');"
+        " b.textContent = t; const old = b.onclick;"
+        " b.onclick = () => { if (t !== 'OK') window.paid = true; old(); };"
+        " document.addEventListener('keydown', (e) => { if (e.key === 'Escape')"
+        " document.querySelector('.swal2-popup').classList.remove('show'); }); }",
+        text,
+    )
+
+
+def test_a_pay_button_in_the_message_is_never_pressed(pay_page):
+    """Review B-1: the message is closed with Escape instead."""
+    _button(pay_page, "Proceed to Pay")
+    result = pay_page.submit("AB12C")
+    assert [i.payment_text is None for i in result.items] == [False, False, True]
+    assert [len(i.pictures) for i in result.items] == [2, 0, 1]
+    assert pay_page.page.evaluate("window.paid") is False
+
+
+def test_a_message_without_a_button_is_closed(pay_page):
+    """Review S-1."""
+    _button(pay_page, "OK")
+    pay_page.page.evaluate(
+        "document.querySelector('.swal2-confirm').style.display = 'none'"
+    )
+    result = pay_page.submit("AB12C")
+    assert [len(i.pictures) for i in result.items] == [2, 0, 1]
+
+
+@pytest.mark.parametrize("late_ms", [600, 3_000])
+def test_a_late_message_is_not_given_to_another_challan(pay_page, monkeypatch, late_ms):
+    """Review B-2: it comes after the wait, or even while pictures are read."""
+    from app.services.integration import challan_site
+
+    monkeypatch.setattr(challan_site, "STATUS_TIMEOUT_MS", 300)
+    pay_page.page.evaluate(
+        "(ms) => { let n = 0; showStatus = (b) => setTimeout("
+        "() => swal('Challan Status', b.dataset.text), n++ ? 20 : ms); }",
+        late_ms,
+    )
+    result = pay_page.submit("AB12C")
+    assert [i.payment_text for i in result.items] == [None, None, None]
+    assert [len(i.pictures) for i in result.items] == [2, 0, 1]
+
+
+def test_the_status_button_must_belong_to_the_challan(pay_page):
+    """Review S-2: the row is checked by its number, not only its place."""
+    from app.services.integration.challan_site import _CLICK_STATUS_JS
+
+    pay_page.submit("AB12C")
+    click = pay_page._eval
+    assert click(_CLICK_STATUS_JS, [0, 1, "GA0000"]) is False
+    assert click(_CLICK_STATUS_JS, [0, 1, "GA1234567890123456789"]) is True
+
+
+def test_a_message_only_in_the_title_and_a_long_one(pay_page):
+    """Review N-2 and N-3."""
+    pay_page.page.evaluate(
+        "() => { let n = 0; showStatus = (b) => n++ ? swal('Challan Status',"
+        " 'x'.repeat(600)) : swal('Contact Test RTO'); }"
+    )
+    first, second, _ = pay_page.submit("AB12C").items
+    assert first.payment_text == "Contact Test RTO"
+    assert len(second.payment_text) == 500 and second.payment_text.endswith("\u2026")
 
 
 def test_picture_budget_keeps_the_challans(provider):
@@ -337,3 +454,90 @@ def test_parsers():
     assert parse_date("soon") is None
     assert decode_data_uri("data:image/png;base64,iVBORw0KGgo=") == PNG
     assert decode_data_uri("https://example.invalid/x.png") is None
+
+
+# ---------- going to the payment page ----------
+
+
+def _found_page(provider, mode):
+    page = _form_page(provider, mode, timeout_ms=15_000).open("GA07AB1234")
+    result = page.submit("AB12C")
+    assert result.outcome == "found"
+    return page, result
+
+
+ONLINE = "GA1234567890123456790"
+
+
+@pytest.mark.parametrize("mode", ["pay-ok", "pay-please-wait"])
+def test_goes_up_to_the_goa_page_and_stops(provider, mode):
+    page, result = _found_page(provider, mode)
+    try:
+        assert result.items[1].payment_kind == "payable"
+        ready = page.prepare_payment(ONLINE, Decimal("500.00"))
+        assert (ready.echallan_no, ready.amount) == ("000000000123", Decimal("500.00"))
+        assert "goa.html?demand=1" in ready.url
+        # Stopped there: nothing typed, nothing pressed.
+        assert page.page.locator("#txtCaptchaCode").input_value() == ""
+        assert page.page.title() == "Fake Goa payment"
+    finally:
+        page.close()
+
+
+@pytest.mark.parametrize(
+    ("mode", "amount", "says", "maybe_started"),
+    [
+        ("pay-contested", "500", "contest it in court", False),
+        ("pay-refused", "500", "Previous transaction is pending", True),
+        ("pay-amount", "500", "different amount", True),
+        ("pay-goa-amount", "500", "different amount", True),
+        ("pay-no-gateway", "500", "not as expected", True),
+        ("pay-asks", "500", "Do you really want this?", True),
+        ("pay-dead", "500", "did not answer in time", True),
+        ("pay-says", "500", "Challan Status Payment is closed today", True),
+        ("pay-blocked", "500", "did not answer in time", True),
+    ],
+)
+def test_payment_gives_up_when_unsure(
+    provider, monkeypatch, mode, amount, says, maybe_started
+):
+    monkeypatch.setattr(challan_pay, "NEXT_PAGE_SECONDS", 2.0)
+    page, _ = _found_page(provider, mode)
+    try:
+        with pytest.raises(ChallanSiteError) as error:
+            page.prepare_payment(ONLINE, Decimal(amount))
+        assert says in str(error.value)
+        assert (challan_pay.MAYBE_STARTED in str(error.value)) is maybe_started
+        if mode in ("pay-contested", "pay-refused", "pay-dead"):
+            assert page.page.evaluate("() => window.paid") is False
+    finally:
+        page.close()
+
+
+@pytest.mark.parametrize(
+    "number", ["GA1234567890123456789", "GA12345678901234567", "X"]
+)
+def test_only_the_asked_payable_challan_is_ticked(provider, number):
+    """A challan with a status message, part of a number, or an unknown one."""
+    page, _ = _found_page(provider, "pay-ok")
+    try:
+        with pytest.raises(ChallanSiteError) as error:
+            page.prepare_payment(number, Decimal(500))
+        assert str(error.value) == challan_pay.NOT_PAYABLE
+        assert page.page.locator(".row-checkbox:checked").count() == 0
+    finally:
+        page.close()
+
+
+@pytest.mark.parametrize(
+    ("url", "ok"),
+    [
+        ("https://echallanpg.goa.gov.in/haveechallan?x=1", True),
+        ("http://echallanpg.goa.gov.in/haveechallan", False),
+        ("https://echallanpg.goa.gov.in.example.com/", False),
+        ("https://goa.gov.in/", False),
+        ("file:///tmp/goa.html", False),
+    ],
+)
+def test_payment_page_must_be_the_goa_site(url, ok):
+    assert challan_pay._host_ok(url, (GOA_PAYMENT_HOST,), False) is ok

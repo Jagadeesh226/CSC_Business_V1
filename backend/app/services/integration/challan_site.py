@@ -17,13 +17,19 @@ Mapped on 20 Dec 2026 with a real look-up (an Angular app, few stable ids):
    ``img.viewer-img`` ("Vehicle-Image (1 / 2)"), ``button.next-btn`` and
    ``button.viewer-close-btn``; a challan without pictures shows a
    SweetAlert "No record(s) found." instead.
-6. Any other SweetAlert, toast or message that appears after submitting is
+6. Under PAYMENT (mapped 24 Dec 2026) a row has ``button.status-btn-fleet``
+   ("Click to Show Status": a SweetAlert with a text the page already has),
+   or ``button.verify-btn-fleet`` (asks the bank about a payment that was
+   started), or neither, and then the row's tick box is active because it
+   can be paid online. Only the status button is ever pressed.
+7. Any other SweetAlert, toast or message that appears after submitting is
    classified by ``challan.classify_message`` (wrong CAPTCHA / no records /
    failed). Messages already on the page before submitting are ignored. A
    CAPTCHA picture that changes with no other answer is a wrong CAPTCHA.
 
 The CAPTCHA is always typed by a person: this module only shows its picture
-and types the answer it is given. It never pays anything.
+and types the answer it is given. It never pays anything; ``prepare_payment``
+(challan_pay.py) goes as far as the page where a person pays.
 
 Robustness rules:
 - Every call into the page has a time limit. In-page reads go through
@@ -46,16 +52,20 @@ import logging
 import socket
 import time
 from collections.abc import Callable, Iterable
+from decimal import Decimal
 from urllib.parse import urlsplit
 
 from playwright.sync_api import Error as PlaywrightError
 from playwright.sync_api import TimeoutError as PlaywrightTimeout
 
+from app.services.integration import challan_pay
 from app.services.integration.challan import (
+    GOA_PAYMENT_HOST,
     MAX_PICTURES_PER_CHALLAN,
     ChallanResult,
     ChallanSiteError,
     FoundChallan,
+    PreparedPayment,
     classify_message,
     parse_amount,
     parse_date,
@@ -69,6 +79,9 @@ STEP_TIMEOUT_MS = 10_000  # one read or click in the page
 PICTURE_TIMEOUT_MS = 20_000  # one picture in the viewer
 PICTURE_BUDGET_SECONDS = 45.0  # all pictures of one check
 PICTURE_BUDGET_BYTES = 5 * 1024 * 1024
+STATUS_TIMEOUT_MS = 3_000
+LATE_POPUP_MS = 2_000
+PAYMENT_BUDGET_SECONDS = 8.0
 MAX_PICTURES_PER_CHECK = 30
 MAX_CAPTCHA_BYTES = 200_000
 RESULTS_SETTLE_SECONDS = 1.0  # row count unchanged this long = fully drawn
@@ -201,11 +214,29 @@ _RESULTS_STATE_JS = (
 }"""
 )
 
+# The row's "Click to Show Status" button. Anything that could pay or verify
+# a payment is never taken for it, whatever its class.
+_STATUS_BUTTON = """
+  const statusButton = (tr) => {
+    const b = tr.querySelector('button.status-btn-fleet');
+    if (!b || b.disabled) return null;
+    const label = (b.textContent + ' ' + (b.title || '')).toLowerCase();
+    return label.includes('status') && !/pay|verify|proceed/.test(label) ? b : null;
+  };
+"""
+
 # Reads every challan row; cell text keeps <br> as a space.
 _ROWS_JS = (
     "() => {"
     + _TEXT_OF
+    + _STATUS_BUTTON
     + """
+  const payment = (tr) => {
+    if (statusButton(tr)) return 'status';
+    if (tr.querySelector('button.verify-btn-fleet')) return 'verify';
+    const tick = tr.querySelector('input.row-checkbox');
+    return tick && !tick.disabled ? 'payable' : null;
+  };
   const root = document.querySelector('.results-table-for-fleet') || document;
   const rows = [];
   root.querySelectorAll('table').forEach((table, ti) => {
@@ -228,11 +259,42 @@ _ROWS_JS = (
       rows.push({
         table: ti, row: ri, state: m ? m[1].toUpperCase() : null, values,
         view: !!tr.querySelector('button.view-btn, button[title="Challan Image"]'),
+        pay: payment(tr),
       });
     });
   });
   const total = clean(root.textContent || '').match(/Total\\s*:\\s*(\\d+)/i);
   return {rows, total: total ? parseInt(total[1], 10) : null};
+}"""
+)
+
+_CLICK_STATUS_JS = (
+    "([ti, ri, no]) => {"
+    + _STATUS_BUTTON
+    + """
+  const root = document.querySelector('.results-table-for-fleet') || document;
+  const table = root.querySelectorAll('table')[ti];
+  const tr = table && table.querySelectorAll('tr')[ri];
+  const b = tr && tr.textContent.includes(no) && statusButton(tr);
+  if (!b) return false;
+  b.click();
+  return true;
+}"""
+)
+
+# The text of the status pop-up, once it is showing.
+_STATUS_TEXT_JS = (
+    "() => {"
+    + _VISIBLE
+    + _TEXT_OF
+    + """
+  const swal = document.querySelector('.swal2-popup');
+  if (!visible(swal)) return null;
+  const box = swal.querySelector('.swal2-html-container, .swal2-content');
+  const title = swal.querySelector('.swal2-title');
+  const heading = clean(title ? textOf(title) : '');
+  return clean(box ? textOf(box) : '') ||
+    (/^challan status$/i.test(heading) ? null : heading) || null;
 }"""
 )
 
@@ -266,7 +328,9 @@ _VIEWER_STATE_JS = (
             at: m ? +m[1] : 1, of: m ? +m[2] : 1};
   }
   const swal = document.querySelector('.swal2-popup');
-  if (visible(swal)) return {kind: 'none'};
+  if (visible(swal)) {
+    return {kind: /no\\s*record/i.test(swal.textContent) ? 'none' : 'popup'};
+  }
   return null;
 }"""
 )
@@ -292,6 +356,21 @@ _POPUP_SHOWING_JS = (
   return visible(document.querySelector('.swal2-popup'));
 }"""
 )
+# Closes a pop-up without agreeing to anything: OK or Close by their exact
+# words, else the X. False when neither is there (then Escape is pressed).
+_CLOSE_POPUP_JS = """
+() => {
+  const swal = document.querySelector('.swal2-popup');
+  const says = (b) => /^(ok|okay|close)$/i.test((b.textContent || '').trim());
+  const ok = swal && swal.querySelector('.swal2-confirm');
+  const x = swal && swal.querySelector('.swal2-close');
+  const shown = (b) => !!b && b.getClientRects().length > 0;
+  const b = shown(ok) && says(ok) ? ok : shown(x) ? x : null;
+  if (!b) return false;
+  b.click();
+  return true;
+}
+"""
 _CLICK_JS = """
 (sel) => {
   const el = document.querySelector(sel);
@@ -470,7 +549,9 @@ class EChallanSession:
         picture_budget_seconds: float = PICTURE_BUDGET_SECONDS,
         picture_budget_bytes: int = PICTURE_BUDGET_BYTES,
         captcha_timeout_ms: int = PAGE_TIMEOUT_MS,
+        allow_file: bool = False,
     ) -> None:
+        self.allow_file = allow_file
         self._context = context
         self.page = page
         self.answer_timeout_ms = answer_timeout_ms
@@ -657,8 +738,9 @@ class EChallanSession:
     def _dismiss_popup(self) -> None:
         try:
             if self._eval(_POPUP_SHOWING_JS):
-                self._click(".swal2-popup .swal2-confirm")
-                self._poll(_POPUP_GONE_JS, timeout=5_000)
+                if not self._eval(_CLOSE_POPUP_JS):
+                    self.page.keyboard.press("Escape")
+                self._poll(_POPUP_GONE_JS, timeout=2_000)
         except PlaywrightError:
             log.info("e-Challan pop-up did not close.")
 
@@ -712,8 +794,56 @@ class EChallanSession:
             )
         if not rows:
             raise ChallanSiteError(PAGE_CHANGED)
+        self._read_payments(rows)
         self._read_pictures(rows, between)
         return ChallanResult("found", items=[challan for challan, _ in rows])
+
+    def _read_payments(self, rows) -> None:
+        """What the site shows under Payment. The page already has these
+        texts, so it takes a moment per row; a row that shows nothing is left
+        without a text and never spoils the check."""
+        deadline = time.monotonic() + PAYMENT_BUDGET_SECONDS
+        for challan, row in rows:
+            challan.payment_kind = row["pay"]
+            if row["pay"] != "status" or time.monotonic() >= deadline:
+                continue
+            try:
+                if self._eval(_POPUP_SHOWING_JS):
+                    # The last row's message would be taken for this one's.
+                    self._dismiss_popup()
+                    self._poll(_POPUP_GONE_JS, timeout=2_000)
+                where = [row["table"], row["row"], challan.challan_no]
+                if self._eval(_CLICK_STATUS_JS, where):
+                    text = self._poll(_STATUS_TEXT_JS, timeout=STATUS_TIMEOUT_MS)
+                    challan.payment_text = (
+                        text if len(text) <= 500 else text[:499] + "\u2026"
+                    )
+            except PlaywrightError as exc:
+                # Its message may still come: read no other row, or that one
+                # would get this row's text.
+                log.info("e-Challan status not read (%s).", type(exc).__name__)
+                deadline = 0.0
+                self._close_late_popup()
+            self._dismiss_popup()
+        self._close_other_pages()
+
+    def _close_late_popup(self) -> None:
+        try:
+            self._poll(
+                "() => (" + _POPUP_SHOWING_JS + ")() || null", timeout=LATE_POPUP_MS
+            )
+        except PlaywrightError:
+            return  # none came; _pictures closes one that comes even later
+        self._dismiss_popup()
+
+    def _close_other_pages(self) -> None:
+        """A status can open the court's page in a new tab: not needed."""
+        for page in self._context.pages:
+            if page != self.page:
+                try:
+                    page.close()
+                except PlaywrightError:
+                    log.info("e-Challan extra page did not close.")
 
     def _read_pictures(self, rows, between: Callable[[], None] | None) -> None:
         """Pictures within the check's budget; whatever was read is kept."""
@@ -766,9 +896,11 @@ class EChallanSession:
         # taken for this row's.
         if not self._viewer_closed():
             return pictures, last_src
+        self._dismiss_popup()
         if not self._eval(_CLICK_VIEW_JS, [row["table"], row["row"]]):
             return pictures, last_src
         previous = last_src
+        popups = 0
         while len(pictures) < min(MAX_PICTURES_PER_CHALLAN, count_left):
             remaining_ms = int((deadline - time.monotonic()) * 1000)
             if remaining_ms <= 0:
@@ -783,7 +915,11 @@ class EChallanSession:
                 if not pictures:
                     raise
                 break  # keep the pictures of this row read so far
-            if state["kind"] == "none":
+            if state["kind"] == "popup" and popups < 2:
+                popups += 1  # a late status message, not about pictures
+                self._dismiss_popup()
+                continue
+            if state["kind"] in ("none", "popup"):
                 self._dismiss_popup()
                 return pictures, previous
             previous = state["src"]
@@ -824,6 +960,20 @@ class EChallanSession:
         except PlaywrightError:
             log.info("e-Challan picture viewer did not close.")
 
+    # ---------- paying ----------
+
+    def ready_for_payment(self) -> None:
+        """Nothing may cover the results or be mistaken for an answer."""
+        if not self._viewer_closed():
+            raise ChallanSiteError(PAGE_CHANGED)
+        self._ensure_no_popup()
+
+    @_site_errors
+    def prepare_payment(self, challan_no: str, amount: Decimal) -> PreparedPayment:
+        return challan_pay.prepare_payment(
+            self, challan_no, amount, allow_file=self.allow_file
+        )
+
     def close(self) -> None:
         try:
             self._context.close()
@@ -853,7 +1003,8 @@ class EChallanProvider:
         self.picture_budget_seconds = picture_budget_seconds
         self.picture_budget_bytes = picture_budget_bytes
         self.guard = RequestGuard(
-            allowed_hosts, allow_file=urlsplit(entry_url).scheme == "file"
+            (*allowed_hosts, GOA_PAYMENT_HOST),
+            allow_file=urlsplit(entry_url).scheme == "file",
         )
         self._playwright = None
         self._browser = None
@@ -904,6 +1055,7 @@ class EChallanProvider:
                 picture_budget_seconds=self.picture_budget_seconds,
                 picture_budget_bytes=self.picture_budget_bytes,
                 captcha_timeout_ms=self.timeout_ms,
+                allow_file=self.guard.allow_file,
             )
             session.start(self.entry_url, registration, self.timeout_ms)
         except ChallanSiteError:

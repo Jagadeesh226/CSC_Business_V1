@@ -7,6 +7,7 @@ from app.models.challan_check import (
     OPEN_CHALLAN_STATUSES,
     ChallanCheck,
     ChallanCheckItem,
+    ChallanPayment,
     ChallanPicture,
 )
 from app.models.customer import Customer
@@ -61,6 +62,7 @@ __all__ = [
     "CatalogueImage",
     "ChallanCheck",
     "ChallanCheckItem",
+    "ChallanPayment",
     "ChallanPicture",
     "Customer",
     "CustomerPhoto",
