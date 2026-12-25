@@ -213,13 +213,13 @@ Leaderboard:
 - The first three places have a gold, a silver and a bronze star. Finishing a day in first place wins a gold star that stays.
 - Admins are not on the leaderboard.
 
+- Everyone sees on it which bonus was paid to whom (the bonus and any extra money), for the month shown and for the last month in which one was paid. Never a salary.
+
 Bonus:
-- An employee who reaches the monthly target has earned the bonus. The app works the amount out: the bonus amount, plus an optional extra for every job above the target.
-- Nothing is given by itself. An admin gives the bonus, can change the amount and can add a note for the employee.
-- One bonus per employee and month. An admin can undo it with a reason; the record stays.
-- Giving a bonus is a record. The app moves no money.
-- Before giving it, an admin sees how many counted jobs were repeated (the same customer, service (with its type) and vehicle in the month) and how many have no fees.
-- Changes of the targets and every bonus given or undone are audited.
+- An employee who reaches the monthly target has earned the bonus: one fixed amount that an admin sets (an optional extra for every job above the target is still possible, but is offered on screen only where it was set before).
+- The bonus is part of the month's pay (section 20). Nobody types it.
+- Before paying, an admin sees how many counted jobs were repeated (the same customer, service (with its type) and vehicle in the month) and how many have no fees.
+- Changes of the targets are audited.
 
 ## 17. Customers' Profile Pictures
 
@@ -265,3 +265,24 @@ Changed by owner request on 2026-12-25.
 - The fees are in a table with the totals below it, and there is a line for a signature over "Received by".
 - A cancelled receipt still says CANCELLED with the reason, right under the name.
 - This is the look of the paper only, so an older receipt that is printed again also gets it. Its amounts and names stay as they were first given.
+
+## 20. Salary and Monthly Pay
+
+Added by owner request on 2026-12-25. It replaces giving the bonus by itself.
+
+- An admin sets the monthly salary of each employee. It counts from the month chosen until another one is set, so months that are over keep theirs.
+- What to pay for a month is the salary, plus the bonus if the monthly target was reached, plus any extra money the admin adds.
+- With the pay an admin can write a compliment and what to improve.
+- An employee is paid once for a month. The app only records what the admin saw on the screen: if a salary or a finished job changed the amount in the meantime, it says so instead.
+- A pay can be undone with a reason and recorded again. The record stays.
+- It is a record. The app moves no money.
+- A month that is over stays on the Employees page until everyone with a salary or a bonus in it is paid (the last three months). If someone was paid early and reached the target after that, the app says that the bonus is missing.
+
+Who sees what:
+- Admins see everything.
+- An employee sees what they were paid, with the compliment and what to improve, once it is recorded, and is told about it.
+- Colleagues see only the bonus and extra money, on the leaderboard.
+
+Setting a salary, paying and undoing are audited, without the words written to the employee.
+
+The older routes `POST /performance/employees/{user_id}/bonus` and `POST /performance/bonuses/{bonus_id}/cancel` still work but are deprecated: they record and undo the whole month's pay, with the bonus amount that is sent.
