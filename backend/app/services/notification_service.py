@@ -56,6 +56,7 @@ TASK_LABELS = {
     "document_ocr": "document reading (OCR)",
     "report_export": "Excel export",
     "document_read_ocr": "new-customer document reading (OCR)",
+    "customer_photo": "finding a customer's picture",
 }
 
 

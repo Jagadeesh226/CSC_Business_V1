@@ -42,7 +42,13 @@ from app.schemas.document import (
     DocumentVersionRead,
 )
 from app.schemas.job import FINAL_STATUSES, AssigneeRef, JobStatus
-from app.services import audit_service, job_service, notification_service, task_queue
+from app.services import (
+    audit_service,
+    customer_photo_service,
+    job_service,
+    notification_service,
+    task_queue,
+)
 from app.services.errors import (
     BusinessRuleError,
     ConflictError,
@@ -636,6 +642,7 @@ def add_version(
                 )
     version = document.current_version + 1
     storage_key = _store(db, document, file, version, actor, change_reason)
+    customer_photo_service.document_withdrawn(db, document, actor)
     # A new file must be checked again.
     document.status = DocumentStatus.UPLOADED.value
     document.verified_by = None
@@ -737,6 +744,7 @@ def apply_reject(
         document.reuse_blocked_at = _now()
         document.reuse_blocked_by = actor.id
         document.reuse_block_reason = reason
+        customer_photo_service.document_withdrawn(db, document, actor)
         _audit(
             db,
             "document_reuse_blocked",
@@ -748,6 +756,7 @@ def apply_reject(
         return
     ensure_open_for_check(db, document, jobs, actor, "reject")
     document.status = DocumentStatus.REJECTED.value
+    customer_photo_service.document_withdrawn(db, document, actor)
     notification_service.document_handled(db, document.id)
     document.rejection_reason = reason
     document.verified_by = None
@@ -785,6 +794,7 @@ def archive(db: Session, document_id: int, reason: str, actor: User) -> Document
     document.archived_at = _now()
     document.archived_by = actor.id
     document.archive_reason = reason
+    customer_photo_service.document_withdrawn(db, document, actor)
     notification_service.document_handled(db, document.id)
     _audit(db, "document_archived", document.id, actor, reason=reason)
     db.commit()

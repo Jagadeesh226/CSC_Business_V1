@@ -138,6 +138,12 @@ class CustomerRead(BaseModel):
     # jobs and overpaid jobs are not counted. Always returned; optional only
     # so older clients' schemas stay valid.
     balance_due: Decimal = Decimal("0.00")
+    # The profile picture: load /customers/{id}/photo?v=<photo_version>.
+    # Null when there is none (show a person logo). photo_pending: one of
+    # the customer's documents is still being looked at for a picture, so
+    # ask again shortly. Always returned.
+    photo_version: int | None = None
+    photo_pending: bool = False
 
 
 class CustomerSummary(BaseModel):
@@ -169,6 +175,8 @@ class CustomerSummary(BaseModel):
     # 2026) of the customer's most recently added active vehicle; for
     # employees, among the vehicles they may see. Null when there is none.
     vehicle_registration: str | None = None
+    # See CustomerRead. Always returned.
+    photo_version: int | None = None
 
 
 class CustomerCreated(BaseModel):

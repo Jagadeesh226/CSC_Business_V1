@@ -10,6 +10,7 @@ from app.models.challan_check import (
     ChallanPicture,
 )
 from app.models.customer import Customer
+from app.models.customer_photo import CustomerPhoto
 from app.models.document import Document
 from app.models.document_read import DocumentRead
 from app.models.document_type import DocumentType
@@ -62,6 +63,7 @@ __all__ = [
     "ChallanCheckItem",
     "ChallanPicture",
     "Customer",
+    "CustomerPhoto",
     "DailyRun",
     "Document",
     "DocumentRead",

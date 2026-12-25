@@ -61,6 +61,8 @@ TASK_LIMITS: dict[str, tuple[int, int]] = {
     "report_export": (600, 1),
     # Aadhaar/PAN read for a new customer: same limits as document OCR.
     "document_read_ocr": (180, 3),
+    # Looks at a few pages for a face; it may wait for a document being read.
+    "customer_photo": (120, 3),
 }
 DEFAULT_LIMITS = (120, 3)
 
