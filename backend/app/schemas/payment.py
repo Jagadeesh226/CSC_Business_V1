@@ -13,7 +13,8 @@ from app.schemas.money import PaymentState, PaymentSummary  # noqa: F401 (re-exp
 
 
 class PaymentMethod(StrEnum):
-    """Matches the ck_payments_method database constraint."""
+    """Every type a saved payment can have (the ck_payments_method database
+    constraint). New payments take only the types in NewPaymentMethod."""
 
     CASH = "cash"
     UPI = "upi"
@@ -21,6 +22,14 @@ class PaymentMethod(StrEnum):
     BANK_TRANSFER = "bank_transfer"
     CHEQUE = "cheque"
     OTHER = "other"
+
+
+class NewPaymentMethod(StrEnum):
+    """The types staff can record (owner rule, 25 Dec 2026)."""
+
+    CASH = "cash"
+    UPI = "upi"
+    CARD = "card"
 
 
 class PaymentStatus(StrEnum):
@@ -33,32 +42,24 @@ Notes = Annotated[str, StringConstraints(strip_whitespace=True, max_length=1000)
 
 # Owner rule (6 Dec 2026): the reference's shape depends on the method.
 # Spaces and dashes are removed first, then the value is checked and stored
-# in that normalised form (letters upper-case). Cash and "other" keep their
-# earlier rules (cash: optional; other: any text up to 100 characters).
+# in that normalised form (letters upper-case). For cash it is optional, any
+# text up to 100 characters.
 # Checked in a validator, not a schema pattern, so the published API
 # contract does not change.
 _SEPARATORS = re.compile(r"[\s-]+")
-_REFERENCE_RULES: dict[PaymentMethod, tuple[re.Pattern[str], str]] = {
-    PaymentMethod.UPI: (
+_REFERENCE_RULES: dict[NewPaymentMethod, tuple[re.Pattern[str], str]] = {
+    NewPaymentMethod.UPI: (
         re.compile(r"[0-9]{12}"),
         "A UPI transaction ID must be exactly 12 digits.",
     ),
-    PaymentMethod.CHEQUE: (
-        re.compile(r"[0-9]{6}"),
-        "A cheque number must be exactly 6 digits.",
-    ),
-    PaymentMethod.CARD: (
+    NewPaymentMethod.CARD: (
         re.compile(r"[A-Z0-9]{6}"),
         "A card approval code must be exactly 6 letters or digits.",
-    ),
-    PaymentMethod.BANK_TRANSFER: (
-        re.compile(r"[A-Z0-9]{12,22}"),
-        "A bank transfer reference (UTR) must be 12 to 22 letters or digits.",
     ),
 }
 
 
-def normalise_reference(method: PaymentMethod, value: str) -> str:
+def normalise_reference(method: NewPaymentMethod, value: str) -> str:
     """The stored form of a non-empty reference. A wrong shape is a 422 whose
     message is exactly the rule (no "Value error, " prefix)."""
     rule = _REFERENCE_RULES.get(method)
@@ -75,8 +76,8 @@ class PaymentCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     amount: Amount
-    method: PaymentMethod
-    # Transaction / UTR / cheque number; required for every method but cash.
+    method: NewPaymentMethod
+    # UPI transaction ID or card approval code; required unless paid in cash.
     reference_number: Reference | None = None
     notes: Notes | None = None
 
@@ -84,7 +85,7 @@ class PaymentCreate(BaseModel):
     def reference_unless_cash(self) -> "PaymentCreate":
         if not self.reference_number:
             self.reference_number = None
-        if self.method != PaymentMethod.CASH and not self.reference_number:
+        if self.method != NewPaymentMethod.CASH and not self.reference_number:
             raise ValueError("A transaction reference is required unless paid in cash.")
         if self.reference_number:
             self.reference_number = normalise_reference(

@@ -35,7 +35,7 @@ def pay(client, job_id, amount, method="cash", **extra):
     if method != "cash":
         # A valid reference for the method (12-digit UPI ID, 6-character
         # card approval code, ...).
-        width = {"card": 6, "cheque": 6}.get(method, 12)
+        width = {"card": 6}.get(method, 12)
         extra.setdefault("reference_number", f"{next(_keys):0{width}d}")
     response = client.post(
         f"{API}/jobs/{job_id}/payments",
