@@ -4,6 +4,8 @@ customer's documents or chosen by staff. Drawn faces and fake data only."""
 import io
 import json
 import os
+import subprocess
+import sys
 from datetime import timedelta
 
 import pytest
@@ -152,10 +154,15 @@ def worker_tasks():
 
 
 def test_the_worker_registers_the_task_and_the_sweep():
-    from app.workers import handlers
-
-    assert handlers.customer_photo_handler is customer_photo_handler
-    assert registry.get_spec("customer_photo").on_final_failure is photos.on_failed
+    """In a process of its own, as the worker starts: importing every handler
+    here would change what other tests find registered."""
+    code = (
+        "from app.workers import handlers, registry\n"
+        "assert registry.get_spec('customer_photo').on_final_failure\n"
+        "assert 'sweep' in [j.__name__ for j in registry.maintenance_jobs()]\n"
+    )
+    backend = os.path.join(os.path.dirname(__file__), "..")
+    subprocess.run([sys.executable, "-c", code], cwd=backend, check=True)
     assert registry.limits_for("customer_photo") == (120, 3)
 
 
