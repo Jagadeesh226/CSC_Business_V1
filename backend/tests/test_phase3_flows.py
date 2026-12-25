@@ -84,7 +84,6 @@ def test_from_walk_in_to_paid_receipt(client, desk, priya, db_session):
     original = pdf_text(desk.print_receipt(first_receipt["id"]))
     for expected in (
         first_receipt["receipt_number"],
-        job["job_number"],
         "Ravi Kumar",
         "+91 98765 43210",  # in full (owner decision, 12 Dec 2026)
         "Rs. 157.00",
@@ -95,6 +94,7 @@ def test_from_walk_in_to_paid_receipt(client, desk, priya, db_session):
     ):
         assert expected in original, expected
     assert "DUPLICATE" not in original
+    assert job["job_number"] not in original  # owner request, 25 Dec 2026
     assert "1234" not in original  # no Aadhaar number on a receipt
 
     # Money has been received: the employee can no longer add fees.
@@ -121,8 +121,8 @@ def test_from_walk_in_to_paid_receipt(client, desk, priya, db_session):
     assert "Rs. 0.00" in final and "Rupees Fifty Seven Only" in final
     assert desk.queue()["jobs_with_balance_due"] == 0
 
-    # He lost the first slip: a reprint says DUPLICATE COPY.
-    assert "DUPLICATE COPY" in pdf_text(desk.print_receipt(first_receipt["id"]))
+    # He lost the first slip: another copy is exactly the same.
+    assert pdf_text(desk.print_receipt(first_receipt["id"])) == original
 
     # Both receipts are found by his name, newest first.
     found = ok(desk.c.get(f"{API}/receipts", params={"search": "Ravi"}))
@@ -274,7 +274,7 @@ def test_receipts_follow_the_job_when_it_is_handed_over(
     job = desk.open_job(customer["id"])
     paid = ok(desk.take_payment(job, "50.00"), 201)
     receipt_id = paid["receipt"]["id"]
-    pdf_text(desk.print_receipt(receipt_id))
+    slip = pdf_text(desk.print_receipt(receipt_id))
 
     colleague_user = make_user("employee", name="Sameer Desk")
     colleague = Counter(make_client(colleague_user), catalogue["service"])
@@ -292,7 +292,7 @@ def test_receipts_follow_the_job_when_it_is_handed_over(
     assert ok(desk.c.get(f"{API}/receipts"))["total"] == 0
     assert desk.take_payment(job, "1.00").status_code == 404  # no longer hers
     # The colleague collects the rest and can reprint the first slip.
-    assert "DUPLICATE COPY" in pdf_text(colleague.print_receipt(receipt_id))
+    assert pdf_text(colleague.print_receipt(receipt_id)) == slip
     rest = ok(colleague.take_payment(job, "57.00"), 201)
     assert rest["receipt"]["issued_by"]["name"] == "Sameer Desk"
     assert rest["summary"]["state"] == "paid"

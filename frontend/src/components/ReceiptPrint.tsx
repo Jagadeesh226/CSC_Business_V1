@@ -4,7 +4,7 @@ import { ApiError, postBlob } from '../lib/api'
 
 /**
  * Prints a receipt only when the button is pressed. The server counts every
- * print: the first is the original, later ones say DUPLICATE COPY. So nothing
+ * print, and every copy looks the same (owner request, 25 Dec 2026). So nothing
  * here runs on load, on re-render or in the background.
  */
 export function ReceiptPrint({
@@ -14,7 +14,7 @@ export function ReceiptPrint({
 }: {
   receiptId: number
   receiptNumber: string
-  /** How many times the server says it has been printed (0 means the next print is the original). */
+  /** How many times the server says it has been printed before this page was opened or refreshed. */
   printCount: number
 }) {
   const qc = useQueryClient()
@@ -22,7 +22,6 @@ export function ReceiptPrint({
   const [pending, setPending] = useState(false)
   const [error, setError] = useState('')
   const [count, setCount] = useState(0)
-  const [lastWasDuplicate, setLastWasDuplicate] = useState(false)
   const controller = useRef<AbortController | null>(null)
   const mounted = useRef(true)
   const busy = useRef(false)
@@ -40,15 +39,14 @@ export function ReceiptPrint({
     }
   }, [])
 
-  // The next print is a duplicate if the server already counted one, or we printed one here.
-  const willBeDuplicate = printCount > 0 || count > 0
+  // Printed before: the server already counted one, or we printed one here.
+  const printedBefore = printCount > 0 || count > 0
 
   const print = async () => {
     if (busy.current) return
     busy.current = true
     setPending(true)
     setError('')
-    const duplicate = willBeDuplicate
     const ctl = new AbortController()
     controller.current = ctl
     try {
@@ -59,7 +57,6 @@ export function ReceiptPrint({
       current.current = next
       setUrl(next)
       setCount((c) => c + 1)
-      setLastWasDuplicate(duplicate)
       // The print was counted by the server: refresh the receipt (print count).
       void qc.invalidateQueries({ queryKey: ['receipts'] })
     } catch (err) {
@@ -84,15 +81,10 @@ export function ReceiptPrint({
     <div>
       <div className="actions">
         <button type="button" className="btn btn-primary" onClick={() => void print()} disabled={pending}>
-          {pending ? 'Preparing...' : willBeDuplicate ? 'Print another copy' : 'Print receipt'}
+          {pending ? 'Preparing...' : printedBefore ? 'Print another copy' : 'Print receipt'}
           <span className="visually-hidden"> {receiptNumber}</span>
         </button>
       </div>
-      <p className="hint">
-        {willBeDuplicate
-          ? 'This receipt was printed before, so the next print will say DUPLICATE COPY. Every print is recorded.'
-          : 'The first print is the original. Every later print says DUPLICATE COPY and is recorded.'}
-      </p>
       {error && (
         <div role="alert" className="notice notice-error">
           {error}
@@ -100,9 +92,7 @@ export function ReceiptPrint({
       )}
       {url && (
         <div>
-          <p role="status">
-            {lastWasDuplicate ? 'Duplicate copy ready to print (marked DUPLICATE COPY).' : 'Original receipt ready to print.'}
-          </p>
+          <p role="status">Receipt ready to print.</p>
           <iframe ref={frame} src={url} title={`Receipt ${receiptNumber} PDF`} className="receipt-frame" />
           <div className="actions">
             <button type="button" className="btn" onClick={openPrintDialog}>

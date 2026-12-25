@@ -254,3 +254,14 @@ Changed by owner request on 2026-12-25.
 - The Type filter on the Payments page offers the same three.
 - Bank transfer, Cheque and Other were possible before. A payment saved with one of them keeps it, and still shows in lists, receipts and reports.
 - A UPI payment needs its 12-digit transaction ID, and a card payment its 6-character approval code, as before.
+
+## 19. The Printed Receipt
+
+Changed by owner request on 2026-12-25.
+
+- The top of a receipt holds only the shop's name, TS COMPUTERS. The centre's name, address and phone and the title "PAYMENT RECEIPT" are no longer printed.
+- The date is printed without the time. The job number is not printed. Both stay in the CRM.
+- Every copy looks the same: a second or later print no longer says DUPLICATE COPY. This replaces the older rule. How often a receipt was printed is still counted, shown on its page in the CRM, and kept in the audit log.
+- The fees are in a table with the totals below it, and there is a line for a signature over "Received by".
+- A cancelled receipt still says CANCELLED with the reason, right under the name.
+- This is the look of the paper only, so an older receipt that is printed again also gets it. Its amounts and names stay as they were first given.

@@ -88,9 +88,9 @@ def get_receipt(receipt_id: Id, user: CurrentUser, db: DbSession) -> ReceiptDeta
     },
 )
 def print_receipt(receipt_id: Id, user: CurrentUser, db: DbSession) -> Response:
-    """Print one copy: the first is the original, every later one says
-    DUPLICATE COPY. A POST (CSRF-protected), so reloading a page, a
-    prefetch or a link from another site can never use up the original."""
+    """Print one copy. Every copy looks the same; each print is counted and
+    audited. A POST (CSRF-protected), so reloading a page, a prefetch or a
+    link from another site is never counted as a print."""
     filename, pdf = receipt_service.print_receipt(db, receipt_id, user)
     return Response(
         content=pdf,

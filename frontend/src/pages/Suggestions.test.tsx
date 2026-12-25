@@ -7,6 +7,9 @@ import { category, makeChecklist, makeJob, noFees, page, requirements, service }
 const user = userEvent.setup()
 afterEach(() => vi.unstubAllGlobals())
 
+/** The grey words of the only box that offers some. */
+const offer = () => document.querySelector('.suggest-rest')?.textContent ?? undefined
+
 describe('suggestions inside notes and remarks', () => {
   const newJob = async () => {
     stubFetch({
@@ -18,7 +21,7 @@ describe('suggestions inside notes and remarks', () => {
     })
     renderApp('/jobs/new?service_id=3')
     const notes = (await screen.findByLabelText('Notes (optional)')) as HTMLTextAreaElement
-    await screen.findByRole('button', { name: 'Use suggestion: Name to be printed exactly as in Aadhaar.' })
+    await screen.findByText('Name to be printed exactly as in Aadhaar.')
     return notes
   }
 
@@ -30,17 +33,18 @@ describe('suggestions inside notes and remarks', () => {
     await user.tab()
     expect(notes.value).toBe('Name to be printed exactly as in Aadhaar.')
     expect(document.activeElement).toBe(notes)
-    expect(screen.queryByRole('button', { name: /^Use suggestion/ })).toBeNull()
+    expect(offer()).toBeUndefined()
     await user.tab()
     expect(notes.value).toBe('Name to be printed exactly as in Aadhaar.')
     expect(document.activeElement).not.toBe(notes)
 
     // Typing on finds the phrase that begins that way, and keeps what is already there.
     await user.type(notes, ' send')
-    await user.click(screen.getByRole('button', { name: 'Use suggestion: Send updates on WhatsApp.' }))
+    expect(offer()).toBe(' updates on WhatsApp.')
+    await user.tab()
     expect(notes.value).toBe('Name to be printed exactly as in Aadhaar. Send updates on WhatsApp.')
     await user.type(notes, ' Something of my own')
-    expect(screen.queryByRole('button', { name: /^Use suggestion/ })).toBeNull()
+    expect(offer()).toBeUndefined()
   })
 
   it('leaves the box empty with Shift+Tab, or with Escape and then Tab', async () => {
@@ -76,13 +80,20 @@ describe('suggestions inside notes and remarks', () => {
     })
     renderApp('/jobs/21')
     const box = within(await screen.findByRole('form', { name: 'Update' }))
-    await user.click(box.getByRole('button', { name: 'Use suggestion: Waiting for the customer to bring the remaining documents.' }))
+    // The owner wants no button for it anywhere on a computer: Tab fills it in.
+    expect(box.getByText('Waiting for the customer to bring the remaining documents.')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: /^Use suggestion/ })).toBeNull()
+    expect(screen.queryByText(/tab to use/i)).toBeNull()
+    await user.click(box.getByRole('textbox'))
+    await user.tab()
     await user.click(box.getByRole('button', { name: 'Follow-up needed' }))
     await waitFor(() => expect(sent[0]).toMatchObject({ outcome: 'follow_up', remark: 'Waiting for the customer to bring the remaining documents.' }))
 
     await user.click(screen.getByRole('button', { name: 'Cancel job' }))
     const cancel = within(screen.getByRole('form', { name: 'Cancel job' }))
-    await user.click(cancel.getByRole('button', { name: 'Use suggestion: Customer did not bring the documents.' }))
+    expect(cancel.queryByRole('button', { name: /^Use suggestion/ })).toBeNull()
+    await user.click(cancel.getByRole('textbox'))
+    await user.tab()
     await user.click(cancel.getByRole('button', { name: 'Cancel this job' }))
     await waitFor(() => expect(sent[1]).toEqual({ reason: 'Customer did not bring the documents.' }))
   })

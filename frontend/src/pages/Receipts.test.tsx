@@ -284,14 +284,14 @@ describe('receipt detail and printing', () => {
     expect(revoked).toContain('blob:fake-2')
   })
 
-  it('says a receipt printed before will print as a duplicate', async () => {
+  it('offers another copy of a receipt printed before, without calling it a duplicate', async () => {
     stubFetch({ 'GET /api/v1/auth/me': employeeUser, 'GET /api/v1/receipts/61': detail({ print_count: 2 }) })
     renderApp('/receipts/61')
-    expect(await screen.findByText(/next print will say DUPLICATE COPY/)).toBeTruthy()
-    expect(screen.getByRole('button', { name: /Print another copy/ })).toBeTruthy()
+    expect(await screen.findByRole('button', { name: /Print another copy/ })).toBeTruthy()
+    expect(document.body.textContent).not.toMatch(/duplicate copy/i)
   })
 
-  it('refreshes the receipt after printing and calls the first print the original', async () => {
+  it('refreshes the receipt after printing and offers another copy', async () => {
     let gets = 0
     stubFetch({
       'GET /api/v1/auth/me': employeeUser,
@@ -300,7 +300,7 @@ describe('receipt detail and printing', () => {
     })
     renderApp('/receipts/61')
     await user.click(await screen.findByRole('button', { name: /Print receipt/ }))
-    expect(await screen.findByText('Original receipt ready to print.')).toBeTruthy()
+    expect(await screen.findByText('Receipt ready to print.')).toBeTruthy()
     await waitFor(() => expect(gets).toBeGreaterThan(1))
   })
 

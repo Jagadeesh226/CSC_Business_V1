@@ -243,6 +243,12 @@ test('employee takes a job from customer to paid receipt, admin audits it, emplo
     await page.getByRole('button', { name: 'Read the document' }).click()
     const form = page.getByRole('form', { name: 'New customer' })
     await expect(form.getByLabel('Name')).toHaveValue(PHOTO_CUSTOMER, { timeout: 60_000 })
+    // What it is saved as can be searched.
+    const saveAs = form.getByRole('combobox', { name: 'Save this document as' })
+    await saveAs.click()
+    await page.keyboard.type('aadhar')
+    await form.getByRole('option', { name: /Aadhaar/ }).click()
+    await expect(saveAs).toHaveValue(/Aadhaar/)
     await form.getByLabel('Mobile number').fill(`912345${suffix}`)
     await form.getByRole('button', { name: /^(Save|Create)/ }).click()
     await expect(page.getByRole('heading', { name: PHOTO_CUSTOMER })).toBeVisible()

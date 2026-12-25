@@ -1,13 +1,14 @@
 import { useEffect, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { insert, matching, rest } from '../lib/suggestions'
-import { useIsPhone } from '../lib/useMediaQuery'
+import { useIsPhone, useMediaQuery } from '../lib/useMediaQuery'
 
 /** How long each phrase stays before the next one takes its place. */
 export const SHOW_MS = 4000
 
 /**
  * Wraps a notes box and shows suggested phrases inside it in grey, one after another, where the
- * next words go. Tab (or the Use button) fills in the one showing.
+ * next words go. Tab fills in the one showing; the owner wants no button for it on a computer.
+ * Phones and touch tablets have no Tab key, so they get a small Use button.
  * Grey text is only an offer: nothing is in the box until it is taken.
  */
 export function SuggestBox({
@@ -17,7 +18,6 @@ export function SuggestBox({
   onPick,
   maxLength,
   whole = false,
-  tabOnly = false,
   children,
 }: {
   inputId: string
@@ -27,12 +27,11 @@ export function SuggestBox({
   maxLength: number
   /** A one-line box holding a single phrase. */
   whole?: boolean
-  /** No button on a computer, only the Tab key. A phone has no Tab key, so it keeps its button. */
-  tabOnly?: boolean
   /** The text box itself. */
   children: ReactNode
 }) {
   const phone = useIsPhone()
+  const touch = useMediaQuery('(pointer: coarse)') || phone
   const [active, setActive] = useState(false)
   const [turn, setTurn] = useState({ value, n: 0 })
   // Text that gets no offer: just filled in, or Escape was pressed. So the next Tab leaves the box.
@@ -48,7 +47,7 @@ export function SuggestBox({
       ? matching(options, value, whole).filter((o) => insert(value, o, whole).length <= maxLength)
       : []
   const phrase = found.length ? found[n % found.length] : null
-  const button = phrase !== null && (phone || !tabOnly)
+  const button = phrase !== null && touch
   const rotating = found.length > 1 && !held
 
   useEffect(() => {
@@ -63,8 +62,8 @@ export function SuggestBox({
     setQuiet(next)
     setHeld(false)
     onPick(next)
-    // On a phone this would open the keyboard over the page.
-    if (!phone) document.getElementById(inputId)?.focus()
+    // On a touch screen this would open the keyboard over the page.
+    if (!touch) document.getElementById(inputId)?.focus()
   }
 
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
@@ -82,7 +81,7 @@ export function SuggestBox({
 
   return (
     <div
-      className={`suggest-box${whole ? ' suggest-line' : ''}${button ? ' suggest-on' : ''}`}
+      className={`suggest-box${whole ? ' suggest-line' : ''}${touch ? ' suggest-touch' : ''}${button ? ' suggest-on' : ''}`}
       onKeyDown={onKeyDown}
       onFocus={() => setActive(true)}
       onBlur={(e) => {
@@ -108,7 +107,7 @@ export function SuggestBox({
           onBlur={() => setHeld(false)}
           onClick={take}
         >
-          {phone ? 'Use' : 'Tab to use'}
+          Use
         </button>
       )}
     </div>

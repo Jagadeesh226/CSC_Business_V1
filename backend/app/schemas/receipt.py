@@ -69,8 +69,7 @@ class ReceiptDetail(BaseModel):
     issued_by: AssigneeRef | None
     cancelled_at: datetime | None
     cancel_reason: str | None
-    # How many times the PDF was printed; every print after the first is
-    # marked as a duplicate copy.
+    # How many times the PDF was printed. Every copy looks the same.
     print_count: int
     snapshot: ReceiptSnapshot
     amount_in_words: str
