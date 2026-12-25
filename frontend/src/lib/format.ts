@@ -1,3 +1,5 @@
+import type { NewPaymentMethod } from './types'
+
 const TIME_ZONE = 'Asia/Kolkata'
 
 const dateParts = new Intl.DateTimeFormat('en-GB', {
@@ -107,6 +109,7 @@ export function todayInIndia(now: Date = new Date()): string {
   return isoDay.format(now)
 }
 
+/** The last three are only for payments saved before 25 Dec 2026. */
 const PAYMENT_METHOD_LABELS: Record<string, string> = {
   cash: 'Cash',
   upi: 'UPI',
@@ -115,7 +118,8 @@ const PAYMENT_METHOD_LABELS: Record<string, string> = {
   cheque: 'Cheque',
   other: 'Other',
 }
-export const PAYMENT_METHODS = Object.keys(PAYMENT_METHOD_LABELS)
+/** What staff can choose. */
+export const PAYMENT_METHODS: NewPaymentMethod[] = ['cash', 'upi', 'card']
 export function paymentMethodLabel(method: string): string {
   return PAYMENT_METHOD_LABELS[method] ?? method
 }

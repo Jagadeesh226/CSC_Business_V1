@@ -185,7 +185,7 @@ def test_amount_above_balance_is_refused(client, job):
         {"amount": "1.234", "method": "cash"},
         {"amount": "10", "method": "crypto"},
         {"amount": "10", "method": "upi"},  # reference required
-        {"amount": "10", "method": "cheque", "reference_number": "  "},
+        {"amount": "10", "method": "card", "reference_number": "  "},
         {"amount": "10", "method": "upi", "reference_number": ""},
         {"amount": "10", "method": "cash", "paid_by": "someone"},
         {"amount": "10", "method": "cash", "reference_number": "x" * 101},
@@ -209,17 +209,9 @@ def test_payment_validation(client, job, body):
         ("upi", "412345678901", "412345678901"),
         ("upi", "4123 4567 8901", "412345678901"),
         ("upi", " 4123-4567-8901 ", "412345678901"),
-        ("cheque", "004512", "004512"),
-        ("cheque", "004-512", "004512"),
         ("card", "ab12cd", "AB12CD"),
         ("card", "AB-12 CD", "AB12CD"),
         ("card", "123456", "123456"),
-        ("bank_transfer", "hdfcr52026120612", "HDFCR52026120612"),
-        ("bank_transfer", "123456789012", "123456789012"),  # 12: shortest
-        ("bank_transfer", "A" * 22, "A" * 22),  # 22: longest
-        ("bank_transfer", "SBIN-0001 2345-6789", "SBIN000123456789"),
-        ("other", "Paid via wallet - ref 9", "Paid via wallet - ref 9"),
-        ("other", "x", "x"),
         ("cash", None, None),
         ("cash", "Till 2", "Till 2"),  # cash: optional, unchanged
     ],
@@ -230,9 +222,7 @@ def test_reference_is_normalised_per_method(method, given, stored):
 
 
 UPI_MSG = "A UPI transaction ID must be exactly 12 digits."
-CHEQUE_MSG = "A cheque number must be exactly 6 digits."
 CARD_MSG = "A card approval code must be exactly 6 letters or digits."
-BANK_MSG = "A bank transfer reference (UTR) must be 12 to 22 letters or digits."
 REQUIRED_MSG = "A transaction reference is required unless paid in cash."
 
 
@@ -244,22 +234,14 @@ REQUIRED_MSG = "A transaction reference is required unless paid in cash."
         ("upi", "4123456789012", UPI_MSG),  # 13 digits
         ("upi", "41234567890A", UPI_MSG),  # a letter
         ("upi", "4123.4567.8901", UPI_MSG),  # dots are not removed
-        ("cheque", "12345", CHEQUE_MSG),
-        ("cheque", "1234567", CHEQUE_MSG),
-        ("cheque", "12345A", CHEQUE_MSG),
         ("card", "AUTH7", CARD_MSG),
         ("card", "AUTH777", CARD_MSG),
         ("card", "AB12C#", CARD_MSG),
-        ("bank_transfer", "12345678901", BANK_MSG),  # 11
-        ("bank_transfer", "A" * 23, BANK_MSG),
-        ("bank_transfer", "UTR/12345678901", BANK_MSG),
         ("upi", "- -", UPI_MSG),  # only separators
         ("upi", None, REQUIRED_MSG),
-        ("cheque", "   ", REQUIRED_MSG),
+        ("card", "   ", REQUIRED_MSG),
         ("card", "", REQUIRED_MSG),
-        ("bank_transfer", None, REQUIRED_MSG),
-        ("other", None, REQUIRED_MSG),
-        ("other", "x" * 101, "at most 100 characters"),
+        ("card", "x" * 101, "at most 100 characters"),
     ],
 )
 def test_reference_rules_refuse_bad_values(client, job, method, given, message):
@@ -273,10 +255,28 @@ def test_reference_rules_refuse_bad_values(client, job, method, given, message):
     )
     assert response.status_code == 422
     msg = response.json()["detail"][0]["msg"]
-    if message in (UPI_MSG, CHEQUE_MSG, CARD_MSG, BANK_MSG):
+    if message in (UPI_MSG, CARD_MSG):
         assert msg == message  # exactly the rule, no "Value error, " prefix
     else:
         assert message in msg
+
+
+@pytest.mark.parametrize("method", ["bank_transfer", "cheque", "other"])
+def test_only_cash_upi_and_card_are_recorded(client, job, db_session, method):
+    """Owner rule, 25 Dec 2026. The older types stay readable, so a payment
+    saved with one still shows in lists, receipts and reports."""
+    refused = pay(client, job["id"], "10", method=method, reference_number="123456")
+    assert refused.status_code == 422
+    assert refused.json()["detail"][0]["loc"] == ["body", "method"]
+    assert "'cash', 'upi' or 'card'" in refused.json()["detail"][0]["msg"]
+    assert db_session.scalar(select(func.count(Payment.id))) == 0
+
+    saved = pay(client, job["id"], "10").json()
+    db_session.get(Payment, saved["id"]).payment_method = method
+    db_session.flush()
+    listed = client.get(f"{API}/jobs/{job['id']}/payments").json()["items"]
+    assert [p["method"] for p in listed] == [method]
+    assert client.get(f"{API}/receipts", params={"method": method}).json()["total"] == 1
 
 
 def test_retry_with_reference_typed_differently_is_the_same_request(
