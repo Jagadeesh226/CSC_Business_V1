@@ -45,6 +45,7 @@ export const service = {
   sort_order: 1,
   logo_version: null,
   recent_job_count: 0,
+  types: [],
 }
 export const category = {
   id: 1,

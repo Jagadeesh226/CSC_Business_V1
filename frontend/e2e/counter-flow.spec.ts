@@ -145,6 +145,23 @@ test('employee takes a job from customer to paid receipt, admin audits it, emplo
     await expect(first).toContainText('1 of 20 jobs')
   })
 
+  await test.step('a service that comes in types asks for one, from its department and on New Job', async () => {
+    await page.getByRole('navigation').getByRole('link', { name: 'Departments' }).click()
+    await page.getByRole('searchbox', { name: 'Search departments or services' }).fill('family')
+    await page.getByRole('list', { name: /^Matching services/ }).getByRole('link', { name: 'E2E Tenant Form' }).click()
+    await expect(page.getByRole('heading', { name: 'Select the type' })).toBeVisible()
+    await page.getByRole('link', { name: /^Individual/ }).click()
+    const box = page.getByRole('combobox', { name: 'Service' })
+    await expect(box).toHaveValue('E2E Tenant Form/Individual')
+    await page.getByRole('radio', { name: /^Family/ }).check()
+    await expect(box).toHaveValue('E2E Tenant Form/Family')
+    await page.getByLabel('Customer name or phone number').fill(CUSTOMER_PHONE)
+    await page.getByRole('button', { name: /Choose customer/ }).click()
+    await page.getByRole('button', { name: 'Create job' }).click()
+    await page.getByRole('link', { name: 'Open job' }).click()
+    await expect(page.getByText('E2E Tenant Form/Family').first()).toBeVisible()
+  })
+
   await test.step('an employee is refused the users page and the employees page', async () => {
     for (const path of ['/users', '/employees']) {
       await page.goto(path)

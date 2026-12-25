@@ -33,6 +33,8 @@ describe('phrases for a service', () => {
     ['POLICE_PCC', 'Police Clearance Certificate (PCC)', /visa/],
     ['POLICE_OTHER', 'Police Complaints/Other Services', /complaint/],
     ['POLICE_TENANT', 'Police Form/Tenant Verification', /Tenant/],
+    // A job is called by the type of its service as well.
+    ['POLICE_TENANT', 'Police Form/Tenant Verification/Company or Business', /Tenant/],
     ['TRAVEL_TRAIN', 'Train Ticket', /Travel date/],
     ['BILLS_PAY', 'Water/Electricity/Other Bills', /Consumer number/],
     ['BILLS_NEW_CONNECTION', 'Electricity new connection', /House tax/],
