@@ -590,6 +590,16 @@ td.mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 .type-card:has(input:checked) { border-color: var(--color-primary); background: var(--color-mint); color: var(--color-mint-ink); box-shadow: inset 0 0 0 1px var(--color-primary); }
 .type-card:focus-within { outline: 3px solid var(--color-primary); outline-offset: 2px; }
 .type-card .icon { flex: none; margin-left: auto; color: var(--color-text-muted); }
+/* The picture of a type: figures in the site's emerald, with one terracotta detail. */
+.type-logo { --type-logo-bg: var(--color-mint); display: inline-grid; place-items: center; flex: none; width: 3rem; height: 3rem; overflow: hidden; border-radius: 50%; background: var(--type-logo-bg); color: var(--color-primary); font-size: 1.1rem; font-weight: 700; }
+.type-logo svg { display: block; width: 100%; height: 100%; }
+.type-card:has(input:checked) .type-logo { --type-logo-bg: var(--color-surface); }
+.tl-main { fill: var(--color-primary); }
+.tl-soft { fill: var(--color-primary); fill: color-mix(in srgb, var(--color-primary) 55%, var(--type-logo-bg)); }
+.tl-detail { fill: var(--color-accent); }
+.tl-gap { fill: var(--type-logo-bg); }
+/* A clear edge around the figure in front. */
+.tl-front { stroke: var(--type-logo-bg); stroke-width: 4; paint-order: stroke; }
 .type-field { display: block; margin: var(--space-4) 0; padding: 0; border: 0; min-width: 0; }
 .type-field legend { margin-bottom: 0.375rem; padding: 0; font-weight: 600; font-size: 0.9375rem; }
 .type-field .type-card input { flex: none; width: 1.25rem; height: 1.25rem; min-height: 0; padding: 0; }

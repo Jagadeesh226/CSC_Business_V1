@@ -17,6 +17,19 @@ export function newJobPath(serviceId: number, type?: string): string {
 export const serviceStartPath = (service: Pick<Service, 'id' | 'category' | 'types'>): string =>
   typesOf(service).length > 0 ? `/departments/${service.category.id}/services/${service.id}` : newJobPath(service.id)
 
+export type TypePicture = 'person' | 'family' | 'group' | 'company'
+
+// Looked at in this order: "Group of Individuals" is a group, not one person.
+const PICTURE_WORDS: [TypePicture, RegExp][] = [
+  ['family', /\bfamil(y|ies)\b/i],
+  ['group', /\b(groups?|friends?|co-?workers?|teams?)\b/i],
+  ['company', /\b(company|companies|business|commercial|firm|shop|office)\b/i],
+  ['person', /\b(individuals?|persons?|single)\b/i],
+]
+
+/** The picture that goes with the name of a type, or null when none fits. */
+export const typePicture = (name: string): TypePicture | null => PICTURE_WORDS.find(([, words]) => words.test(name))?.[0] ?? null
+
 const MAX_TYPES = 20
 const MAX_NAME = 60
 const MAX_NOTE = 100

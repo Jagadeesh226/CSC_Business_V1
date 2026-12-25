@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { fullServiceName, newJobPath, serviceStartPath, textToTypes, typesProblem, typesToText } from './serviceTypes'
+import { fullServiceName, newJobPath, serviceStartPath, textToTypes, typePicture, typesProblem, typesToText } from './serviceTypes'
 import { matchDepartment, searchWords } from './departmentSearch'
 import { service } from '../test/fixtures'
 
@@ -37,6 +37,20 @@ describe('service types', () => {
     expect(problem(Array.from({ length: 21 }, (_, i) => `Type ${i}`).join('\n'))).toBe('Use at most 20 types.')
     expect(problem('Ten chars.', 'x'.repeat(190))).toMatch(/at most 200/)
     expect(problem('Nine char', 'x'.repeat(190))).toBe('')
+  })
+
+  it.each([
+    ['Individual', 'person'],
+    ['Family', 'family'],
+    ['Group of Individuals', 'group'],
+    ['Company or Business', 'company'],
+    ['A FAMILY', 'family'],
+    ['Co-workers / friends', 'group'],
+    ['Senior citizen', null],
+    ['Workshop', null],
+    ['', null],
+  ])('%s has the picture %s', (name, picture) => {
+    expect(typePicture(name)).toBe(picture)
   })
 
   it('help to find the department', () => {

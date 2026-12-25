@@ -3,13 +3,17 @@ import { Link } from 'react-router-dom'
 import type { ServiceTypeOption } from '../lib/types'
 import { newJobPath } from '../lib/serviceTypes'
 import { Icon } from './Icon'
+import { TypeLogo } from './TypeLogo'
 
-function Words({ type }: { type: ServiceTypeOption }) {
+function LogoAndName({ type }: { type: ServiceTypeOption }) {
   return (
-    <span className="type-words">
-      <span className="type-name">{type.name}</span>
-      {type.note && <span className="type-note">{type.note}</span>}
-    </span>
+    <>
+      <TypeLogo name={type.name} />
+      <span className="type-words">
+        <span className="type-name">{type.name}</span>
+        {type.note && <span className="type-note">{type.note}</span>}
+      </span>
+    </>
   )
 }
 
@@ -20,7 +24,7 @@ export function TypeLinks({ serviceId, types }: { serviceId: number; types: Serv
       {types.map((t) => (
         <li key={t.name}>
           <Link className="type-card" to={newJobPath(serviceId, t.name)}>
-            <Words type={t} />
+            <LogoAndName type={t} />
             <Icon name="chevron-right" />
           </Link>
         </li>
@@ -51,7 +55,7 @@ export function TypeRadios({
         {types.map((t) => (
           <label key={t.name} className="type-card">
             <input type="radio" name={id} value={t.name} checked={value === t.name} onChange={() => onChange(t.name)} />
-            <Words type={t} />
+            <LogoAndName type={t} />
           </label>
         ))}
       </div>
