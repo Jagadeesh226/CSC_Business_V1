@@ -116,6 +116,8 @@ def test_check_upload_accepts_allowed_types():
         (pdf_bytes(21), "a.pdf", "at most 20 pages"),
         (pdf_bytes(1, password="pw"), "a.pdf", "Password-protected"),
     ],
+    # The file itself would be the name, and an encrypted one is never the same.
+    ids=lambda value: "" if isinstance(value, bytes) else None,
 )
 def test_check_upload_rejects(data, name, message):
     with pytest.raises(BusinessRuleError, match=message):
