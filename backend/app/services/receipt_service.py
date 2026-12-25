@@ -3,8 +3,8 @@
 Access: admins see every receipt; employees see receipts of jobs they are
 assigned to (open or closed); anything else is 404, like jobs. Only admins
 may pick out the receipts one person issued. Printing counts copies under
-the receipt's row lock: the first print is the original, every later one
-says DUPLICATE COPY. Each print is audited.
+the receipt's row lock. Every copy looks the same; the audit log says which
+print it was, and whether the receipt had been printed before.
 """
 
 import math
@@ -147,7 +147,6 @@ def print_receipt(db: Session, receipt_id: int, viewer: User) -> tuple[str, byte
         receipt_number=receipt.receipt_number,
         issued_at=receipt.issued_at,
         snapshot=snapshot,
-        duplicate=copy > 1,
         cancelled_reason=receipt.cancel_reason if receipt.cancelled_at else None,
     )
     # Committed only once the PDF was drawn, so a failed print is not counted.
