@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { PagePicker } from './PagePicker'
-import { isLowConfidence, readKindLabel, useDocumentRead, type ReadResult } from '../lib/documentRead'
+import { isLowConfidence, isVehiclePaper, readKindLabel, useDocumentRead, type ReadResult } from '../lib/documentRead'
 
 /**
  * "Fill from a document": any document (photo or PDF) is read and `onRead`
@@ -77,11 +77,11 @@ export function FillFromDocument({
 
   return (
     <fieldset className="fill-box">
-      <legend>{vehicle ? 'Fill from a vehicle document (RC recommended)' : 'Fill from a document (Aadhaar or PAN recommended)'}</legend>
+      <legend>{vehicle ? 'Fill from a vehicle document (RC recommended)' : 'Fill from a document (Aadhaar, PAN, RC or any other)'}</legend>
       <p className="hint">
         {vehicle
           ? 'Upload the RC, insurance, PUC, permit, fitness certificate, tax receipt or a vehicle status screenshot (a photo or a PDF). The vehicle details and expiry dates found on it are filled in for you.'
-          : 'Upload any document of the customer (a photo or a PDF) and the name, mobile number, address, email, gender and date of birth are filled in for you when they are found on it.'}
+          : 'A photo or a PDF. The details found on it are filled in for you.'}
       </p>
       <PagePicker
         trigger={vehicle ? 'Upload a vehicle document to fill' : 'Upload a document to fill'}
@@ -104,7 +104,9 @@ export function FillFromDocument({
         )}
         {state.phase === 'done' && (
           <p>
-            Read as: {readKindLabel(state.type)}. Please check the details below.{needCheck > 0 ? ` ${needCheck} ${needCheck === 1 ? 'value needs' : 'values need'} checking.` : ''} The document will be saved with this {vehicle ? 'vehicle' : 'customer'}.{' '}
+            Read as: {readKindLabel(state.type)}. Please check the details below.{needCheck > 0 ? ` ${needCheck} ${needCheck === 1 ? 'value needs' : 'values need'} checking.` : ''}
+            {!vehicle && isVehiclePaper(state.type) ? ' The name is the vehicle owner\u2019s.' : ''}
+            {!vehicle && state.type === 'rc' ? ' The vehicle is added to the customer too.' : ''} The document will be saved with this {vehicle ? 'vehicle' : 'customer'}.{' '}
             {discard}
           </p>
         )}

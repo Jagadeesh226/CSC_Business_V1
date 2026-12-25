@@ -117,7 +117,7 @@ describe('fill from document', () => {
     renderApp('/customers')
     await openNewCustomer()
     expect(screen.getByRole('button', { name: 'Upload a document to fill' })).toBeTruthy()
-    expect(screen.getByText('Fill from a document (Aadhaar or PAN recommended)')).toBeTruthy()
+    expect(screen.getByText('Fill from a document (Aadhaar, PAN, RC or any other)')).toBeTruthy()
     expect(screen.queryByRole('radio', { name: 'Aadhaar card' })).toBeNull() // any document: no card type to choose
     const pick = screen.getByLabelText('Choose the document file') as HTMLInputElement
     expect(pick.accept).toBe('image/*,application/pdf,.pdf,.png,.jpg,.jpeg,.webp')
@@ -421,7 +421,7 @@ describe('fill from document', () => {
     const fn = stubFetch(routes({ 'GET /api/v1/document-reads/5': licence }))
     renderApp('/customers')
     await openNewCustomer()
-    expect(screen.getByText('Fill from a document (Aadhaar or PAN recommended)')).toBeTruthy()
+    expect(screen.getByText('Fill from a document (Aadhaar, PAN, RC or any other)')).toBeTruthy()
     await upload(new File(['x'], 'licence.pdf', { type: 'application/pdf' }))
     expect(await screen.findByText(/Read as: Driving licence/)).toBeTruthy()
     const sent = posts(fn, '/api/v1/document-reads')[0] as FormData
@@ -447,6 +447,37 @@ describe('fill from document', () => {
       email: 'asha.test@example.com',
       document_read_id: 5,
     })
+  })
+
+  it('fills the owner from an RC and says that its vehicle is added too', async () => {
+    const rc = readOf({
+      document_type: 'rc',
+      fields: { name: field('RICARDO TESTCASE', 0.79), address: field('12 TEST WADDO MAPUSA GOA 403507', 0.79), date_of_birth: null, gender: null },
+    })
+    const fn = stubFetch(routes({ 'GET /api/v1/document-reads/5': rc }))
+    renderApp('/customers')
+    await openNewCustomer()
+    await upload()
+    const said = await screen.findByText(/Read as: RC/)
+    expect(said.textContent).toMatch(/2 values need checking\. The name is the vehicle owner\u2019s\. The vehicle is added to the customer too\. The document will be saved/)
+    expect((screen.getByLabelText('Name') as HTMLInputElement).value).toBe('RICARDO TESTCASE')
+    await user.type(screen.getByLabelText('Mobile number'), '9876543210')
+    await user.click(screen.getByRole('button', { name: 'Save customer' }))
+    await waitFor(() => expect(posts(fn, '/api/v1/customers')).toHaveLength(1))
+    expect(JSON.parse(String(posts(fn, '/api/v1/customers')[0]))).toMatchObject({ name: 'RICARDO TESTCASE', document_read_id: 5 })
+  })
+
+  it.each([
+    ['insurance', /The name is the vehicle owner/, true],
+    ['aadhaar', /The name is the vehicle owner/, false],
+  ])('says whose name is on it: %s', async (type, text, shown) => {
+    stubFetch(routes({ 'GET /api/v1/document-reads/5': readOf({ document_type: type }) }))
+    renderApp('/customers')
+    await openNewCustomer()
+    await upload()
+    const said = await screen.findByText(/Read as:/)
+    expect(text.test(said.textContent ?? '')).toBe(shown)
+    expect(said.textContent).not.toMatch(/The vehicle is added/) // only an RC makes a vehicle
   })
 
   it('names an unrecognised document "Other document" and does not overwrite a typed mobile number', async () => {

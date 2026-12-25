@@ -33,6 +33,10 @@ export const READ_KIND_LABEL: Record<CardType, string> = {
 }
 export const readKindLabel = (type: string | null | undefined): string => READ_KIND_LABEL[type as CardType] ?? 'Other document'
 
+const VEHICLE_PAPERS: readonly CardType[] = ['rc', 'insurance', 'puc', 'permit', 'fitness', 'tax_receipt']
+/** Papers of a vehicle: the person named on them is its owner. */
+export const isVehiclePaper = (type: CardType): boolean => VEHICLE_PAPERS.includes(type)
+
 /** What a finished reading gives to the form. */
 export interface ReadResult {
   id: number
