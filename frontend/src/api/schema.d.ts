@@ -272,6 +272,33 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/customers/{customer_id}/photo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Customer Photo */
+        get: operations["get_customer_photo_api_v1_customers__customer_id__photo_get"];
+        /**
+         * Set Customer Photo
+         * @description Put a picture in place of the one there is. It is cut to a square
+         *     around the face and stored small, without the photo's own data.
+         */
+        put: operations["set_customer_photo_api_v1_customers__customer_id__photo_put"];
+        post?: never;
+        /**
+         * Remove Customer Photo
+         * @description Back to no picture. None is taken from a document again; staff can
+         *     still add one.
+         */
+        delete: operations["remove_customer_photo_api_v1_customers__customer_id__photo_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/dashboard": {
         parameters: {
             query?: never;
@@ -2123,6 +2150,14 @@ export interface components {
              */
             file: string;
         };
+        /** Body_set_customer_photo_api_v1_customers__customer_id__photo_put */
+        Body_set_customer_photo_api_v1_customers__customer_id__photo_put: {
+            /**
+             * File
+             * @description PNG, JPEG or WebP image, up to 10 MB
+             */
+            file: string;
+        };
         /** Body_set_service_logo_api_v1_services__service_id__logo_put */
         Body_set_service_logo_api_v1_services__service_id__logo_put: {
             /**
@@ -2667,6 +2702,13 @@ export interface components {
             /** Phone */
             phone: string | null;
             /**
+             * Photo Pending
+             * @default false
+             */
+            photo_pending: boolean;
+            /** Photo Version */
+            photo_version?: number | null;
+            /**
              * Visit Count
              * @default 0
              */
@@ -2715,6 +2757,8 @@ export interface components {
             phone?: string | null;
             /** Phone Masked */
             phone_masked: string | null;
+            /** Photo Version */
+            photo_version?: number | null;
             /** Vehicle Registration */
             vehicle_registration?: string | null;
             /**
@@ -4797,7 +4841,7 @@ export interface components {
          * TaskType
          * @enum {string}
          */
-        TaskType: "document_ocr" | "report_export" | "document_read_ocr";
+        TaskType: "document_ocr" | "report_export" | "document_read_ocr" | "customer_photo";
         /** TaskTypeCounts */
         TaskTypeCounts: {
             /** Due */
@@ -6173,6 +6217,205 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"] | components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_customer_photo_api_v1_customers__customer_id__photo_get: {
+        parameters: {
+            query?: {
+                /** @description photo_version; ignored by the server */
+                v?: number | null;
+            };
+            header?: {
+                "if-none-match"?: string | null;
+            };
+            path: {
+                customer_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The picture (JPEG) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/jpeg": unknown;
+                };
+            };
+            /** @description Not modified (If-None-Match matched the ETag) */
+            304: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not signed in or session expired */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not allowed, or CSRF missing */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description No such customer, or no picture */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    set_customer_photo_api_v1_customers__customer_id__photo_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                customer_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_set_customer_photo_api_v1_customers__customer_id__photo_put"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CustomerRead"];
+                };
+            };
+            /** @description Not signed in or session expired */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not allowed, or CSRF missing */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Customer not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description File too large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    remove_customer_photo_api_v1_customers__customer_id__photo_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                customer_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CustomerRead"];
+                };
+            };
+            /** @description Not signed in or session expired */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not allowed, or CSRF missing */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Customer not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

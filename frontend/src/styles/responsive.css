@@ -372,6 +372,8 @@
     justify-items: start;
     column-gap: var(--space-3);
   }
+  /* A customer's picture is taller than the label: both in the middle. */
+  .table-wrap[data-layout='cards'] > table > tbody > tr > td[data-label]:has(.customer-cell) { align-items: center; }
   /* The label fills the first column, so everything in the cell lines up in the second. */
   .table-wrap[data-layout='cards'] > table > tbody > tr > td[data-label]::before {
     grid-column: 1;

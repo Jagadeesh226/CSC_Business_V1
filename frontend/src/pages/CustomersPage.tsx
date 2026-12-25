@@ -5,6 +5,7 @@ import { api } from '../lib/api'
 import { formatMoney } from '../lib/format'
 import { KEEP_INPUT, debounceConfig, useDebounced, useTypedText } from '../lib/hooks'
 import { CustomerForm } from '../components/CustomerForm'
+import { CustomerPhoto } from '../components/CustomerPhoto'
 import { hasBalance } from '../lib/dues'
 import { ClickableRow } from '../components/ClickableRow'
 import { Icon } from '../components/Icon'
@@ -175,10 +176,15 @@ export function CustomersPage() {
                     <Fragment key={c.id}>
                       <ClickableRow to={`/customers/${c.id}`}>
                         <td>
-                          <Link className="customer-name" to={`/customers/${c.id}`}>
-                            {c.name}
-                          </Link>
-                          <span className="customer-id">ID {c.id}</span>
+                          <span className="customer-cell">
+                            <CustomerPhoto id={c.id} version={c.photo_version} />
+                            <span>
+                              <Link className="customer-name" to={`/customers/${c.id}`}>
+                                {c.name}
+                              </Link>
+                              <span className="customer-id">ID {c.id}</span>
+                            </span>
+                          </span>
                         </td>
                         <td className="muted">{c.phone ?? c.phone_masked ?? '—'}</td>
                         <td className="mono muted">{c.vehicle_registration || '—'}</td>

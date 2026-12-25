@@ -23,6 +23,76 @@ function fakeScan(): Buffer {
   return Buffer.concat([Buffer.from('\x89PNG\r\n\x1a\n', 'binary'), Buffer.from(`FAKEOCR:${JSON.stringify(script)}`)])
 }
 
+const PHOTO_CUSTOMER = `Photo Customer ${suffix}`
+
+/** A fake card with a drawn face on it (nobody's), which the real worker finds and cuts out. */
+async function fakeCardWithFace(page: Page): Promise<Buffer> {
+  const url = await page.evaluate(() => {
+    const canvas = document.createElement('canvas')
+    canvas.width = 1600
+    canvas.height = 1000
+    const c = canvas.getContext('2d') as CanvasRenderingContext2D
+    c.fillStyle = '#fafaf6'
+    c.fillRect(0, 0, 1600, 1000)
+    c.save()
+    c.translate(80, 250)
+    c.beginPath()
+    c.rect(0, 0, 300, 375)
+    c.clip()
+    const box = (colour: string, x0: number, y0: number, x1: number, y1: number) => {
+      c.fillStyle = colour
+      c.fillRect(x0, y0, x1 - x0, y1 - y0)
+    }
+    const oval = (colour: string, x0: number, y0: number, x1: number, y1: number, half = false) => {
+      c.fillStyle = colour
+      c.beginPath()
+      c.ellipse((x0 + x1) / 2, (y0 + y1) / 2, (x1 - x0) / 2, (y1 - y0) / 2, 0, half ? Math.PI : 0, 2 * Math.PI)
+      c.fill()
+    }
+    const line = (colour: string, width: number, ...points: number[]) => {
+      c.strokeStyle = colour
+      c.lineWidth = width
+      c.beginPath()
+      for (let i = 0; i < points.length; i += 2) c.lineTo(points[i], points[i + 1])
+      c.stroke()
+    }
+    const [skin, shade, dark, hair] = ['#c49474', '#a87f64', '#624a3a', '#261c18']
+    box('#dee6ee', 0, 0, 300, 375)
+    oval('#465a82', 10, 290, 290, 520)
+    box(shade, 118, 235, 182, 320)
+    oval(hair, 66, 40, 234, 250)
+    oval(shade, 58, 130, 84, 185)
+    oval(shade, 216, 130, 242, 185)
+    oval(skin, 74, 66, 226, 276)
+    oval(hair, 70, 40, 230, 190, true)
+    oval(skin, 84, 96, 216, 190)
+    for (const x of [115, 185]) {
+      line(hair, 7, x - 22, 140, x, 133, x + 22, 140)
+      oval('#f0eeea', x - 18, 150, x + 18, 170)
+      oval('#30201a', x - 9, 150, x + 9, 169)
+      oval('#fafafa', x - 3, 154, x + 2, 159)
+      c.strokeStyle = dark
+      c.lineWidth = 3
+      c.beginPath()
+      c.ellipse(x, 159.5, 19, 12.5, 0, Math.PI, 2 * Math.PI)
+      c.stroke()
+    }
+    line('#a0795f', 4, 146, 165, 140, 200)
+    oval('#ac8266', 132, 194, 168, 214)
+    oval(dark, 137, 203, 146, 211)
+    oval(dark, 154, 203, 163, 211)
+    oval('#964a46', 120, 226, 180, 246)
+    line('#602828', 3, 122, 236, 178, 236)
+    c.restore()
+    c.fillStyle = '#141414'
+    c.font = '36px sans-serif'
+    for (let i = 0; i < 6; i++) c.fillText('FAKE CARD 1234 5678', 460, 310 + i * 60)
+    return canvas.toDataURL('image/png')
+  })
+  const script = { document_type: 'AADHAAR', fields: { name: [PHOTO_CUSTOMER, 0.97] }, raw_text: 'GOVERNMENT OF INDIA' }
+  return Buffer.concat([Buffer.from(url.split(',')[1], 'base64'), Buffer.from(`FAKEOCR:${JSON.stringify(script)}`)])
+}
+
 async function signIn(page: Page, email: string, password: string) {
   await page.goto('/login')
   await page.getByLabel('Email').fill(email)
@@ -160,6 +230,39 @@ test('employee takes a job from customer to paid receipt, admin audits it, emplo
     await page.getByRole('button', { name: 'Create job' }).click()
     await page.getByRole('link', { name: 'Open job' }).click()
     await expect(page.getByText('E2E Tenant Form/Family').first()).toBeVisible()
+  })
+
+  await test.step('a customer filled from a document gets the photo on it, on their page and in the list', async () => {
+    await page.goto('/customers')
+    // One person, drawn, for the customer typed in by hand.
+    const typed = page.getByRole('row', { name: new RegExp(CUSTOMER_NAME) })
+    await expect(typed.getByTestId('customer-photo')).toHaveAttribute('data-photo', 'no')
+    await page.getByRole('button', { name: 'New customer' }).click()
+    await page.getByLabel('Choose the document file').setInputFiles({ name: 'card.png', mimeType: 'image/png', buffer: await fakeCardWithFace(page) })
+    await page.getByRole('button', { name: 'Read the document' }).click()
+    const form = page.getByRole('form', { name: 'New customer' })
+    await expect(form.getByLabel('Name')).toHaveValue(PHOTO_CUSTOMER, { timeout: 60_000 })
+    await form.getByLabel('Mobile number').fill(`912345${suffix}`)
+    await form.getByRole('button', { name: /^(Save|Create)/ }).click()
+    await expect(page.getByRole('heading', { name: PHOTO_CUSTOMER })).toBeVisible()
+    const loaded = (img: HTMLImageElement) => img.complete && img.naturalWidth > 100 && img.naturalWidth === img.naturalHeight
+    const top = page.locator('.job-head img')
+    await expect(top).toBeVisible({ timeout: 60_000 })
+    await expect.poll(() => top.evaluate(loaded)).toBe(true)
+    await page.goto('/customers')
+    const listed = page.getByRole('row', { name: new RegExp(PHOTO_CUSTOMER) }).locator('img')
+    await expect.poll(() => listed.evaluate(loaded)).toBe(true)
+  })
+
+  await test.step('the picture can be taken away and another one chosen', async () => {
+    await page.getByRole('link', { name: PHOTO_CUSTOMER, exact: true }).click()
+    await page.getByRole('button', { name: 'Change profile picture' }).click()
+    await page.getByRole('button', { name: 'Remove', exact: true }).click()
+    await expect(page.getByTestId('customer-photo')).toHaveAttribute('data-photo', 'no')
+    await page.getByRole('button', { name: 'Add profile picture' }).click()
+    await page.getByLabel('Picture file').setInputFiles({ name: 'me.png', mimeType: 'image/png', buffer: await fakeCardWithFace(page) })
+    await expect(page.getByRole('dialog')).toHaveCount(0)
+    await expect(page.getByTestId('customer-photo')).toHaveAttribute('data-photo', 'yes')
   })
 
   await test.step('an employee is refused the users page and the employees page', async () => {

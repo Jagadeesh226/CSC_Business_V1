@@ -29,6 +29,7 @@ import { documentStatusTone } from '../lib/statusTone'
 import { ClickableRow } from '../components/ClickableRow'
 import { TableWrap } from '../components/TableWrap'
 import { PagePicker } from '../components/PagePicker'
+import { ProfilePicture } from '../components/ProfilePicture'
 import { Help } from '../components/Help'
 
 type TabKey = 'overview' | 'jobs' | 'documents' | 'vehicles' | 'receipts' | 'activity'
@@ -40,6 +41,9 @@ const TABS: { key: TabKey; label: string; adminOnly?: boolean }[] = [
   { key: 'receipts', label: 'Receipts' },
   { key: 'activity', label: 'Activity', adminOnly: true },
 ]
+
+/** How long to wait before asking again for the picture: often at first, then slower, then no more. */
+const pictureWait = (asked: number) => (asked < 30 ? 2000 : asked < 60 ? 10_000 : false)
 
 export function CustomerDetailPage() {
   const { id } = useParams()
@@ -57,6 +61,8 @@ export function CustomerDetailPage() {
     queryKey: ['customer', customerId],
     queryFn: () => api.get('/api/v1/customers/{customer_id}', { params: { customer_id: customerId } }),
     enabled: valid,
+    // The picture is found on the document in the background: usually a few seconds after saving.
+    refetchInterval: ({ state }) => (state.data?.photo_pending ? pictureWait(state.dataUpdateCount) : false),
   })
 
   if (!valid || (customer.isError && customer.error instanceof ApiError && customer.error.status === 404)) {
@@ -99,7 +105,8 @@ export function CustomerDetailPage() {
         <Link to="/customers">All customers</Link>
       </p>
       <header className="job-head">
-        <h1>{c.name}</h1>
+        <ProfilePicture customer={c} />
+        <h1 className="profile-name">{c.name}</h1>
         <dl className="facts">
           <div>
             <dt>Customer ID</dt>
