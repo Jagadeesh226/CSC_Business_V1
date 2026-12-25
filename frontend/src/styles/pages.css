@@ -548,7 +548,7 @@ td.muted { color: var(--color-text-muted); }
 .person-photo-sm { width: 2.5rem; height: 2.5rem; }
 .person-photo-lg { width: 7.5rem; height: 7.5rem; }
 .person-photo-xl { width: min(16rem, 60vw); height: min(16rem, 60vw); }
-.customer-cell { display: inline-flex; align-items: center; gap: var(--space-3); text-align: left; }
+.customer-cell { display: inline-flex; vertical-align: middle; align-items: center; gap: var(--space-3); text-align: left; }
 
 /* The top of a customer's page: picture and name in the middle. */
 .profile-picture { display: grid; justify-items: center; }
