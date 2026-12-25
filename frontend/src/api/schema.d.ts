@@ -3986,6 +3986,12 @@ export interface components {
             target_days: number;
             targets: components["schemas"]["Targets"];
         };
+        /**
+         * NewPaymentMethod
+         * @description The types staff can record (owner rule, 25 Dec 2026).
+         * @enum {string}
+         */
+        NewPaymentMethod: "cash" | "upi" | "card";
         /** NotificationListResponse */
         NotificationListResponse: {
             /** Items */
@@ -4133,7 +4139,7 @@ export interface components {
         PaymentCreate: {
             /** Amount */
             amount: number | string;
-            method: components["schemas"]["PaymentMethod"];
+            method: components["schemas"]["NewPaymentMethod"];
             /** Notes */
             notes?: string | null;
             /** Reference Number */
@@ -4154,7 +4160,8 @@ export interface components {
         };
         /**
          * PaymentMethod
-         * @description Matches the ck_payments_method database constraint.
+         * @description Every type a saved payment can have (the ck_payments_method database
+         *     constraint). New payments take only the types in NewPaymentMethod.
          * @enum {string}
          */
         PaymentMethod: "cash" | "upi" | "card" | "bank_transfer" | "cheque" | "other";

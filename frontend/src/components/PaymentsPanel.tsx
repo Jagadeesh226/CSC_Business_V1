@@ -7,7 +7,7 @@ import { newIdempotencyKey } from '../lib/ids'
 import { REFERENCE_RULES, normaliseReference, referenceError } from '../lib/paymentReference'
 import { clearPending, loadPending, savePending, type PendingPayment } from '../lib/pendingPayment'
 import { PAYMENT_METHODS, formatDateTime, formatMoney, paymentMethodLabel, paymentStateLabel } from '../lib/format'
-import type { Job, Payment, PaymentMethod, PaymentRecorded } from '../lib/types'
+import type { Job, NewPaymentMethod, Payment, PaymentRecorded } from '../lib/types'
 import { ClickableRow } from './ClickableRow'
 import { Field } from './Field'
 import { ReasonDialog } from './ReasonDialog'
@@ -21,7 +21,7 @@ const AMOUNT = /^\d{1,9}(\.\d{1,2})?$/
 const paise = (v: string) => Math.round(Number(v) * 100)
 const message = (err: unknown) => (err instanceof ApiError ? err.message : 'Something went wrong. Please try again.')
 
-function validate(v: { amount: string; method: PaymentMethod; reference: string }, balance: string) {
+function validate(v: { amount: string; method: NewPaymentMethod; reference: string }, balance: string) {
   const errors: { amount?: string; reference?: string } = {}
   const amount = v.amount.trim()
   if (!AMOUNT.test(amount) || Number(amount) <= 0) {
@@ -323,7 +323,8 @@ function RecordPaymentForm({
   // null = the person has not typed an amount, so it follows the balance.
   const [typedAmount, setTypedAmount] = useState<string | null>(restored?.amount ?? null)
   const amount = typedAmount ?? (Number(balance) > 0 ? Number(balance).toFixed(2) : '')
-  const [method, setMethod] = useState<PaymentMethod>(restored?.method ?? 'cash')
+  // An attempt kept from before with a type that is no longer offered is retried as cash: its key makes the server say if it was recorded.
+  const [method, setMethod] = useState<NewPaymentMethod>(PAYMENT_METHODS.find((m) => m === restored?.method) ?? 'cash')
   const [reference, setReference] = useState(restored?.reference ?? '')
   const [notes, setNotes] = useState(restored?.notes ?? '')
   const [touched, setTouched] = useState(false)
@@ -334,7 +335,7 @@ function RecordPaymentForm({
   }, [focusOnMount])
 
   const mutation = useMutation({
-    mutationFn: (v: { key: string; amount: string; method: PaymentMethod; reference: string; notes: string }) =>
+    mutationFn: (v: { key: string; amount: string; method: NewPaymentMethod; reference: string; notes: string }) =>
       api.post('/api/v1/jobs/{job_id}/payments', {
         params: { job_id: jobId },
         headers: { 'Idempotency-Key': v.key },
@@ -378,7 +379,7 @@ function RecordPaymentForm({
     const values = {
       amount: Number(amount.trim()).toFixed(2),
       method,
-      reference: method === 'cash' ? '' : normaliseReference(method, reference),
+      reference: method === 'cash' ? '' : normaliseReference(reference),
       notes: notes.trim(),
     }
     const key = attempt.begin(values)
@@ -412,7 +413,7 @@ function RecordPaymentForm({
       </Field>
       <Field label="Method">
         {(p) => (
-          <select {...p} value={method} onChange={(e) => setMethod(e.target.value as PaymentMethod)}>
+          <select {...p} value={method} onChange={(e) => setMethod(e.target.value as NewPaymentMethod)}>
             {PAYMENT_METHODS.map((m) => (
               <option key={m} value={m}>
                 {paymentMethodLabel(m)}

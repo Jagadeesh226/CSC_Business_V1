@@ -1,5 +1,5 @@
 import { formatMoney } from './format'
-import type { FeeType, Job, PaymentMethod } from './types'
+import type { FeeType, Job, NewPaymentMethod } from './types'
 
 /**
  * Ready-made phrases for the notes, remarks and reason boxes. They are written here and picked
@@ -345,12 +345,10 @@ export function feeSuggestions(service: ServiceLike | null | undefined, type: Fe
 }
 
 /** `isPart` is null until a proper amount is entered. */
-export function paymentNoteSuggestions(method: PaymentMethod, isPart: boolean | null): string[] {
-  const how: Partial<Record<PaymentMethod, string>> = {
+export function paymentNoteSuggestions(method: NewPaymentMethod, isPart: boolean | null): string[] {
+  const how: Partial<Record<NewPaymentMethod, string>> = {
     cash: 'Cash received at the counter.',
     upi: 'UPI payment seen on the phone.',
-    cheque: 'Cheque to be deposited.',
-    bank_transfer: 'Bank transfer checked in the account.',
   }
   return unique([
     ...(isPart === null ? [] : [isPart ? 'Part payment; the balance will be paid later.' : 'Full payment received.']),

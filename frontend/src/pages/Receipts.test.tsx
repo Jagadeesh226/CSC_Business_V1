@@ -90,6 +90,7 @@ describe('receipts list', () => {
     expect(cells[3]).toBe('₹600.00')
     expect(cells[4]).toBe('UPI')
 
+    expect([...(screen.getByLabelText('Type') as HTMLSelectElement).options].map((o) => o.text).slice(1)).toEqual(['Cash', 'UPI', 'Card'])
     await user.selectOptions(screen.getByLabelText('Type'), 'upi')
     await user.selectOptions(screen.getByLabelText('Status'), 'cancelled')
     await user.type(screen.getByLabelText('Issued from'), '2026-11-01')
@@ -123,6 +124,12 @@ describe('receipts list', () => {
     await screen.findByText('Receipts are created when a payment is recorded on a job.')
     expect(queries[0].get('method')).toBeNull()
     expect(queries[0].get('status')).toBeNull()
+  })
+
+  it('still shows the type of a payment saved before, when more types were possible', async () => {
+    stubFetch({ 'GET /api/v1/auth/me': employeeUser, 'GET /api/v1/receipts': page([{ ...item, method: 'bank_transfer' }]) })
+    renderApp('/receipts')
+    expect(await screen.findByRole('cell', { name: 'Bank transfer' })).toBeTruthy()
   })
 
   it('does not search when the date range is backwards', async () => {
