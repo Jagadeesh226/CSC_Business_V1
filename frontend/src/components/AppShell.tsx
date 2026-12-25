@@ -9,6 +9,7 @@ import { Icon } from './Icon'
 import { CommandPalette } from './CommandPalette'
 import { NotificationBell } from './NotificationBell'
 import { PhoneNav } from './PhoneNav'
+import { SnowChoices, SnowToggle } from './SnowSwitch'
 import { ThemeChoices, ThemeToggle } from './ThemeSwitch'
 
 const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform)
@@ -143,6 +144,7 @@ export function AppShell() {
           <span className="header-btn-text">Search</span>{' '}<span className="visually-hidden">customers, jobs and vehicles</span>
           <kbd className="shortcut-hint" aria-hidden="true">{isMac ? '⌘K' : 'Ctrl K'}</kbd>
         </button>
+        {!isPhone && <SnowToggle />}
         {!isPhone && <ThemeToggle />}
         <NotificationBell />
         <div className="user-menu" ref={menuRef}>
@@ -173,6 +175,7 @@ export function AppShell() {
                 Sign out
               </button>
               <ThemeChoices />
+              <SnowChoices />
             </div>
           )}
         </div>
