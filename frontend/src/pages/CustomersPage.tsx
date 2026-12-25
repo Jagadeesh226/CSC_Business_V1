@@ -5,6 +5,7 @@ import { api } from '../lib/api'
 import { formatMoney } from '../lib/format'
 import { KEEP_INPUT, debounceConfig, useDebounced, useTypedText } from '../lib/hooks'
 import { CustomerForm } from '../components/CustomerForm'
+import { CustomerPhoto } from '../components/CustomerPhoto'
 import { hasBalance } from '../lib/dues'
 import { ClickableRow } from '../components/ClickableRow'
 import { Icon } from '../components/Icon'
@@ -15,6 +16,7 @@ import { whatsAppUrlFor } from '../lib/whatsapp'
 import { PendingPayments } from '../components/PendingPayments'
 import { Empty, ErrorNotice, Loading } from '../components/Status'
 import { TableWrap } from '../components/TableWrap'
+import { vehicleSearchText } from '../lib/capitals'
 
 const PAGE_SIZE = 20
 const SORTS = [
@@ -122,7 +124,7 @@ export function CustomersPage() {
             id="customer-search"
             type="search"
             value={text}
-            onChange={(e) => onSearch(e.target.value)}
+            onChange={(e) => onSearch(vehicleSearchText(e))}
             autoComplete="off"
             placeholder="Search name, phone, ID or vehicle..."
             aria-describedby="customer-search-hint"
@@ -175,10 +177,12 @@ export function CustomersPage() {
                     <Fragment key={c.id}>
                       <ClickableRow to={`/customers/${c.id}`}>
                         <td>
-                          <Link className="customer-name" to={`/customers/${c.id}`}>
-                            {c.name}
-                          </Link>
-                          <span className="customer-id">ID {c.id}</span>
+                          <span className="customer-cell">
+                            <CustomerPhoto id={c.id} version={c.photo_version} />
+                            <Link className="customer-name" to={`/customers/${c.id}`}>
+                              {c.name}
+                            </Link>
+                          </span>
                         </td>
                         <td className="muted">{c.phone ?? c.phone_masked ?? '—'}</td>
                         <td className="mono muted">{c.vehicle_registration || '—'}</td>

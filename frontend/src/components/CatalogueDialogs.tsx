@@ -10,6 +10,7 @@ import { Field } from './Field'
 import { ErrorNotice, Loading } from './Status'
 import { SuggestBox } from './SuggestBox'
 import { REQUIREMENT_NOTES } from '../lib/suggestions'
+import { textToTypes, typesOf, typesProblem, typesToText } from '../lib/serviceTypes'
 
 const MAX_SORT = 10_000
 
@@ -214,6 +215,7 @@ export function ServiceDialog({
   const [feeType, setFeeType] = useState<ServiceFeeType>(service?.fee_type ?? 'fixed')
   const [fee, setFee] = useState(service?.default_service_fee ?? '')
   const [requiresVehicle, setRequiresVehicle] = useState(service?.requires_vehicle ?? false)
+  const [typesText, setTypesText] = useState(service ? typesToText(typesOf(service)) : '')
   const [description, setDescription] = useState(service?.description ?? '')
   const [sort, setSort] = useState(String(service?.sort_order ?? 0))
   const [picks, setPicks] = useState<Record<number, DocPick>>({})
@@ -250,6 +252,7 @@ export function ServiceDialog({
           default_service_fee: defaultFee,
           requires_vehicle: requiresVehicle,
           sort_order: Number(sort),
+          types: textToTypes(typesText),
         },
       })
     },
@@ -290,6 +293,7 @@ export function ServiceDialog({
               default_service_fee: fixed ? parseFee(fee) : null,
               requires_vehicle: requiresVehicle,
               sort_order: Number(sort),
+              types: textToTypes(typesText),
             },
           })
         } catch (err) {
@@ -362,6 +366,8 @@ export function ServiceDialog({
     }
     if (!service && !CODE_PATTERN.test(finalCode)) next.code = 'Use 2 to 50 letters, digits, dashes or underscores.'
     if (!categoryId) next.category_id = 'Choose a category.'
+    const typeProblem = typesProblem(textToTypes(typesText), name)
+    if (typeProblem) next.types = typeProblem
     if (fixed && parseFee(fee) === null) next.default_service_fee = 'A fixed service fee needs an amount, such as 250 or 250.50.'
     const s = sortProblem(sort)
     if (s) next.sort_order = s
@@ -456,6 +462,9 @@ export function ServiceDialog({
             Needs a vehicle on the job
           </label>
         </div>
+        <Field label="Types (optional)" hint="One on each line. Employees choose one on a new job. A short note can follow a dash: Family - One family" error={errors.types}>
+          {(p) => <textarea {...p} rows={4} value={typesText} onChange={(e) => setTypesText(e.target.value)} />}
+        </Field>
         <Field label="Description (optional)" error={errors.description}>
           {(p) => <textarea {...p} rows={2} maxLength={5000} value={description} onChange={(e) => setDescription(e.target.value)} />}
         </Field>

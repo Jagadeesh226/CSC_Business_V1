@@ -23,6 +23,10 @@ class OpenJobCounts(BaseModel):
 
 
 class JobCounts(BaseModel):
+    """Completed jobs are counted by credit (25 Dec 2026): for an employee
+    the jobs that count for them, for an admin every completed job, each on
+    the day it counts for. The same numbers as on the leaderboard."""
+
     created_today: int
     created_this_month: int
     open: OpenJobCounts
@@ -37,13 +41,15 @@ class JobCounts(BaseModel):
 
 
 class EmployeeWorkload(BaseModel):
-    """Every active person (admins too) and the jobs they are on now. A job
-    completed by two people counts for each of them, so these totals can
-    add up to more than the centre's completed count."""
+    """Every active person (admins too) and the jobs they are on now. An
+    open job shared by two people is on both lists; a completed job counts
+    for one person only, so those add up to the centre's completed count."""
 
     user: AssigneeRef
     open_jobs: int
     overdue: int
+    # Always returned; optional only so older clients' schemas stay valid.
+    completed_today: int = 0
     completed_this_month: int
 
 

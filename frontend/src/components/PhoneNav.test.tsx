@@ -38,7 +38,7 @@ describe('phone navigation', () => {
     const sheet = screen.getByRole('dialog', { name: 'More' })
     expect(more.getAttribute('aria-expanded')).toBe('true')
     expect(within(sheet).getAllByRole('link').map((l) => l.textContent)).toEqual([
-      'Departments', 'Documents', 'Payments', 'Reminders', 'Notifications', 'Exports',
+      'Departments', 'Documents', 'Payments', 'Leaderboard', 'Reminders', 'Notifications', 'Exports',
     ])
     expect(document.activeElement).toBe(within(sheet).getByRole('link', { name: 'Departments' }))
     expect(document.querySelector('.shell')?.hasAttribute('inert')).toBe(true)
@@ -93,7 +93,7 @@ describe('phone navigation', () => {
     const nav = await screen.findByRole('navigation', { name: 'Main' })
     await userEvent.click(within(nav).getByRole('button', { name: 'More' }))
     expect(within(screen.getByRole('dialog', { name: 'More' })).getAllByRole('link').map((l) => l.textContent)).toEqual([
-      'Departments', 'Documents', 'Payments', 'Reminders', 'Notifications', 'Reports & Exports',
+      'Departments', 'Documents', 'Payments', 'Leaderboard', 'Employees', 'Reminders', 'Notifications', 'Reports & Exports',
       'Service catalogue', 'Users', 'Audit log', 'Background work', 'Settings',
     ])
   })

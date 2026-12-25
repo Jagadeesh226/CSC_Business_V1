@@ -19,7 +19,7 @@ from app.schemas.customer import (
     CustomerSummary,
     CustomerUpdate,
 )
-from app.services import audit_service
+from app.services import audit_service, customer_photo_service
 from app.services.errors import ConflictError, NotFoundError
 
 # At most this many possible duplicates are listed (and audited).
@@ -79,6 +79,7 @@ def _summary(
     balances: dict[int, Decimal],
     visits: Visits | None = None,
     extras: Extras | None = None,
+    photos: dict[int, int] | None = None,
 ) -> CustomerSummary:
     visit_count, last_visit_at = (visits or {}).get(customer.id, (0, None))
     open_job_count, vehicle_registration = (extras or {}).get(customer.id, (0, None))
@@ -94,6 +95,7 @@ def _summary(
         balance_due=balances.get(customer.id, ZERO),
         open_job_count=open_job_count,
         vehicle_registration=vehicle_registration,
+        photo_version=(photos or {}).get(customer.id),
     )
 
 
@@ -103,15 +105,20 @@ def summaries(db: Session, customers: list[Customer], viewer: User) -> list:
     balances = _balances(db, customers, viewer)
     visits = repo.visit_stats(db, [c.id for c in customers])
     extras = _extras(db, customers, viewer)
-    return [_summary(c, balances, visits, extras) for c in customers]
+    photos = customer_photo_service.versions(db, [c.id for c in customers])
+    return [_summary(c, balances, visits, extras, photos) for c in customers]
 
 
 def _read(db: Session, customer: Customer, viewer: User) -> CustomerRead:
     visit_count, last_visit_at = repo.visit_stats(db, [customer.id]).get(
         customer.id, (0, None)
     )
+    photo_version = customer_photo_service.versions(db, [customer.id]).get(customer.id)
     return CustomerRead.model_validate(customer).model_copy(
         update={
+            "photo_version": photo_version,
+            "photo_pending": photo_version is None
+            and customer_photo_service.is_pending(db, customer.id),
             "balance_due": _balances(db, [customer], viewer).get(customer.id, ZERO),
             "visit_count": visit_count,
             "last_visit_at": last_visit_at,
@@ -190,10 +197,11 @@ def list_customers(
     customers = [c for c, *_ in rows]
     visits = {c.id: (n, last) for c, n, last, _, _ in rows}
     extras = {c.id: (jobs, reg) for c, _, _, jobs, reg in rows}
-    # One query for the whole page.
+    # One query each for the whole page.
     balances = _balances(db, customers, viewer)
+    photos = customer_photo_service.versions(db, [c.id for c in customers])
     return CustomerListResponse(
-        items=[_summary(c, balances, visits, extras) for c in customers],
+        items=[_summary(c, balances, visits, extras, photos) for c in customers],
         total=total,
         page=page,
         page_size=page_size,
@@ -237,7 +245,10 @@ def create_customer(db: Session, data: CustomerCreate, actor: User) -> CustomerC
     if duplicates and not data.allow_duplicate:
         balances = _balances(db, duplicates, actor)
         visits = repo.visit_stats(db, [c.id for c in duplicates])
-        found = [_summary(c, balances, visits) for c in duplicates]  # before rollback
+        photos = customer_photo_service.versions(db, [c.id for c in duplicates])
+        found = [  # before the rollback
+            _summary(c, balances, visits, photos=photos) for c in duplicates
+        ]
         db.rollback()
         raise PossibleDuplicateCustomer(found)
     customer = repo.add_customer(
@@ -271,10 +282,13 @@ def create_customer(db: Session, data: CustomerCreate, actor: User) -> CustomerC
             db, read, customer, actor, document_type_id=data.document_type_id
         )
     possible = summaries(db, duplicates, actor)
+    pending = read is not None and customer_photo_service.is_pending(db, customer.id)
     db.commit()
     return CustomerCreated(
         # A new customer has no jobs, so owes nothing and has no visits.
-        customer=CustomerRead.model_validate(customer),
+        customer=CustomerRead.model_validate(customer).model_copy(
+            update={"photo_pending": pending}
+        ),
         possible_duplicates=possible,
     )
 

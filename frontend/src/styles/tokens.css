@@ -91,8 +91,15 @@
   --accent-8: #5e6b2e; --accent-8-bg: #f2f4ea; --accent-8-border: #d9dfc3;
   --on-accent: #ffffff;
 
+  /* Places on the leaderboard: star, its edge (3.5:1 or more on cards and on mint) and the number in it (6.8:1 or more). */
+  --medal-gold: #f0bb3a;   --medal-gold-edge: #a8750b;   --medal-gold-ink: #3d2900;
+  --medal-silver: #cfd7dd; --medal-silver-edge: #73808a; --medal-silver-ink: #26313a;
+  --medal-bronze: #dd9f70; --medal-bronze-edge: #965527; --medal-bronze-ink: #3b1d08;
+
   /* Logos keep a white backing in both modes, so they look as designed. */
   --logo-backing: #ffffff;
+  --color-person-bg: #d8e7fa;       /* customers without a picture */
+  --color-person: #4a86d0;          /* 3.0:1 on it */
 
   /* Motion: short and calm; all of it is switched off under prefers-reduced-motion. */
   --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
@@ -160,6 +167,8 @@
   --shadow-md: 0 20px 44px -12px rgba(0, 0, 0, 0.7);
   --shadow-primary: 0 1px 2px rgba(0, 0, 0, 0.4);
 
+  --color-person-bg: #1d3553;
+  --color-person: #8bb8ec;
   --color-table-head: #1a2722;
   --color-edge-fade: rgba(0, 0, 0, 0.55);
   --color-row-hover: #1b2823;
@@ -175,4 +184,9 @@
   --accent-6-bg: #2b1f28; --accent-6-border: #43313f;
   --accent-7-bg: #172a33; --accent-7-border: #26414e;
   --accent-8-bg: #242816; --accent-8-border: #3a4124;
+
+  /* Stars on dark: the fill itself is 6.9:1 or more on cards, with a lighter edge. */
+  --medal-gold-edge: #ffdc86;
+  --medal-silver: #c3ccd3; --medal-silver-edge: #e8edf0;
+  --medal-bronze: #d99a6b; --medal-bronze-edge: #f0c19c;
 }

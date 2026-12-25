@@ -13,6 +13,7 @@ from app.api.v1.routes import (
     fees,
     jobs,
     payments,
+    performance,
     queues,
     receipts,
     reminders,
@@ -37,6 +38,7 @@ api_router.include_router(document_reads.router)
 api_router.include_router(tasks.router)
 api_router.include_router(queues.router)
 api_router.include_router(dashboard.router)
+api_router.include_router(performance.router)
 api_router.include_router(payments.router)
 api_router.include_router(receipts.router)
 api_router.include_router(reports.router)

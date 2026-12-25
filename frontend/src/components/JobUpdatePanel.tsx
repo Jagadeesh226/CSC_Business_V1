@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useMe } from '../auth/useAuth'
 import { ApiError, api } from '../lib/api'
 import { defaultFollowUp, followUpRange, isFuture, isWithinYear, istLocalToIso } from '../lib/followUp'
 import { formatDateTime } from '../lib/format'
 import { useOnce } from '../lib/hooks'
+import { PERFORMANCE_KEY, jobsText, useMyPerformance } from '../lib/performance'
 import { remarkSuggestions } from '../lib/suggestions'
 import type { Job } from '../lib/types'
 import { Field } from './Field'
@@ -54,6 +56,7 @@ export function JobUpdatePanel({ job, canUpdate }: { job: Job; canUpdate: boolea
   const [when, setWhen] = useState('')
   const [whenError, setWhenError] = useState('')
   const whenRef = useRef<HTMLInputElement>(null)
+  const isEmployee = useMe().data?.role === 'employee'
   const completed = job.status === 'completed'
   const cancelled = job.status === 'cancelled'
 
@@ -82,6 +85,7 @@ export function JobUpdatePanel({ job, canUpdate }: { job: Job; canUpdate: boolea
       void qc.invalidateQueries({ queryKey: ['dashboard'] })
       void qc.invalidateQueries({ queryKey: ['work-queue'] })
       void qc.invalidateQueries({ queryKey: ['notifications'] })
+      void qc.invalidateQueries({ queryKey: PERFORMANCE_KEY })
       // The button that was pressed may disappear (End service on a job that is now completed).
       document.getElementById('update-heading')?.focus()
     },
@@ -147,6 +151,7 @@ export function JobUpdatePanel({ job, canUpdate }: { job: Job; canUpdate: boolea
       {post.isSuccess && (
         <div role="status" className="notice">
           Update saved.
+          {isEmployee && post.variables.outcome === 'end_service' && <DayProgress since={post.submittedAt} />}
         </div>
       )}
       <Field label="Remark" required error={remarkError} hint="What happened, or what is still needed?">
@@ -185,6 +190,20 @@ export function JobUpdatePanel({ job, canUpdate }: { job: Job; canUpdate: boolea
       </div>
       {completed && <p className="hint">This job is completed. Reopen puts it back to pending with a follow-up.</p>}
     </form>
+  )
+}
+
+/** An employee's day right after a job was finished: "14 of 20 jobs today, 6 to go." */
+function DayProgress({ since }: { since: number }) {
+  const mine = useMyPerformance()
+  // Not the number from before this job.
+  if (!mine.data || mine.dataUpdatedAt < since) return null
+  const done = mine.data.completed_today
+  const target = mine.data.targets.daily_target
+  return (
+    <span className="day-progress">
+      {done} of {jobsText(target)} today, {done < target ? `${target - done} to go.` : 'target reached!'}
+    </span>
   )
 }
 

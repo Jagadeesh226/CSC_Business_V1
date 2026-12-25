@@ -140,6 +140,84 @@ describe('receipts list', () => {
   })
 })
 
+describe('payments by the person who issued them', () => {
+  const gone = { ...employeeUser, id: 3, name: 'Meena Left', email: 'meena@example.com', is_active: false }
+  const byRavi = { ...item, issued_by: { id: 2, name: 'Ravi Employee' } }
+  const byAdmin = { ...item, id: 63, receipt_number: 'RCP-2026-000003', issued_by: { id: 1, name: 'Asha Admin' } }
+
+  function setup(me: object) {
+    const queries: URLSearchParams[] = []
+    const fn = stubFetch({
+      'GET /api/v1/auth/me': me,
+      'GET /api/v1/users': page([adminUser, employeeUser, gone]),
+      'GET /api/v1/receipts': (url: URL) => {
+        queries.push(url.searchParams)
+        const who = url.searchParams.get('issued_by')
+        return jsonResponse(200, page([byAdmin, byRavi].filter((r) => !who || String(r.issued_by.id) === who)))
+      },
+    })
+    const asked = (path: string) => fn.mock.calls.some(([u]) => String(u).includes(path))
+    return { last: () => queries[queries.length - 1], asked }
+  }
+
+  it('an admin picks an employee and sees only what that employee issued', async () => {
+    const { last } = setup(adminUser)
+    const { router } = renderApp('/receipts?page=2')
+    const ravis = await screen.findByRole('row', { name: /RCP-2026-000001/ })
+    expect(screen.getAllByRole('columnheader').map((h) => h.textContent)).toEqual(['Service', 'Customer', 'Amount', 'Balance', 'Type', 'Issued by', 'Status'])
+    expect(within(ravis).getAllByRole('cell')[5].textContent).toBe('Ravi Employee')
+    expect(within(screen.getByRole('row', { name: /RCP-2026-000003/ })).getAllByRole('cell')[5].textContent).toBe('Asha Admin')
+    expect(last().get('issued_by')).toBeNull()
+
+    // Everyone can be picked, people who left too: their payments are still there.
+    const issuedBy = screen.getByLabelText('Issued by')
+    await waitFor(() => expect(within(issuedBy).getAllByRole('option').map((o) => o.textContent)).toEqual(['Anyone', 'Asha Admin', 'Ravi Employee', 'Meena Left (inactive)']))
+    await user.selectOptions(issuedBy, 'Ravi Employee')
+    await waitFor(() => expect(screen.queryByRole('row', { name: /RCP-2026-000003/ })).toBeNull())
+    expect(screen.getByRole('row', { name: /RCP-2026-000001/ })).toBeTruthy()
+    expect(last().get('issued_by')).toBe('2')
+    // A new choice starts at the first page, and stays when the page is opened again.
+    expect(last().get('page')).toBe('1')
+    expect(router.state.location.search).toBe('?issued_by=2')
+
+    // Together with the other filters.
+    await user.selectOptions(screen.getByLabelText('Type'), 'upi')
+    await waitFor(() => expect(last().get('method')).toBe('upi'))
+    expect(last().get('issued_by')).toBe('2')
+
+    await user.selectOptions(issuedBy, 'Meena Left (inactive)')
+    expect(await screen.findByText('No receipts match these filters.')).toBeTruthy()
+    await user.click(screen.getByRole('button', { name: 'Clear filters' }))
+    expect(await screen.findByRole('row', { name: /RCP-2026-000003/ })).toBeTruthy()
+    expect(last().get('issued_by')).toBeNull()
+    expect((issuedBy as HTMLSelectElement).value).toBe('')
+  })
+
+  it('an odd value in the address is ignored, and an unknown person still shows as chosen', async () => {
+    const { last } = setup(adminUser)
+    const { unmount } = renderApp('/receipts?issued_by=ravi')
+    await screen.findByRole('row', { name: /RCP-2026-000001/ })
+    expect(last().get('issued_by')).toBeNull()
+    unmount()
+
+    renderApp('/receipts?issued_by=99')
+    expect(await screen.findByText('No receipts match these filters.')).toBeTruthy()
+    expect(last().get('issued_by')).toBe('99')
+    const issuedBy = screen.getByLabelText('Issued by') as HTMLSelectElement
+    expect(issuedBy.selectedOptions[0].textContent).toBe('User 99')
+  })
+
+  it('an employee has neither the choice nor the column', async () => {
+    const { last, asked } = setup(employeeUser)
+    renderApp('/receipts?issued_by=1')
+    await screen.findByRole('row', { name: /RCP-2026-000001/ })
+    expect(screen.queryByLabelText('Issued by')).toBeNull()
+    expect(screen.queryByRole('columnheader', { name: 'Issued by' })).toBeNull()
+    expect(last().get('issued_by')).toBeNull()
+    expect(asked('/api/v1/users')).toBe(false)
+  })
+})
+
 describe('receipt detail and printing', () => {
   let revoked: string[]
   beforeEach(() => {

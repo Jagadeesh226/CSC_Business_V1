@@ -50,6 +50,11 @@ export function notificationTarget(n: NotificationRead): NotificationTarget | nu
       return n.document_id ? { type: 'link', to: `/documents/${n.document_id}`, label: 'Open vehicle reading' } : null
     case 'birthdays':
       return { type: 'link', to: '/#birthdays', label: 'Open birthdays' }
+    case 'target_reached':
+    case 'bonus_given':
+      return { type: 'link', to: '/leaderboard/me', label: 'Open my jobs' }
+    case 'bonus_due':
+      return { type: 'link', to: '/employees', label: 'Open Employees' }
     case 'task_failed':
       return { type: 'link', to: '/background', label: 'Open background work' }
     case 'export_ready':

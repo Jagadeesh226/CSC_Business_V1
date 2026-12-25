@@ -19,6 +19,7 @@ TASK_TYPES = (
     "document_ocr",
     "report_export",
     "document_read_ocr",
+    "customer_photo",
 )
 TASK_STATUSES = ("queued", "running", "succeeded", "failed")
 
@@ -34,7 +35,8 @@ class BackgroundTask(Base):
     __tablename__ = "background_tasks"
     __table_args__ = (
         CheckConstraint(
-            "task_type IN ('document_ocr', 'report_export', 'document_read_ocr')",
+            "task_type IN ('document_ocr', 'report_export', 'document_read_ocr', "
+            "'customer_photo')",
             name="ck_background_tasks_type",
         ),
         CheckConstraint(

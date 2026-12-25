@@ -9,6 +9,7 @@ import { DueJobsTable } from './DueJobs'
 import { Field } from './Field'
 import { Pagination } from './Pagination'
 import { Empty, ErrorNotice, Loading } from './Status'
+import { vehicleSearchText } from '../lib/capitals'
 
 const PAGE_SIZE = 10
 
@@ -68,7 +69,7 @@ function PendingDialog({ onClose }: { onClose: () => void }) {
               value={text}
               autoComplete="off"
               onChange={(e) => {
-                setText(e.target.value)
+                setText(vehicleSearchText(e))
                 setPage(1)
               }}
             />

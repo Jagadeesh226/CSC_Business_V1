@@ -36,6 +36,7 @@ from app.schemas.ocr import (
 )
 from app.services import (
     audit_service,
+    customer_photo_service,
     document_service,
     notification_service,
     task_queue,
@@ -296,6 +297,7 @@ def review(
     if request.decision == ReviewDecision.VERIFY:
         document_service.apply_verify(db, document, jobs, actor)
         updated = _apply_to_customer(db, document, customer_changes, actor)
+        customer_photo_service.name_confirmed(document)
     else:
         document_service.apply_reject(db, document, jobs, request.reason, actor)
     db.commit()

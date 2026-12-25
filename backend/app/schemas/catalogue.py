@@ -129,6 +129,41 @@ class ServiceFeeType(StrEnum):
     VARIABLE = "variable"
 
 
+class ServiceTypeOption(BaseModel):
+    """One kind a service comes in, such as "Family" for tenant verification."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    name: Annotated[
+        str, StringConstraints(strip_whitespace=True, min_length=1, max_length=60)
+    ]
+    note: (
+        Annotated[
+            str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)
+        ]
+        | None
+    ) = None
+
+
+def _unique_type_names(types: list[ServiceTypeOption]) -> list[ServiceTypeOption]:
+    names = [t.name.lower() for t in types]
+    if len(names) != len(set(names)):
+        raise ValueError("Type names must be unique.")
+    return types
+
+
+SERVICE_TYPES_HELP = (
+    "The kinds this service comes in, in the order shown. When there are any, "
+    "a new job must name one (service_type) and its service is then called "
+    '"<service>/<type>".'
+)
+ServiceTypes = Annotated[
+    list[ServiceTypeOption],
+    Field(max_length=20, description=SERVICE_TYPES_HELP),
+    AfterValidator(_unique_type_names),
+]
+
+
 class ServiceCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -140,6 +175,7 @@ class ServiceCreate(BaseModel):
     default_service_fee: Money | None = None
     requires_vehicle: bool = False
     sort_order: SortOrder = 0
+    types: ServiceTypes = []
 
     @model_validator(mode="after")
     def fixed_needs_fee(self) -> "ServiceCreate":
@@ -160,6 +196,7 @@ class ServiceUpdate(_NoNulls):
     requires_vehicle: bool | None = None
     is_active: bool | None = None
     sort_order: SortOrder | None = None
+    types: ServiceTypes | None = None  # the whole list; [] removes them
 
 
 class ServiceRead(BaseModel):
@@ -175,6 +212,8 @@ class ServiceRead(BaseModel):
     sort_order: int
     logo_version: int | None = Field(description=LOGO_VERSION_HELP)
     recent_job_count: int = Field(description=RECENT_JOB_COUNT_HELP)
+    # Always returned; optional for older clients.
+    types: list[ServiceTypeOption] = Field(default=[], description=SERVICE_TYPES_HELP)
 
 
 class Sensitivity(StrEnum):

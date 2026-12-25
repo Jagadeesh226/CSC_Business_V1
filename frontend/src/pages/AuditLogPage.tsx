@@ -12,6 +12,7 @@ import { Empty, ErrorNotice, Loading } from '../components/Status'
 import { ClickableRow } from '../components/ClickableRow'
 import { TableWrap } from '../components/TableWrap'
 import { MoreFilters } from '../components/MoreFilters'
+import { PersonFilter } from '../components/PersonFilter'
 import { countActive } from '../lib/filters'
 
 type AuditQuery = NonNullable<GetQuery<'/api/v1/audit-logs'>>
@@ -83,11 +84,6 @@ export function AuditLogPage() {
   const page = pageParam(params.get('page'))
   const problem = rangeProblem(from, to)
 
-  const people = useQuery({
-    queryKey: ['users', 'admin', 'audit-actors'],
-    queryFn: () => api.get('/api/v1/users', { query: { page_size: 100 } }),
-  })
-
   const query: AuditQuery = {
     page,
     page_size: PAGE_SIZE,
@@ -121,20 +117,7 @@ export function AuditLogPage() {
           error={problem || undefined}
           onClear={filtered ? () => setParams({}, { replace: true }) : undefined}
         >
-        <Field label="Who">
-          {(p) => (
-            <select {...p} value={actor ? String(actor) : ''} onChange={(e) => update({ user_id: e.target.value })}>
-              <option value="">Anyone</option>
-              {actor && !(people.data?.items ?? []).some((u) => u.id === actor) && <option value={actor}>User {actor}</option>}
-              {(people.data?.items ?? []).map((u) => (
-                <option key={u.id} value={u.id}>
-                  {u.name}
-                  {u.is_active ? '' : ' (inactive)'}
-                </option>
-              ))}
-            </select>
-          )}
-        </Field>
+        <PersonFilter label="Who" value={actor} onChange={(id) => update({ user_id: id })} />
         <Field label="Action" hint="For example job_created.">
           {(p) => <AppliedInput {...p} value={action} maxLength={100} normalize={(v) => codeParam(v.trim().toLowerCase())} onApply={(v) => update({ action: v })} />}
         </Field>

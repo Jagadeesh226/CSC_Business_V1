@@ -162,7 +162,34 @@ class CatalogueData(unittest.TestCase):
             self.assertIn(t["sensitivity"], ("normal", "sensitive"))
 
 
+    def test_tenant_verification_comes_in_four_types(self):
+        services = [s for c in CATALOGUE["categories"] for s in c["services"]]
+        typed = {s["code"]: s["types"] for s in services if "types" in s}
+        self.assertEqual(list(typed), ["POLICE_TENANT"])
+        self.assertEqual(
+            [t["name"] for t in typed["POLICE_TENANT"]],
+            ["Individual", "Family", "Group of Individuals", "Company or Business"],
+        )
+        for t in typed["POLICE_TENANT"]:
+            # Both keys, as the site returns them, so a second run writes nothing.
+            self.assertEqual(set(t), {"name", "note"})
+
+
 class Loader(unittest.TestCase):
+    def test_types_are_written_once_and_others_left_alone(self):
+        tenant = next(
+            s
+            for c in CATALOGUE["categories"]
+            for s in c["services"]
+            if s["code"] == "POLICE_TENANT"
+        )
+        body = lc.service_body(tenant, 7, 1)
+        on_site = {**body, "category": {"id": 7}, "types": []}
+        self.assertEqual(lc.changed(on_site, body), {"types": tenant["types"]})
+        self.assertEqual(lc.changed({**on_site, "types": tenant["types"]}, body), {})
+        plain = lc.service_body({"name": "PCC", "fee": 200}, 7, 2)
+        self.assertNotIn("types", plain)
+
     def test_fresh_site_then_second_run_writes_nothing(self):
         api = FakeApi(site_services())
         run_all(api)

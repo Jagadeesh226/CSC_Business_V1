@@ -621,3 +621,19 @@ tr.row-link:hover td, tr.row-link:hover th { background: var(--color-row-hover);
 .help-line { display: flex; align-items: center; gap: var(--space-1); margin: 0 0 var(--space-2); }
 /* Dark: a hairline keeps the forest bar apart from the page. */
 :root[data-theme='dark'] .header { border-bottom: 1px solid var(--color-border); }
+
+/* ---------- Winter snow (components/Snow.tsx) ---------- */
+/* Two canvases that never take a click. Snow lying on cards scrolls with the page, under the tab row (4)
+   and every menu; falling snow is just above the top bar (5) and under dialogs, sheets and the phone bar. */
+#root { position: relative; }
+.snow-land { position: absolute; inset: 0; z-index: 2; overflow: hidden; pointer-events: none; }
+.snow-land canvas { display: block; }
+.snow-air { position: fixed; top: 0; left: 0; z-index: 6; pointer-events: none; }
+/* Room at the end of a page, so the last row is never under the drift. */
+@media (min-width: 768px) { :root[data-snow] .shell-body { padding-bottom: 2.75rem; } }
+/* Snow under the pointer can be picked up. */
+:root[data-snow-grab], :root[data-snow-grab] body { cursor: grab; }
+.snow-toggle .icon { transition: transform var(--dur-slow) var(--ease); }
+.snow-toggle:hover .icon { transform: rotate(60deg); }
+.header .snow-toggle[aria-pressed='true'] { background: rgba(255, 255, 255, 0.16); }
+@media print { .snow-land, .snow-air { display: none; } }

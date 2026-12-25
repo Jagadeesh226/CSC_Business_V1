@@ -62,7 +62,12 @@ from app.schemas.document_read import (
     ReadFields,
     VehicleReadFields,
 )
-from app.services import audit_service, job_service, task_queue
+from app.services import (
+    audit_service,
+    customer_photo_service,
+    job_service,
+    task_queue,
+)
 from app.services.errors import BusinessRuleError, ConflictError, NotFoundError
 from app.services.file_validation import CheckedFile
 from app.services.integration import document_kind, ocr_validators
@@ -681,6 +686,9 @@ def _store(
             "size_bytes": read.size_bytes,
         },
     )
+    # Now, not at the worker's next look: the person is about to open the
+    # new customer's page.
+    customer_photo_service.queue_waiting(db, document.id)
     return document
 
 

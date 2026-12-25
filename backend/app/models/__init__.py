@@ -11,6 +11,7 @@ from app.models.challan_check import (
     ChallanPicture,
 )
 from app.models.customer import Customer
+from app.models.customer_photo import CustomerPhoto
 from app.models.document import Document
 from app.models.document_read import DocumentRead
 from app.models.document_type import DocumentType
@@ -25,6 +26,7 @@ from app.models.job_update import JOB_UPDATE_OUTCOMES, JobUpdateEntry
 from app.models.login_failure import LoginFailure
 from app.models.ocr import OcrResult
 from app.models.payment import PAYMENT_METHODS, Payment
+from app.models.performance import EmployeeBonus, JobCredit, PerformanceTarget
 from app.models.receipt import Receipt
 from app.models.reminder import DailyRun, Notification, VehicleReminder
 from app.models.report_export import EXPORT_KINDS, ReportExport
@@ -63,14 +65,17 @@ __all__ = [
     "ChallanPayment",
     "ChallanPicture",
     "Customer",
+    "CustomerPhoto",
     "DailyRun",
     "Document",
     "DocumentRead",
     "DocumentType",
     "DocumentVersion",
+    "EmployeeBonus",
     "Job",
     "JobAssignment",
     "JobChecklistItem",
+    "JobCredit",
     "JobDocument",
     "JobFee",
     "JobStatusHistory",
@@ -79,6 +84,7 @@ __all__ = [
     "Notification",
     "OcrResult",
     "Payment",
+    "PerformanceTarget",
     "Receipt",
     "ReportExport",
     "SequenceCounter",

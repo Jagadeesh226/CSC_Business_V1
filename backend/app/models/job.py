@@ -49,8 +49,10 @@ class Job(Base):
         index=True,
     )
     # The service name when the job was created: renaming a service later
-    # does not change existing jobs (owner decision).
+    # does not change existing jobs (owner decision). For a service with types
+    # it holds the chosen one too: "Police Form/Tenant Verification/Individual".
     service_name: Mapped[str | None] = mapped_column(String(200))
+    service_type: Mapped[str | None] = mapped_column(String(60))
     title: Mapped[str] = mapped_column(String(200), nullable=False)
     description: Mapped[str | None] = mapped_column(Text)
     status: Mapped[str] = mapped_column(

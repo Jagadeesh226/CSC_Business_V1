@@ -1,0 +1,208 @@
+/* Targets, leaderboard and bonus (25 Dec 2026): the cards on Home, Leaderboard, Employees. */
+
+/* While another month or tab loads, the old numbers stay, dimmed. */
+[data-stale] { opacity: 0.55; transition: opacity var(--dur) var(--ease); }
+
+/* ---------- Stars ---------- */
+[data-medal='gold'] { --star: var(--medal-gold); --star-edge: var(--medal-gold-edge); --star-ink: var(--medal-gold-ink); }
+[data-medal='silver'] { --star: var(--medal-silver); --star-edge: var(--medal-silver-edge); --star-ink: var(--medal-silver-ink); }
+[data-medal='bronze'] { --star: var(--medal-bronze); --star-edge: var(--medal-bronze-edge); --star-ink: var(--medal-bronze-ink); }
+.place { display: inline-grid; place-items: center; flex: none; width: 2.25rem; height: 2.25rem; color: var(--color-text-muted); font-weight: 600; }
+.place > :not(.visually-hidden) { grid-area: 1 / 1; }
+.place svg { width: 100%; height: 100%; }
+.place path, .gold-stars path { fill: var(--star); stroke: var(--star-edge); stroke-width: 2; stroke-linejoin: round; }
+.place[data-medal] .place-number { padding-top: 0.125rem; color: var(--star-ink); font-size: 0.8125rem; font-weight: 800; }
+.gold-stars { display: inline-flex; align-items: center; gap: 0.125rem; color: var(--color-text-muted); font-size: var(--font-size-sm); font-weight: 600; }
+.gold-stars svg { width: 1.125rem; height: 1.125rem; }
+.gold-stars path { stroke-width: 3; }
+.you { margin-left: var(--space-2); padding: 0.0625rem 0.4375rem; border-radius: var(--radius-pill); font-size: 0.6875rem; font-weight: 700; color: var(--color-primary-text); background: var(--color-primary); }
+
+/* ---------- Leaderboard: a race to the finish line ---------- */
+.race { padding: 0; overflow: hidden; }
+.race-head { padding: 1.25rem 1.25rem var(--space-3); }
+.race-head h2 { margin: 0; font-size: 1.25rem; text-wrap: balance; }
+.race-head p { margin: 0.25rem 0 0; color: var(--color-text-muted); }
+.race .empty { margin: 0 1.25rem 1.25rem; }
+.race-foot { padding: var(--space-4) 1.25rem; border-top: 1px solid var(--color-border-soft); background: var(--color-surface-muted); color: var(--color-text-muted); font-size: 0.9375rem; }
+.race-foot p { margin: 0 0 var(--space-1); }
+.race-foot p:first-child:not(:only-child) { color: var(--color-text); font-weight: 600; }
+.race-foot a { display: inline-block; font-weight: 600; padding: var(--space-1) 0; }
+
+.lanes ol { margin: 0; padding: 0; list-style: none; }
+.lane, .lanes-finish {
+  display: grid; grid-template-columns: 3rem minmax(9rem, 16rem) minmax(0, 1fr) 4.5rem;
+  align-items: center; column-gap: var(--space-4); padding: 0 1.25rem;
+}
+.lane { min-height: 3.75rem; border-top: 1px solid var(--color-border-soft); }
+.lane .place { justify-self: center; }
+.lane[data-me] { background: var(--color-mint); }
+.lane-who { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--space-3); min-width: 0; overflow-wrap: anywhere; font-weight: 500; }
+.lane-who a { color: inherit; font-weight: inherit; text-decoration: none; }
+.lane-who a:hover { text-decoration: underline; }
+.lane-who .you { margin-left: calc(-1 * var(--space-1)); }
+/* The lane, the runner's bar and, over both, a piece of the dashed finish line as tall as the row. */
+.lane-track {
+  position: relative; align-self: stretch; display: flex; align-items: center;
+  background: linear-gradient(var(--color-mint-2), var(--color-mint-2)) 0 50% / 100% 0.875rem no-repeat;
+}
+.lane[data-me] .lane-track { background-image: linear-gradient(var(--color-surface), var(--color-surface)); }
+.lane-track > span { height: 0.875rem; border-radius: 0 4px 4px 0; background: var(--color-primary); transition: width var(--dur-slow) var(--ease); }
+.lane-track::after {
+  content: ""; position: absolute; top: 0; bottom: 0; left: var(--finish); width: 2px; margin-left: -2px;
+  background: repeating-linear-gradient(var(--color-text-muted) 0 6px, transparent 6px 10px);
+}
+/* The number on the finish line: over it, but never past either end of the lane. */
+.lanes-finish > span {
+  grid-column: 3; justify-self: start; position: relative; left: var(--finish); transform: translateX(calc(-1 * var(--finish)));
+  display: inline-flex; align-items: center; gap: 0.25rem; padding-bottom: var(--space-1);
+  color: var(--color-text-muted); font-size: var(--font-size-sm); font-weight: 600;
+}
+.lanes-finish .icon { width: 1rem; height: 1rem; }
+.lane-jobs { display: grid; grid-template-columns: 1fr 1.25rem; align-items: center; justify-items: end; gap: var(--space-1); font-size: 1.25rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+.lane-met { display: inline-flex; color: var(--color-success); }
+.lane-met .icon { width: 1.25rem; height: 1.25rem; }
+/* The leader. */
+.lane[data-place='1'] { min-height: 5rem; }
+.lane[data-place='1'] .place { width: 3.25rem; height: 3.25rem; }
+.lane[data-place='1'] .place-number { font-size: 1.0625rem; }
+.lane[data-place='1'] .lane-who { font-size: 1.125rem; font-weight: 700; }
+.lane[data-place='1'] .lane-jobs { font-size: 1.625rem; }
+/* On arrival the bars run once, then the gold star lands. */
+.lane-track > span { animation: lane-run 700ms var(--ease) backwards; }
+.lane[data-place='1'] .place svg { animation: star-land 420ms var(--ease) 480ms backwards; }
+@keyframes lane-run { from { width: 0; } }
+@keyframes star-land { from { opacity: 0; transform: scale(0.3) rotate(-50deg); } 70% { opacity: 1; transform: scale(1.14) rotate(5deg); } }
+
+@media screen and (max-width: 767.98px) {
+  .race-head { padding: var(--space-4) var(--space-4) var(--space-2); }
+  .race-head h2 { font-size: 1.125rem; }
+  .race-foot { padding: var(--space-4); }
+  /* The bar goes under the name. */
+  .lane, .lanes-finish { grid-template-columns: 2.75rem minmax(0, 1fr) auto; column-gap: var(--space-3); padding: 0 var(--space-4); }
+  .lanes-finish > span { grid-column: 2 / -1; }
+  .lane { grid-template-rows: auto 1.5rem; padding-top: var(--space-2); }
+  .lane .place { grid-row: 1 / span 2; }
+  .lane-track { grid-column: 2 / -1; grid-row: 2; background-size: 100% 0.625rem; }
+  .lane-track > span { height: 0.625rem; }
+  .lane-jobs { grid-template-columns: auto auto; }
+  .lane[data-place='1'] .place { width: 2.75rem; height: 2.75rem; }
+}
+
+/* The jobs table keeps the card's own edges on phones, like the cards on Home. */
+@media screen and (max-width: 1023.98px) {
+  .performance .counted { padding: 0; }
+  .counted .pager { padding: var(--space-3) var(--space-4); }
+}
+
+/* ---------- Targets ---------- */
+/* One mark per job, in fives like tally marks; a plain bar for large targets. */
+.meter { display: block; height: 0.625rem; border-radius: 4px; background: var(--color-mint-2); overflow: hidden; }
+.meter > span { display: block; height: 100%; border-radius: 0 4px 4px 0; background: var(--color-primary); transition: width var(--dur-slow) var(--ease); }
+.meter-marks { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 3px; background: none; border-radius: 0; overflow: visible; }
+.meter-marks > span { border-radius: 2px; background: var(--color-mint-2); }
+.meter-marks > span[data-done] { background: var(--color-primary); }
+.meter-marks > span:nth-child(5n):not(:last-child) { margin-right: 4px; }
+
+.target-numbers { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 var(--space-3); margin: 0 0 var(--space-2); color: var(--color-text-muted); }
+.target-numbers strong { color: var(--color-text); font-size: 1.75rem; font-weight: 700; line-height: 1.2; letter-spacing: -0.02em; }
+.target-left { font-weight: 600; }
+.target-met { display: inline-flex; align-items: center; gap: 0.25rem; color: var(--color-success); font-weight: 600; }
+.target-met .icon { width: 1.125rem; height: 1.125rem; align-self: center; }
+.target-note { margin: var(--space-2) 0 0; color: var(--color-text-muted); font-size: 0.9375rem; }
+.target-note a { font-weight: 600; white-space: nowrap; }
+
+.my-target { display: grid; padding: 0; margin-bottom: var(--space-5); }
+.my-target > div { min-width: 0; padding: var(--space-4) 1.25rem 1.125rem; }
+.my-target > div + div { border-top: 1px solid var(--color-border-soft); }
+.my-target h2 { margin: 0 0 var(--space-1); font-size: 1rem; font-weight: 650; }
+.my-target .btn { margin-top: var(--space-3); }
+.my-target .btn-quiet { margin: var(--space-1) 0 0 calc(-1 * var(--space-3)); }
+@media (min-width: 860px) {
+  .my-target { grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
+  .my-target > div + div { border-top: 0; border-left: 1px solid var(--color-border-soft); }
+}
+
+/* ---------- Home: the top of today's board ---------- */
+.board-short { margin: 0; padding: var(--space-1) 0; list-style: none; }
+.board-short li { display: flex; align-items: center; gap: var(--space-3); min-height: 2.75rem; padding: 0 1.25rem 0 var(--space-4); }
+.board-short li[data-me] { background: var(--color-mint); }
+.board-name { flex: 1; min-width: 0; overflow-wrap: anywhere; font-weight: 500; }
+.board-jobs { font-weight: 700; font-size: 1.0625rem; font-variant-numeric: tabular-nums; }
+
+/* Team workload next to it: three numbers fit without scrolling sideways. */
+.home-side .table-compact :is(th, td):not(:first-child) { padding-left: var(--space-2); }
+.home-side .table-compact :is(th, td):not(:last-child) { padding-right: var(--space-2); }
+
+/* ---------- Employees (admin) and one person's page ---------- */
+.month-select { position: relative; display: inline-flex; align-items: center; }
+.month-select select {
+  appearance: none; -webkit-appearance: none; cursor: pointer;
+  min-height: var(--target-size); padding: 0 2.5rem 0 var(--space-4); font: inherit; font-weight: 600; color: var(--color-text);
+  background: var(--color-surface); border: 1px solid var(--color-control); border-radius: var(--radius-md);
+}
+.month-select > .icon { position: absolute; right: 0.875rem; width: 1rem; height: 1rem; color: var(--color-text-muted); pointer-events: none; }
+.performance-line { margin: 0 0 var(--space-3); color: var(--color-text-muted); }
+.performance-line strong { color: var(--color-text); }
+.bonuses-due { margin-bottom: var(--space-4); padding: var(--space-4) 1.25rem var(--space-2); border-left: 4px solid var(--medal-gold); }
+.bonuses-due h2 { margin: 0; }
+.bonuses-due ul { margin: 0; padding: 0; list-style: none; }
+.bonuses-due li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2) var(--space-4); padding: var(--space-2) 0; }
+.bonuses-due li + li { border-top: 1px solid var(--color-border-soft); }
+.notice .link-button { color: inherit; text-decoration: underline; }
+.cell-line { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-2); }
+.employees-table .row-link:hover th[scope='row'] { background: var(--color-row-hover); }
+.employees-table .place { width: 2rem; height: 2rem; }
+.employees-table td { font-variant-numeric: tabular-nums; }
+.count { display: inline-grid; gap: 0.25rem; min-width: 6.5rem; color: var(--color-text-muted); }
+.count strong { color: var(--color-text); }
+.count .meter { height: 0.25rem; }
+.chip-quiet { color: var(--color-neutral); background: var(--color-neutral-bg); }
+.counted h2 { scroll-margin-top: 5rem; }
+.counted .pager { margin: 0; padding: var(--space-3) 1.25rem; border-top: 1px solid var(--color-border-soft); }
+.own-place { display: flex; align-items: center; gap: var(--space-2); margin: calc(-1 * var(--space-3)) 0 var(--space-4); font-weight: 600; }
+.bonus-note { margin: var(--space-2) 0 0; padding-left: var(--space-3); border-left: 3px solid var(--medal-gold); overflow-wrap: anywhere; }
+
+.field-pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr)); gap: 0 var(--space-4); align-items: start; }
+.example { margin: 0 0 var(--space-3); padding: var(--space-3) var(--space-4); border-radius: var(--radius-md); background: var(--color-surface-muted); font-weight: 600; }
+.start-from { margin-bottom: var(--space-4); }
+.start-from legend { margin-bottom: var(--space-1); padding: 0; font-weight: 600; }
+.check-first ul { margin: var(--space-1) 0 0; padding-left: 1.125rem; }
+.check-first a { color: inherit; font-weight: 600; }
+
+/* Jobs each day: columns against the dashed target line. */
+.daychart { padding-top: var(--space-6); }
+.daychart-plot { position: relative; height: 11rem; margin: 0 3.25rem 1.75rem 1.75rem; }
+.daychart-tick { position: absolute; left: 0; right: 0; border-top: 1px solid var(--color-border-soft); }
+.daychart-tick > span { position: absolute; right: 100%; margin-right: var(--space-2); transform: translateY(-50%); }
+.daychart-tick, .daychart-number, .daychart-target { color: var(--color-text-muted); font-size: var(--font-size-xs); line-height: 1.2; font-variant-numeric: tabular-nums; }
+.daychart-days { position: absolute; inset: 0; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
+.daychart-slot { position: relative; }
+.daychart-slot button { position: absolute; inset: 0; display: flex; align-items: flex-end; justify-content: center; padding: 0 1px; border: 0; background: none; border-radius: 4px 4px 0 0; cursor: pointer; }
+.daychart-slot button:hover { background: var(--color-surface-muted); }
+.daychart-bar { position: relative; width: 100%; max-width: 1.25rem; border-radius: 4px 4px 0 0; background: var(--color-primary); }
+.daychart-slot button:hover .daychart-bar { background: var(--color-primary-hover); }
+.daychart-days[data-chosen] button:not([aria-pressed='true']) .daychart-bar { opacity: 0.35; }
+.daychart-count { position: absolute; bottom: 100%; left: 50%; transform: translateX(-50%); color: var(--color-text); font-size: var(--font-size-xs); font-weight: 700; }
+.daychart-number { position: absolute; top: calc(100% + 0.375rem); left: 50%; transform: translateX(-50%); }
+.daychart-target { position: absolute; left: 0; right: 0; pointer-events: none; }
+.daychart-target::before { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 2px; background: repeating-linear-gradient(to right, var(--color-text-muted) 0 6px, transparent 6px 10px); }
+.daychart-target > span { position: absolute; left: 100%; bottom: 0; width: 2.75rem; margin-left: var(--space-2); transform: translateY(50%); font-weight: 600; }
+.daychart-tip {
+  position: absolute; z-index: 2; left: var(--at); transform: translate(calc(-1 * var(--at)), -0.375rem); pointer-events: none;
+  display: grid; padding: var(--space-1) var(--space-3); white-space: nowrap; font-size: var(--font-size-sm); color: var(--color-text-muted);
+  background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--radius-md); box-shadow: var(--shadow-md);
+}
+.daychart-tip strong { color: var(--color-text); }
+
+/* After End service: how far today is. */
+.day-progress { display: block; margin-top: var(--space-1); font-weight: 600; }
+
+/* Nine tabs for admins: closer together where a normal computer screen is just too narrow for them. */
+@media screen and (min-width: 1280px) and (max-width: 1439.98px) {
+  .nav-tabs { gap: 0; }
+  .nav-tabs a { padding: 0 var(--space-2); gap: 0.375rem; }
+}
+
+@media print {
+  .meter, .lane-track, .daychart-bar { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+}

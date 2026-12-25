@@ -78,6 +78,13 @@ class JobCreate(BaseModel):
     due_date: date | None = None
     # One of this customer's vehicles (e.g. for RTO or insurance services).
     vehicle_id: ResourceId | None = None
+    # For a service with types: the name of the chosen one (required then).
+    service_type: (
+        Annotated[
+            str, StringConstraints(strip_whitespace=True, min_length=1, max_length=60)
+        ]
+        | None
+    ) = None
 
 
 class JobUpdate(BaseModel):

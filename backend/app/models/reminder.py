@@ -91,6 +91,11 @@ NOTIFICATION_KINDS = (
     # Client Phase 5 review S-1: a vehicle status screenshot matched no
     # vehicle.
     "vehicle_reading_mismatch",
+    # Targets and bonus (25 Dec 2026): an employee reached the month's
+    # target; the admins are told a bonus is waiting; a bonus was given.
+    "target_reached",
+    "bonus_due",
+    "bonus_given",
 )
 
 
@@ -108,7 +113,8 @@ class Notification(Base):
         CheckConstraint(
             "kind IN ('vehicle_expiry', 'job_assigned', 'ocr_failed', "
             "'task_failed', 'export_ready', 'export_failed', "
-            "'birthdays', 'follow_up_due', 'vehicle_reading_mismatch')",
+            "'birthdays', 'follow_up_due', 'vehicle_reading_mismatch', "
+            "'target_reached', 'bonus_due', 'bonus_given')",
             name="ck_notifications_kind",
         ),
         CheckConstraint("occurrences >= 1", name="ck_notifications_occurrences"),

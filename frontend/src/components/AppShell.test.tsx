@@ -32,7 +32,7 @@ describe('top navigation', () => {
     renderApp('/')
     const nav = await screen.findByRole('navigation', { name: 'Main' })
     expect(within(nav).getAllByRole('link').map((l) => l.textContent)).toEqual([
-      'Home', 'Customers', 'Jobs', 'Departments', 'Documents', 'Vehicles', 'Payments', 'New Job',
+      'Home', 'Customers', 'Jobs', 'Departments', 'Documents', 'Vehicles', 'Payments', 'Leaderboard', 'New Job',
     ])
     for (const link of within(nav).getAllByRole('link')) {
       const icon = link.querySelector('svg')
@@ -53,8 +53,8 @@ describe('top navigation', () => {
     renderApp('/')
     const nav = await screen.findByRole('navigation', { name: 'Main' })
     const links = within(nav).getAllByRole('link')
+    expect(links.slice(-3).map((l) => l.textContent)).toEqual(['Leaderboard', 'Employees', 'New Job'])
     const last = links[links.length - 1]
-    expect(last.textContent).toBe('New Job')
     expect(last.getAttribute('href')).toBe('/jobs/new')
     expect(last.className).toContain('nav-new-job-link')
     await userEvent.click(within(nav).getByRole('button', { name: 'More' }))

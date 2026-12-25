@@ -5,11 +5,12 @@ import { positiveId } from '../lib/admin'
 import { formatMoney } from '../lib/format'
 import { Logo } from '../components/Logo'
 import { ServiceTile } from '../components/ServiceTile'
+import { serviceStartPath, typesOf } from '../lib/serviceTypes'
 import { accentClass } from '../lib/accent'
 import { Empty, ErrorNotice, Loading } from '../components/Status'
 import { NotFoundPage } from './NotFoundPage'
 
-/** One department: its active services, most used first. A service starts a new job. */
+/** One department: its active services, most used first. A service starts a new job; one that comes in types shows those first. */
 export function DepartmentPage() {
   const { id } = useParams()
   const categoryId = positiveId(id ?? null)
@@ -46,8 +47,9 @@ export function DepartmentPage() {
         <ul className="dept-grid dept-grid-compact">
           {services.data.map((s) => (
             <li key={s.id}>
-              <ServiceTile id={s.id} name={s.name} logoVersion={s.logo_version} subtitle={s.description} to={`/jobs/new?service_id=${s.id}`}>
+              <ServiceTile id={s.id} name={s.name} logoVersion={s.logo_version} subtitle={s.description} to={serviceStartPath(s)}>
                 {s.fee_type === 'fixed' && s.default_service_fee && <span className="dept-count">{formatMoney(s.default_service_fee)}</span>}
+                {typesOf(s).length > 0 && <span className="dept-count">{typesOf(s).length} types</span>}
               </ServiceTile>
             </li>
           ))}

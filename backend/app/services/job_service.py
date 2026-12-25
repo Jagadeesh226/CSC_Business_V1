@@ -11,6 +11,7 @@ from app.models import (
     JobAssignment,
     JobStatusHistory,
     JobUpdateEntry,
+    Service,
     User,
     Vehicle,
 )
@@ -49,6 +50,7 @@ from app.schemas.job import (
 from app.schemas.user import UserRole
 from app.services import (
     audit_service,
+    credit_service,
     document_service,
     fee_service,
     notification_service,
@@ -182,6 +184,23 @@ def get_job(db: Session, job_id: int, viewer: User | None = None) -> JobRead:
     )
 
 
+def _service_name(service: Service, chosen: str | None) -> str:
+    """What the job calls its service: with the chosen type when it has types."""
+    names = [t["name"] for t in service.types]
+    if not names:
+        if chosen is not None:
+            raise BusinessRuleError("This service has no types to choose from.")
+        return service.name
+    if chosen is None:
+        raise BusinessRuleError(f"Choose the type of service: {', '.join(names)}.")
+    if chosen not in names:
+        raise BusinessRuleError(
+            f"This service has no type called {chosen}. Choose one of: "
+            f"{', '.join(names)}."
+        )
+    return f"{service.name}/{chosen}"
+
+
 def create_job(db: Session, data: JobCreate, creator: User | None = None) -> JobRead:
     """Create a job with a server-generated number and status ``pending``.
 
@@ -201,6 +220,7 @@ def create_job(db: Session, data: JobCreate, creator: User | None = None) -> Job
             "The service's category is inactive, so it cannot be used for new jobs."
         )
 
+    service_name = _service_name(service, data.service_type)
     if data.vehicle_id is not None:
         _check_vehicle(db, data.vehicle_id, data.customer_id)
 
@@ -228,7 +248,8 @@ def create_job(db: Session, data: JobCreate, creator: User | None = None) -> Job
                     job_number=format_job_number(year, value),
                     customer_id=data.customer_id,
                     service_id=data.service_id,
-                    service_name=service.name,
+                    service_name=service_name,
+                    service_type=data.service_type,
                     title=data.title,
                     description=data.description,
                     due_date=data.due_date,
@@ -255,7 +276,9 @@ def create_job(db: Session, data: JobCreate, creator: User | None = None) -> Job
                 user_id=created_by,
                 details={"job_number": job.job_number},
             )
-            fee_service.add_default_service_fee(db, job.id, service, created_by)
+            fee_service.add_default_service_fee(
+                db, job.id, service, service_name, created_by
+            )
             # The job's document checklist, frozen from the service today.
             document_service.create_checklist(db, job, service.id)
             document_service.attach_saved_documents(db, job, saved, creator)
@@ -576,6 +599,11 @@ def _record_status_change(
             reason=reason,
         ),
     )
+    # Whose finished job it is, for the targets and the leaderboard.
+    if new_status == JobStatus.COMPLETED.value:
+        credit_service.job_finished(db, job, actor)
+    elif old_status == JobStatus.COMPLETED.value:
+        credit_service.job_reopened(db, job)
     details: dict[str, object] = {"from": old_status, "to": new_status}
     if reason:
         details["reason"] = reason

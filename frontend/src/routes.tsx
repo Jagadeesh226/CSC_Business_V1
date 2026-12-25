@@ -23,10 +23,14 @@ import { NotificationsPage } from './pages/NotificationsPage'
 import { NotFoundPage } from './pages/NotFoundPage'
 import { UsersPage } from './pages/UsersPage'
 import { ServicesPage } from './pages/ServicesPage'
+import { ServiceTypesPage } from './pages/ServiceTypesPage'
 import { ServiceDetailPage } from './pages/ServiceDetailPage'
 import { AuditLogPage } from './pages/AuditLogPage'
 import { BackgroundPage } from './pages/BackgroundPage'
 import { SettingsPage } from './pages/SettingsPage'
+import { LeaderboardPage } from './pages/LeaderboardPage'
+import { EmployeesPage } from './pages/EmployeesPage'
+import { EmployeePage, MyProgressPage } from './pages/EmployeePage'
 
 export function AppRoutes() {
   return (
@@ -44,6 +48,7 @@ export function AppRoutes() {
             <Route path="customers/:id" element={<CustomerDetailPage />} />
             <Route path="departments" element={<DepartmentsPage />} />
             <Route path="departments/:id" element={<DepartmentPage />} />
+            <Route path="departments/:id/services/:serviceId" element={<ServiceTypesPage />} />
             <Route path="documents" element={<DocumentsPage />} />
             <Route path="documents/:id" element={<DocumentReviewPage />} />
             <Route path="jobs" element={<JobsPage />} />
@@ -56,9 +61,13 @@ export function AppRoutes() {
             <Route path="reminders" element={<RemindersPage />} />
             <Route path="notifications" element={<NotificationsPage />} />
             <Route path="reports" element={<ReportsPage />} />
+            <Route path="leaderboard" element={<LeaderboardPage />} />
+            <Route path="leaderboard/me" element={<MyProgressPage />} />
             <Route element={<RequireAdmin />}>
               <Route path="services" element={<ServicesPage />} />
               <Route path="services/:id" element={<ServiceDetailPage />} />
+              <Route path="employees" element={<EmployeesPage />} />
+              <Route path="employees/:id" element={<EmployeePage />} />
               <Route path="users" element={<UsersPage />} />
               <Route path="audit-log" element={<AuditLogPage />} />
               <Route path="background" element={<BackgroundPage />} />

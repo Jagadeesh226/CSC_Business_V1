@@ -296,6 +296,33 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/customers/{customer_id}/photo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Customer Photo */
+        get: operations["get_customer_photo_api_v1_customers__customer_id__photo_get"];
+        /**
+         * Set Customer Photo
+         * @description Put a picture in place of the one there is. It is cut to a square
+         *     around the face and stored small, without the photo's own data.
+         */
+        put: operations["set_customer_photo_api_v1_customers__customer_id__photo_put"];
+        post?: never;
+        /**
+         * Remove Customer Photo
+         * @description Back to no picture. None is taken from a document again; staff can
+         *     still add one.
+         */
+        delete: operations["remove_customer_photo_api_v1_customers__customer_id__photo_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/dashboard": {
         parameters: {
             query?: never;
@@ -1048,6 +1075,171 @@ export interface paths {
         put?: never;
         /** Void Payment */
         post: operations["void_payment_api_v1_payments__payment_id__void_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/performance/bonuses/{bonus_id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cancel Bonus
+         * @description Admins: undo a bonus given by mistake. The record is kept.
+         */
+        post: operations["cancel_bonus_api_v1_performance_bonuses__bonus_id__cancel_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/performance/employees": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Employees
+         * @description Admins: every employee's status in a month, and bonuses to give.
+         */
+        get: operations["employees_api_v1_performance_employees_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/performance/employees/{user_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Employee
+         * @description One employee's month, day by day (admins, or the employee).
+         */
+        get: operations["employee_api_v1_performance_employees__user_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/performance/employees/{user_id}/bonus": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Give Bonus
+         * @description Admins: record the bonus for a month whose target was reached. It is
+         *     a record only; no money is moved.
+         */
+        post: operations["give_bonus_api_v1_performance_employees__user_id__bonus_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/performance/employees/{user_id}/jobs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Employee Jobs
+         * @description The jobs behind the number: the ones that count for the employee.
+         */
+        get: operations["employee_jobs_api_v1_performance_employees__user_id__jobs_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/performance/leaderboard": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Leaderboard
+         * @description Employees by completed jobs. Pending and cancelled jobs never count.
+         */
+        get: operations["leaderboard_api_v1_performance_leaderboard_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/performance/me": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * My Performance
+         * @description My completed jobs today and this month against the targets.
+         */
+        get: operations["my_performance_api_v1_performance_me_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/performance/targets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Targets
+         * @description The daily and monthly targets and the bonus, for all staff to see.
+         */
+        get: operations["get_targets_api_v1_performance_targets_get"];
+        /**
+         * Set Targets
+         * @description Admins: change them from this month or from next month on.
+         */
+        put: operations["set_targets_api_v1_performance_targets_put"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1982,6 +2174,14 @@ export interface components {
              */
             file: string;
         };
+        /** Body_set_customer_photo_api_v1_customers__customer_id__photo_put */
+        Body_set_customer_photo_api_v1_customers__customer_id__photo_put: {
+            /**
+             * File
+             * @description PNG, JPEG or WebP image, up to 10 MB
+             */
+            file: string;
+        };
         /** Body_set_service_logo_api_v1_services__service_id__logo_put */
         Body_set_service_logo_api_v1_services__service_id__logo_put: {
             /**
@@ -2014,6 +2214,78 @@ export interface components {
              */
             file: string;
         };
+        /** BonusCancel */
+        BonusCancel: {
+            /** Reason */
+            reason: string;
+        };
+        /** BonusCreate */
+        BonusCreate: {
+            /** Amount */
+            amount: number | string;
+            /** Month */
+            month: string;
+            /** Note */
+            note?: string | null;
+        };
+        /** BonusDue */
+        BonusDue: {
+            /** Calculated Amount */
+            calculated_amount: string | null;
+            /** Completed */
+            completed: number;
+            /** Month */
+            month: string;
+            /** Monthly Target */
+            monthly_target: number;
+            user: components["schemas"]["AssigneeRef"];
+        };
+        /**
+         * BonusRead
+         * @description A bonus an admin gave. A record only: the app moves no money.
+         */
+        BonusRead: {
+            /** Amount */
+            amount: string;
+            /** Calculated Amount */
+            calculated_amount: string | null;
+            /** Cancel Reason */
+            cancel_reason: string | null;
+            /** Cancelled At */
+            cancelled_at: string | null;
+            cancelled_by: components["schemas"]["AssigneeRef"] | null;
+            /** Completed Jobs */
+            completed_jobs: number;
+            /**
+             * Given At
+             * Format: date-time
+             */
+            given_at: string;
+            given_by: components["schemas"]["AssigneeRef"];
+            /** Id */
+            id: number;
+            /** Month */
+            month: string;
+            /** Monthly Target */
+            monthly_target: number;
+            /** Note */
+            note: string | null;
+            user: components["schemas"]["AssigneeRef"];
+        };
+        /** BonusState */
+        BonusState: {
+            bonus: components["schemas"]["BonusRead"] | null;
+            /** Calculated Amount */
+            calculated_amount: string | null;
+            /** Jobs To Go */
+            jobs_to_go: number;
+            status: components["schemas"]["BonusStatus"];
+        };
+        /**
+         * BonusStatus
+         * @enum {string}
+         */
+        BonusStatus: "not_reached" | "due" | "given";
         /** CancelRequest */
         CancelRequest: {
             /** Reason */
@@ -2366,6 +2638,30 @@ export interface components {
             /** Total */
             total: string;
         };
+        /** CountedJob */
+        CountedJob: {
+            /**
+             * Counted At
+             * Format: date-time
+             */
+            counted_at: string;
+            job: components["schemas"]["JobRead"];
+            /** Repeated */
+            repeated: boolean | null;
+        };
+        /** CountedJobPage */
+        CountedJobPage: {
+            /** Items */
+            items: components["schemas"]["CountedJob"][];
+            /** Page */
+            page: number;
+            /** Page Size */
+            page_size: number;
+            /** Total */
+            total: number;
+            /** Total Pages */
+            total_pages: number;
+        };
         /** CustomerCreate */
         CustomerCreate: {
             /** Address */
@@ -2473,6 +2769,13 @@ export interface components {
             /** Phone */
             phone: string | null;
             /**
+             * Photo Pending
+             * @default false
+             */
+            photo_pending: boolean;
+            /** Photo Version */
+            photo_version?: number | null;
+            /**
              * Visit Count
              * @default 0
              */
@@ -2521,6 +2824,8 @@ export interface components {
             phone?: string | null;
             /** Phone Masked */
             phone_masked: string | null;
+            /** Photo Version */
+            photo_version?: number | null;
             /** Vehicle Registration */
             vehicle_registration?: string | null;
             /**
@@ -2581,6 +2886,28 @@ export interface components {
             unassigned_open_jobs: number | null;
             /** Workload */
             workload: components["schemas"]["EmployeeWorkload"][] | null;
+        };
+        /** DayCount */
+        DayCount: {
+            /** Completed */
+            completed: number;
+            /**
+             * Day
+             * Format: date
+             */
+            day: string;
+        };
+        /** DayWinners */
+        DayWinners: {
+            /** Completed */
+            completed: number;
+            /**
+             * Day
+             * Format: date
+             */
+            day: string;
+            /** Users */
+            users: components["schemas"]["AssigneeRef"][];
         };
         /** DismissRequest */
         DismissRequest: {
@@ -2891,19 +3218,122 @@ export interface components {
             total_pages: number;
         };
         /**
+         * EmployeeAdminDetails
+         * @description Only for admins.
+         */
+        EmployeeAdminDetails: {
+            /** Collected */
+            collected: string;
+            /** Jobs Without Fees */
+            jobs_without_fees: number;
+            /** Repeated Jobs */
+            repeated_jobs: number;
+        };
+        /** EmployeePerformance */
+        EmployeePerformance: {
+            admin: components["schemas"]["EmployeeAdminDetails"] | null;
+            /**
+             * As Of
+             * Format: date
+             */
+            as_of: string;
+            bonus: components["schemas"]["BonusState"];
+            /** Completed */
+            completed: number;
+            /** Completed Today */
+            completed_today: number | null;
+            /** Days */
+            days: components["schemas"]["DayCount"][];
+            /** Days Left */
+            days_left: number | null;
+            /** Days Worked */
+            days_worked: number;
+            /** Follow Ups Due */
+            follow_ups_due: number;
+            /** Gold Stars */
+            gold_stars: number;
+            /** Is Active */
+            is_active: boolean;
+            /** Last Finished At */
+            last_finished_at: string | null;
+            /** Month */
+            month: string;
+            /** Open Again */
+            open_again: number;
+            /** Overdue */
+            overdue: number;
+            /** Pending */
+            pending: number;
+            /** Place */
+            place: number | null;
+            /** Target Days */
+            target_days: number;
+            targets: components["schemas"]["Targets"];
+            user: components["schemas"]["AssigneeRef"];
+        };
+        /** EmployeeStatus */
+        EmployeeStatus: {
+            bonus: components["schemas"]["BonusState"];
+            /** Completed */
+            completed: number;
+            /** Completed Today */
+            completed_today: number | null;
+            /** Days Worked */
+            days_worked: number;
+            /** Follow Ups Due */
+            follow_ups_due: number;
+            /** Gold Stars */
+            gold_stars: number;
+            /** Is Active */
+            is_active: boolean;
+            /** Last Finished At */
+            last_finished_at: string | null;
+            /** Overdue */
+            overdue: number;
+            /** Pending */
+            pending: number;
+            /** Place */
+            place: number | null;
+            /** Target Days */
+            target_days: number;
+            user: components["schemas"]["AssigneeRef"];
+        };
+        /**
          * EmployeeWorkload
-         * @description Every active person (admins too) and the jobs they are on now. A job
-         *     completed by two people counts for each of them, so these totals can
-         *     add up to more than the centre's completed count.
+         * @description Every active person (admins too) and the jobs they are on now. An
+         *     open job shared by two people is on both lists; a completed job counts
+         *     for one person only, so those add up to the centre's completed count.
          */
         EmployeeWorkload: {
             /** Completed This Month */
             completed_this_month: number;
+            /**
+             * Completed Today
+             * @default 0
+             */
+            completed_today: number;
             /** Open Jobs */
             open_jobs: number;
             /** Overdue */
             overdue: number;
             user: components["schemas"]["AssigneeRef"];
+        };
+        /** EmployeesOverview */
+        EmployeesOverview: {
+            /**
+             * As Of
+             * Format: date
+             */
+            as_of: string;
+            /** Bonuses Due */
+            bonuses_due: components["schemas"]["BonusDue"][];
+            /** Days Left */
+            days_left: number | null;
+            /** Employees */
+            employees: components["schemas"]["EmployeeStatus"][];
+            /** Month */
+            month: string;
+            targets: components["schemas"]["Targets"];
         };
         /** ErrorResponse */
         ErrorResponse: {
@@ -3236,7 +3666,18 @@ export interface components {
             /** Registration Number */
             registration_number: string;
         };
-        /** JobCounts */
+        /**
+         * JobCheck
+         * @description Counted jobs an admin may want to look at before giving a bonus.
+         * @enum {string}
+         */
+        JobCheck: "repeated" | "no_fees";
+        /**
+         * JobCounts
+         * @description Completed jobs are counted by credit (25 Dec 2026): for an employee
+         *     the jobs that count for them, for an admin every completed job, each on
+         *     the day it counts for. The same numbers as on the leaderboard.
+         */
         JobCounts: {
             /** Cancelled This Month */
             cancelled_this_month: number;
@@ -3266,6 +3707,8 @@ export interface components {
             due_date?: string | null;
             /** Service Id */
             service_id: number;
+            /** Service Type */
+            service_type?: string | null;
             /** Title */
             title: string;
             /** Vehicle Id */
@@ -3439,6 +3882,47 @@ export interface components {
              */
             unassigned: boolean;
         };
+        /** Leaderboard */
+        Leaderboard: {
+            /**
+             * As Of
+             * Format: date
+             */
+            as_of: string;
+            /**
+             * Date From
+             * Format: date
+             */
+            date_from: string;
+            /**
+             * Date To
+             * Format: date
+             */
+            date_to: string;
+            /** Items */
+            items: components["schemas"]["LeaderboardEntry"][];
+            last_winners: components["schemas"]["DayWinners"] | null;
+            period: components["schemas"]["LeaderboardPeriod"];
+            /** Target */
+            target: number;
+        };
+        /** LeaderboardEntry */
+        LeaderboardEntry: {
+            /** Completed */
+            completed: number;
+            /** Gold Stars */
+            gold_stars: number;
+            /** Place */
+            place: number | null;
+            /** Target Met */
+            target_met: boolean;
+            user: components["schemas"]["AssigneeRef"];
+        };
+        /**
+         * LeaderboardPeriod
+         * @enum {string}
+         */
+        LeaderboardPeriod: "today" | "this_month" | "last_month";
         /**
          * LinkDocumentRequest
          * @description Reuse an already verified customer document for a checklist item.
@@ -3467,6 +3951,40 @@ export interface components {
         MarkedResponse: {
             /** Marked */
             marked: number;
+        };
+        /** MonthResult */
+        MonthResult: {
+            bonus: components["schemas"]["BonusState"];
+            /** Completed */
+            completed: number;
+            /** Month */
+            month: string;
+            /** Monthly Target */
+            monthly_target: number;
+        };
+        /**
+         * MyPerformance
+         * @description The signed-in person's own progress.
+         */
+        MyPerformance: {
+            /**
+             * As Of
+             * Format: date
+             */
+            as_of: string;
+            bonus: components["schemas"]["BonusState"];
+            /** Completed This Month */
+            completed_this_month: number;
+            /** Completed Today */
+            completed_today: number;
+            /** Days Left */
+            days_left: number;
+            /** Gold Stars */
+            gold_stars: number;
+            last_month: components["schemas"]["MonthResult"];
+            /** Target Days */
+            target_days: number;
+            targets: components["schemas"]["Targets"];
         };
         /** NotificationListResponse */
         NotificationListResponse: {
@@ -3833,6 +4351,7 @@ export interface components {
              * Format: date-time
              */
             issued_at: string;
+            issued_by?: components["schemas"]["AssigneeRef"] | null;
             /** Job Id */
             job_id: number;
             /** Job Number */
@@ -4132,6 +4651,12 @@ export interface components {
              * @default 0
              */
             sort_order: number;
+            /**
+             * Types
+             * @description The kinds this service comes in, in the order shown. When there are any, a new job must name one (service_type) and its service is then called "<service>/<type>".
+             * @default []
+             */
+            types: components["schemas"]["ServiceTypeOption"][];
         };
         /**
          * ServiceFeeType
@@ -4168,6 +4693,12 @@ export interface components {
             requires_vehicle: boolean;
             /** Sort Order */
             sort_order: number;
+            /**
+             * Types
+             * @description The kinds this service comes in, in the order shown. When there are any, a new job must name one (service_type) and its service is then called "<service>/<type>".
+             * @default []
+             */
+            types: components["schemas"]["ServiceTypeOption"][];
         };
         /** ServiceRef */
         ServiceRef: {
@@ -4177,6 +4708,16 @@ export interface components {
             id: number;
             /** Name */
             name: string;
+        };
+        /**
+         * ServiceTypeOption
+         * @description One kind a service comes in, such as "Family" for tenant verification.
+         */
+        ServiceTypeOption: {
+            /** Name */
+            name: string;
+            /** Note */
+            note?: string | null;
         };
         /** ServiceUpdate */
         ServiceUpdate: {
@@ -4195,6 +4736,8 @@ export interface components {
             requires_vehicle?: boolean | null;
             /** Sort Order */
             sort_order?: number | null;
+            /** Types */
+            types?: components["schemas"]["ServiceTypeOption"][] | null;
         };
         /** SnapshotCustomer */
         SnapshotCustomer: {
@@ -4253,6 +4796,51 @@ export interface components {
             old_status: components["schemas"]["JobHistoryStatus"] | null;
             /** Reason */
             reason: string | null;
+        };
+        /**
+         * Targets
+         * @description The targets and the bonus of one month.
+         */
+        Targets: {
+            /** Bonus Amount */
+            bonus_amount: string | null;
+            /** Daily Target */
+            daily_target: number;
+            /** Extra Per Job */
+            extra_per_job: string | null;
+            /** Month */
+            month: string;
+            /** Monthly Target */
+            monthly_target: number;
+        };
+        /**
+         * TargetsFrom
+         * @enum {string}
+         */
+        TargetsFrom: "this_month" | "next_month";
+        /** TargetsRead */
+        TargetsRead: {
+            next_month: components["schemas"]["Targets"] | null;
+            this_month: components["schemas"]["Targets"];
+            /** Updated At */
+            updated_at: string | null;
+            updated_by: components["schemas"]["AssigneeRef"] | null;
+        };
+        /**
+         * TargetsUpdate
+         * @description Replaces the targets from this or next month on. Months that are over
+         *     keep the targets they had.
+         */
+        TargetsUpdate: {
+            applies_from: components["schemas"]["TargetsFrom"];
+            /** Bonus Amount */
+            bonus_amount?: number | string | null;
+            /** Daily Target */
+            daily_target: number;
+            /** Extra Per Job */
+            extra_per_job?: number | string | null;
+            /** Monthly Target */
+            monthly_target: number;
         };
         /** TaskListResponse */
         TaskListResponse: {
@@ -4320,7 +4908,7 @@ export interface components {
          * TaskType
          * @enum {string}
          */
-        TaskType: "document_ocr" | "report_export" | "document_read_ocr";
+        TaskType: "document_ocr" | "report_export" | "document_read_ocr" | "customer_photo";
         /** TaskTypeCounts */
         TaskTypeCounts: {
             /** Due */
@@ -5823,6 +6411,205 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"] | components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_customer_photo_api_v1_customers__customer_id__photo_get: {
+        parameters: {
+            query?: {
+                /** @description photo_version; ignored by the server */
+                v?: number | null;
+            };
+            header?: {
+                "if-none-match"?: string | null;
+            };
+            path: {
+                customer_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The picture (JPEG) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/jpeg": unknown;
+                };
+            };
+            /** @description Not modified (If-None-Match matched the ETag) */
+            304: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not signed in or session expired */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not allowed, or CSRF missing */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description No such customer, or no picture */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    set_customer_photo_api_v1_customers__customer_id__photo_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                customer_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_set_customer_photo_api_v1_customers__customer_id__photo_put"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CustomerRead"];
+                };
+            };
+            /** @description Not signed in or session expired */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not allowed, or CSRF missing */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Customer not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description File too large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    remove_customer_photo_api_v1_customers__customer_id__photo_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                customer_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CustomerRead"];
+                };
+            };
+            /** @description Not signed in or session expired */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not allowed, or CSRF missing */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Customer not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
@@ -8881,6 +9668,502 @@ export interface operations {
             };
         };
     };
+    cancel_bonus_api_v1_performance_bonuses__bonus_id__cancel_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                bonus_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BonusCancel"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BonusRead"];
+                };
+            };
+            /** @description Not signed in or session expired */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not allowed, or CSRF missing */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Bonus not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Already undone */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    employees_api_v1_performance_employees_get: {
+        parameters: {
+            query?: {
+                /** @description A month as "2026-12" (default: this) */
+                month?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EmployeesOverview"];
+                };
+            };
+            /** @description Not signed in or session expired */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not allowed, or CSRF missing */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation error, or a business rule (e.g. the job is closed) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"] | components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    employee_api_v1_performance_employees__user_id__get: {
+        parameters: {
+            query?: {
+                /** @description A month as "2026-12" (default: this) */
+                month?: string | null;
+            };
+            header?: never;
+            path: {
+                user_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EmployeePerformance"];
+                };
+            };
+            /** @description Not signed in or session expired */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not allowed, or CSRF missing */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Employee not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation error, or a business rule (e.g. the job is closed) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"] | components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    give_bonus_api_v1_performance_employees__user_id__bonus_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                user_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BonusCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BonusRead"];
+                };
+            };
+            /** @description Not signed in or session expired */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not allowed, or CSRF missing */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Employee not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Already given for that month */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation error, or a business rule (e.g. the job is closed) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"] | components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    employee_jobs_api_v1_performance_employees__user_id__jobs_get: {
+        parameters: {
+            query?: {
+                /** @description A month as "2026-12" (default: this) */
+                month?: string | null;
+                /** @description One day of that month */
+                day?: string | null;
+                /** @description Admins: jobs worth a second look */
+                check?: components["schemas"]["JobCheck"] | null;
+                page?: number;
+                page_size?: number;
+            };
+            header?: never;
+            path: {
+                user_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CountedJobPage"];
+                };
+            };
+            /** @description Not signed in or session expired */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not allowed, or CSRF missing */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Employee not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation error, or a business rule (e.g. the job is closed) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"] | components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    leaderboard_api_v1_performance_leaderboard_get: {
+        parameters: {
+            query?: {
+                period?: components["schemas"]["LeaderboardPeriod"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Leaderboard"];
+                };
+            };
+            /** @description Not signed in or session expired */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not allowed, or CSRF missing */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    my_performance_api_v1_performance_me_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MyPerformance"];
+                };
+            };
+            /** @description Not signed in or session expired */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not allowed, or CSRF missing */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_targets_api_v1_performance_targets_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TargetsRead"];
+                };
+            };
+            /** @description Not signed in or session expired */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not allowed, or CSRF missing */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    set_targets_api_v1_performance_targets_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TargetsUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TargetsRead"];
+                };
+            };
+            /** @description Not signed in or session expired */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not allowed, or CSRF missing */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     search_receipts_api_v1_receipts_get: {
         parameters: {
             query?: {
@@ -8892,6 +10175,8 @@ export interface operations {
                 job_id?: number | null;
                 method?: components["schemas"]["PaymentMethod"] | null;
                 status?: components["schemas"]["ReceiptStatus"] | null;
+                /** @description Only receipts this user issued (admins only) */
+                issued_by?: number | null;
                 /** @description Issued on or after (centre's calendar) */
                 date_from?: string | null;
                 /** @description Issued on or before (centre's calendar) */

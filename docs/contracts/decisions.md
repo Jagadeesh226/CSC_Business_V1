@@ -63,6 +63,7 @@ Permissions are defined in `permissions.md`.
 - Administrators manage available services.
 - Employees can view available services.
 - Service changes must not silently alter historical job records.
+- A service can come in types (owner request, 2026-12-25). For example, a tenant verification is for an individual, a family, a group or a company. A new job for such a service needs one type, and its service is then called by it: "Police Form/Tenant Verification/Individual". The types share the service's fee and required documents.
 
 ## 7. Job Management
 
@@ -189,3 +190,58 @@ Important actions must be recorded, including:
 - Frontend TypeScript types are generated from the committed OpenAPI specification.
 - Breaking API changes require explicit approval.
 - Backend and frontend implementations must follow the approved contract.
+
+## 16. Targets, Leaderboard and Bonus
+
+Added by owner request on 2026-12-25.
+
+Targets:
+- Every employee has a daily target (20 completed jobs) and a monthly target (500 completed jobs).
+- An admin can change both, from this month or from next month on. Months that are over keep the targets they had.
+- The calendar is the centre's (India time).
+
+Which jobs count:
+- Only completed jobs count. Pending and cancelled jobs never count.
+- A completed job counts once, for one person: the employee who completed it. When an admin completes it, it counts for the employee on the job (the one assigned first), and for the admin only if there is none.
+- A job that is opened again stops counting until it is completed again. It then goes back to the same person and the same day, so opening old jobs again never adds to today or to this month.
+- A job opened again on the very day it was completed counts on the day it is really completed.
+- If the job was given to someone else in between, it counts for whoever completes it.
+- A job that already earned a bonus never counts for another month or person.
+
+Leaderboard:
+- All employees see it, for today, this month and last month. The most completed jobs are first; equal numbers share a place; without a completed job there is no place.
+- The first three places have a gold, a silver and a bronze star. Finishing a day in first place wins a gold star that stays.
+- Admins are not on the leaderboard.
+
+Bonus:
+- An employee who reaches the monthly target has earned the bonus. The app works the amount out: the bonus amount, plus an optional extra for every job above the target.
+- Nothing is given by itself. An admin gives the bonus, can change the amount and can add a note for the employee.
+- One bonus per employee and month. An admin can undo it with a reason; the record stays.
+- Giving a bonus is a record. The app moves no money.
+- Before giving it, an admin sees how many counted jobs were repeated (the same customer, service (with its type) and vehicle in the month) and how many have no fees.
+- Changes of the targets and every bonus given or undone are audited.
+
+## 17. Customers' Profile Pictures
+
+Added by owner request on 2026-12-25.
+
+Where the picture comes from:
+- The app takes it from the customer's document by itself: the document the customer was created from, and later their identity cards and passport-size photos.
+- A later document is used only when the name read on it is the customer's (or when no name is read from that kind of document). Vehicle documents are never used.
+- The app only finds where a face is. It never compares faces and never works out who somebody is.
+- When it is not clear who the person is (two people of the same size on one page), no picture is taken.
+- Documents saved before this change are looked at once.
+
+What staff can do:
+- Admins and employees can choose another picture, take a photo, or remove the picture.
+- What staff chose or removed is never changed by a document.
+- When a document is rejected, archived or gets another file, the picture taken from it goes too.
+
+Privacy:
+- Everyone who can open the customer can see the picture, as with the name and address. Without signing in nobody can.
+- The document itself keeps its own, stricter access rules.
+- The picture is small (at most 320 pixels a side), without the photo's own data (place, camera), and is stored encrypted in the database, like the logos. Documents themselves stay in file storage (section 8).
+- All of it happens on the CRM's own computer. No picture is sent anywhere.
+- Setting and removing a picture is audited. Looking at one is not.
+
+A customer without a picture is shown as one person in blue on light blue.

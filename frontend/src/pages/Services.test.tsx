@@ -98,6 +98,7 @@ describe('services and categories', () => {
       default_service_fee: '300.50',
       requires_vehicle: false,
       sort_order: 0,
+      types: [],
     })
     // The new service opens on its own page, so the admin sees its documents.
     expect(await screen.findByRole('heading', { name: 'New one' })).toBeTruthy()

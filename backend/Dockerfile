@@ -48,6 +48,9 @@ COPY app ./app
 # models' own SHA-256 now, at build time, so a bad image fails to build;
 # nothing is ever downloaded when the container runs.
 RUN python -c "from app.services.integration import ocr_local; ocr_local.verify_models()"
+# The same for the face model (customers' profile pictures), which is part of
+# this repository.
+RUN python -c "from app.services.integration import face_photo; face_photo.verify_model()"
 
 # Run as an unprivileged user; documents live on a mounted volume.
 RUN useradd --system --uid 10001 --no-create-home --home-dir /app crm \
