@@ -37,6 +37,20 @@ from app.models import Customer, Service, ServiceCategory, User
 BACKEND_DIR = Path(__file__).resolve().parents[1]
 
 
+def pytest_collection_modifyitems(config, items) -> None:
+    """``TEST_GROUP=2/3``: only that group of the tests (test_groups.py)."""
+    value = os.getenv("TEST_GROUP")
+    if value is None:
+        return
+    import test_groups
+
+    chosen = test_groups.members(
+        [item.nodeid for item in items], *test_groups.parse(value)
+    )
+    config.hook.pytest_deselected(items=[i for i in items if i.nodeid not in chosen])
+    items[:] = [item for item in items if item.nodeid in chosen]
+
+
 def _test_database_url() -> str:
     url = os.getenv("TEST_DATABASE_URL")
     if not url:

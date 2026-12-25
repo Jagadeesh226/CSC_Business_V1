@@ -411,7 +411,8 @@ def factory(test_engine):
 
     def clean():
         with test_engine.begin() as conn:
-            conn.execute(text("TRUNCATE worker_heartbeats"))
+            # The worker also notes which daily jobs it did today.
+            conn.execute(text("TRUNCATE worker_heartbeats, daily_runs"))
             conn.execute(
                 text("DELETE FROM background_tasks WHERE idempotency_key LIKE 'ops:%'")
             )

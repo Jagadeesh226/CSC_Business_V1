@@ -129,8 +129,17 @@ jobs:
           printf 'POSTGRES_DB=x\nPOSTGRES_USER=x\nPOSTGRES_PASSWORD=x\nREDIS_PASSWORD=x\nSITE_ADDRESS=localhost\nCSC_ENV_FILE=/dev/null\n' > "$RUNNER_TEMP/ci.env"
           docker compose -f infra/compose.prod.yaml --env-file "$RUNNER_TEMP/ci.env" config --quiet
 
-  backend:
+  backend-tests:
+    # The tests in three groups at the same time, each with a database of its
+    # own; every test is in exactly one group (backend/tests/test_groups.py).
+    name: backend tests ${{ matrix.group }}/3
     runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      # One failing group does not hide what the others find.
+      fail-fast: false
+      matrix:
+        group: [1, 2, 3]
 
     services:
       postgres:
@@ -175,13 +184,26 @@ jobs:
           fi
 
       - name: Lint backend
+        if: matrix.group == 1
         working-directory: backend
         run: uv run ruff check app tests
 
       - name: Check backend formatting
+        if: matrix.group == 1
         working-directory: backend
         run: uv run ruff format --check app tests
 
       - name: Test backend
         working-directory: backend
+        env:
+          TEST_GROUP: ${{ matrix.group }}/3
         run: uv run pytest
+
+  backend:
+    # One answer for the whole backend: green only when every group passed.
+    needs: backend-tests
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Every group passed
+        run: test "${{ needs.backend-tests.result }}" = "success"
