@@ -3116,6 +3116,8 @@ export interface components {
          *     read with the generic reader). Vehicle forms: ``vehicle`` recognises a
          *     vehicle document; ``rc``, ``insurance``, ``puc``, ``permit``,
          *     ``fitness``, ``tax_receipt`` and ``vehicle_status_screenshot`` fix it.
+         *     ``auto`` recognises a vehicle's papers too (not the screenshot) and
+         *     gives their owner's name and address.
          *
          *     In a result, ``document_type`` is the kind recognised (``other`` when
          *     none); while a recognising read is still pending (or failed) it is the

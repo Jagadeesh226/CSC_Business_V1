@@ -214,8 +214,17 @@ def test_vehicle_documents_are_recognised(texts, expected):
     assert kinds.classify(lines(*texts), kinds.VEHICLE) == expected
 
 
-def test_each_form_only_recognises_its_own_documents():
-    assert kinds.classify(lines(*RC_TEXT), kinds.PERSON) is None
+def test_which_documents_each_form_recognises():
+    # Owner, 25 Dec 2026: customers come with their vehicle's papers too, so
+    # the customer form knows them (all but the app's screenshot).
+    assert kinds.classify(lines(*RC_TEXT), kinds.PERSON) == "RC"
+    assert kinds.classify(lines(*INSURANCE_TEXT), kinds.PERSON) == "INSURANCE_POLICY"
+    assert kinds.classify(lines(*PUC_TEXT), kinds.PERSON) == "PUC"
+    assert kinds.classify(lines(*PERMIT_TEXT), kinds.PERSON) == "PERMIT"
+    assert kinds.classify(lines(*FITNESS_TEXT), kinds.PERSON) == "FITNESS"
+    assert kinds.classify(lines(*TAX_TEXT), kinds.PERSON) == "TAX"
+    assert kinds.classify(lines(*SCREENSHOT_TEXT), kinds.PERSON) is None
+    # The vehicle form still takes a vehicle's documents only.
     assert kinds.classify(lines(*PAN_TEXT), kinds.VEHICLE) is None
 
 
@@ -1018,6 +1027,188 @@ def test_a_vehicle_read_cannot_make_a_customer(client, db_session, types):
     assert response.status_code == 422
     assert "vehicle" in response.json()["detail"]
     assert db_session.get(DocumentRead, read_id).consumed_at is None
+
+
+# ---------- customer form: a vehicle's papers (owner, 25 Dec 2026) ----------
+
+CUSTOMER_RC = (
+    "Certificate of Registration",
+    "Regn. No: GA07AB1234",
+    "Chassis No: MA3FJEB1S00123456",
+    "Engine No: K10BN1234567",
+    "Owner Name: MR RICARDO TESTCASE",
+    "Son/Wife/Daughter of: SURESH SAMPLE",
+    "Address: 12 TEST WADDO",
+    "MAPUSA GOA 403507",
+    "Vehicle Class: MOTOR CAR (LMV)",
+    "Fuel: PETROL",
+)
+
+
+def new_customer(c, read_id, name="Ricardo Testcase", **extra):
+    response = c.post(
+        CUSTOMERS, json={"name": name, "document_read_id": read_id, **extra}
+    )
+    assert response.status_code == 201, response.text
+    return response.json()["customer"]["id"]
+
+
+def test_an_rc_fills_the_customer_form(client, db_session, types):
+    read_id = read_done(client, db_session, fake_scan(CUSTOMER_RC))
+    body = client.get(f"{READS}/{read_id}").json()
+    assert body["document_type"] == "rc"
+    assert db_session.get(DocumentRead, read_id).document_type_id == types["rc"].id
+    assert values(body["fields"]) == {
+        "name": "RICARDO TESTCASE",
+        "address": "12 TEST WADDO MAPUSA GOA 403507",
+    }
+    # Whoever stands at the counter may not be the owner: always checked.
+    assert body["fields"]["name"]["confidence"] < 0.8
+    assert body["fields"]["address"]["confidence"] < 0.8
+    # It is a customer's read: no vehicle details in the answer.
+    assert "vehicle_fields" not in body
+
+
+def test_the_vehicle_on_the_rc_is_added_to_the_new_customer(
+    employee_client, employee_user, db_session, types
+):
+    read_id = read_done(employee_client, db_session, fake_scan(CUSTOMER_RC))
+    customer_id = new_customer(employee_client, read_id)
+    [document] = db_session.scalars(
+        select(Document).where(Document.customer_id == customer_id)
+    ).all()
+    assert document.document_type_id == types["rc"].id
+    [vehicle] = db_session.scalars(
+        select(Vehicle).where(Vehicle.customer_id == customer_id)
+    ).all()
+    assert vehicle.registration_number == "GA07AB1234"
+    assert vehicle.assigned_to == employee_user.id
+    intake = db_session.scalar(
+        select(VehicleIntake).where(VehicleIntake.document_id == document.id)
+    )
+    assert (intake.kind, intake.vehicle_id) == (
+        "registration_certificate",
+        vehicle.id,
+    )
+    # As on every RC: the owner's name waits for a person's check.
+    assert vehicle.owner_name is None
+    assert {"key": "owner_name", "reason": "low_confidence"} in intake.check_fields
+
+
+def test_the_rc_gives_the_same_vehicle_as_a_normal_upload(
+    client, db_session, types, make_customer
+):
+    """One way or the other: the same reading and the same status."""
+    specs = [(s["key"], s["label"]) for s in types["rc"].ocr_fields]
+    specs += vehicle_intake.extra_specs("registration_certificate")
+    read = f.read_fields("RC", lines(*CUSTOMER_RC), specs)
+    scan = fake_scan(CUSTOMER_RC, fields={k: v for k, v in read.items() if v[0]})
+    uploaded = client.post(
+        f"{CUSTOMERS}/{make_customer('Upload Testcase').id}/documents",
+        files={"file": ("rc.png", scan, "image/png")},
+        data={"document_type_id": str(types["rc"].id)},
+    )
+    assert uploaded.status_code == 201, uploaded.text
+    run_worker(db_session, expect=1)
+    normal = db_session.scalars(select(VehicleIntake)).one()
+    vehicle = db_session.get(Vehicle, normal.vehicle_id)
+    assert vehicle.chassis_last4 == "3456"
+    fields = ("vehicle_class", "fuel_type", "owner_name", "registration_date")
+    first = {k: getattr(vehicle, k) for k in fields}
+
+    def outcome(intake):
+        waiting = {(c["key"], c["reason"]) for c in intake.check_fields}
+        return intake.kind, intake.status, waiting
+
+    # Another vehicle: a chassis number belongs to one only.
+    other = [
+        t.replace("GA07AB1234", "GA07AB4321")
+        .replace("MA3FJEB1S00123456", "MA3FJEB1S00654321")
+        .replace("K10BN1234567", "K10BN7654321")
+        for t in CUSTOMER_RC
+    ]
+    read_id = read_done(client, db_session, fake_scan(other))
+    customer_id = new_customer(client, read_id)
+    second = db_session.scalar(
+        select(Vehicle).where(Vehicle.customer_id == customer_id)
+    )
+    assert second.chassis_last4 == "4321"
+    assert {k: getattr(second, k) for k in fields} == first
+    intake = db_session.scalar(
+        select(VehicleIntake).where(VehicleIntake.vehicle_id == second.id)
+    )
+    assert outcome(intake) == outcome(normal)
+
+
+def test_an_rc_saved_as_another_type_adds_no_vehicle(client, db_session, types):
+    read_id = read_done(client, db_session, fake_scan(CUSTOMER_RC))
+    customer_id = new_customer(client, read_id, document_type_id=types["other"].id)
+    assert not db_session.scalars(
+        select(Vehicle).where(Vehicle.customer_id == customer_id)
+    ).all()
+
+
+def test_an_rc_of_somebody_elses_vehicle_is_left_to_a_person(
+    client, db_session, types, customer
+):
+    first = new_vehicle(client, customer.id, registration_number="GA07AB1234")
+    assert first.status_code == 201, first.text
+    read_id = read_done(client, db_session, fake_scan(CUSTOMER_RC))
+    customer_id = new_customer(client, read_id)
+    vehicle = db_session.scalars(select(Vehicle)).one()
+    assert vehicle.customer_id == customer.id  # not moved, not copied
+    intake = db_session.scalar(select(VehicleIntake))
+    assert intake.status == "conflict"
+    assert customer_id != customer.id
+
+
+@pytest.mark.parametrize(
+    "texts, kind",
+    [
+        (
+            (
+                "CERTIFICATE OF INSURANCE - TWO WHEELER PACKAGE POLICY",
+                "Policy No: TEST-0042",
+                "Insured Name: Mr Ricardo Testcase",
+                "Nominee: Sita Sample, FEMALE, DOB: 01/01/1960",
+                "Vehicle No: GA07AB1234",
+                "Period of Insurance: 01/02/2026 to 31/01/2027",
+                "Agent Mobile: 9845012345",
+            ),
+            "insurance",
+        ),
+        (
+            (
+                "ROAD TAX RECEIPT",
+                "Received from: Shri Ricardo Testcase",
+                "Vehicle No: GA07AB1234",
+                "Tax Paid Upto: 31/03/2027",
+                "Paid by: CASH",
+            ),
+            "tax_receipt",
+        ),
+    ],
+)
+def test_a_vehicles_other_papers_fill_the_customer_form(
+    texts, kind, client, db_session, types
+):
+    read_id = read_done(client, db_session, fake_scan(texts))
+    body = client.get(f"{READS}/{read_id}").json()
+    assert body["document_type"] == kind
+    # The person only: not the nominee's birth date, not the agent's number.
+    assert values(body["fields"]) == {"name": "Ricardo Testcase"}
+    customer_id = new_customer(client, read_id)
+    # No RC, so no vehicle is made of it.
+    assert not db_session.scalars(
+        select(Vehicle).where(Vehicle.customer_id == customer_id)
+    ).all()
+
+
+def test_a_screenshot_on_the_customer_form_gives_no_name(client, db_session, types):
+    read_id = read_done(client, db_session, fake_scan(SCREENSHOT_TEXT))
+    body = client.get(f"{READS}/{read_id}").json()
+    assert body["document_type"] == "other"
+    assert "name" not in values(body["fields"])
 
 
 def test_an_inactive_other_type_does_not_stop_auto_reads(client, db_session, types):

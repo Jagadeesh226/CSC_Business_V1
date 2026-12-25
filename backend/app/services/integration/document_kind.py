@@ -5,17 +5,20 @@ Two forms are filled from a document read before its record exists:
 
 - ``person``: the new-customer form (name, address, date of birth, gender,
   mobile, e-mail) from any document: Aadhaar, PAN, driving licence, voter
-  ID, passport, passbook, bill, letter, any photo or PDF.
+  ID, passport, passbook, bill, letter, any photo or PDF, and (owner, 25
+  Dec 2026) the vehicle documents below, whose person is the owner.
 - ``vehicle``: the add-vehicle form from a vehicle document: RC,
   insurance, PUC, permit, fitness certificate, tax receipt or a vehicle
   status screenshot.
 
 ``classify`` names the document from its OCR text (keywords and number
 formats, see ``SIGNS``); nothing is named unless the evidence reaches
-``THRESHOLD``. ``read_form`` then reads the form's fields with that
-document's own reader (the same readers as a normal upload), and with the
-generic person reader (``ocr_fields.person_field``) for what the document's
-reader does not cover. Unrecognised documents get the generic reader only.
+``THRESHOLD``; on the customer form a vehicle document must also show that
+it is about a vehicle (a medical "fitness certificate" is not one).
+``read_form`` then reads the form's fields with that document's own reader
+(the same readers as a normal upload), and with the person reader
+(``ocr_fields.person_field``) for what the document's reader does not
+cover. Unrecognised documents get the person reader only.
 The readers' confidence rules hold: free text never above 0.79, nothing
 guessed.
 
@@ -39,15 +42,8 @@ MODES = (PERSON, VEHICLE)
 # Canonical codes (``ocr_fields.canonical_type``) each form can recognise.
 SCREENSHOT = f.VEHICLE_STATUS
 PERSON_KINDS = ("AADHAAR", "PAN", "DRIVING_LICENCE")
-VEHICLE_KINDS = (
-    SCREENSHOT,
-    "RC",
-    "INSURANCE_POLICY",
-    "PUC",
-    "PERMIT",
-    "FITNESS",
-    "TAX",
-)
+VEHICLE_PAPERS = ("RC", "INSURANCE_POLICY", "PUC", "PERMIT", "FITNESS", "TAX")
+VEHICLE_KINDS = (SCREENSHOT, *VEHICLE_PAPERS)
 
 PERSON_FIELDS = (
     ("name", "Name"),
@@ -109,10 +105,11 @@ SIGNS: dict[str, list[tuple[re.Pattern, int]]] = {
     "RC": _signs(
         (r"registration\s*certificate|certificate\s*of\s*registration", 3),
         (r"\bform\s*23\b", 2),
-        (r"owner'?s?\s*name|name\s*of\s*owner", 1),
-        (r"\bchassis\b", 1),
+        (r"owner'?s?\s*name|name\s*of\s*(the\s*)?(registered\s*)?owner", 1),
+        (r"\bchass?is\b|\bch\.?\s*no\b", 1),
         (r"\bengine\b|\bmotor\s*no\b", 1),
         (r"\bregn\.?\s*(no|date|number)\b|date\s*of\s*registration", 1),
+        (r"registration\s*mark", 1),
         (r"\bmaker'?s?\s*(name|class)\b|seating\s*capacity|unladen", 1),
     ),
     "INSURANCE_POLICY": _signs(
@@ -159,6 +156,15 @@ ORDER = (
 )
 
 
+# On the customer form: is this vehicle document really about a vehicle?
+# (There are GST registration certificates, medical fitness certificates,
+# property tax receipts and life insurance policies too.)
+_ABOUT_VEHICLE = re.compile(
+    r"(?i)\bchass?is\b|\b(?:motor\s*)?vehicles?\b|\bengine\s*(?:no|number)\b|"
+    r"\btwo[\s-]*wheeler\b|\bemission\b|\bch\.?\s*no\b|\bregn\.?\s*no\b|"
+    r"\bregi?stration\s*(?:mark|no|number)\b|\btransport\s*dep|"
+    r"\bpollution\b|\broad\s*tax\b|\bmotor\b"
+)
 _OWNER_LABEL = re.compile(r"(?i)owner")
 _STARRED_NAME = re.compile(r"[A-Za-z]\*+|\*{2,}")
 # Aadhaar needs one of these with a Verhoeff-valid number (or its QR).
@@ -193,22 +199,33 @@ def _screenshot_score(lines: list[Line]) -> int:
 
     found = label_values(lines)
     expiries = [k for k in DATE_KEYS if k in found and k != "registration_date"]
-    score = 6 if len(expiries) >= 2 else 0
+    return (6 if len(expiries) >= 2 else 0) + (6 if _starred_owner(lines) else 0)
+
+
+def _starred_owner(lines: list[Line]) -> bool:
     for i, ln in enumerate(lines):
         if not _OWNER_LABEL.search(ln.text):
             continue
         same = _STARRED_NAME.search(ln.text)
         below = i + 1 < len(lines) and _STARRED_NAME.search(lines[i + 1].text)
         if same or below:
-            score += 6
-            break
-    return score
+            return True
+    return False
 
 
 def scores(lines: list[Line], mode: str, qr=None) -> dict[str, int]:
     """Evidence per kind (for tests and for ``classify``)."""
-    kinds = PERSON_KINDS if mode == PERSON else VEHICLE_KINDS
     text = "\n".join(ln.text for ln in lines)
+    kinds = VEHICLE_KINDS
+    if mode == PERSON:
+        # A vehicle app's screenshot (starred owner) is no paper to file
+        # with a new customer, and has no name to give.
+        about_vehicle = (
+            _ABOUT_VEHICLE.search(text)
+            and f.registration_number(lines) != NOT_FOUND
+            and not _starred_owner(lines)
+        )
+        kinds = (*PERSON_KINDS, *(VEHICLE_PAPERS if about_vehicle else ()))
     out: dict[str, int] = {}
     for kind in kinds:
         if kind == SCREENSHOT:
@@ -307,8 +324,8 @@ _VEHICLE_KEYS: dict[str | None, dict[str, str]] = {
     },
     None: {"registration_number": "registration_number"},
 }
-_EMISSION = f._label_regex("Emission Norms", "Emission Norm", start=True)
-_AUTHORITY = f._label_regex(
+_EMISSION = f.label_regex("Emission Norms", "Emission Norm", start=True)
+_AUTHORITY = f.label_regex(
     "Registering Authority", "Registration Authority", "Regd. Authority", start=True
 )
 
@@ -325,7 +342,7 @@ def _person_form(kind: str | None, lines, keys, qr) -> dict[str, Found]:
         if key in _PERSON_SKIP.get(kind or "", ()):
             out[key] = NOT_FOUND
         else:
-            out[key] = f.person_field(lines, key)
+            out[key] = f.person_field(lines, key, kind)
     return out
 
 
@@ -370,11 +387,15 @@ def read_form(
     other = [(k, label) for k, label in specs if k not in form_keys]
     if mode == PERSON:
         found = _person_form(kind, lines, keys, qr)
+        if kind in VEHICLE_PAPERS:
+            # What the vehicle's own reading needs once it is attached.
+            vehicle = [k for k, _ in other if k in _VEHICLE_KEYS[kind]]
+            found.update(_vehicle_form(kind, lines, vehicle, qr))
+            other = [(k, label) for k, label in other if k not in found]
     else:
         found = _vehicle_form(kind, lines, keys, qr)
     if other:
-        code = f.vehicle_code(kind) if mode == VEHICLE else kind
-        found.update(f.read_fields(code or "", lines, other, qr))
+        found.update(f.read_fields(f.vehicle_code(kind) or "", lines, other, qr))
     return f.unmasked({key: found.get(key, NOT_FOUND) for key, _ in specs})
 
 

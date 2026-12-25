@@ -23,7 +23,13 @@ add-vehicle form (``POST /vehicles`` with ``document_read_id``). Until
 recognised, the read's catalogue type is the 'Other document' type; once
 recognised, the catalogue's type for that kind when there is one. The
 legacy ``aadhaar`` and ``pan`` reads work exactly as before. A read is
-used by the form of its own kind only (customer or vehicle).
+used by the form it was uploaded for only (customer or vehicle).
+
+A vehicle's papers on the customer form (owner, 25 Dec 2026: "some people
+might come with rc or any vehicle related documents"): they are recognised
+there too, and give the owner's name and address. The document is filed
+under its own type and gets the same vehicle reading as when uploaded on
+the customer's page, so an RC's vehicle is added to the new customer.
 
 Why a separate table (not a customer-less ``documents`` row): documents
 always belong to a customer, and every document rule (access, review
@@ -165,14 +171,17 @@ def provider_code(read: DocumentRead) -> str:
 
 
 def detected_kind(read: DocumentRead, code: str | None) -> DocumentReadType:
-    """The read type for a kind the provider recognised; a kind of the
-    other form, or none, is 'other'."""
+    """The read type for a kind the provider recognised; none, or a kind
+    the read's form does not take, is 'other'."""
     if read.document_type in LEGACY:
         return DocumentReadType(read.document_type)
     kind = CODE_KINDS.get(code or "", DocumentReadType.OTHER)
-    if kind != DocumentReadType.OTHER and mode_of(kind) != mode_of(read.document_type):
-        return DocumentReadType.OTHER
-    return kind
+    taken = (
+        document_kind.VEHICLE_KINDS
+        if mode_of(read.document_type) == document_kind.VEHICLE
+        else (*document_kind.PERSON_KINDS, *document_kind.VEHICLE_PAPERS)
+    )
+    return kind if KIND_CODES.get(kind) in taken else DocumentReadType.OTHER
 
 
 def idempotency_key(read_id: int) -> str:
@@ -305,18 +314,14 @@ def _spec_rows(doc_type: DocumentType | None) -> list[dict]:
 def _form_specs(db: Session, mode: str, forced: str | None) -> list[dict]:
     """A form read asks for the form's fields and for the fields of every
     catalogue type it may turn out to be (so the document keeps the
-    reading of its own fields when it is attached)."""
-    specs = [
-        {"key": key, "label": label, "sensitive": False}
-        for key, label in document_kind.FORM_FIELDS[mode]
-    ]
-    kinds = (
-        [forced]
-        if forced
-        else document_kind.PERSON_KINDS
-        if mode == document_kind.PERSON
-        else document_kind.VEHICLE_KINDS
-    )
+    reading of its own fields when it is attached). A customer's document
+    may be a vehicle's paper: then what its vehicle reading needs too."""
+    fields = document_kind.FORM_FIELDS[mode]
+    kinds = [forced] if forced else document_kind.VEHICLE_KINDS
+    if mode == document_kind.PERSON and not forced:
+        fields = (*fields, *document_kind.VEHICLE_FIELDS)
+        kinds = (*document_kind.PERSON_KINDS, *document_kind.VEHICLE_PAPERS)
+    specs = [{"key": key, "label": label, "sensitive": False} for key, label in fields]
     keys = {s["key"] for s in specs}
     for code in kinds:
         for spec in _spec_rows(catalogue_type(db, code)):
@@ -720,6 +725,8 @@ def attach(
     if changed:
         read.document_type_id = document_type_id
     document = _store(db, read, customer.id, actor, read_as_type=not changed)
+    if not changed and read.status == DocumentReadStatus.DONE.value:
+        _read_vehicle(db, read, document)
     _audit(
         db,
         "document_read_attached",
@@ -737,6 +744,30 @@ def attach(
         ),
     )
     return document.id
+
+
+def _read_vehicle(db: Session, read: DocumentRead, document: Document) -> None:
+    """The vehicle reading a normal upload of this document would get from
+    its OCR (the type's own fields and the reading's): an RC adds its
+    vehicle, the other papers offer their date."""
+    from app.services import vehicle_intake
+
+    doc_type = db.get(DocumentType, document.document_type_id)
+    kind = vehicle_intake.kind_for_type(doc_type)
+    if kind is None:
+        return
+    keys = {s["key"] for s in _spec_rows(doc_type)}
+    keys.update(key for key, _ in vehicle_intake.extra_specs(kind))
+    values = extracted_values(read).get("fields", {})
+    vehicle_intake.process(
+        db,
+        document,
+        document.current_version,
+        {k: v for k, v in values.items() if k in keys},
+        {k: c for k, c in read.confidences.items() if k in keys},
+        read.uploaded_by,
+        kind=kind,
+    )
 
 
 def read_registration(read: DocumentRead) -> str | None:

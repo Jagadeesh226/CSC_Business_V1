@@ -3288,7 +3288,7 @@
         "type": "string"
       },
       "DocumentReadType": {
-        "description": "What to read (upload) and what was read (result).\n\nCustomer forms: ``auto`` (the default) recognises the document and\nreads it; ``aadhaar`` and ``pan`` read that card exactly as before;\n``driving_licence`` and ``other`` fix the kind (``other``: any document,\nread with the generic reader). Vehicle forms: ``vehicle`` recognises a\nvehicle document; ``rc``, ``insurance``, ``puc``, ``permit``,\n``fitness``, ``tax_receipt`` and ``vehicle_status_screenshot`` fix it.\n\nIn a result, ``document_type`` is the kind recognised (``other`` when\nnone); while a recognising read is still pending (or failed) it is the\ntype asked for (``auto`` or ``vehicle``).",
+        "description": "What to read (upload) and what was read (result).\n\nCustomer forms: ``auto`` (the default) recognises the document and\nreads it; ``aadhaar`` and ``pan`` read that card exactly as before;\n``driving_licence`` and ``other`` fix the kind (``other``: any document,\nread with the generic reader). Vehicle forms: ``vehicle`` recognises a\nvehicle document; ``rc``, ``insurance``, ``puc``, ``permit``,\n``fitness``, ``tax_receipt`` and ``vehicle_status_screenshot`` fix it.\n``auto`` recognises a vehicle's papers too (not the screenshot) and\ngives their owner's name and address.\n\nIn a result, ``document_type`` is the kind recognised (``other`` when\nnone); while a recognising read is still pending (or failed) it is the\ntype asked for (``auto`` or ``vehicle``).",
         "enum": [
           "aadhaar",
           "pan",
