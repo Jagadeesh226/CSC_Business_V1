@@ -17798,7 +17798,7 @@
     },
     "/api/v1/receipts/{receipt_id}/print": {
       "post": {
-        "description": "Print one copy: the first is the original, every later one says\nDUPLICATE COPY. A POST (CSRF-protected), so reloading a page, a\nprefetch or a link from another site can never use up the original.",
+        "description": "Print one copy. Every copy looks the same; each print is counted and\naudited. A POST (CSRF-protected), so reloading a page, a prefetch or a\nlink from another site is never counted as a print.",
         "operationId": "print_receipt_api_v1_receipts__receipt_id__print_post",
         "parameters": [
           {
