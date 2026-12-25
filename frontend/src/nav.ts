@@ -22,6 +22,8 @@ export const PRIMARY_TABS: NavItem[] = [
   { to: '/documents', label: 'Documents', icon: 'documents' },
   { to: '/vehicles', label: 'Vehicles', icon: 'vehicle' },
   { to: '/receipts', label: 'Payments', icon: 'receipts' },
+  { to: '/leaderboard', label: 'Leaderboard', icon: 'trophy' },
+  { to: '/employees', label: 'Employees', icon: 'user-check', adminOnly: true },
 ]
 
 /**
@@ -38,13 +40,16 @@ export const MORE_ITEMS: NavItem[] = [
   { to: '/settings', label: 'Settings', icon: 'settings', adminOnly: true },
 ]
 
+/** The items this person sees (the backend enforces it too). */
+export const itemsFor = (items: NavItem[], isAdmin: boolean): NavItem[] => items.filter((i) => !i.adminOnly || isAdmin)
+
 /** Phones: the bottom bar holds the most used areas; New Job sits in its middle. */
 export const BOTTOM_TABS: NavItem[] = PRIMARY_TABS.filter((i) => ['/', '/customers', '/jobs', '/vehicles'].includes(i.to))
 
 /** Phones: everything not in the bottom bar, shown in the More sheet (admin items for admins only). */
 export function phoneMoreItems(isAdmin: boolean): NavItem[] {
   const bottom = new Set(BOTTOM_TABS.map((i) => i.to))
-  return [...PRIMARY_TABS.filter((i) => !bottom.has(i.to)), ...MORE_ITEMS].filter((i) => !i.adminOnly || isAdmin)
+  return itemsFor([...PRIMARY_TABS.filter((i) => !bottom.has(i.to)), ...MORE_ITEMS], isAdmin)
 }
 
 /** True when the page at `pathname` is one of `items` (or below one of them). */
@@ -58,7 +63,7 @@ export function currentTab(items: NavItem[], pathname: string): NavItem | undefi
 }
 
 /** The colour family of a part of the app: used on page headings and the active tab. */
-export type Area = 'home' | 'customers' | 'jobs' | 'departments' | 'documents' | 'vehicles' | 'payments' | 'other'
+export type Area = 'home' | 'customers' | 'jobs' | 'departments' | 'documents' | 'vehicles' | 'payments' | 'team' | 'other'
 
 const AREA_PREFIXES: [string, Area][] = [
   ['/customers', 'customers'],
@@ -69,6 +74,8 @@ const AREA_PREFIXES: [string, Area][] = [
   ['/vehicles', 'vehicles'],
   ['/reminders', 'vehicles'],
   ['/receipts', 'payments'],
+  ['/leaderboard', 'team'],
+  ['/employees', 'team'],
 ]
 
 export function areaFor(pathname: string): Area {

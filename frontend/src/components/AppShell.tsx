@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom'
 import { useLogout, useMe } from '../auth/useAuth'
 import { CENTRE_NAME } from '../config'
-import { MORE_ITEMS, NEW_JOB_ITEM, PRIMARY_TABS, areaFor, isWithin, type NavItem } from '../nav'
+import { MORE_ITEMS, NEW_JOB_ITEM, PRIMARY_TABS, areaFor, isWithin, itemsFor, type NavItem } from '../nav'
 import { useIsPhone } from '../lib/useMediaQuery'
 import { useOverflowHint } from '../lib/useOverflowHint'
 import { Icon } from './Icon'
@@ -105,6 +105,11 @@ export function AppShell() {
     }
   }, [moreOpen])
 
+  // Where the tabs do not all fit (tablets), the open one is brought to the middle.
+  useEffect(() => {
+    tabsEl?.querySelector('[aria-current="page"]')?.scrollIntoView?.({ block: 'nearest', inline: 'center' })
+  }, [tabsEl, location.pathname])
+
   const user = me.data
   if (!user) return null
   const onMorePage = isWithin(MORE_ITEMS, location.pathname)
@@ -190,7 +195,7 @@ export function AppShell() {
             data-more-right={tabsHint.right || undefined}
           >
             <ul className="nav-tabs">
-              {PRIMARY_TABS.map((i) => (
+              {itemsFor(PRIMARY_TABS, isAdmin).map((i) => (
                 <li key={i.to}>{renderLink(i)}</li>
               ))}
             </ul>
@@ -219,7 +224,7 @@ export function AppShell() {
               </button>
               {moreOpen && (
                 <ul className="nav-more-list" id="more-menu">
-                  {MORE_ITEMS.filter((i) => !i.adminOnly || isAdmin).map((i) => (
+                  {itemsFor(MORE_ITEMS, isAdmin).map((i) => (
                     <li key={i.to}>{renderLink(i)}</li>
                   ))}
                 </ul>

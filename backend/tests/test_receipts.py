@@ -303,7 +303,9 @@ def test_receipts_need_sign_in(anon_client):
 # ---------- search ----------
 
 
-def test_receipt_search(client, make_job, make_customer, make_service, db_session):
+def test_receipt_search(
+    client, admin_user, make_job, make_customer, make_service, db_session
+):
     job = make_job("first")
     cash = pay(client, job["id"], "100.00")
     upi = pay(client, job["id"], "57.00", method="upi", reference_number="400000000001")
@@ -356,10 +358,73 @@ def test_receipt_search(client, make_job, make_customer, make_service, db_sessio
         "method": "upi",
         "service_name": "RC Renewal",
         "balance_after": "0.00",
+        "issued_by": {"id": admin_user.id, "name": admin_user.name},
     }
     page = client.get(f"{API}/receipts", params={"page_size": 2, "page": 2}).json()
     assert (page["total"], page["total_pages"], len(page["items"])) == (3, 2, 1)
     assert client.get(f"{API}/receipts", params={"method": "gold"}).status_code == 422
+
+
+def test_an_admin_picks_out_what_one_employee_issued(
+    client, admin_user, make_job, make_user, make_client
+):
+    asha, ravi = make_user("employee", name="Asha"), make_user("employee", name="Ravi")
+    asha_client, ravi_client = make_client(asha), make_client(ravi)
+    job = make_job("shared", who=asha_client)
+    client.post(f"{API}/jobs/{job['id']}/assignments", json={"user_id": ravi.id})
+    by_asha = pay(asha_client, job["id"], "40.00")["receipt"]["id"]
+    by_ravi = pay(ravi_client, job["id"], "30.00")["receipt"]["id"]
+    asha_upi = pay(
+        asha_client,
+        job["id"],
+        "20.00",
+        method="upi",
+        reference_number="400000000002",
+    )["receipt"]["id"]
+    by_admin = pay(client, job["id"], "10.00")["receipt"]["id"]
+
+    def found(**params):
+        response = client.get(f"{API}/receipts", params=params)
+        assert response.status_code == 200, response.text
+        return response.json()
+
+    def ids(**params):
+        return [r["id"] for r in found(**params)["items"]]
+
+    assert ids() == [by_admin, asha_upi, by_ravi, by_asha]
+    assert ids(issued_by=asha.id) == [asha_upi, by_asha]
+    assert ids(issued_by=ravi.id) == [by_ravi]
+    assert ids(issued_by=admin_user.id) == [by_admin]
+    # Together with the other filters, and across pages.
+    assert ids(issued_by=asha.id, method="upi") == [asha_upi]
+    first = found(issued_by=asha.id, page_size=1)
+    assert (first["total"], first["total_pages"]) == (2, 2)
+    # Every row says who issued it.
+    assert [r["issued_by"]["name"] for r in found()["items"]] == [
+        admin_user.name,
+        "Asha",
+        "Ravi",
+        "Asha",
+    ]
+    # Someone who issued nothing (or does not exist) has an empty list.
+    assert found(issued_by=2_000_000_000)["total"] == 0
+    for wrong in (0, -1, "asha", 2**31):
+        response = client.get(f"{API}/receipts", params={"issued_by": wrong})
+        assert response.status_code == 422, wrong
+
+
+def test_only_admins_choose_whose_payments_to_see(
+    client, make_job, make_user, make_client
+):
+    asha = make_user("employee")
+    asha_client = make_client(asha)
+    pay(asha_client, make_job("hers", who=asha_client)["id"], "10.00")
+    for who in (asha.id, 1):
+        response = asha_client.get(f"{API}/receipts", params={"issued_by": who})
+        assert response.status_code == 403
+        assert response.json() == {"detail": "Admin access required."}
+    # Without the option nothing changes for them.
+    assert asha_client.get(f"{API}/receipts").json()["total"] == 1
 
 
 # ---------- review fixes ----------

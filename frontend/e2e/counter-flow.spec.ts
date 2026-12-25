@@ -133,11 +133,23 @@ test('employee takes a job from customer to paid receipt, admin audits it, emplo
     await expect(page.getByRole('status').filter({ hasText: 'Update saved.' })).toBeVisible()
     await expect(page.locator('.job-head .badge-success')).toHaveText('Completed')
     await expect(page.getByText('Customer collected the card.').first()).toBeVisible()
+    await expect(page.getByRole('status').filter({ hasText: 'Update saved.' })).toContainText('1 of 20 jobs today, 19 to go.')
   })
 
-  await test.step('an employee is refused the users page', async () => {
-    await page.goto('/users')
-    await expect(page.getByRole('heading', { name: 'Admins only' })).toBeVisible()
+  await test.step('that job puts the employee on top of the leaderboard, with the gold star', async () => {
+    await page.getByRole('navigation').getByRole('link', { name: 'Leaderboard' }).click()
+    await expect(page.getByRole('heading', { name: 'You are in the lead today.' })).toBeVisible()
+    const first = page.locator('ol > .lane').first()
+    await expect(first).toContainText('E2E Employee')
+    await expect(first).toContainText('1st place, gold star')
+    await expect(first).toContainText('1 of 20 jobs')
+  })
+
+  await test.step('an employee is refused the users page and the employees page', async () => {
+    for (const path of ['/users', '/employees']) {
+      await page.goto(path)
+      await expect(page.getByRole('heading', { name: 'Admins only' })).toBeVisible()
+    }
   })
   await employeeContext.close()
 
@@ -146,6 +158,15 @@ test('employee takes a job from customer to paid receipt, admin audits it, emplo
   await test.step('admin finds the receipt', async () => {
     await signIn(admin, env('E2E_ADMIN_EMAIL'), env('E2E_ADMIN_PASSWORD'))
     await admin.goto('/receipts')
+    await expect(admin.getByRole('link', { name: receiptNumber })).toBeVisible()
+  })
+
+  await test.step('admin sees the payments each person issued', async () => {
+    const issuedBy = admin.getByLabel('Issued by')
+    await expect(admin.getByRole('row', { name: new RegExp(receiptNumber) }).getByRole('cell', { name: 'E2E Employee' })).toBeVisible()
+    await issuedBy.selectOption({ label: 'E2E Admin' })
+    await expect(admin.getByText('No receipts match these filters.')).toBeVisible()
+    await issuedBy.selectOption({ label: 'E2E Employee' })
     await expect(admin.getByRole('link', { name: receiptNumber })).toBeVisible()
   })
 
@@ -167,5 +188,41 @@ test('employee takes a job from customer to paid receipt, admin audits it, emplo
       await expect(table.getByRole('cell', { name: action, exact: true }).first()).toBeVisible()
     }
   })
+
+  await test.step('admin sees the employee at work, sets a target with a bonus, and gives the bonus', async () => {
+    await admin.getByRole('navigation').getByRole('link', { name: 'Employees' }).click()
+    const row = admin.getByRole('table', { name: /^Employees in/ }).getByRole('row', { name: /E2E Employee/ })
+    await expect(row).toContainText('1 of 20')
+    await expect(row).toContainText('499 jobs to go')
+    await admin.getByRole('button', { name: 'Targets and bonus' }).click()
+    const targets = admin.getByRole('dialog', { name: 'Targets and bonus' })
+    await targets.getByLabel('Jobs a day').fill('1')
+    await targets.getByLabel('Jobs a month').fill('1')
+    await targets.getByLabel('Bonus for the month').fill('500')
+    await targets.getByRole('button', { name: 'Save' }).click()
+    await expect(row).toContainText('To give')
+
+    await admin.getByRole('button', { name: 'Give bonus to E2E Employee' }).click()
+    const bonus = admin.getByRole('dialog', { name: 'Bonus for E2E Employee' })
+    await expect(bonus.getByLabel('Amount')).toHaveValue('500')
+    await bonus.getByLabel('Note').fill('Well done.')
+    await bonus.getByRole('button', { name: 'Give bonus' }).click()
+    await expect(admin.getByRole('status').filter({ hasText: 'Bonus of ₹500 saved for E2E Employee.' })).toBeVisible()
+    await expect(row).toContainText('₹500 given')
+    await expect(admin.getByRole('heading', { name: 'Bonus to give' })).toHaveCount(0)
+  })
   await adminContext.close()
+
+  const againContext = await browser.newContext()
+  const again = await againContext.newPage()
+  await test.step('the employee is told, and sees the bonus with its note', async () => {
+    await signIn(again, env('E2E_EMPLOYEE_EMAIL'), env('E2E_EMPLOYEE_PASSWORD'))
+    await again.goto('/notifications')
+    await again.getByRole('link', { name: /Open my jobs/ }).first().click()
+    const card = again.getByRole('region', { name: /^Targets and bonus/ })
+    await expect(card).toContainText('₹500 given')
+    await expect(card).toContainText('Well done.')
+    await expect(card.getByRole('button')).toHaveCount(0)
+  })
+  await againContext.close()
 })

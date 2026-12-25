@@ -16,7 +16,8 @@ from app.schemas.receipt import (
 from app.services import receipt_service
 
 # Access: admins see every receipt; employees see receipts of jobs they are
-# assigned to; others are 404. Printing is audited.
+# assigned to; others are 404. Only admins may choose whose receipts to list
+# (issued_by). Printing is audited.
 router = APIRouter(prefix="/receipts", tags=["receipts"], responses=AUTH_RESPONSES)
 
 Id = Annotated[int, Path(gt=0, le=MAX_DB_INT)]
@@ -40,6 +41,14 @@ def search_receipts(
     job_id: OptionalId = None,
     method: PaymentMethod | None = None,
     status: ReceiptStatus | None = None,
+    issued_by: Annotated[
+        int | None,
+        Query(
+            gt=0,
+            le=MAX_DB_INT,
+            description="Only receipts this user issued (admins only)",
+        ),
+    ] = None,
     date_from: Annotated[
         date | None, Query(description="Issued on or after (centre's calendar)")
     ] = None,
@@ -53,6 +62,7 @@ def search_receipts(
         job_id=job_id,
         method=method,
         status=status,
+        issued_by=issued_by,
         date_from=date_from,
         date_to=date_to,
     )

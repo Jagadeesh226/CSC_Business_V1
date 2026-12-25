@@ -104,7 +104,7 @@ describe('MoreFilters with a problem in one of the filters', () => {
 
   it('a wrong date range on Payments keeps the filters open on a phone', async () => {
     stubViewport(true)
-    stubFetch({ 'GET /api/v1/auth/me': adminUser, 'GET /api/v1/receipts': () => jsonResponse(200, page([])) })
+    stubFetch({ 'GET /api/v1/auth/me': adminUser, 'GET /api/v1/users': page([adminUser]), 'GET /api/v1/receipts': () => jsonResponse(200, page([])) })
     renderApp('/receipts?date_from=2026-12-20&date_to=2026-12-01')
     const toggle = await screen.findByRole('button', { name: 'Filters, 2 in use' })
     expect(toggle.getAttribute('aria-expanded')).toBe('true')

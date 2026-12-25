@@ -18,6 +18,9 @@ export type IconName =
   | 'check'
   | 'licence'
   | 'insurance'
+  | 'trophy'
+  | 'user-check'
+  | 'flag'
   | 'more'
   | 'close'
   | 'camera'
@@ -68,6 +71,9 @@ const PATHS: Record<IconName, string[]> = {
   check: ['M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z', 'M8 12.5l3 3 5-6'],
   licence: ['M3 6a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z', 'M9 12a2 2 0 1 0 0-4 2 2 0 0 0 0 4z', 'M5.5 16a3.5 3.5 0 0 1 7 0', 'M15 9h3', 'M15 13h3'],
   insurance: ['M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z', 'M8 14.5h8', 'M9 14.5l1-3h4l1 3', 'M9.5 17h.01', 'M14.5 17h.01'],
+  trophy: ['M7 4h10v6a5 5 0 0 1-10 0z', 'M7 6H4v1a3 3 0 0 0 3 3', 'M17 6h3v1a3 3 0 0 1-3 3', 'M12 15v5', 'M8 20h8'],
+  'user-check': ['M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2', 'M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8z', 'M16 11l2 2 4-4'],
+  flag: ['M5 21V4', 'M5 4h13l-3 4 3 4H5'],
   more: ['M5 12h.01', 'M12 12h.01', 'M19 12h.01'],
   close: ['M6 6l12 12', 'M18 6L6 18'],
   camera: ['M4 7h3l2-3h6l2 3h3a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1z', 'M12 17a4 4 0 1 0 0-8 4 4 0 0 0 0 8z'],

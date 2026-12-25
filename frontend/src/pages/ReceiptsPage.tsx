@@ -1,11 +1,14 @@
 import { Link, useSearchParams } from 'react-router-dom'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
+import { useMe } from '../auth/useAuth'
+import { positiveId } from '../lib/admin'
 import { api, type GetQuery } from '../lib/api'
 import { PAYMENT_METHODS, formatDate, formatMoney, paymentMethodLabel } from '../lib/format'
 import { KEEP_INPUT, debounceConfig, useDebounced, useTypedText } from '../lib/hooks'
 import { ClickableRow } from '../components/ClickableRow'
 import { Field } from '../components/Field'
 import { Pagination } from '../components/Pagination'
+import { PersonFilter } from '../components/PersonFilter'
 import { Empty, ErrorNotice, Loading } from '../components/Status'
 import { TableWrap } from '../components/TableWrap'
 import { MoreFilters } from '../components/MoreFilters'
@@ -22,6 +25,8 @@ const oneOf = (value: string, allowed: string[]) => (allowed.includes(value) ? v
 const DATE = /^\d{4}-\d{2}-\d{2}$/
 
 export function ReceiptsPage() {
+  const me = useMe()
+  const isAdmin = me.data?.role === 'admin'
   const [params, setParams] = useSearchParams()
   const get = (k: string) => params.get(k) ?? ''
   const [text, setText] = useTypedText()
@@ -29,6 +34,8 @@ export function ReceiptsPage() {
   const page = Math.max(1, Number(params.get('page')) || 1)
   const method = oneOf(get('method'), PAYMENT_METHODS)
   const status = oneOf(get('status'), STATUSES.map(([v]) => v))
+  // Only an admin may choose whose payments to see.
+  const issuedBy = isAdmin ? positiveId(get('issued_by')) : undefined
   const dateFrom = DATE.test(get('date_from')) ? get('date_from') : ''
   const dateTo = DATE.test(get('date_to')) ? get('date_to') : ''
   const rangeError = dateFrom && dateTo && dateFrom > dateTo ? 'The "from" date must be on or before the "to" date.' : ''
@@ -53,6 +60,7 @@ export function ReceiptsPage() {
     search: search || undefined,
     method: (method || undefined) as ReceiptQuery['method'],
     status: (status || undefined) as ReceiptQuery['status'],
+    issued_by: issuedBy,
     date_from: dateFrom || undefined,
     date_to: dateTo || undefined,
   }
@@ -63,7 +71,7 @@ export function ReceiptsPage() {
     enabled: !rangeError,
   })
 
-  const filtered = search !== '' || Boolean(method || status || dateFrom || dateTo)
+  const filtered = search !== '' || Boolean(issuedBy || method || status || dateFrom || dateTo)
   const select = (key: string, value: string, label: string, options: [string, string][]) => (
     <Field label={label}>
       {(p) => (
@@ -102,7 +110,7 @@ export function ReceiptsPage() {
           )}
         </Field>
         <MoreFilters
-          activeCount={countActive([method, status, dateFrom, dateTo])}
+          activeCount={countActive([issuedBy, method, status, dateFrom, dateTo])}
           error={rangeError || undefined}
           onClear={
             filtered
@@ -113,6 +121,7 @@ export function ReceiptsPage() {
               : undefined
           }
         >
+        {isAdmin && <PersonFilter label="Issued by" value={issuedBy} onChange={(id) => update({ issued_by: id })} />}
         {select('method', method, 'Type', PAYMENT_METHODS.map((m) => [m, paymentMethodLabel(m)]))}
         {select('status', status, 'Status', STATUSES)}
         <Field label="Issued from">
@@ -145,6 +154,7 @@ export function ReceiptsPage() {
                     Balance
                   </th>
                   <th scope="col">Type</th>
+                  {isAdmin && <th scope="col">Issued by</th>}
                   <th scope="col">Status</th>
                 </tr>
               </thead>
@@ -162,6 +172,7 @@ export function ReceiptsPage() {
                     <td className="num">{formatMoney(r.amount)}</td>
                     <td className="num">{formatMoney(r.balance_after)}</td>
                     <td>{paymentMethodLabel(r.method)}</td>
+                    {isAdmin && <td>{r.issued_by?.name ?? '-'}</td>}
                     <td>{r.status === 'cancelled' ? <span className="status-cancelled">Cancelled</span> : 'Issued'}</td>
                   </ClickableRow>
                 ))}

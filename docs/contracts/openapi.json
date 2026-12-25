@@ -643,6 +643,258 @@
         "title": "Body_upload_document_read_api_v1_document_reads_post",
         "type": "object"
       },
+      "BonusCancel": {
+        "additionalProperties": false,
+        "properties": {
+          "reason": {
+            "maxLength": 1000,
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "reason"
+        ],
+        "title": "BonusCancel",
+        "type": "object"
+      },
+      "BonusCreate": {
+        "additionalProperties": false,
+        "properties": {
+          "amount": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Amount"
+          },
+          "month": {
+            "pattern": "^20\\d{2}-(0[1-9]|1[0-2])$",
+            "title": "Month",
+            "type": "string"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          }
+        },
+        "required": [
+          "month",
+          "amount"
+        ],
+        "title": "BonusCreate",
+        "type": "object"
+      },
+      "BonusDue": {
+        "properties": {
+          "calculated_amount": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Calculated Amount"
+          },
+          "completed": {
+            "title": "Completed",
+            "type": "integer"
+          },
+          "month": {
+            "title": "Month",
+            "type": "string"
+          },
+          "monthly_target": {
+            "title": "Monthly Target",
+            "type": "integer"
+          },
+          "user": {
+            "$ref": "#/components/schemas/AssigneeRef"
+          }
+        },
+        "required": [
+          "user",
+          "month",
+          "completed",
+          "monthly_target",
+          "calculated_amount"
+        ],
+        "title": "BonusDue",
+        "type": "object"
+      },
+      "BonusRead": {
+        "description": "A bonus an admin gave. A record only: the app moves no money.",
+        "properties": {
+          "amount": {
+            "title": "Amount",
+            "type": "string"
+          },
+          "calculated_amount": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Calculated Amount"
+          },
+          "cancel_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cancel Reason"
+          },
+          "cancelled_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cancelled At"
+          },
+          "cancelled_by": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AssigneeRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "completed_jobs": {
+            "title": "Completed Jobs",
+            "type": "integer"
+          },
+          "given_at": {
+            "format": "date-time",
+            "title": "Given At",
+            "type": "string"
+          },
+          "given_by": {
+            "$ref": "#/components/schemas/AssigneeRef"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "month": {
+            "title": "Month",
+            "type": "string"
+          },
+          "monthly_target": {
+            "title": "Monthly Target",
+            "type": "integer"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "user": {
+            "$ref": "#/components/schemas/AssigneeRef"
+          }
+        },
+        "required": [
+          "id",
+          "user",
+          "month",
+          "completed_jobs",
+          "monthly_target",
+          "calculated_amount",
+          "amount",
+          "note",
+          "given_by",
+          "given_at",
+          "cancelled_at",
+          "cancelled_by",
+          "cancel_reason"
+        ],
+        "title": "BonusRead",
+        "type": "object"
+      },
+      "BonusState": {
+        "properties": {
+          "bonus": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BonusRead"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "calculated_amount": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Calculated Amount"
+          },
+          "jobs_to_go": {
+            "title": "Jobs To Go",
+            "type": "integer"
+          },
+          "status": {
+            "$ref": "#/components/schemas/BonusStatus"
+          }
+        },
+        "required": [
+          "status",
+          "jobs_to_go",
+          "calculated_amount",
+          "bonus"
+        ],
+        "title": "BonusState",
+        "type": "object"
+      },
+      "BonusStatus": {
+        "enum": [
+          "not_reached",
+          "due",
+          "given"
+        ],
+        "title": "BonusStatus",
+        "type": "string"
+      },
       "CancelRequest": {
         "additionalProperties": false,
         "properties": {
@@ -1576,6 +1828,72 @@
         "title": "CollectionsVoided",
         "type": "object"
       },
+      "CountedJob": {
+        "properties": {
+          "counted_at": {
+            "format": "date-time",
+            "title": "Counted At",
+            "type": "string"
+          },
+          "job": {
+            "$ref": "#/components/schemas/JobRead"
+          },
+          "repeated": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Repeated"
+          }
+        },
+        "required": [
+          "job",
+          "counted_at",
+          "repeated"
+        ],
+        "title": "CountedJob",
+        "type": "object"
+      },
+      "CountedJobPage": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/CountedJob"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "page": {
+            "title": "Page",
+            "type": "integer"
+          },
+          "page_size": {
+            "title": "Page Size",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          },
+          "total_pages": {
+            "title": "Total Pages",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "page_size",
+          "total_pages"
+        ],
+        "title": "CountedJobPage",
+        "type": "object"
+      },
       "CustomerCreate": {
         "additionalProperties": false,
         "properties": {
@@ -2265,6 +2583,52 @@
           "recent_jobs"
         ],
         "title": "DashboardSummary",
+        "type": "object"
+      },
+      "DayCount": {
+        "properties": {
+          "completed": {
+            "title": "Completed",
+            "type": "integer"
+          },
+          "day": {
+            "format": "date",
+            "title": "Day",
+            "type": "string"
+          }
+        },
+        "required": [
+          "day",
+          "completed"
+        ],
+        "title": "DayCount",
+        "type": "object"
+      },
+      "DayWinners": {
+        "properties": {
+          "completed": {
+            "title": "Completed",
+            "type": "integer"
+          },
+          "day": {
+            "format": "date",
+            "title": "Day",
+            "type": "string"
+          },
+          "users": {
+            "items": {
+              "$ref": "#/components/schemas/AssigneeRef"
+            },
+            "title": "Users",
+            "type": "array"
+          }
+        },
+        "required": [
+          "day",
+          "completed",
+          "users"
+        ],
+        "title": "DayWinners",
         "type": "object"
       },
       "DismissRequest": {
@@ -3277,11 +3641,277 @@
         "title": "DuesListResponse",
         "type": "object"
       },
+      "EmployeeAdminDetails": {
+        "description": "Only for admins.",
+        "properties": {
+          "collected": {
+            "title": "Collected",
+            "type": "string"
+          },
+          "jobs_without_fees": {
+            "title": "Jobs Without Fees",
+            "type": "integer"
+          },
+          "repeated_jobs": {
+            "title": "Repeated Jobs",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "collected",
+          "repeated_jobs",
+          "jobs_without_fees"
+        ],
+        "title": "EmployeeAdminDetails",
+        "type": "object"
+      },
+      "EmployeePerformance": {
+        "properties": {
+          "admin": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EmployeeAdminDetails"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "as_of": {
+            "format": "date",
+            "title": "As Of",
+            "type": "string"
+          },
+          "bonus": {
+            "$ref": "#/components/schemas/BonusState"
+          },
+          "completed": {
+            "title": "Completed",
+            "type": "integer"
+          },
+          "completed_today": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Completed Today"
+          },
+          "days": {
+            "items": {
+              "$ref": "#/components/schemas/DayCount"
+            },
+            "title": "Days",
+            "type": "array"
+          },
+          "days_left": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Days Left"
+          },
+          "days_worked": {
+            "title": "Days Worked",
+            "type": "integer"
+          },
+          "follow_ups_due": {
+            "title": "Follow Ups Due",
+            "type": "integer"
+          },
+          "gold_stars": {
+            "title": "Gold Stars",
+            "type": "integer"
+          },
+          "is_active": {
+            "title": "Is Active",
+            "type": "boolean"
+          },
+          "last_finished_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Finished At"
+          },
+          "month": {
+            "title": "Month",
+            "type": "string"
+          },
+          "open_again": {
+            "title": "Open Again",
+            "type": "integer"
+          },
+          "overdue": {
+            "title": "Overdue",
+            "type": "integer"
+          },
+          "pending": {
+            "title": "Pending",
+            "type": "integer"
+          },
+          "place": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Place"
+          },
+          "target_days": {
+            "title": "Target Days",
+            "type": "integer"
+          },
+          "targets": {
+            "$ref": "#/components/schemas/Targets"
+          },
+          "user": {
+            "$ref": "#/components/schemas/AssigneeRef"
+          }
+        },
+        "required": [
+          "user",
+          "is_active",
+          "completed_today",
+          "completed",
+          "place",
+          "target_days",
+          "days_worked",
+          "gold_stars",
+          "last_finished_at",
+          "pending",
+          "overdue",
+          "follow_ups_due",
+          "bonus",
+          "as_of",
+          "month",
+          "days_left",
+          "targets",
+          "days",
+          "open_again",
+          "admin"
+        ],
+        "title": "EmployeePerformance",
+        "type": "object"
+      },
+      "EmployeeStatus": {
+        "properties": {
+          "bonus": {
+            "$ref": "#/components/schemas/BonusState"
+          },
+          "completed": {
+            "title": "Completed",
+            "type": "integer"
+          },
+          "completed_today": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Completed Today"
+          },
+          "days_worked": {
+            "title": "Days Worked",
+            "type": "integer"
+          },
+          "follow_ups_due": {
+            "title": "Follow Ups Due",
+            "type": "integer"
+          },
+          "gold_stars": {
+            "title": "Gold Stars",
+            "type": "integer"
+          },
+          "is_active": {
+            "title": "Is Active",
+            "type": "boolean"
+          },
+          "last_finished_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Finished At"
+          },
+          "overdue": {
+            "title": "Overdue",
+            "type": "integer"
+          },
+          "pending": {
+            "title": "Pending",
+            "type": "integer"
+          },
+          "place": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Place"
+          },
+          "target_days": {
+            "title": "Target Days",
+            "type": "integer"
+          },
+          "user": {
+            "$ref": "#/components/schemas/AssigneeRef"
+          }
+        },
+        "required": [
+          "user",
+          "is_active",
+          "completed_today",
+          "completed",
+          "place",
+          "target_days",
+          "days_worked",
+          "gold_stars",
+          "last_finished_at",
+          "pending",
+          "overdue",
+          "follow_ups_due",
+          "bonus"
+        ],
+        "title": "EmployeeStatus",
+        "type": "object"
+      },
       "EmployeeWorkload": {
-        "description": "Every active person (admins too) and the jobs they are on now. A job\ncompleted by two people counts for each of them, so these totals can\nadd up to more than the centre's completed count.",
+        "description": "Every active person (admins too) and the jobs they are on now. An\nopen job shared by two people is on both lists; a completed job counts\nfor one person only, so those add up to the centre's completed count.",
         "properties": {
           "completed_this_month": {
             "title": "Completed This Month",
+            "type": "integer"
+          },
+          "completed_today": {
+            "default": 0,
+            "title": "Completed Today",
             "type": "integer"
           },
           "open_jobs": {
@@ -3303,6 +3933,57 @@
           "completed_this_month"
         ],
         "title": "EmployeeWorkload",
+        "type": "object"
+      },
+      "EmployeesOverview": {
+        "properties": {
+          "as_of": {
+            "format": "date",
+            "title": "As Of",
+            "type": "string"
+          },
+          "bonuses_due": {
+            "items": {
+              "$ref": "#/components/schemas/BonusDue"
+            },
+            "title": "Bonuses Due",
+            "type": "array"
+          },
+          "days_left": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Days Left"
+          },
+          "employees": {
+            "items": {
+              "$ref": "#/components/schemas/EmployeeStatus"
+            },
+            "title": "Employees",
+            "type": "array"
+          },
+          "month": {
+            "title": "Month",
+            "type": "string"
+          },
+          "targets": {
+            "$ref": "#/components/schemas/Targets"
+          }
+        },
+        "required": [
+          "as_of",
+          "month",
+          "days_left",
+          "targets",
+          "employees",
+          "bonuses_due"
+        ],
+        "title": "EmployeesOverview",
         "type": "object"
       },
       "ErrorResponse": {
@@ -4313,7 +4994,17 @@
         "title": "IntakeVehicleRef",
         "type": "object"
       },
+      "JobCheck": {
+        "description": "Counted jobs an admin may want to look at before giving a bonus.",
+        "enum": [
+          "repeated",
+          "no_fees"
+        ],
+        "title": "JobCheck",
+        "type": "string"
+      },
       "JobCounts": {
+        "description": "Completed jobs are counted by credit (25 Dec 2026): for an employee\nthe jobs that count for them, for an admin every completed job, each on\nthe day it counts for. The same numbers as on the leaderboard.",
         "properties": {
           "cancelled_this_month": {
             "title": "Cancelled This Month",
@@ -4938,6 +5629,108 @@
         "title": "JobsExportRequest",
         "type": "object"
       },
+      "Leaderboard": {
+        "properties": {
+          "as_of": {
+            "format": "date",
+            "title": "As Of",
+            "type": "string"
+          },
+          "date_from": {
+            "format": "date",
+            "title": "Date From",
+            "type": "string"
+          },
+          "date_to": {
+            "format": "date",
+            "title": "Date To",
+            "type": "string"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/LeaderboardEntry"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "last_winners": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DayWinners"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "period": {
+            "$ref": "#/components/schemas/LeaderboardPeriod"
+          },
+          "target": {
+            "title": "Target",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "period",
+          "as_of",
+          "date_from",
+          "date_to",
+          "target",
+          "items",
+          "last_winners"
+        ],
+        "title": "Leaderboard",
+        "type": "object"
+      },
+      "LeaderboardEntry": {
+        "properties": {
+          "completed": {
+            "title": "Completed",
+            "type": "integer"
+          },
+          "gold_stars": {
+            "title": "Gold Stars",
+            "type": "integer"
+          },
+          "place": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Place"
+          },
+          "target_met": {
+            "title": "Target Met",
+            "type": "boolean"
+          },
+          "user": {
+            "$ref": "#/components/schemas/AssigneeRef"
+          }
+        },
+        "required": [
+          "user",
+          "place",
+          "completed",
+          "target_met",
+          "gold_stars"
+        ],
+        "title": "LeaderboardEntry",
+        "type": "object"
+      },
+      "LeaderboardPeriod": {
+        "enum": [
+          "today",
+          "this_month",
+          "last_month"
+        ],
+        "title": "LeaderboardPeriod",
+        "type": "string"
+      },
       "LinkDocumentRequest": {
         "additionalProperties": false,
         "description": "Reuse an already verified customer document for a checklist item.",
@@ -5005,6 +5798,85 @@
           "marked"
         ],
         "title": "MarkedResponse",
+        "type": "object"
+      },
+      "MonthResult": {
+        "properties": {
+          "bonus": {
+            "$ref": "#/components/schemas/BonusState"
+          },
+          "completed": {
+            "title": "Completed",
+            "type": "integer"
+          },
+          "month": {
+            "title": "Month",
+            "type": "string"
+          },
+          "monthly_target": {
+            "title": "Monthly Target",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "month",
+          "completed",
+          "monthly_target",
+          "bonus"
+        ],
+        "title": "MonthResult",
+        "type": "object"
+      },
+      "MyPerformance": {
+        "description": "The signed-in person's own progress.",
+        "properties": {
+          "as_of": {
+            "format": "date",
+            "title": "As Of",
+            "type": "string"
+          },
+          "bonus": {
+            "$ref": "#/components/schemas/BonusState"
+          },
+          "completed_this_month": {
+            "title": "Completed This Month",
+            "type": "integer"
+          },
+          "completed_today": {
+            "title": "Completed Today",
+            "type": "integer"
+          },
+          "days_left": {
+            "title": "Days Left",
+            "type": "integer"
+          },
+          "gold_stars": {
+            "title": "Gold Stars",
+            "type": "integer"
+          },
+          "last_month": {
+            "$ref": "#/components/schemas/MonthResult"
+          },
+          "target_days": {
+            "title": "Target Days",
+            "type": "integer"
+          },
+          "targets": {
+            "$ref": "#/components/schemas/Targets"
+          }
+        },
+        "required": [
+          "as_of",
+          "days_left",
+          "targets",
+          "completed_today",
+          "completed_this_month",
+          "target_days",
+          "gold_stars",
+          "bonus",
+          "last_month"
+        ],
+        "title": "MyPerformance",
         "type": "object"
       },
       "NotificationListResponse": {
@@ -6249,6 +7121,16 @@
             "format": "date-time",
             "title": "Issued At",
             "type": "string"
+          },
+          "issued_by": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AssigneeRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "job_id": {
             "title": "Job Id",
@@ -7556,6 +8438,167 @@
           "changed_at"
         ],
         "title": "StatusHistoryRead",
+        "type": "object"
+      },
+      "Targets": {
+        "description": "The targets and the bonus of one month.",
+        "properties": {
+          "bonus_amount": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bonus Amount"
+          },
+          "daily_target": {
+            "title": "Daily Target",
+            "type": "integer"
+          },
+          "extra_per_job": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Extra Per Job"
+          },
+          "month": {
+            "title": "Month",
+            "type": "string"
+          },
+          "monthly_target": {
+            "title": "Monthly Target",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "month",
+          "daily_target",
+          "monthly_target",
+          "bonus_amount",
+          "extra_per_job"
+        ],
+        "title": "Targets",
+        "type": "object"
+      },
+      "TargetsFrom": {
+        "enum": [
+          "this_month",
+          "next_month"
+        ],
+        "title": "TargetsFrom",
+        "type": "string"
+      },
+      "TargetsRead": {
+        "properties": {
+          "next_month": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Targets"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "this_month": {
+            "$ref": "#/components/schemas/Targets"
+          },
+          "updated_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updated At"
+          },
+          "updated_by": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AssigneeRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "this_month",
+          "next_month",
+          "updated_by",
+          "updated_at"
+        ],
+        "title": "TargetsRead",
+        "type": "object"
+      },
+      "TargetsUpdate": {
+        "additionalProperties": false,
+        "description": "Replaces the targets from this or next month on. Months that are over\nkeep the targets they had.",
+        "properties": {
+          "applies_from": {
+            "$ref": "#/components/schemas/TargetsFrom"
+          },
+          "bonus_amount": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bonus Amount"
+          },
+          "daily_target": {
+            "maximum": 1000.0,
+            "minimum": 1.0,
+            "title": "Daily Target",
+            "type": "integer"
+          },
+          "extra_per_job": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Extra Per Job"
+          },
+          "monthly_target": {
+            "maximum": 30000.0,
+            "minimum": 1.0,
+            "title": "Monthly Target",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "applies_from",
+          "daily_target",
+          "monthly_target"
+        ],
+        "title": "TargetsUpdate",
         "type": "object"
       },
       "TaskListResponse": {
@@ -15013,6 +16056,753 @@
         ]
       }
     },
+    "/api/v1/performance/bonuses/{bonus_id}/cancel": {
+      "post": {
+        "description": "Admins: undo a bonus given by mistake. The record is kept.",
+        "operationId": "cancel_bonus_api_v1_performance_bonuses__bonus_id__cancel_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "bonus_id",
+            "required": true,
+            "schema": {
+              "exclusiveMinimum": 0,
+              "maximum": 2147483647,
+              "title": "Bonus Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BonusCancel"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BonusRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not signed in or session expired"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not allowed, or CSRF missing"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bonus not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Already undone"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Cancel Bonus",
+        "tags": [
+          "performance"
+        ]
+      }
+    },
+    "/api/v1/performance/employees": {
+      "get": {
+        "description": "Admins: every employee's status in a month, and bonuses to give.",
+        "operationId": "employees_api_v1_performance_employees_get",
+        "parameters": [
+          {
+            "description": "A month as \"2026-12\" (default: this)",
+            "in": "query",
+            "name": "month",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "pattern": "^20\\d{2}-(0[1-9]|1[0-2])$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "A month as \"2026-12\" (default: this)",
+              "title": "Month"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmployeesOverview"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not signed in or session expired"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not allowed, or CSRF missing"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/HTTPValidationError"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ErrorResponse"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Validation error, or a business rule (e.g. the job is closed)"
+          }
+        },
+        "summary": "Employees",
+        "tags": [
+          "performance"
+        ]
+      }
+    },
+    "/api/v1/performance/employees/{user_id}": {
+      "get": {
+        "description": "One employee's month, day by day (admins, or the employee).",
+        "operationId": "employee_api_v1_performance_employees__user_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "user_id",
+            "required": true,
+            "schema": {
+              "exclusiveMinimum": 0,
+              "maximum": 2147483647,
+              "title": "User Id",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "A month as \"2026-12\" (default: this)",
+            "in": "query",
+            "name": "month",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "pattern": "^20\\d{2}-(0[1-9]|1[0-2])$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "A month as \"2026-12\" (default: this)",
+              "title": "Month"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmployeePerformance"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not signed in or session expired"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not allowed, or CSRF missing"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Employee not found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/HTTPValidationError"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ErrorResponse"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Validation error, or a business rule (e.g. the job is closed)"
+          }
+        },
+        "summary": "Employee",
+        "tags": [
+          "performance"
+        ]
+      }
+    },
+    "/api/v1/performance/employees/{user_id}/bonus": {
+      "post": {
+        "description": "Admins: record the bonus for a month whose target was reached. It is\na record only; no money is moved.",
+        "operationId": "give_bonus_api_v1_performance_employees__user_id__bonus_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "user_id",
+            "required": true,
+            "schema": {
+              "exclusiveMinimum": 0,
+              "maximum": 2147483647,
+              "title": "User Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BonusCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BonusRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not signed in or session expired"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not allowed, or CSRF missing"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Employee not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Already given for that month"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/HTTPValidationError"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ErrorResponse"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Validation error, or a business rule (e.g. the job is closed)"
+          }
+        },
+        "summary": "Give Bonus",
+        "tags": [
+          "performance"
+        ]
+      }
+    },
+    "/api/v1/performance/employees/{user_id}/jobs": {
+      "get": {
+        "description": "The jobs behind the number: the ones that count for the employee.",
+        "operationId": "employee_jobs_api_v1_performance_employees__user_id__jobs_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "user_id",
+            "required": true,
+            "schema": {
+              "exclusiveMinimum": 0,
+              "maximum": 2147483647,
+              "title": "User Id",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "A month as \"2026-12\" (default: this)",
+            "in": "query",
+            "name": "month",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "pattern": "^20\\d{2}-(0[1-9]|1[0-2])$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "A month as \"2026-12\" (default: this)",
+              "title": "Month"
+            }
+          },
+          {
+            "description": "One day of that month",
+            "in": "query",
+            "name": "day",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "One day of that month",
+              "title": "Day"
+            }
+          },
+          {
+            "description": "Admins: jobs worth a second look",
+            "in": "query",
+            "name": "check",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/JobCheck"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Admins: jobs worth a second look",
+              "title": "Check"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "maximum": 1000000,
+              "minimum": 1,
+              "title": "Page",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page_size",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Page Size",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CountedJobPage"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not signed in or session expired"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not allowed, or CSRF missing"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Employee not found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/HTTPValidationError"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ErrorResponse"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Validation error, or a business rule (e.g. the job is closed)"
+          }
+        },
+        "summary": "Employee Jobs",
+        "tags": [
+          "performance"
+        ]
+      }
+    },
+    "/api/v1/performance/leaderboard": {
+      "get": {
+        "description": "Employees by completed jobs. Pending and cancelled jobs never count.",
+        "operationId": "leaderboard_api_v1_performance_leaderboard_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "period",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/LeaderboardPeriod",
+              "default": "today"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Leaderboard"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not signed in or session expired"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not allowed, or CSRF missing"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Leaderboard",
+        "tags": [
+          "performance"
+        ]
+      }
+    },
+    "/api/v1/performance/me": {
+      "get": {
+        "description": "My completed jobs today and this month against the targets.",
+        "operationId": "my_performance_api_v1_performance_me_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MyPerformance"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not signed in or session expired"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not allowed, or CSRF missing"
+          }
+        },
+        "summary": "My Performance",
+        "tags": [
+          "performance"
+        ]
+      }
+    },
+    "/api/v1/performance/targets": {
+      "get": {
+        "description": "The daily and monthly targets and the bonus, for all staff to see.",
+        "operationId": "get_targets_api_v1_performance_targets_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TargetsRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not signed in or session expired"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not allowed, or CSRF missing"
+          }
+        },
+        "summary": "Get Targets",
+        "tags": [
+          "performance"
+        ]
+      },
+      "put": {
+        "description": "Admins: change them from this month or from next month on.",
+        "operationId": "set_targets_api_v1_performance_targets_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TargetsUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TargetsRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not signed in or session expired"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not allowed, or CSRF missing"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Set Targets",
+        "tags": [
+          "performance"
+        ]
+      }
+    },
     "/api/v1/receipts": {
       "get": {
         "operationId": "search_receipts_api_v1_receipts_get",
@@ -15126,6 +16916,26 @@
                 }
               ],
               "title": "Status"
+            }
+          },
+          {
+            "description": "Only receipts this user issued (admins only)",
+            "in": "query",
+            "name": "issued_by",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "exclusiveMinimum": 0,
+                  "maximum": 2147483647,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only receipts this user issued (admins only)",
+              "title": "Issued By"
             }
           },
           {

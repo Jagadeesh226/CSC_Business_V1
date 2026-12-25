@@ -17,7 +17,8 @@ queue, so they always agree. It mirrors ``document_service.build_checklist``
 Only required items count. Nothing is stored, so progress never goes stale.
 """
 
-from datetime import date
+from datetime import date, datetime, time
+from zoneinfo import ZoneInfo
 
 from sqlalchemy import (
     ColumnElement,
@@ -40,6 +41,16 @@ BUSINESS_TIMEZONE = "Asia/Kolkata"
 
 def business_today(db: Session) -> date:
     return db.scalar(select(func.date(func.timezone(BUSINESS_TIMEZONE, func.now()))))
+
+
+def local_date(column) -> ColumnElement:
+    """The day of a timestamp on the centre's calendar."""
+    return func.date(func.timezone(BUSINESS_TIMEZONE, column))
+
+
+def day_start(day: date) -> datetime:
+    """The first moment of a day on the centre's calendar."""
+    return datetime.combine(day, time.min, ZoneInfo(BUSINESS_TIMEZONE))
 
 
 def _item_states(job_statuses: tuple[str, ...] | None) -> Subquery:

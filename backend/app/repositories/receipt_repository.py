@@ -66,6 +66,8 @@ def _conditions(
             if filters.status.value == "cancelled"
             else Receipt.cancelled_at.is_(None)
         )
+    if filters.issued_by is not None:
+        conditions.append(Receipt.issued_by == filters.issued_by)
     # Whole days in the centre's calendar, as instants, so the issued_at
     # index can be used.
     if filters.date_from is not None:

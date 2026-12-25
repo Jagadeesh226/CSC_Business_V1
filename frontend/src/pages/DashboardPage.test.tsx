@@ -273,7 +273,7 @@ describe('Home: work to do', () => {
   const setup = (me: typeof adminUser | typeof employeeUser = adminUser) =>
     stubFetch({
       'GET /api/v1/auth/me': me,
-      'GET /api/v1/dashboard': { ...emptyDashboard, workload: me === adminUser ? [{ user: { id: 2, name: 'Asha Rao' }, open_jobs: 4, overdue: 1, completed_this_month: 9 }] : null },
+      'GET /api/v1/dashboard': { ...emptyDashboard, workload: me === adminUser ? [{ user: { id: 2, name: 'Asha Rao' }, open_jobs: 4, overdue: 1, completed_this_month: 9, completed_today: 3 }] : null },
       'GET /api/v1/work-queue': emptyQueue, // only documents_to_review (5) and jobs_follow_up_due are not zero
       'GET /api/v1/customers/birthdays': { items: [] },
     })
@@ -316,8 +316,11 @@ describe('Home: work to do', () => {
     const side = document.querySelector('.home-side') as HTMLElement
     expect(side.contains(workload)).toBe(true)
     const headings = [...side.querySelectorAll('h2')].map((h) => h.textContent)
-    expect(headings).toEqual(['Birthdays today', 'Quick actions', 'Team workload'])
-    expect(within(workload).getByRole('row', { name: /Asha Rao/ })).toBeTruthy()
+    expect(headings).toEqual(['Leaderboard today', 'Birthdays today', 'Quick actions', 'Team workload'])
+    const row = within(workload).getByRole('row', { name: /Asha Rao/ })
+    expect(within(row).getAllByRole('cell').map((c) => c.textContent)).toEqual(['3', '4', '1']) // today, pending, overdue
+    expect(within(row).getByRole('link', { name: 'Asha Rao' }).getAttribute('href')).toBe('/employees/2')
+    expect(within(workload).getByRole('link', { name: 'Employees' }).getAttribute('href')).toBe('/employees')
   })
 
   it('shows no Team workload to employees', async () => {

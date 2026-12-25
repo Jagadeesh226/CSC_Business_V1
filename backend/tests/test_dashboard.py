@@ -5,9 +5,16 @@ import json
 from datetime import timedelta
 
 import pytest
-from sqlalchemy import func, text
+from sqlalchemy import func, select, text
 
-from app.models import AuditLog, Job, JobAssignment, JobStatusHistory
+from app.models import (
+    AuditLog,
+    Job,
+    JobAssignment,
+    JobCredit,
+    JobStatusHistory,
+    User,
+)
 from app.repositories.readiness_repository import business_today
 
 DASHBOARD = "/api/v1/dashboard"
@@ -46,14 +53,35 @@ def job(
 
 
 def changed(db, row, new_status, days_ago=0):
+    """What a status change leaves behind: its history, and (since 25 Dec
+    2026) for a completed job whose it is: the person assigned first, or an
+    admin when nobody is."""
+    when = func.now() - timedelta(days=days_ago)
     db.add(
         JobStatusHistory(
             job_id=row.id,
             old_status=row.status,
             new_status=new_status,
-            changed_at=func.now() - timedelta(days=days_ago),
+            changed_at=when,
         )
     )
+    if new_status == "completed":
+        person = db.scalar(
+            select(User)
+            .join(JobAssignment, JobAssignment.user_id == User.id)
+            .where(
+                JobAssignment.job_id == row.id, JobAssignment.unassigned_at.is_(None)
+            )
+            .order_by(JobAssignment.id)
+        ) or db.scalar(select(User).where(User.role == "admin"))
+        db.add(
+            JobCredit(
+                job_id=row.id,
+                user_id=person.id,
+                as_employee=person.role == "employee",
+                counted_at=when,
+            )
+        )
     row.status = new_status
     db.flush()
 
@@ -120,12 +148,14 @@ def test_an_admin_sees_every_job_and_the_workload(
         "user": {"id": employee_user.id, "name": employee_user.name},
         "open_jobs": 2,
         "overdue": 1,
+        "completed_today": 0,
         "completed_this_month": 0,
     }
     assert (
         workload["Sam Desk"]["open_jobs"],
+        workload["Sam Desk"]["completed_today"],
         workload["Sam Desk"]["completed_this_month"],
-    ) == (1, 1)
+    ) == (1, 1, 1)
 
 
 def test_today_and_this_month_follow_the_centres_calendar(
