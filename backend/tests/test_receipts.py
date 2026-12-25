@@ -145,7 +145,7 @@ def test_receipt_detail(client, admin_user, make_job):
 # ---------- PDF ----------
 
 
-def test_first_print_is_the_original_then_duplicates(client, make_job, db_session):
+def test_every_print_looks_the_same_and_is_counted(client, make_job, db_session):
     job = make_job()
     first_payment = pay(client, job["id"], "100.00")
     second_payment = pay(
@@ -179,12 +179,11 @@ def test_first_print_is_the_original_then_duplicates(client, make_job, db_sessio
         "not a tax invoice",
     ):
         assert expected in text, expected
-    assert "DUPLICATE" not in text
     # The top is the shop's name alone; no job number and no time of day
     # (owner request, 25 Dec 2026).
     lines = text.splitlines()
     assert lines[0].strip() == "TS COMPUTERS"
-    assert lines[1].startswith("Receipt no.")
+    assert lines[1].startswith("Customer")
     assert "PAYMENT RECEIPT" not in text
     assert get_settings().centre_name not in text
     assert "Job no" not in text and job["job_number"] not in text
@@ -194,9 +193,10 @@ def test_first_print_is_the_original_then_duplicates(client, make_job, db_sessio
     assert not re.search(r"\d:\d\d|\b[AP]M\b", text)
 
     again = pdf_text(client.post(url))
-    # A reprint says so at the end: the top stays the shop's name alone.
-    assert again.splitlines()[:2] == lines[:2]
-    assert again.index("DUPLICATE COPY") > again.index("Received by")
+    # Another copy is not marked as one (owner request, 25 Dec 2026); that
+    # it was printed again is in the count and in the audit log.
+    assert again == text
+    assert "DUPLICATE" not in text.upper()
     assert client.get(f"{API}/receipts/{receipt_id}").json()["print_count"] == 2
     entries = db_session.scalars(
         select(AuditLog)
@@ -448,7 +448,7 @@ def test_only_admins_choose_whose_payments_to_see(
 
 def test_printing_is_a_post_with_csrf(client, make_job):
     """Reloads, prefetches and links from other sites use GET: they must
-    never use up the original."""
+    never be counted as a print."""
     payment = pay(client, make_job()["id"])
     receipt_id = payment["receipt"]["id"]
     assert client.get(f"{API}/receipts/{receipt_id}/print").status_code == 405
@@ -457,9 +457,8 @@ def test_printing_is_a_post_with_csrf(client, make_job):
     assert client.post(f"{API}/receipts/{receipt_id}/print").status_code == 403
     client.headers["X-CSRF-Token"] = token
     assert client.get(f"{API}/receipts/{receipt_id}").json()["print_count"] == 0
-    assert "DUPLICATE" not in pdf_text(
-        client.post(f"{API}/receipts/{receipt_id}/print")
-    )
+    pdf_text(client.post(f"{API}/receipts/{receipt_id}/print"))
+    assert client.get(f"{API}/receipts/{receipt_id}").json()["print_count"] == 1
 
 
 def test_long_text_wraps_instead_of_overlapping(
@@ -505,7 +504,7 @@ def test_fee_without_description_prints_only_its_type(client, make_job):
     assert "Department Rs. 42.00" in text
 
 
-def test_marks_repeat_on_every_page(client, make_job, db_session):
+def test_the_number_and_the_mark_repeat_on_every_page(client, make_job, db_session):
     job = make_job()
     for n in range(40):
         client.post(
@@ -526,7 +525,7 @@ def test_marks_repeat_on_every_page(client, make_job, db_session):
     for page in reader.pages[1:]:
         text = page.extract_text()
         assert payment["receipt"]["receipt_number"] in text
-        assert "DUPLICATE COPY" in text and "CANCELLED" in text
+        assert "CANCELLED" in text and "DUPLICATE" not in text
     # A very long reason is shortened on paper (kept in full in the record).
     assert "x" * 400 not in reader.pages[0].extract_text().replace("\n", "")
 
