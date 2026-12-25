@@ -38,6 +38,8 @@ from app.services import audit_service
 from app.services.errors import BusinessRuleError, ConflictError, NotFoundError
 from app.services.logo_image import Logo
 
+JOB_SERVICE_NAME_MAX = 200  # jobs.service_name and jobs.title
+
 # Everyone signed in can read the catalogue (it feeds the New Job dropdowns);
 # only admins change it (enforced by the routes). Changing the catalogue never
 # alters existing jobs: job checklists are copied from it when a job is made.
@@ -194,6 +196,7 @@ def _service_read(
         requires_vehicle=service.requires_vehicle,
         is_active=service.is_active,
         sort_order=service.sort_order,
+        types=service.types,
         logo_version=logo_version,
         recent_job_count=int(recent_job_count),
     )
@@ -231,6 +234,16 @@ def _check_category(db: Session, category_id: int) -> None:
         raise BusinessRuleError("Services cannot be added to an inactive category.")
 
 
+def _check_full_names(name: str, types: list[dict]) -> None:
+    """A job keeps "<service>/<type>" as its service name and title."""
+    longest = max((len(t["name"]) for t in types), default=0)
+    if longest and len(name) + 1 + longest > JOB_SERVICE_NAME_MAX:
+        raise BusinessRuleError(
+            "The service name together with a type can have at most "
+            f"{JOB_SERVICE_NAME_MAX} characters."
+        )
+
+
 def create_service(db: Session, data: ServiceCreate, actor: User) -> ServiceRead:
     _check_category(db, data.category_id)
     if repo.code_taken(db, Service, data.code):
@@ -241,6 +254,7 @@ def create_service(db: Session, data: ServiceCreate, actor: User) -> ServiceRead
         raise ConflictError("A service with this name already exists.")
     values = data.model_dump()
     values["fee_type"] = data.fee_type.value
+    _check_full_names(data.name, values["types"])
     service = _add_unique(
         db, Service(**values), "A service with this code or name already exists."
     )
@@ -264,6 +278,11 @@ def update_service(
         _check_category(db, changes["category_id"])
     if "fee_type" in changes:
         changes["fee_type"] = changes["fee_type"].value
+    if data.types is not None:
+        changes["types"] = [t.model_dump() for t in data.types]
+    _check_full_names(
+        changes.get("name", service.name), changes.get("types", service.types)
+    )
     becomes_active = changes.get("is_active", service.is_active)
     category = repo.get(
         db, ServiceCategory, changes.get("category_id", service.category_id)
