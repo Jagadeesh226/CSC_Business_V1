@@ -44,6 +44,7 @@
   --color-info: #1d3c34;        --color-info-bg: #e9f2ef;     /* forest on mint 10.5:1 */
   --color-neutral: #4e5d6c;     --color-neutral-bg: #eef1f4;  /* slate 6.0:1 */
   --color-accent: #b14b25;      /* the dot on the bell */
+  --color-motto: #1d3c34;       /* the line on Home: 11:1 on the page */
   --color-overlay: rgba(20, 30, 26, 0.45);
   --color-whatsapp: #1f7a46;    --color-whatsapp-hover: #17603a; /* white on it 5.3:1 */
 
@@ -100,6 +101,11 @@
   --logo-backing: #ffffff;
   --color-person-bg: #d8e7fa;       /* customers without a picture */
   --color-person: #4a86d0;          /* 3.0:1 on it */
+
+  /* Santa's sleigh on Home in winter (decorative). */
+  --santa-deer: #9a6a44; --santa-deer-far: #7a5233; --santa-cream: #ead7bd; --santa-antler: #6b4a30; --santa-hoof: #3a2a20;
+  --santa-red: #b8401f; --santa-red-deep: #93301a; --santa-skin: #eebd9b; --santa-beard: #fbfaf6; --santa-sack: #8a6a3c; --santa-rein: #6b4a30;
+  --santa-sled: #2f5d53; --santa-sled-deep: #1d3c34; --santa-gold: #e3ab35; --santa-gold-deep: #a8750b;
 
   /* Motion: short and calm; all of it is switched off under prefers-reduced-motion. */
   --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
@@ -160,6 +166,7 @@
   --color-info: #bfe6dc;        --color-info-bg: #1d3a33;
   --color-neutral: #b3c0cd;     --color-neutral-bg: #232d36;
   --color-accent: #f29a72;
+  --color-motto: #5cc0b4;       /* 8:1 on the page */
   --color-overlay: rgba(0, 0, 0, 0.6);
 
   --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.3);
@@ -189,4 +196,8 @@
   --medal-gold-edge: #ffdc86;
   --medal-silver: #c3ccd3; --medal-silver-edge: #e8edf0;
   --medal-bronze: #d99a6b; --medal-bronze-edge: #f0c19c;
+
+  --santa-deer: #b5835a; --santa-deer-far: #8d623f; --santa-antler: #c79c70; --santa-hoof: #1a1310;
+  --santa-red: #d2573a; --santa-red-deep: #a63d24; --santa-sack: #a58250; --santa-rein: #c79c70;
+  --santa-sled: #3a7a6d; --santa-sled-deep: #24564b;
 }

@@ -11,10 +11,12 @@ import { StatusBadge } from '../components/StatusBadge'
 import { ClickableRow } from '../components/ClickableRow'
 import { jobStatusTone } from '../lib/statusTone'
 import { useCountUp } from '../lib/countUp'
-import { greetingFor, longDateInIndia } from '../lib/dayGreeting'
+import { targetMotto, teamMotto } from '../lib/motto'
+import { useMyPerformance } from '../lib/performance'
 import { useMe } from '../auth/useAuth'
 import { TableWrap } from '../components/TableWrap'
 import { LeaderboardCard, MyTargetCard } from '../components/HomePerformance'
+import { HomeScene } from '../components/HomeScene'
 
 type DashboardData = components['schemas']['DashboardSummary']
 
@@ -29,8 +31,6 @@ interface TileData {
   to?: string
   /** A colour by meaning (forest, slate, amber); otherwise forest. */
   tone?: string
-  /** A short word with an arrow at the card's foot (Home's four big cards), e.g. "Filter →". */
-  cue?: string
   /** Marks follow-ups, which are amber rather than terracotta when they need attention. */
   kind?: string
 }
@@ -62,12 +62,6 @@ function Tile({ t }: { t: TileData }) {
       <span className="tile-icon" aria-hidden="true">
         <Icon name={t.icon} />
       </span>
-      {t.cue && (
-        <span className="tile-cue" aria-hidden="true">
-          {t.cue}
-          <Icon name="arrow-right" />
-        </span>
-      )}
       {attention && <span className="visually-hidden"> (needs attention)</span>}
     </li>
   )
@@ -83,37 +77,6 @@ function Tiles({ tiles, className, label }: { tiles: TileData[]; className: stri
   )
 }
 
-/** "Good evening, Asha", today's date under it (both by the time in India) and three quick buttons. */
-function Greeting() {
-  const name = useMe().data?.name
-  const now = new Date()
-  return (
-    <div className="home-hero">
-      <h1 className="visually-hidden">Dashboard</h1>
-      <div className="home-hero-text">
-        <p className="greeting">{greetingFor(name, now)}</p>
-        <p className="today">
-          <time dateTime={todayInIndia(now)}>{longDateInIndia(now)}</time>
-        </p>
-      </div>
-      <div className="home-quick">
-        <Link className="btn" to="/customers?new=1">
-          <Icon name="user-plus" />
-          New customer
-        </Link>
-        <Link className="btn" to="/vehicles?view=expiries">
-          <Icon name="calendar" />
-          Renewals due
-        </Link>
-        <Link className="btn" to="/documents">
-          <Icon name="documents" />
-          Review documents
-        </Link>
-      </div>
-    </div>
-  )
-}
-
 export function DashboardPage() {
   const isEmployee = useMe().data?.role === 'employee'
   const dashboard = useQuery({
@@ -123,18 +86,20 @@ export function DashboardPage() {
 
   return (
     <div className="home">
-      <Greeting />
-      {isEmployee && <MyTargetCard />}
+      {isEmployee ? <EmployeeScene /> : <HomeScene own={dashboard.data ? teamMotto(dashboard.data.jobs.completed_today) : null} />}
 
-      <section aria-labelledby="jobs-heading">
+      {/* Santa and the snowmen stand on this card, so it comes right after the scene. */}
+      <section className="card desk" data-snow-yard="" aria-labelledby="jobs-heading">
         <h2 id="jobs-heading" className="visually-hidden">Jobs</h2>
         {dashboard.isPending && <Loading label="Loading jobs..." />}
         {dashboard.isError && <ErrorNotice error={dashboard.error} onRetry={() => void dashboard.refetch()} />}
         {dashboard.data && <JobCounts data={dashboard.data} />}
       </section>
+      <QuickActions />
 
       <div className="home-grid">
         <div className="home-main">
+          {isEmployee && <MyTargetCard />}
           {dashboard.data && <RecentJobs data={dashboard.data} />}
           <WorkToDo />
         </div>
@@ -142,7 +107,6 @@ export function DashboardPage() {
         <div className="home-side">
           <LeaderboardCard />
           <BirthdaysCard />
-          <QuickActions />
           {dashboard.data?.workload && <Workload workload={dashboard.data.workload} />}
         </div>
       </div>
@@ -150,7 +114,13 @@ export function DashboardPage() {
   )
 }
 
-/** Four big cards (pending, overdue, follow-ups, due today) and one thin line of today's numbers. */
+/** An employee's own line is about today's target (the same numbers as the target card). */
+function EmployeeScene() {
+  const mine = useMyPerformance().data
+  return <HomeScene own={mine ? targetMotto(mine.completed_today, mine.targets.daily_target) : null} />
+}
+
+/** The four numbers that need someone (pending, overdue, follow-ups, due today), and today's numbers in a line under them. */
 function JobCounts({ data }: { data: DashboardData }) {
   const unassigned = data.unassigned_open_jobs
   return (
@@ -158,10 +128,10 @@ function JobCounts({ data }: { data: DashboardData }) {
       <Tiles
         className="stat-cards"
         tiles={[
-          { label: statusLabel('pending'), value: data.jobs.open.pending, icon: 'clock', to: '/jobs?status=pending', cue: 'Filter' },
-          { label: 'Overdue', value: data.jobs.overdue, icon: 'alert', attention: true, to: '/jobs?due=overdue', cue: 'Clear' },
-          { label: 'Follow-ups due', value: data.jobs.follow_ups_due, icon: 'phone-call', attention: true, to: '/jobs?follow_up_due=true', cue: 'Call', kind: 'follow-up' },
-          { label: 'Due today', value: data.jobs.due_today, icon: 'calendar', to: '/jobs?due=today', cue: 'Today' },
+          { label: statusLabel('pending'), value: data.jobs.open.pending, icon: 'clock', to: '/jobs?status=pending' },
+          { label: 'Overdue', value: data.jobs.overdue, icon: 'alert', attention: true, to: '/jobs?due=overdue' },
+          { label: 'Follow-ups due', value: data.jobs.follow_ups_due, icon: 'phone-call', attention: true, to: '/jobs?follow_up_due=true', kind: 'follow-up' },
+          { label: 'Due today', value: data.jobs.due_today, icon: 'calendar', to: '/jobs?due=today' },
         ]}
       />
       {/* Created today and the completed counts have no matching list filter, so they are not links. */}
@@ -409,37 +379,26 @@ function Workload({ workload }: { workload: NonNullable<DashboardData['workload'
   )
 }
 
-/**
- * Other everyday pages, one tap each. The buttons by the greeting already cover New customer,
- * renewals and documents, and New Job is the button in the top bar, so none of those repeat here.
- */
+/** The everyday pages, one tap each, in one row. New Job is the button in the top bar, so it is not here. */
 function QuickActions() {
   const isAdmin = useMe().data?.role === 'admin'
   const quick: { to: string; label: string; icon: IconName }[] = [
+    { to: '/customers?new=1', label: 'New customer', icon: 'user-plus' },
+    { to: '/vehicles?view=expiries', label: 'Renewals due', icon: 'calendar' },
+    { to: '/documents', label: 'Review documents', icon: 'documents' },
     { to: '/reminders', label: 'Reminders', icon: 'bell' },
     { to: '/receipts', label: 'Payments', icon: 'receipts' },
-    { to: '/departments', label: 'Departments', icon: 'dashboard' },
     { to: '/reports', label: isAdmin ? 'Reports & Exports' : 'Exports', icon: 'download' },
   ]
   return (
-    <section className="card home-card home-card-flush" aria-labelledby="quick-heading">
-      <div className="home-card-head">
-        <h2 id="quick-heading">Quick actions</h2>
-      </div>
-      <ul className="quick-list">
-        {quick.map((q) => (
-          <li key={q.to}>
-            <Link className="quick-row" to={q.to}>
-              <Icon name={q.icon} />
-              <span>{q.label}</span>
-              <span className="chev" aria-hidden="true">
-                <Icon name="chevron-right" />
-              </span>
-            </Link>
-          </li>
-        ))}
-      </ul>
-    </section>
+    <div className="home-quick" role="group" aria-label="Quick actions">
+      {quick.map((q) => (
+        <Link key={q.to} className="btn" to={q.to}>
+          <Icon name={q.icon} />
+          {q.label}
+        </Link>
+      ))}
+    </div>
   )
 }
 
