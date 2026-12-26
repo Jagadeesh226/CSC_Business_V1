@@ -34,7 +34,7 @@ After trying it on the trial site the owner asked for these changes, and said th
 - With "reduce motion" set on the device nothing flies. The line changes at once.
 - A ball counts as set down when it is let go within 22 px of the snow. Without that difference no snowman could be started, because every ball would burst.
 - The snow on each card melts down over about 55 seconds and gathers again in 25, each card at its own time. The card Santa stands on keeps at least a third, and a ball can always be rolled there.
-- Eight of the ten general lines are shorter than in the approved design. At their old length one line on a phone would have needed letters of about 11 px.
+- Seven of the ten general lines, and the admin's own line, are shorter than in the approved design. At their old length one line on a phone would have needed letters of about 11 px.
 - Snowmen step aside when a new line would run behind them.
 - A quick throw still breaks the ball, as before. On a phone a tap on the snowman drops the third ball.
 - The six everyday pages are one row of buttons. Departments left that row because it is in the tabs. Payments, Reminders and Exports moved into it from the Quick actions card, which is gone.
