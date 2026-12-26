@@ -164,6 +164,31 @@ async def add_version(
 
 
 @router.post(
+    "/documents/{document_id}/pages",
+    response_model=DocumentDetail,
+    status_code=status.HTTP_201_CREATED,
+    responses=UPLOAD,
+)
+async def add_page(
+    document_id: Id,
+    user: CurrentUser,
+    db: DbSession,
+    file: Annotated[UploadFile, File(description="PDF, PNG or JPEG, up to 10 MB")],
+    document_version: OptionalId = None,
+) -> DocumentDetail:
+    """Add the page(s) in ``file`` after the pages the document already has
+    (for example the back of a card). The pages are joined into one PDF,
+    saved as the document's next version, which is read and checked again.
+    ``document_version``: the version being added to; 409 when a newer one
+    exists."""
+    data = await _read_limited(file)
+    checked = await run_in_threadpool(check_upload, data, file.filename)
+    return await run_in_threadpool(
+        svc.add_page, db, document_id, checked, user, document_version
+    )
+
+
+@router.post(
     "/documents/{document_id}/verify", response_model=DocumentDetail, responses=WRITE
 )
 def verify(
