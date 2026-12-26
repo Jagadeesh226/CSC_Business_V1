@@ -4,6 +4,7 @@ import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { useChangePassword, useLogout, useMe } from '../auth/useAuth'
+import { historyIndex } from '../lib/backTrail'
 import { ApiError } from '../lib/api'
 
 const schema = z
@@ -103,7 +104,16 @@ export function ChangePasswordPage() {
                 Sign out
               </button>
             ) : (
-              <Link className="btn" to="/">
+              <Link
+                className="btn"
+                to="/"
+                onClick={(e) => {
+                  // Back to the page the account menu was opened on, when there is one.
+                  if (!historyIndex()) return
+                  e.preventDefault()
+                  navigate(-1)
+                }}
+              >
                 Cancel
               </Link>
             )}
