@@ -606,7 +606,7 @@ tr.row-link:hover td, tr.row-link:hover th { background: var(--color-row-hover);
     transition: none !important;
     scroll-behavior: auto !important;
   }
-  .btn:active:not(:disabled), .tile:has(a):hover, .dept-card:hover, .notification-list li.row-link:hover, .seg-tab:active, .quick-row:active, .nav a.nav-new-job-link:active { transform: none; }
+  .btn:active:not(:disabled), .tile:has(a):hover, .dept-card:hover, .notification-list li.row-link:hover, .seg-tab:active, .nav a.nav-new-job-link:active { transform: none; }
 }
 
 /* Sign-in card: the brand mark above the name. */

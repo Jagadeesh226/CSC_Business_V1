@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { age, deposit, heightAt, makeHeap, resized, scoop, settle, type Heap } from './heap'
+import { age, deposit, heightAt, makeHeap, resized, scoop, settle, thaw, type Heap } from './heap'
 
 const area = (heap: Heap) => heap.h.reduce((a, b) => a + b, 0) * heap.step
 const half = () => 0.5
@@ -81,6 +81,24 @@ describe('settled snow', () => {
     expect(heightAt(heap, 200)).toBeCloseTo(0)
     age(heap, 60, 0)
     expect(heightAt(heap, 200)).toBeGreaterThan(2)
+  })
+
+  it('thaws from all of it down to the least, slowly, and builds up faster, round after round', () => {
+    const level = Array.from({ length: 160 }, (_, s) => thaw(s, 0, 0.2))
+    expect(level[0]).toBe(1)
+    expect(Math.min(...level)).toBeCloseTo(0.2, 1)
+    expect(Math.max(...level)).toBe(1)
+    expect(level.slice(0, 80).filter((l, i, all) => i > 0 && l < all[i - 1]).length).toBeGreaterThan(48)
+    expect(level[90]).toBeCloseTo(level[10])
+    // Another card is at another point of its round.
+    expect(thaw(10, 0.4, 0.2)).toBeLessThan(thaw(10, 0, 0.2))
+  })
+
+  it('melts to what the thaw leaves', () => {
+    const heap = makeHeap(400, 20, 0, 1, 4, half)
+    const before = heightAt(heap, 200)
+    age(heap, 200, 0, 0.3)
+    expect(heightAt(heap, 200)).toBeCloseTo(before * 0.3, 1)
   })
 
   it('keeps the drift when its card is resized', () => {

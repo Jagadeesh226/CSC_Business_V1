@@ -17,9 +17,25 @@ export interface Heap {
 const REPOSE = 0.34
 
 /** Snow above its natural drift melts away with this time constant, in seconds. */
-const MELT = 22
-/** A bare patch gains this much height a second. */
+const MELT = 14
+/** A bare patch gains at least this much height a second; a deep bank gains a share of its depth. */
 const REGROW = 0.16
+const REGROW_SHARE = 0.013
+
+/** One round of melting down and being snowed on again, in seconds. */
+const ROUND = 80
+/** This share of a round it melts; the rest of it fresh snow gathers. */
+const MELTING = 0.68
+
+/**
+ * How much of its snow a bank keeps at this moment: it melts from all of it down to `low`,
+ * and falling snow builds it up again. `offset` (0 to 1) lets every card be at another point.
+ */
+export function thaw(clock: number, offset: number, low: number): number {
+  const at = (((clock / ROUND + offset) % 1) + 1) % 1
+  const k = at < MELTING ? at / MELTING : 1 - (at - MELTING) / (1 - MELTING)
+  return 1 - (1 - low) * k * k * (3 - 2 * k)
+}
 
 /**
  * The natural height at x, as a share of the most a column can hold: three waves of
@@ -101,15 +117,16 @@ export function settle(heap: Heap): boolean {
 
 /**
  * Lets time pass: snow above the natural drift melts and bare patches fill in. Without it
- * hours of snowfall would level every heap into a flat slab at its limit.
+ * hours of snowfall would level every heap into a flat slab at its limit. `level` is what the
+ * thaw leaves of the drift.
  */
-export function age(heap: Heap, seconds: number, clock: number) {
+export function age(heap: Heap, seconds: number, clock: number, level = 1) {
   const { h, max, step, phase } = heap
   const melt = 1 - Math.exp(-seconds / MELT)
   for (let i = 0; i < h.length; i++) {
-    const rest = max[i] * natural(i * step, phase, clock)
+    const rest = max[i] * natural(i * step, phase, clock) * level
     if (h[i] > rest) h[i] -= (h[i] - rest) * melt
-    else h[i] = Math.min(rest, h[i] + REGROW * seconds)
+    else h[i] = Math.min(rest, h[i] + Math.max(REGROW, max[i] * REGROW_SHARE) * seconds)
   }
 }
 
