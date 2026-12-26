@@ -63,7 +63,27 @@ describe('the motivational line on Home', () => {
     renderApp('/')
     await screen.findByText('Follow-ups due')
     await minute()
-    expect(line()).toBe('14 jobs finished today. Tell the team well done.')
+    expect(line()).toBe('The team finished 14 jobs today.')
+  })
+
+  it('makes the letters smaller when a line is too long for its place, never a second line', async () => {
+    winter(false)
+    home(adminUser)
+    const place = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(300)
+    const words = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({ width: 400, height: 40, left: 0, top: 0, right: 400, bottom: 40, x: 0, y: 0, toJSON: () => ({}) })
+    try {
+      renderApp('/')
+      await screen.findByText('Follow-ups due')
+      const span = document.querySelector('.motto > span') as HTMLElement
+      expect(parseFloat(span.style.fontSize)).toBeCloseTo(0.746, 2)
+      // The next line fits: it gets the full size again.
+      words.mockReturnValue({ width: 250, height: 40, left: 0, top: 0, right: 250, bottom: 40, x: 0, y: 0, toJSON: () => ({}) })
+      await minute()
+      expect((document.querySelector('.motto > span') as HTMLElement).style.fontSize).toBe('')
+    } finally {
+      place.mockRestore()
+      words.mockRestore()
+    }
   })
 
   it('goes on with the next line after another page was open', async () => {
@@ -163,8 +183,13 @@ describe('Santa on Home', () => {
     const first = renderApp('/')
     await screen.findByText('Drag the snow to roll a ball')
     const play = (detail: string) => act(() => void document.documentElement.dispatchEvent(new CustomEvent(SNOW_PLAY, { detail })))
+    // The first ball was dropped and burst: say what to do instead.
+    play('burst')
+    expect(screen.getByText('Set it down on the snow to keep it')).toBeTruthy()
     play('ball')
     expect(screen.getByText('Now put another one on top').getAttribute('aria-hidden')).toBe('true')
+    play('melted')
+    expect(screen.getByText('Drag the snow to roll a ball')).toBeTruthy()
     play('snowman')
     expect(document.querySelector('.snow-hint')).toBeNull()
     first.unmount()

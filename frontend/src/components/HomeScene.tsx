@@ -32,6 +32,15 @@ function remember(storage: 'localStorage' | 'sessionStorage', key: string) {
   }
 }
 
+/** The message is always one single line: when it is too long for its place it gets smaller letters. */
+function fitOnOneLine(row: HTMLElement) {
+  const words = row.firstElementChild
+  if (!(words instanceof HTMLElement)) return
+  words.style.fontSize = ''
+  const needs = words.getBoundingClientRect().width
+  if (needs > row.clientWidth) words.style.fontSize = `${((row.clientWidth / needs) * 0.995).toFixed(4)}em`
+}
+
 /**
  * The top of Home: the greeting, and a motivational line that changes every minute. In winter
  * (with the snow) Santa stands in the corner and brings the next line; otherwise it just changes.
@@ -49,6 +58,7 @@ export function HomeScene({ own }: { own: string | null }) {
   const slot = useRef<HTMLDivElement>(null)
   const ride = useRef<Ride | null>(null)
   const next = () => setAt(nextMottoStep())
+  const line = mottoAt(at, today, own)
 
   // Before the first picture, so an arriving sleigh never shows the line it is about to write.
   useLayoutEffect(() => {
@@ -66,6 +76,16 @@ export function HomeScene({ own }: { own: string | null }) {
       santa.stop()
     }
   }, [winter])
+
+  useLayoutEffect(() => {
+    const row = motto.current
+    if (!row) return
+    fitOnOneLine(row)
+    if (typeof ResizeObserver !== 'function') return
+    const watch = new ResizeObserver(() => fitOnOneLine(row))
+    watch.observe(row)
+    return () => watch.disconnect()
+  }, [line, winter])
 
   useEffect(() => {
     const timer = window.setInterval(() => {
@@ -91,7 +111,7 @@ export function HomeScene({ own }: { own: string | null }) {
       <p className="motto" ref={motto}>
         {/* The key makes a new line fade in where no sleigh writes it. */}
         <span key={winter ? 'santa' : at} data-snow-clear="">
-          {mottoAt(at, today, own)}
+          {line}
         </span>
       </p>
       {winter && (
@@ -107,10 +127,16 @@ export function HomeScene({ own }: { own: string | null }) {
   )
 }
 
+const HINTS = {
+  mouse: { roll: 'Drag the snow to roll a ball', set: 'Set it down on the snow to keep it', top: 'Now put another one on top' },
+  touch: { roll: 'Tap here for a snowball', set: 'Tap here for a snowball', top: 'Tap again to finish it' },
+}
+
 /** A few words that show how a snowman begins. Gone after the first one on this device. */
 function SnowHint({ scene, slot, onSnowman }: { scene: React.RefObject<HTMLDivElement | null>; slot: React.RefObject<HTMLDivElement | null>; onSnowman: () => void }) {
   const [done, setDone] = useState(() => read('localStorage', SNOWMAN_KEY))
-  const [second, setSecond] = useState(false)
+  /** What comes next: a ball, setting it down (the last one was dropped), or the ball on top. */
+  const [step, setStep] = useState<'roll' | 'set' | 'top'>('roll')
   const touch = useMediaQuery('(pointer: coarse)')
   const words = useRef<HTMLParagraphElement>(null)
   const told = useRef(onSnowman)
@@ -121,7 +147,9 @@ function SnowHint({ scene, slot, onSnowman }: { scene: React.RefObject<HTMLDivEl
   useEffect(() => {
     const onPlay = (e: Event) => {
       const what = (e as CustomEvent<SnowPlay>).detail
-      if (what === 'ball') setSecond(true)
+      if (what === 'ball') setStep('top')
+      if (what === 'burst') setStep((now) => (now === 'top' ? now : 'set'))
+      if (what === 'melted') setStep('roll')
       if (what !== 'snowman') return
       setDone(true)
       remember('localStorage', SNOWMAN_KEY)
@@ -140,8 +168,8 @@ function SnowHint({ scene, slot, onSnowman }: { scene: React.RefObject<HTMLDivEl
       const line = scene.current?.querySelector('.motto > span')?.getBoundingClientRect()
       const santa = slot.current?.getBoundingClientRect()
       if (!box || !line || !santa || !words.current) return
-      // The words are about 100 high above the card: a line that ends higher leaves the whole width.
-      const from = line.bottom > box.bottom - 104 ? line.right - box.left : 0
+      // The hint is up to 80 above the card: a line that ends higher leaves it the whole width.
+      const from = line.bottom > box.bottom - 80 ? line.right - box.left : 0
       const to = santa.left - box.left
       words.current.style.visibility = to - from < 120 ? 'hidden' : ''
       words.current.style.left = `${(from + to) / 2}px`
@@ -155,7 +183,7 @@ function SnowHint({ scene, slot, onSnowman }: { scene: React.RefObject<HTMLDivEl
   if (done) return null
   return (
     <p className="snow-hint" aria-hidden="true" ref={words}>
-      {touch ? (second ? 'Tap again to finish it' : 'Tap here for a snowball') : second ? 'Now put another one on top' : 'Drag the snow to roll a ball'}
+      {HINTS[touch ? 'touch' : 'mouse'][step]}
     </p>
   )
 }

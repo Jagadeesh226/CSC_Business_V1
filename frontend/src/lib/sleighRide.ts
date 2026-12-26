@@ -27,6 +27,8 @@ export interface Ride {
 /** The drawing is 112 high with the snow line at 104. */
 const BELOW_SNOW = 8 / 112
 const SINK = 3
+/** The least height of his flight above the card. */
+const SKIM = 22
 
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v))
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t
@@ -105,7 +107,8 @@ export function startRide({ scene, sleigh, slot, desk, motto }: RideParts): Ride
     const s = scene.getBoundingClientRect()
     const line = motto.getBoundingClientRect()
     const w = sleigh.offsetWidth
-    const high = s.bottom - (line.top + line.height / 2) - sleigh.offsetHeight * 0.52
+    // In front of the line, but never so low that he drives through the snowmen's bank.
+    const high = Math.max(SKIM, s.bottom - (line.top + line.height / 2) - sleigh.offsetHeight * 0.52)
     const outside = -s.left - w - 30
     if (!next) {
       Object.assign(at, { x: outside, up: high, face: 1 })

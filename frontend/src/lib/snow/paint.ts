@@ -18,6 +18,8 @@ export interface PaintedFigure extends PaintedBall {
   /** Seconds since it was finished: face, scarf, arms and hat arrive one after another. */
   since: number
   lean: number
+  /** 0 to 1 while it melts: it sinks into the snow, and the hat comes down with it. */
+  melted: number
 }
 
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v))
@@ -64,7 +66,14 @@ export function paintFigure(c: CanvasRenderingContext2D, f: PaintedFigure, scale
   c.save()
   c.translate(f.x, f.y + R * 0.8)
   c.rotate(f.lean)
+  const m = clamp(f.melted, 0, 0.98)
+  const wide = 1 - 0.4 * m * m
+  const high = 1 - m
+  c.scale(wide, high)
   c.translate(0, -R * 0.8)
+  // The last of it fades, so nothing disappears at once.
+  const left = clamp((1 - f.melted) / 0.14, 0, 1)
+  c.globalAlpha = left
   /** 0 to 1 with a small overshoot, starting after a delay. */
   const pop = (after: number, takes = 0.34) => {
     const t = clamp((since - after) / takes, 0, 1)
@@ -162,8 +171,10 @@ export function paintFigure(c: CanvasRenderingContext2D, f: PaintedFigure, scale
     const fall = t < 0.72 ? 1 - (t / 0.72) ** 2 : Math.sin(((t - 0.72) / 0.28) * Math.PI) * 0.09
     c.save()
     c.translate(0, -r * 0.74 - fall * r * 3.4)
-    c.rotate(-0.1 - fall * 0.35)
-    c.globalAlpha = Math.min(1, t * 5)
+    // A hat does not melt: it keeps its shape and slips a little.
+    c.scale((1 - 0.15 * m) / wide, (1 - 0.3 * m) / high)
+    c.rotate(-0.1 - fall * 0.35 - m * 0.3)
+    c.globalAlpha = Math.min(left, t * 5)
     c.fillStyle = dark ? '#3c8a7c' : '#24493f'
     c.beginPath()
     c.moveTo(-r * 0.54, 0)
@@ -187,4 +198,14 @@ export function paintFigure(c: CanvasRenderingContext2D, f: PaintedFigure, scale
     c.restore()
   }
   c.restore()
+}
+
+/** A drop of meltwater hanging from, or falling off, a snowy edge. */
+export function paintDrop(c: CanvasRenderingContext2D, x: number, y: number, size: number) {
+  c.beginPath()
+  c.moveTo(x, y - size * 1.5)
+  c.quadraticCurveTo(x + size * 0.62, y - size * 0.35, x + size * 0.5, y)
+  c.arc(x, y, size * 0.5, 0, Math.PI)
+  c.quadraticCurveTo(x - size * 0.62, y - size * 0.35, x, y - size * 1.5)
+  c.fill()
 }
