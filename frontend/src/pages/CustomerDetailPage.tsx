@@ -16,7 +16,7 @@ import { CustomerEdit } from '../components/CustomerEdit'
 import { CustomerDueJobs } from '../components/DueJobs'
 import { DocumentActions } from '../components/DocumentActions'
 import { useJobsCancelled } from '../lib/useJobsCancelled'
-import type { DocumentRead } from '../lib/types'
+import type { DocumentDetail, DocumentRead } from '../lib/types'
 import { hasBalance } from '../lib/dues'
 import { Field } from '../components/Field'
 import { JobsTable } from '../components/JobsTable'
@@ -29,6 +29,8 @@ import { documentStatusTone } from '../lib/statusTone'
 import { ClickableRow } from '../components/ClickableRow'
 import { TableWrap } from '../components/TableWrap'
 import { PagePicker } from '../components/PagePicker'
+import { AddPage } from '../components/AddPage'
+import { takesMorePages } from '../lib/pages'
 import { ProfilePicture } from '../components/ProfilePicture'
 import { Help } from '../components/Help'
 
@@ -340,6 +342,7 @@ function UploadDocument({ customerId }: { customerId: number }) {
   const [busy, setBusy] = useState('')
   const [error, setError] = useState('')
   const [done, setDone] = useState('')
+  const [last, setLast] = useState<DocumentDetail | null>(null)
   const alive = useAlive()
   // One file at a time, from the moment it is chosen (getting a big picture ready can take a second).
   const working = useRef(false)
@@ -348,6 +351,7 @@ function UploadDocument({ customerId }: { customerId: number }) {
     if (working.current) return false
     working.current = true
     setDone('')
+    setLast(null)
     setError('')
     setBusy(`Getting ${chosen.name} ready...`)
     const prepared = await prepareUpload(chosen)
@@ -362,7 +366,7 @@ function UploadDocument({ customerId }: { customerId: number }) {
     }
     setBusy(`Uploading ${file.name}...`)
     try {
-      await uploadDocument(file, { customerId, documentTypeId: typeId ? Number(typeId) : undefined })
+      setLast(await uploadDocument(file, { customerId, documentTypeId: typeId ? Number(typeId) : undefined }))
       setDone(`${file.name} was uploaded. It will be read automatically.`)
       void qc.invalidateQueries({ queryKey: ['customer', customerId, 'documents'] })
       return true
@@ -411,6 +415,7 @@ function UploadDocument({ customerId }: { customerId: number }) {
           {done}
         </p>
       )}
+      {last && takesMorePages(last.document_type?.code) && <AddPage key={last.id} doc={last} onAdded={setLast} />}
       {error && (
         <p role="alert" className="field-error">
           {error}

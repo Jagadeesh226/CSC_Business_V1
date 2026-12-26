@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from 'react-router-dom'
 import { ApiError, api, type PostBody } from '../lib/api'
+import { forgetTrail } from '../lib/backTrail'
 import type { components } from '../api/schema'
 
 export type User = components['schemas']['UserRead']
@@ -77,6 +78,7 @@ export function useLogout() {
       // Local data goes either way: nothing of this user stays in memory.
       qc.clear()
       qc.setQueryData(ME_KEY, null)
+      forgetTrail()
       const state: LoginState = error ? { signOutFailed: true } : {}
       navigate('/login', { replace: true, state })
     },

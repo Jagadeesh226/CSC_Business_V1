@@ -62,6 +62,7 @@ class CustomerField(StrEnum):
     PHONE = "phone"
     EMAIL = "email"
     ADDRESS = "address"
+    DATE_OF_BIRTH = "date_of_birth"
 
 
 class ApplyToCustomer(BaseModel):
@@ -71,6 +72,9 @@ class ApplyToCustomer(BaseModel):
 
     customer_field: CustomerField
     ocr_field: Annotated[str, StringConstraints(pattern=r"^[a-z][a-z0-9_]{0,49}$")]
+    # Fill the customer's field only while it is empty; a value it has by
+    # then is kept, and the field is not in ``customer_fields_updated``.
+    only_if_empty: bool = False
 
 
 class OcrReviewRequest(BaseModel):
@@ -81,7 +85,9 @@ class OcrReviewRequest(BaseModel):
     fields: dict[str, FieldValue | None] = Field(max_length=30)
     decision: ReviewDecision
     reason: Reason | None = None
-    apply_to_customer: list[ApplyToCustomer] = Field(default=[], max_length=4)
+    apply_to_customer: list[ApplyToCustomer] = Field(
+        default=[], max_length=len(CustomerField)
+    )
     # The version the person reviewed (review 6.3 H2). If a newer version
     # was uploaded meanwhile the request is refused with 409, so values
     # read from one version are never confirmed for another. Optional for

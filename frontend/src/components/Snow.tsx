@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react'
 import { useSnow } from '../lib/snow/choice'
+import { setSnowNow } from '../lib/snow/handle'
 
 /** The winter snow over every page. Decoration only: it is hidden from screen readers and never takes a click. */
 export function Snow() {
@@ -17,7 +18,10 @@ function SnowCanvases() {
     // Loaded after the page itself, so the snow never delays the work.
     void import('../lib/snow/engine').then(
       ({ startSnow }) => {
-        if (!left && air.current && land.current) stop = startSnow({ air: air.current, land: land.current })
+        if (left || !air.current || !land.current) return
+        const snow = startSnow({ air: air.current, land: land.current })
+        stop = snow.stop
+        setSnowNow(snow)
       },
       () => undefined, // no snow is not an error worth showing
     )
@@ -25,6 +29,7 @@ function SnowCanvases() {
     return () => {
       left = true
       stop?.()
+      setSnowNow(null)
       delete document.documentElement.dataset.snow
     }
   }, [])

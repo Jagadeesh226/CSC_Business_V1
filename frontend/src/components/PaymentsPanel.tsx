@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ApiError, api } from '../lib/api'
 import { useOnce } from '../lib/hooks'
 import { newIdempotencyKey } from '../lib/ids'
-import { REFERENCE_RULES, normaliseReference, referenceError } from '../lib/paymentReference'
+import { REFERENCE_RULES, normaliseReference, referenceError, upiTyped } from '../lib/paymentReference'
 import { clearPending, loadPending, savePending, type PendingPayment } from '../lib/pendingPayment'
 import { PAYMENT_METHODS, formatDateTime, formatMoney, paymentMethodLabel, paymentStateLabel } from '../lib/format'
 import type { Job, NewPaymentMethod, Payment, PaymentRecorded } from '../lib/types'
@@ -326,6 +326,7 @@ function RecordPaymentForm({
   // An attempt kept from before with a type that is no longer offered is retried as cash: its key makes the server say if it was recorded.
   const [method, setMethod] = useState<NewPaymentMethod>(PAYMENT_METHODS.find((m) => m === restored?.method) ?? 'cash')
   const [reference, setReference] = useState(restored?.reference ?? '')
+  const [pasteProblem, setPasteProblem] = useState<string>()
   const [notes, setNotes] = useState(restored?.notes ?? '')
   const [touched, setTouched] = useState(false)
   const amountInput = useRef<HTMLInputElement>(null)
@@ -375,6 +376,7 @@ function RecordPaymentForm({
   const submit = (e: FormEvent) => {
     e.preventDefault()
     setTouched(true)
+    setPasteProblem(undefined)
     if (errors.amount || errors.reference) return
     const values = {
       amount: Number(amount.trim()).toFixed(2),
@@ -413,7 +415,16 @@ function RecordPaymentForm({
       </Field>
       <Field label="Method">
         {(p) => (
-          <select {...p} value={method} onChange={(e) => setMethod(e.target.value as NewPaymentMethod)}>
+          <select
+            {...p}
+            value={method}
+            onChange={(e) => {
+              setMethod(e.target.value as NewPaymentMethod)
+              // A card code is never a UPI ID, nor the other way round.
+              setReference('')
+              setPasteProblem(undefined)
+            }}
+          >
             {PAYMENT_METHODS.map((m) => (
               <option key={m} value={m}>
                 {paymentMethodLabel(m)}
@@ -423,8 +434,25 @@ function RecordPaymentForm({
         )}
       </Field>
       {refRule && (
-        <Field label={refRule.label} hint={refRule.hint} error={touched || reference !== '' ? (errors.reference ?? refRefusal) : undefined}>
-          {(p) => <input {...p} type="text" maxLength={100} value={reference} onChange={(e) => setReference(e.target.value)} autoComplete="off" />}
+        <Field label={refRule.label} hint={refRule.hint} error={pasteProblem ?? (touched || reference !== '' ? (errors.reference ?? refRefusal) : undefined)}>
+          {(p) =>
+            method === 'upi' ? (
+              <input
+                {...p}
+                type="text"
+                inputMode="numeric"
+                value={reference}
+                onChange={(e) => {
+                  const { value, problem } = upiTyped(e, reference)
+                  setReference(value)
+                  setPasteProblem(problem)
+                }}
+                autoComplete="off"
+              />
+            ) : (
+              <input {...p} type="text" maxLength={100} value={reference} onChange={(e) => setReference(e.target.value)} autoComplete="off" />
+            )
+          }
         </Field>
       )}
       <Field label="Notes (optional)">

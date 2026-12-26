@@ -531,6 +531,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/documents/{document_id}/pages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Add Page
+         * @description Add the page(s) in ``file`` after the pages the document already has
+         *     (for example the back of a card). The pages are joined into one PDF,
+         *     saved as the document's next version, which is read and checked again.
+         *     ``document_version``: the version being added to; 409 when a newer one
+         *     exists.
+         */
+        post: operations["add_page_api_v1_documents__document_id__pages_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/documents/{document_id}/preview": {
         parameters: {
             query?: never;
@@ -2040,6 +2064,11 @@ export interface components {
             customer_field: components["schemas"]["CustomerField"];
             /** Ocr Field */
             ocr_field: string;
+            /**
+             * Only If Empty
+             * @default false
+             */
+            only_if_empty: boolean;
         };
         /** ArchiveRequest */
         ArchiveRequest: {
@@ -2219,6 +2248,16 @@ export interface components {
              * Format: date
              */
             on: string;
+        };
+        /** Body_add_page_api_v1_documents__document_id__pages_post */
+        Body_add_page_api_v1_documents__document_id__pages_post: {
+            /** Document Version */
+            document_version?: number | null;
+            /**
+             * File
+             * @description PDF, PNG or JPEG, up to 10 MB
+             */
+            file: string;
         };
         /** Body_add_version_api_v1_documents__document_id__versions_post */
         Body_add_version_api_v1_documents__document_id__versions_post: {
@@ -2786,7 +2825,7 @@ export interface components {
          * CustomerField
          * @enum {string}
          */
-        CustomerField: "name" | "phone" | "email" | "address";
+        CustomerField: "name" | "phone" | "email" | "address" | "date_of_birth";
         /** CustomerListResponse */
         CustomerListResponse: {
             /** Items */
@@ -7524,6 +7563,86 @@ export interface operations {
             };
             /** @description Conflict */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation error, or a business rule (e.g. the job is closed) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"] | components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    add_page_api_v1_documents__document_id__pages_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                document_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_add_page_api_v1_documents__document_id__pages_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentDetail"];
+                };
+            };
+            /** @description Not signed in or session expired */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not allowed, or CSRF missing */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description File too large */
+            413: {
                 headers: {
                     [name: string]: unknown;
                 };

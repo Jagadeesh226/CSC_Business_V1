@@ -89,6 +89,7 @@ export function FillFromDocument({
         cameraLabel={`Take a photo of the ${noun}`}
         submitLabel="Read the document"
         disabled={busy}
+        moreAfter={state.phase === 'done' || unreadId !== null}
         onSubmit={(file) => chosen(file)}
       />
       <div role="status" aria-live="polite">

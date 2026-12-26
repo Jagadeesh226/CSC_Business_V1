@@ -6,22 +6,11 @@ import type { Customer, CustomerField, DocumentDetail, OcrField, OcrRead } from 
 import { Empty } from './Status'
 import { UnsavedWarning } from './UnsavedWarning'
 import { fieldBox, fieldText } from '../lib/capitals'
+import { CUSTOMER_FIELDS, isAnotherPersons, isBlank, looksRight, sourceFor } from '../lib/customerDetails'
 
-const CUSTOMER_FIELDS: { key: CustomerField; label: string }[] = [
-  { key: 'name', label: 'Name' },
-  { key: 'phone', label: 'Mobile number' },
-  { key: 'email', label: 'Email' },
-  { key: 'address', label: 'Address' },
-]
-
-const ALIASES: Record<CustomerField, string[]> = {
-  name: ['full_name', 'customer_name'],
-  phone: ['mobile', 'mobile_number', 'phone_number'],
-  email: ['email_address'],
-  address: ['full_address'],
-}
-
-type ApplyChoice = { on: boolean; source: string }
+/** `auto`: ticked by itself, because the customer does not have this detail yet. */
+type ApplyChoice = { on: boolean; source: string; auto?: boolean }
+type ApplyEntry = { customer_field: CustomerField; ocr_field: string; only_if_empty?: boolean }
 
 function pct(confidence: number | null): string {
   return confidence === null ? '' : ` (${Math.round(confidence * 100)}% sure)`
@@ -31,6 +20,8 @@ function pct(confidence: number | null): string {
 function baseValue(f: OcrField): string {
   return f.reviewed_value ?? f.value ?? ''
 }
+
+type ReviewBody = PostBody<'/api/v1/documents/{document_id}/ocr/review'>
 
 export interface ReviewOutcome {
   customerFieldsUpdated: CustomerField[]
@@ -71,19 +62,34 @@ export function OcrReviewForm({
 
   // Customer fields an OCR value could be copied to: plain (not sensitive) fields with a value.
   const candidates = useMemo(() => fields.filter((f) => !f.sensitive), [fields])
+  // Someone else's card (a tenant's, a nominee's): its details are not offered for this customer.
+  const another = customer.data ? isAnotherPersons(customer.data, fields, valueOf) : false
   // Only an exact key (or a well-known alias) is suggested; otherwise the person must choose.
-  const defaultSource = (cf: CustomerField): string =>
-    candidates.find((f) => f.key === cf || ALIASES[cf].includes(f.key))?.key ?? ''
-  const choiceFor = (cf: CustomerField): ApplyChoice => apply[cf] ?? { on: false, source: defaultSource(cf) }
+  // A detail the customer does not have yet is ticked by itself; one it has is never replaced unasked.
+  const choiceFor = (cf: CustomerField, c: Customer | undefined = customer.data): ApplyChoice => {
+    const chosen = apply[cf]
+    if (chosen) return chosen
+    const source = sourceFor(cf, fields)
+    const from = fields.find((f) => f.key === source)
+    const auto = !!c && !!from && !another && isBlank(c, cf) && looksRight(cf, valueOf(from))
+    return { on: auto, source, auto }
+  }
+  const choose = (cf: CustomerField, change: Partial<ApplyChoice>) =>
+    setApply((prev) => {
+      const { on, source } = prev[cf] ?? choiceFor(cf)
+      return { ...prev, [cf]: { on, source, ...change } }
+    })
 
   const submit = useMutation({
-    mutationFn: (body: PostBody<'/api/v1/documents/{document_id}/ocr/review'>) =>
+    mutationFn: (body: ReviewBody) =>
       api.post('/api/v1/documents/{document_id}/ocr/review', { params: { document_id: doc.id }, body }),
     onError: (err) => {
       // 409: the document changed while this page was open. Reload what the server has.
       if (err instanceof ApiError && err.status === 409) void invalidateDocument(qc, doc)
     },
     onSuccess: async (res) => {
+      // The customer first: the verified page must not say, even for a moment, that a detail just saved is missing.
+      if (res.customer_fields_updated.length > 0) await qc.invalidateQueries({ queryKey: ['customer', doc.customer_id] })
       qc.setQueryData(['document', doc.id], res.document)
       await invalidateDocument(qc, doc)
       onVerified({ customerFieldsUpdated: res.customer_fields_updated })
@@ -101,7 +107,7 @@ export function OcrReviewForm({
     setFormError('')
     const confirmed: Record<string, string | null> = {}
     for (const f of fields) confirmed[f.key] = valueOf(f).trim() || null
-    const entries: { customer_field: CustomerField; ocr_field: string }[] = []
+    const entries: ApplyEntry[] = []
     for (const cf of CUSTOMER_FIELDS) {
       const c = choiceFor(cf.key)
       if (!c.on) continue
@@ -109,7 +115,8 @@ export function OcrReviewForm({
         setFormError(`The value to use for the customer's ${cf.label.toLowerCase()} is empty. Choose another field or untick it.`)
         return
       }
-      entries.push({ customer_field: cf.key, ocr_field: c.source })
+      // Ticked by itself: the server keeps a value that someone saved meanwhile.
+      entries.push({ customer_field: cf.key, ocr_field: c.source, ...(c.auto ? { only_if_empty: true } : {}) })
     }
     setChecking(true)
     try {
@@ -127,7 +134,7 @@ export function OcrReviewForm({
     } finally {
       setChecking(false)
     }
-    submit.mutate({ decision: 'verify', fields: confirmed, apply_to_customer: entries, document_version: expectedVersion })
+    submit.mutate({ decision: 'verify', fields: confirmed, apply_to_customer: entries as ReviewBody['apply_to_customer'], document_version: expectedVersion })
   }
 
   const currentOf = (cf: CustomerField, c: Customer | undefined): string => (c ? (c[cf] ?? '') : '')
@@ -201,10 +208,12 @@ export function OcrReviewForm({
         <fieldset className="apply-box">
           <legend>Also update the customer&apos;s details</legend>
           <p className="hint">
-            Nothing changes on the customer unless you tick it. Only the values you confirm above are used.
+            {another
+              ? 'The name on this document is not this customer\u2019s, so nothing is ticked.'
+              : 'Details the customer does not have yet are ticked. The others change only if you tick them.'}
           </p>
           {customer.isError && <p className="hint">The customer&apos;s current details could not be loaded.</p>}
-          {CUSTOMER_FIELDS.map((cf) => {
+          {CUSTOMER_FIELDS.filter((cf) => cf.key !== 'date_of_birth' || sourceFor(cf.key, fields)).map((cf) => {
             const c = choiceFor(cf.key)
             const source = fields.find((f) => f.key === c.source)
             const next = source ? valueOf(source).trim() : ''
@@ -214,7 +223,7 @@ export function OcrReviewForm({
                   <input
                     type="checkbox"
                     checked={c.on}
-                    onChange={(e) => setApply((prev) => ({ ...prev, [cf.key]: { ...choiceFor(cf.key), on: e.target.checked } }))}
+                    onChange={(e) => choose(cf.key, { on: e.target.checked })}
                   />
                   Update customer&apos;s {cf.label.toLowerCase()}
                 </label>
@@ -226,7 +235,7 @@ export function OcrReviewForm({
                     id={`${id}-src-${cf.key}`}
                     value={c.source}
                     disabled={!c.on}
-                    onChange={(e) => setApply((prev) => ({ ...prev, [cf.key]: { ...choiceFor(cf.key), source: e.target.value } }))}
+                    onChange={(e) => choose(cf.key, { source: e.target.value })}
                   >
                     <option value="">Choose a field</option>
                     {candidates.map((f) => (

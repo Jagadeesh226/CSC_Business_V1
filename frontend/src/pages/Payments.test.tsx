@@ -632,7 +632,6 @@ describe('transaction reference rules', () => {
   const invalid: [string, string][] = [
     ['upi', ''],
     ['upi', '12345678901'], // 11 digits
-    ['upi', '1234567890123'], // 13 digits
     ['upi', '12345678901A'],
     ['card', ''],
     ['card', '   '],
@@ -645,6 +644,44 @@ describe('transaction reference rules', () => {
     expect(await screen.findByText(refError[method])).toBeTruthy()
     expect(screen.getByLabelText(refLabel[method]).getAttribute('aria-invalid')).toBe('true')
     expect(postsTo(fn).length).toBe(0)
+  })
+
+  it('the UPI box takes digits only and stops at 12', async () => {
+    const fn = await submitWith('upi', 'UPI 1234567890123')
+    await screen.findByText(/recorded\. Receipt/)
+    // Letters and the 13th digit were never taken.
+    expect(JSON.parse(String(postsTo(fn)[0][1].body)).reference_number).toBe('123456789012')
+  })
+
+  it('a longer number pasted into the UPI box is not cut to 12: nothing is taken, and it says why', async () => {
+    const fn = await submitWith('upi', '')
+    const box = screen.getByLabelText(refLabel.upi) as HTMLInputElement
+    await user.click(box)
+    await user.paste('T2612261234567890123456')
+    expect(box.value).toBe('')
+    expect(screen.getByText('That number has 22 digits. A UPI transaction ID has 12.')).toBeTruthy()
+    await user.paste('UTR: 4123 4567 8901')
+    expect(box.value).toBe('412345678901')
+    expect(screen.queryByText(/That number has/)).toBeNull()
+    await user.click(screen.getByRole('button', { name: 'Record payment' }))
+    await screen.findByText(/recorded\. Receipt/)
+    expect(JSON.parse(String(postsTo(fn)[0][1].body)).reference_number).toBe('412345678901')
+  })
+
+  it('correcting a digit in the middle keeps the cursor there', async () => {
+    await submitWith('upi', '')
+    const box = screen.getByLabelText(refLabel.upi) as HTMLInputElement
+    await user.type(box, '123456789012')
+    await user.type(box, '9', { initialSelectionStart: 4, initialSelectionEnd: 4 }) // full: not taken
+    expect([box.value, box.selectionStart]).toEqual(['123456789012', 4])
+    await user.type(box, '9', { initialSelectionStart: 4, initialSelectionEnd: 5 }) // over the 5
+    expect([box.value, box.selectionStart]).toEqual(['123496789012', 5])
+  })
+
+  it('changing the method empties the box', async () => {
+    await submitWith('card', 'AB12C')
+    await user.selectOptions(screen.getByLabelText('Method'), 'upi')
+    expect((screen.getByLabelText(refLabel.upi) as HTMLInputElement).value).toBe('')
   })
 
   it('shows the real FastAPI reference 422 at the reference field, without "Value error, "', async () => {
