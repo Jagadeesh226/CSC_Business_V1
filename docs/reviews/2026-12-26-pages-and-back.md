@@ -29,6 +29,14 @@ Branches: `owner/contract-add-page`, `feat/backend-add-page`, `feat/frontend-bac
   customer was refreshed last. Now refreshed first; a test fails without the fix.
 - Admin tab row at 1280 px: "Employees" was cut off beside the new Back button. The tabs are a little closer together now.
 
+## Added on 26 Dec: UPI ID box, snow caption, a test that failed once
+
+- The server already refused a UPI ID that is not exactly 12 digits; the box on screen now takes digits only and stops at 12.
+  A longer pasted number (for example a payment app's own T... number) is refused, not cut to 12, which would have saved a wrong ID.
+- The caption about rolling a snow ball is removed from Home, with its styles and the value it kept in the browser.
+- GitHub's screen check failed once in `PhoneNav.test.tsx`: `useTyping.ts` marked the page a moment after hiding the bottom bar.
+  Both now happen in the same step; the test itself was not changed.
+
 ## Known limits
 
 - The back side carries no name, so it cannot be told apart from another person's back side. The person verifying sees the
