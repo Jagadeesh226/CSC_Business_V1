@@ -90,7 +90,10 @@ td input[aria-invalid='true'] { border-color: var(--color-danger); }
 .review-layout { display: grid; grid-template-columns: 1fr; gap: var(--space-5); align-items: start; }
 @media (min-width: 1000px) {
   .review-layout { grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); }
-  .preview { position: sticky; top: var(--space-4); }
+  /* Under the tab row, which stays at the top too. */
+  .preview-side { position: sticky; top: 4rem; }
+  .preview-side .preview-frame { max-height: calc(100vh - 13rem); }
+  .preview-side .preview-frame object { height: calc(100vh - 13.5rem); }
 }
 .preview-frame { border: 1px solid var(--color-border); border-radius: var(--radius-lg); background: var(--color-surface-muted); min-height: 12rem; overflow: auto; max-height: 75vh; }
 .preview-frame img { display: block; max-width: 100%; height: auto; margin: 0 auto; }
@@ -262,6 +265,17 @@ td .wa-cell a, td a.btn-whatsapp { white-space: nowrap; }
 .page-thumb img, .page-thumb-blank { display: block; width: 100%; height: 8rem; object-fit: contain; background: var(--color-surface-muted); border-radius: var(--radius-sm, 4px); }
 .page-thumb-label { font-weight: 700; font-size: var(--font-size-sm); }
 .checklist-actions[hidden] { display: none; }
+/* A page for a document already there (components/AddPage.tsx): on its own line under the document. */
+.add-page { flex: 1 1 100%; min-width: 0; }
+.add-page .page-status, .add-page-status { margin: 0; }
+.add-page > .hint:empty, .add-page .page-status:empty { min-height: 0; }
+.preview-side > .add-page { margin-top: var(--space-3); }
+.checklist .plain-list { margin-bottom: 0; }
+.checklist { margin-bottom: 0; }
+/* On a verified document: what the customer still lacks (components/DetailsToSave.tsx). */
+.details-to-save .facts { grid-template-columns: minmax(0, 1fr); }
+.details-to-save dd { color: var(--color-text); }
+.checklist .row-between { align-items: center; }
 
 /* Departments search box and the services that matched (pages/DepartmentsPage.tsx). */
 .search-box { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin-bottom: var(--space-4); }

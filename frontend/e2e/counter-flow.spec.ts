@@ -163,8 +163,21 @@ test('employee takes a job from customer to paid receipt, admin audits it, emplo
     const number = page.getByLabel('Aadhaar number')
     await expect(number).toHaveValue(AADHAAR_NUMBER)
     await expect(page.getByRole('button', { name: /Reveal/ })).toHaveCount(0)
+    // The customer has no address yet, so the one on the card is ticked by itself.
+    await expect(page.getByLabel("Update customer's address")).toBeChecked()
+    await expect(page.getByLabel("Update customer's name")).not.toBeChecked()
     await page.getByRole('button', { name: 'Verify document' }).click()
-    await expect(page.getByRole('status').filter({ hasText: /^Document verified\. No customer details were changed\.$/ })).toBeVisible()
+    await expect(page.getByRole('status').filter({ hasText: /^Document verified\. The customer's address was updated\.$/ })).toBeVisible()
+  })
+
+  await test.step('Back returns to the job just created, and the profile has the address', async () => {
+    await page.getByRole('main').getByRole('button', { name: 'Back to the job' }).click()
+    await expect(page.getByRole('heading', { name: /^Job .+ created$/ })).toBeVisible()
+    await expect(page.getByRole('button', { name: /^Add another page to / })).toBeVisible()
+    await page.getByRole('link', { name: 'Open customer' }).click()
+    await expect(page.getByText('12 Test Street')).toBeVisible()
+    await page.getByRole('navigation').getByRole('button', { name: 'Back to the job' }).click()
+    await expect(page.getByRole('heading', { name: /^Job .+ created$/ })).toBeVisible()
   })
 
   await test.step('record the cash payment for the balance', async () => {

@@ -26,20 +26,43 @@ export function NewJobPage() {
   // "Create another job" starts a fresh wizard.
   const [run, setRun] = useState(0)
   const [params, setParams] = useSearchParams()
+  // The job made here is in the address, so coming back from a document's review
+  // (or reloading) shows it again instead of an empty form.
+  const createdId = positiveId(params.get('job')) ?? null
+  const [shownId, setShownId] = useState(createdId)
+  if (createdId !== shownId) {
+    setShownId(createdId)
+    // "New Job" chosen in the menu while a created job is shown: a fresh form.
+    if (createdId === null) setRun((n) => n + 1)
+  }
   const another = () => {
     // The next customer usually needs a different service, so the chosen one is not kept.
-    if (params.has('service_id')) {
-      const next = new URLSearchParams(params)
-      next.delete('service_id')
-      next.delete('service_type')
-      setParams(next, { replace: true })
-    }
-    setRun((n) => n + 1)
+    const next = new URLSearchParams(params)
+    for (const name of ['job', 'service_id', 'service_type']) next.delete(name)
+    if (String(next) !== String(params)) setParams(next, { replace: true })
+    if (createdId === null) setRun((n) => n + 1)
   }
-  return <Wizard key={run} onAnother={another} />
+  const onCreated = (id: number) =>
+    setParams(
+      (prev) => {
+        const next = new URLSearchParams(prev)
+        next.set('job', String(id))
+        return next
+      },
+      { replace: true },
+    )
+  return <Wizard key={run} createdId={createdId} onCreated={onCreated} onAnother={another} />
 }
 
-function Wizard({ onAnother }: { onAnother: () => void }) {
+function Wizard({
+  createdId,
+  onCreated,
+  onAnother,
+}: {
+  createdId: number | null
+  onCreated: (jobId: number) => void
+  onAnother: () => void
+}) {
   const me = useMe()
   const isAdmin = me.data?.role === 'admin'
   const qc = useQueryClient()
@@ -55,7 +78,6 @@ function Wizard({ onAnother }: { onAnother: () => void }) {
   const [dueDate, setDueDate] = useState('')
   const [description, setDescription] = useState('')
   const [vehicleId, setVehicleId] = useState('')
-  const [createdId, setCreatedId] = useState<number | null>(null)
   const [uploading, setUploading] = useState(false)
   const [feeDraft, setFeeDraft] = useState(false)
   const [touched, setTouched] = useState(false)
@@ -134,7 +156,7 @@ function Wizard({ onAnother }: { onAnother: () => void }) {
     onSuccess: (data: Job) => {
       qc.setQueryData(['job', data.id], data)
       void qc.invalidateQueries({ queryKey: ['jobs'] })
-      setCreatedId(data.id)
+      onCreated(data.id)
       setTimeout(() => createdHeading.current?.focus(), 0)
     },
   })
