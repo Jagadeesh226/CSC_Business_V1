@@ -333,16 +333,18 @@ td .wa-cell a, td a.btn-whatsapp { white-space: nowrap; }
 @media (prefers-reduced-motion: reduce) { .pick-row { transition: none; } .pick-row:active { transform: none; } }
 /* ---------- Home (owner's design, 26 Dec 2026) ---------- */
 /* The scene: the greeting and a motivational line. In winter Santa and the snowmen stand on the card below it. */
-.home-scene { position: relative; display: flex; flex-direction: column; padding-bottom: var(--space-5); }
-.home-scene[data-winter] { min-height: 13.25rem; padding-bottom: 2.75rem; }
+.home-scene { position: relative; display: flex; flex-direction: column; padding-bottom: var(--space-4); }
+/* As high as Santa. The line stands close to the card, with just the snow between them. */
+.home-scene[data-winter] { min-height: 7.75rem; padding-bottom: 1.5rem; }
 .home-hello { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--space-3); }
 .greeting { margin: 0; font-size: 1.125rem; font-weight: 650; line-height: 1.4; letter-spacing: -0.01em; color: var(--color-text); }
 .today { margin: 0; font-size: 0.9375rem; color: var(--color-text-muted); }
 .motto {
-  margin: auto 0; padding: var(--space-2) 0; color: var(--color-motto);
-  font-size: clamp(1.625rem, 0.9rem + 1.85vw, 2.5rem); font-weight: 700; line-height: 1.14; letter-spacing: -0.028em; word-spacing: 0.05em; text-wrap: balance;
+  margin: auto 0 0; padding: var(--space-1) 0 0; color: var(--color-motto); white-space: nowrap;
+  font-size: clamp(1.625rem, 0.9rem + 1.85vw, 2.5rem); font-weight: 700; line-height: 1.14; letter-spacing: -0.028em; word-spacing: 0.05em;
 }
-.home-scene[data-winter] .motto { max-width: min(21em, 58%); }
+/* Room for a snowman stays free between the line and Santa. */
+.home-scene[data-winter] .motto { max-width: calc(100% - var(--sleigh-w, 15.5rem) - 8rem); }
 .home-scene:not([data-winter]) .motto > span { animation: fade-in var(--dur-slow) var(--ease); }
 
 /* Santa (components/SantaSleigh.tsx, lib/sleighRide.ts): under the snow on the cards, so his runners sink in. */
@@ -387,7 +389,7 @@ td .wa-cell a, td a.btn-whatsapp { white-space: nowrap; }
 
 /* How a snowman begins; gone after the first one. */
 .snow-hint {
-  position: absolute; bottom: 4.875rem; width: max-content; margin: 0; transform: translateX(-50%); pointer-events: none;
+  position: absolute; bottom: 3.25rem; width: max-content; margin: 0; transform: translateX(-50%); pointer-events: none;
   color: var(--color-text-muted); font-size: var(--font-size-sm); line-height: 1.3; text-align: center; text-wrap: balance; transition: opacity 300ms;
 }
 .home-scene:has([data-flying]) .snow-hint, :root:not([data-snow]) .snow-hint { opacity: 0; }
@@ -525,7 +527,6 @@ td.muted { color: var(--color-text-muted); }
 @media screen and (max-width: 1279.98px) { .home { --sleigh-w: 13.5rem; } }
 @media screen and (max-width: 1023.98px) {
   .home { --sleigh-w: 11.5rem; }
-  .home-scene[data-winter] .motto { max-width: 62%; }
   .home .stat-cards .tile { padding-left: 1.125rem; padding-right: 1rem; }
   .today-strip { padding-left: 1.125rem; padding-right: 1.125rem; }
   .home-quick { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
@@ -536,12 +537,11 @@ td.muted { color: var(--color-text-muted); }
   .home { --sleigh-w: 9.5rem; }
   .greeting { font-size: 1.0625rem; }
   .home-scene { padding-bottom: var(--space-4); }
-  .home-scene[data-winter] { min-height: 0; padding-bottom: 6.75rem; }
-  .motto { margin: var(--space-2) 0 0; padding: 0; }
-  /* Three lines are kept free, so a longer message never moves the page. */
-  .home-scene[data-winter] .motto { max-width: none; min-height: 3.42em; }
+  .home-scene[data-winter] { min-height: 0; padding-bottom: 5.5rem; }
+  .motto { margin: var(--space-1) 0 0; padding: 0; font-size: 1.375rem; line-height: 1.3; }
+  .home-scene[data-winter] .motto { max-width: none; }
   .sleigh-slot { right: 0.5rem; height: 4rem; }
-  .snow-hint { bottom: 4.5rem; font-size: 0.8125rem; }
+  .snow-hint { bottom: 2.75rem; font-size: 0.8125rem; }
   .stat-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .home .stat-cards .tile { padding: 0.875rem var(--space-4) 0.75rem; }
   .home .stat-cards .tile:nth-child(2) { border-top-right-radius: var(--radius-lg); }

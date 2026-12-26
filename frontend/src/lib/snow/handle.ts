@@ -9,6 +9,6 @@ export function setSnowNow(handle: SnowHandle | null) {
   current = handle
 }
 
-/** Sent on <html> when someone puts a ball down, finishes a snowman or nudges one. */
+/** Sent on <html> when someone puts a ball down, finishes, nudges or breaks a snowman, and when a ball bursts or melts. */
 export const SNOW_PLAY = 'snow-play'
-export type SnowPlay = 'ball' | 'snowman' | 'poke'
+export type SnowPlay = 'ball' | 'snowman' | 'poke' | 'burst' | 'break' | 'melted'

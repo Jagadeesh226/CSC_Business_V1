@@ -3,12 +3,13 @@
  * and answer the pointer. Two canvases, neither of which takes a click:
  *  - air:  fixed to the window; flakes, loose snow, the snowball and the bottom drift.
  *  - land: scrolls with the page; snow lying on the cards, so it never slips off them.
- * A ball let go gently on a deep bank stays there, and a second one on top makes a snowman.
+ * A ball set down on a deep bank stays there, and a second one on top makes a snowman; a dropped ball
+ * bursts, and a third one breaks the snowman. All of it melts: drops fall from every snowy edge.
  */
-import { finishedSizes, goesOnTop, nearestFree } from './figure'
+import { finishedSizes, goesOnTop, isSetDown, nearestFree, tallOf } from './figure'
 import { SNOW_PLAY, type SnowPlay } from './handle'
-import { age, deposit, heightAt, makeHeap, resized, scoop, settle, type Heap } from './heap'
-import { paintBall, paintFigure } from './paint'
+import { age, deposit, heightAt, makeHeap, resized, scoop, settle, thaw, type Heap } from './heap'
+import { paintBall, paintDrop, paintFigure } from './paint'
 
 export interface SnowCanvases {
   air: HTMLCanvasElement
@@ -41,12 +42,20 @@ const YARD = '[data-snow-yard]'
 /** Words and the sleigh: a snowman does not stand in front of these. */
 const KEEP_CLEAR = '[data-snow-clear]'
 const YARD_DEPTH = 22
-/** Room a snowman needs above the snow. */
-const TALL = 104
 const MAX_FIGURES = 6
-/** Seconds until a lone ball melts, and a snowman. */
-const BALL_LASTS = 120
-const SNOWMAN_LASTS = 1800
+/** Seconds until a lone ball and a snowman begin to melt, and how long that takes. */
+const BALL_LASTS = 25
+const BALL_MELTS = 20
+const SNOWMAN_LASTS = 75
+const SNOWMAN_MELTS = 45
+/** Melted this far, a ball can still get a head or be picked up again. */
+const TOO_SOFT = 0.6
+/** What the thaw leaves on a card, and on the bank Santa stands on. */
+const THAW_CARD = 0.15
+const THAW_YARD = 0.35
+const MAX_DROPS = 60
+/** Drops a second from a bank of 1000 pixels. */
+const DROPS = 3
 
 interface Flake {
   x: number
@@ -80,7 +89,7 @@ interface Ball {
   r: number
   turn: number
   held: boolean
-  /** Let go gently: it stays whole where it lands. */
+  /** Made by a tap: it stays whole where it lands. */
   soft: boolean
 }
 
@@ -108,6 +117,17 @@ interface Figure {
   melted: number
 }
 
+/** Meltwater: it hangs from the edge while it grows, then falls. */
+interface Drop {
+  x: number
+  y: number
+  vy: number
+  size: number
+  hang: number
+  /** Seconds since it let go. */
+  life: number
+}
+
 interface Ledge {
   /** A bank deep enough to build a snowman on. */
   yard: boolean
@@ -124,6 +144,8 @@ interface Ledge {
   heap: Heap
   /** 0 to 1 while a new ledge gathers its first snow. */
   grow: number
+  /** Where in its round of melting it is. */
+  round: number
 }
 
 interface Ink {
@@ -132,6 +154,9 @@ interface Ink {
   flakeOnBar: HTMLCanvasElement
   crystalOnBar: HTMLCanvasElement
   loose: string
+  /** A larger piece of a broken ball. */
+  piece: HTMLCanvasElement
+  water: string
   top: string
   bottom: string
   shade: string
@@ -185,6 +210,18 @@ const crystalFlake = (rgb: string) =>
     }
   })
 
+const piece = () =>
+  sprite(40, (c, r) => {
+    const g = c.createRadialGradient(-r * 0.3, -r * 0.35, r * 0.1, 0, 0, r * 0.95)
+    g.addColorStop(0, '#ffffff')
+    g.addColorStop(0.55, '#eaf2f7')
+    g.addColorStop(1, '#a9c3d6')
+    c.fillStyle = g
+    c.beginPath()
+    c.arc(0, 0, r * 0.95, 0, 6.29)
+    c.fill()
+  })
+
 /** White on the dark theme and the forest bar; an icy blue on the light page, where white would vanish. */
 function makeInk(dark: boolean): Ink {
   const white = '255, 255, 255'
@@ -197,6 +234,8 @@ function makeInk(dark: boolean): Ink {
     flakeOnBar,
     crystalOnBar,
     loose: dark ? '#eaf2f6' : '#a9c3d8',
+    piece: piece(),
+    water: dark ? '#b9dcf0' : '#5f97bf',
     top: dark ? '#f3f8fa' : '#ffffff',
     bottom: dark ? '#a9bfcb' : '#d0dfea',
     shade: dark ? 'rgba(0, 0, 0, 0.35)' : 'rgba(84, 122, 156, 0.5)',
@@ -254,6 +293,7 @@ export function startSnow({ air, land }: SnowCanvases): SnowHandle {
 
   const flakes: Flake[] = []
   const loose: Loose[] = []
+  const drops: Drop[] = []
   let ball: Ball | null = null
   const figures: Figure[] = []
   let ledges: Ledge[] = []
@@ -329,7 +369,7 @@ export function startSnow({ air, land }: SnowCanvases): SnowHandle {
     const taper = el ? radius + 6 : 0
     if (!l) {
       const m = max()
-      l = { yard: !!el?.matches(YARD), el, onPage, x, y, w, tall, radius, max: m, heap: makeHeap(w, m, taper, fill), grow: 0 }
+      l = { yard: !!el?.matches(YARD), el, onPage, x, y, w, tall, radius, max: m, heap: makeHeap(w, m, taper, fill), grow: 0, round: Math.random() * 0.4 }
       if (el) known.set(el, l)
       landDirty = true
       return l
@@ -431,6 +471,40 @@ export function startSnow({ air, land }: SnowCanvases): SnowHandle {
     }
   }
 
+  /** The larger pieces of a ball that breaks. */
+  function pieces(x: number, y: number, r: number, count: number, vx: number) {
+    for (let i = 0; i < count; i++) throwLoose(x + rand(-r, r) * 0.6, y + rand(-r, r) * 0.6, rand(-230, 230) + vx, rand(-330, -60), rand(r * 0.35, r * 0.7))
+  }
+
+  /** Snow melts all the time: drops grow on the snowy edges and fall. */
+  function moveDrops(dt: number, scrolled: number) {
+    for (const l of ledges) {
+      if (!l.onPage || drops.length >= MAX_DROPS || Math.random() > (l.w / 1000) * DROPS * dt) continue
+      const x = l.x + rand(l.radius, l.w - l.radius)
+      const y = edgeY(l, x) + 1.5
+      if (depthAt(l, x) > 1.5 && y < H && !hidden(l, y)) drops.push({ x, y, vy: 0, size: rand(3.4, 5.4), hang: rand(0.8, 1.7), life: 0 })
+    }
+    for (const f of figures) {
+      if (!f.melted || !isShown(f) || drops.length >= MAX_DROPS || Math.random() > 7 * dt) continue
+      const side = Math.random() < 0.5 ? -1 : 1
+      drops.push({ x: figureX(f) + side * f.r * rand(0.5, 0.95), y: figureY(f) - rand(0, f.r * 0.5) * sizeOf(f), vy: 0, size: rand(2.4, 3.8), hang: 0.25, life: 0 })
+    }
+    for (let i = drops.length - 1; i >= 0; i--) {
+      const d = drops[i]
+      d.y -= scrolled
+      if (d.hang > 0) d.hang -= dt
+      else {
+        d.life += dt
+        d.vy += 420 * dt
+        d.y += d.vy * dt
+      }
+      if (d.life > 0.62) {
+        drops[i] = drops[drops.length - 1]
+        drops.pop()
+      }
+    }
+  }
+
   /** Knocks snow off a ledge where the pointer passes, and lets it fly on. */
   function sweep(x: number, y: number, radius: number, force: number): number {
     let got = 0
@@ -483,7 +557,7 @@ export function startSnow({ air, land }: SnowCanvases): SnowHandle {
     const taken: [number, number][] = []
     for (const el of document.querySelectorAll(KEEP_CLEAR)) {
       const b = el.getBoundingClientRect()
-      if (b.width > 1 && b.bottom > top - TALL && b.top < top) taken.push([b.left - room, b.right + room])
+      if (b.width > 1 && b.bottom > top - tallOf(r) && b.top < top) taken.push([b.left - room, b.right + room])
     }
     for (const f of figures) if (f !== me && f.l === l && f.made) taken.push([figureX(f) - f.r * 1.4 - room, figureX(f) + f.r * 1.4 + room])
     return nearestFree(x, l.x + room, l.x + l.w - room, taken)
@@ -514,6 +588,7 @@ export function startSnow({ air, land }: SnowCanvases): SnowHandle {
     f.head = head
     f.drop = { x: from.x - figureX(f), y: from.y - headY(f) }
     f.made = time
+    f.melted = 0
     f.goX = f.x
     f.leanSpeed = clamp((from.x - figureX(f)) * 0.05, -1.4, 1.4)
     burst(from.x, from.y + b.r * 0.6, 16, 170)
@@ -523,30 +598,52 @@ export function startSnow({ air, land }: SnowCanvases): SnowHandle {
 
   /** A lone ball that this one would land on. */
   function lowerBall(b: Ball): Figure | undefined {
-    return figures.find((f) => !f.head && !f.melted && isShown(f) && goesOnTop(b, { x: figureX(f), y: figureY(f), r: f.r }))
+    return figures.find((f) => !f.head && f.melted < TOO_SOFT && isShown(f) && goesOnTop(b, { x: figureX(f), y: figureY(f), r: f.r }))
+  }
+
+  /** A snowman this ball is let go on. */
+  function snowmanUnder(b: Ball): Figure | undefined {
+    return figures.find((f) => f.head > 0 && isShown(f) && goesOnTop(b, { x: figureX(f), y: headY(f), r: f.head }))
+  }
+
+  /** The deep bank this ball is set down on. */
+  function bankUnder(b: Ball): Ledge | undefined {
+    if (b.r < 12) return undefined
+    return ledges.find((l) => canStand(l) && b.x > l.x && b.x < l.x + l.w && !hidden(l, edgeY(l, b.x)) && isSetDown(b.y, b.r, edgeY(l, b.x) - depthAt(l, b.x)))
   }
 
   function figureAt(x: number, y: number): Figure | undefined {
-    return figures.find((f) => !f.melted && isShown(f) && (Math.hypot(x - figureX(f), y - figureY(f)) < f.r + 5 || (f.head > 0 && Math.hypot(x - figureX(f), y - headY(f)) < f.head + 12)))
+    return figures.find((f) => f.melted < TOO_SOFT && isShown(f) && (Math.hypot(x - figureX(f), y - figureY(f)) < f.r + 5 || (f.head > 0 && Math.hypot(x - figureX(f), y - headY(f)) < f.head + 12)))
   }
 
   function knockDown(f: Figure, b: Ball) {
     figures.splice(figures.indexOf(f), 1)
-    burst(figureX(f), figureY(f), 34, 330, b.vx * 0.2, -60)
-    if (f.head) burst(figureX(f), headY(f), 26, 300, b.vx * 0.3, -90)
+    burst(figureX(f), figureY(f), 40, 380, b.vx * 0.2, -60)
+    pieces(figureX(f), figureY(f), f.r, 7, b.vx * 0.2)
+    if (f.head) {
+      burst(figureX(f), headY(f), 34, 360, b.vx * 0.3, -90)
+      pieces(figureX(f), headY(f), f.head, 5, b.vx * 0.3)
+    }
+    burst(b.x, b.y, 18, 260)
     deposit(f.l.heap, f.x, f.r * f.r * 2, f.r * 1.3)
     touched(f.l)
     if (f.l.onPage) landDirty = true
     ball = null
+    tell(f.head ? 'break' : 'burst')
   }
 
   /** Where there is no mouse, a tap on the bank makes the ball, and the next tap puts one on top. */
   function tapSnow(x: number, y: number) {
-    const l = ledges.find((k) => k.yard && x > k.x && x < k.x + k.w && y < k.y - scrollY + 10 && y > k.y - scrollY - TALL)
+    const l = ledges.find((k) => k.yard && x > k.x && x < k.x + k.w && y < k.y - scrollY + 10 && y > k.y - scrollY - tallOf(0))
     if (!l) return
-    const waiting = figures.find((f) => f.l === l && !f.head && !f.melted)
+    const waiting = figures.find((f) => f.l === l && !f.head && f.melted < TOO_SOFT)
     const at = waiting ? figureX(waiting) : clearSpot(l, x, 21)
-    ball = { x: at, y: l.y - scrollY - (waiting ? 96 : 62), vx: 0, vy: 0, r: waiting ? 15 : 21, turn: 0, held: false, soft: true }
+    ball = { x: at, y: l.y - scrollY - (waiting ? 88 : 60), vx: 0, vy: 0, r: waiting ? 15 : 21, turn: 0, held: false, soft: true }
+  }
+
+  /** Without a mouse, a tap on a snowman drops a ball on its head. */
+  function tapSnowman(f: Figure) {
+    ball = { x: figureX(f), y: headY(f) - f.head * 1.7 - 46, vx: 0, vy: 0, r: 15, turn: 0, held: false, soft: false }
   }
 
   function moveFigures(dt: number) {
@@ -572,10 +669,11 @@ export function startSnow({ air, land }: SnowCanvases): SnowHandle {
       f.leanSpeed += (-f.lean * 60 - f.leanSpeed * 4.2) * dt
       f.lean += f.leanSpeed * dt
       const age = time - (f.made || f.born)
-      if (age > (f.made ? SNOWMAN_LASTS : BALL_LASTS)) f.melted += dt / 14
+      if (age > (f.made ? SNOWMAN_LASTS : BALL_LASTS)) f.melted += dt / (f.made ? SNOWMAN_MELTS : BALL_MELTS)
       if (f.melted >= 1) {
         figures.splice(i, 1)
-        deposit(f.l.heap, f.x, f.r * f.r, f.r * 1.4)
+        deposit(f.l.heap, f.x, f.r * f.r * 0.6, f.r * 1.4)
+        tell('melted')
       }
       if (f.l.onPage && (Math.abs(roll) > 0.02 || Math.abs(sink) > 0.02 || Math.abs(f.leanSpeed) > 0.02 || Math.abs(f.drop.y) > 0.2 || f.melted > 0 || (f.made > 0 && age < 4))) {
         landDirty = true
@@ -589,8 +687,10 @@ export function startSnow({ air, land }: SnowCanvases): SnowHandle {
       deposit(l.heap, b.x - l.x, b.r * b.r * 1.5, b.r * 1.1)
       touched(l)
     }
-    burst(b.x, b.y, Math.round(14 + b.r * 1.3), 190 + b.r * 7, b.vx * 0.18, -Math.abs(b.vy) * 0.12)
+    burst(b.x, b.y, Math.round(20 + b.r * 1.6), 210 + b.r * 7, b.vx * 0.18, -Math.abs(b.vy) * 0.12)
+    pieces(b.x, b.y, b.r, Math.round(b.r / 3), b.vx * 0.2)
     ball = null
+    tell('burst')
   }
 
   // ---- one step of time -----------------------------------------------------
@@ -679,9 +779,9 @@ export function startSnow({ air, land }: SnowCanvases): SnowHandle {
       ball.y += ball.vy * dt
       ball.turn += (ball.vx / ball.r) * dt
       const b = ball
-      const met = figures.find((f) => !f.melted && isShown(f) && (Math.hypot(b.x - figureX(f), b.y - figureY(f)) < f.r + b.r * 0.8 || (f.head > 0 && Math.hypot(b.x - figureX(f), b.y - headY(f)) < f.head + b.r * 0.8)))
+      const met = figures.find((f) => f.melted < TOO_SOFT && isShown(f) && (Math.hypot(b.x - figureX(f), b.y - figureY(f)) < f.r + b.r * 0.8 || (f.head > 0 && Math.hypot(b.x - figureX(f), b.y - headY(f)) < f.head + b.r * 0.8)))
       if (met && ball.soft && !met.head) putOnTop(met, ball)
-      else if (met && Math.hypot(ball.vx, ball.vy) > 620) knockDown(met, ball)
+      else if (met && (met.head > 0 || Math.hypot(ball.vx, ball.vy) > 620)) knockDown(met, ball)
       else if (met) {
         met.leanSpeed += clamp(ball.vx * 0.006, -4, 4) || 1.5
         splat(ball, null)
@@ -697,6 +797,7 @@ export function startSnow({ air, land }: SnowCanvases): SnowHandle {
     }
 
     moveFigures(dt)
+    moveDrops(dt, scrolled)
 
     for (const l of ledges) {
       if (l.grow < 1) {
@@ -711,7 +812,7 @@ export function startSnow({ air, land }: SnowCanvases): SnowHandle {
     if (passed > 0.25) {
       agedAt = time
       for (const l of ledges) {
-        age(l.heap, passed, time)
+        age(l.heap, passed, time, thaw(time, l.round, l.yard ? THAW_YARD : THAW_CARD))
         touched(l)
       }
     }
@@ -837,10 +938,18 @@ export function startSnow({ air, land }: SnowCanvases): SnowHandle {
     c.fillStyle = ink.loose
     c.beginPath()
     for (const p of loose) {
+      if (p.size > 6) continue
       c.moveTo(p.x + p.size / 2, p.y)
       c.arc(p.x, p.y, p.size / 2, 0, 6.29)
     }
     c.fill()
+    for (const p of loose) if (p.size > 6) c.drawImage(ink.piece, p.x - p.size / 2, p.y - p.size / 2, p.size, p.size)
+    c.fillStyle = ink.water
+    for (const d of drops) {
+      c.globalAlpha = 0.75 * clamp(1.35 - d.life / 0.46, 0, 1)
+      paintDrop(c, d.x, d.y, d.size * clamp(1.15 - d.hang * 0.6, 0.35, 1))
+    }
+    c.globalAlpha = 1
     if (ball) paintBall(c, ball, scale)
     for (const menu of document.querySelectorAll(MENUS)) {
       const b = menu.getBoundingClientRect()
@@ -849,11 +958,11 @@ export function startSnow({ air, land }: SnowCanvases): SnowHandle {
   }
 
   function drawFigure(c: CanvasRenderingContext2D, f: Figure, down: number) {
-    const k = 1 - f.melted
-    if (k <= 0.02) return
-    const y = figureY(f)
-    const figure = { x: figureX(f), y: y + down, r: f.r * k, turn: f.turn, head: f.head * k, headX: f.drop.x, headY: headY(f) - y + f.drop.y, since: f.made ? time - f.made : 0, lean: f.lean }
-    paintFigure(c, figure, scale, dark)
+    if (f.melted >= 0.99) return
+    // Seen from where it stands, so it sinks to the snow as it melts.
+    const stands = figureY(f) + f.r * sizeOf(f) * 0.8
+    const { r, turn, head, lean, melted } = f
+    paintFigure(c, { x: figureX(f), y: stands - r * 0.8 + down, r, turn, head, headX: f.drop.x, headY: -(r * 0.82 + head * 0.72) + f.drop.y, since: f.made ? time - f.made : 0, lean, melted }, scale, dark)
   }
 
   /** Over a card or a heading, where people read. */
@@ -878,7 +987,8 @@ export function startSnow({ air, land }: SnowCanvases): SnowHandle {
       const snow = depthAt(l, x)
       const edge = edgeY(l, x)
       const reach = l.yard ? 14 : 5
-      if (snow >= 2.5 && y >= edge - snow - reach && y <= edge + 3 && !hidden(l, edge)) return l
+      // There is always enough for a ball where snowmen are built, also after a thaw.
+      if (snow >= (l.yard ? 0 : 2.5) && y >= edge - snow - reach && y <= edge + 3 && !hidden(l, edge)) return l
     }
     return null
   }
@@ -930,6 +1040,7 @@ export function startSnow({ air, land }: SnowCanvases): SnowHandle {
       return
     }
     const f = figureAt(x, y)
+    if (f?.head && e.pointerType === 'touch') return // onTap drops a ball on it
     if (f?.head) {
       // A nudge: it sways and waves again.
       f.leanSpeed += x < figureX(f) ? 2.6 : -2.6
@@ -944,7 +1055,7 @@ export function startSnow({ air, land }: SnowCanvases): SnowHandle {
         figures.splice(figures.indexOf(f), 1)
         landDirty = true
       }
-      ball = { x, y, vx: 0, vy: 0, r: f ? f.r : under && canStand(under) ? BALL_START : BALL_MIN, turn: 0, held: true, soft: false }
+      ball = { x, y, vx: 0, vy: 0, r: f ? Math.max(BALL_START, f.r * sizeOf(f)) : under && canStand(under) ? BALL_START : BALL_MIN, turn: 0, held: true, soft: false }
       root.setAttribute('data-snow-grab', '')
       return
     }
@@ -967,20 +1078,25 @@ export function startSnow({ air, land }: SnowCanvases): SnowHandle {
     if (!ball?.held) return
     ball.held = false
     if (performance.now() - pointer.at > 90) pointer.vx = pointer.vy = 0
-    ball.soft = Math.hypot(pointer.vx, pointer.vy) < 560
-    const under = ball.soft ? lowerBall(ball) : undefined
-    if (under) {
-      root.removeAttribute('data-snow-grab')
-      putOnTop(under, ball)
-      return
+    root.removeAttribute('data-snow-grab')
+    if (Math.hypot(pointer.vx, pointer.vy) < 560) {
+      const lower = lowerBall(ball)
+      const snowman = lower ? undefined : snowmanUnder(ball)
+      const bank = lower || snowman ? undefined : bankUnder(ball)
+      if (lower) putOnTop(lower, ball)
+      else if (snowman) knockDown(snowman, ball)
+      else if (bank) putDown(ball, bank)
+      if (!ball) return
     }
     ball.vx = clamp(pointer.vx * 0.85, -1500, 1500)
     ball.vy = clamp(pointer.vy * 0.85, -1500, 1300)
-    root.removeAttribute('data-snow-grab')
   }
   let finger = false
   function onTap(e: MouseEvent) {
-    if (finger && !paused && !control(e.target) && !covered(e.target) && !figureAt(e.clientX, e.clientY)?.head) tapSnow(e.clientX, e.clientY)
+    if (!finger || paused || control(e.target) || covered(e.target)) return
+    const f = figureAt(e.clientX, e.clientY)
+    if (f?.head) tapSnowman(f)
+    else tapSnow(e.clientX, e.clientY)
   }
   function onLeave() {
     pointer.inside = false

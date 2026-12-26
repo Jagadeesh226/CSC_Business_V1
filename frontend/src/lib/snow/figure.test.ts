@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { BASE_MIN, finishedSizes, goesOnTop, nearestFree } from './figure'
+import { BASE_MIN, finishedSizes, goesOnTop, isSetDown, nearestFree } from './figure'
 
 describe('building a snowman', () => {
   it('always has the smaller ball on top', () => {
@@ -13,6 +13,15 @@ describe('building a snowman', () => {
       expect(head).toBeLessThan(base * 0.8)
       expect(head).toBeGreaterThan(base * 0.6)
     }
+  })
+
+  it('tells a ball set down on the snow from one that is dropped', () => {
+    const surface = 100
+    expect(isSetDown(86, 14, surface)).toBe(true)
+    expect(isSetDown(70, 14, surface)).toBe(true)
+    expect(isSetDown(110, 14, surface)).toBe(true) // pressed into it
+    expect(isSetDown(60, 14, surface)).toBe(false)
+    expect(isSetDown(140, 14, surface)).toBe(false) // in front of the card
   })
 
   it('takes a ball let go above or against the lower one, not beside it or far above', () => {

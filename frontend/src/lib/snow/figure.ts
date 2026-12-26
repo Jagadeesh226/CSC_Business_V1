@@ -3,6 +3,15 @@
 /** A finished snowman's lower ball is at least this big, however little it was rolled. */
 export const BASE_MIN = 21
 
+/** The room a snowman with this lower ball needs above the snow, hat included. */
+export const tallOf = (lower: number) => Math.max(lower, BASE_MIN) * 3.6 + 8
+
+/** A ball let go this close above the snow is put down and stays whole; from higher up it falls and bursts. */
+export const SET_DOWN = 22
+
+/** Whether a ball let go at y rests on (or in) the snow whose surface is at `surface`. */
+export const isSetDown = (y: number, r: number, surface: number) => y + r > surface - SET_DOWN && y < surface + r + 12
+
 /** The two balls of a finished snowman: the one on top is always the smaller one. */
 export function finishedSizes(lower: number, upper: number): { base: number; head: number } {
   const base = Math.max(lower, BASE_MIN)

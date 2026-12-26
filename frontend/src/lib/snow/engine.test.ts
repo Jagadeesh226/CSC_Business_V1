@@ -82,42 +82,57 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-describe('building a snowman', () => {
-  it('has a bank deep enough on the card, for snowmen and for Santa', () => {
-    const bank = document.querySelector('[data-snow-yard]') as Element
-    expect(snow.depth(bank, 450, 650)).toBeGreaterThan(4)
-    expect(snow.depth(document.createElement('div'), 0, 10)).toBe(0)
-  })
+/** Low enough that the ball rests on the snow, and high enough to fall. */
+const DOWN = BANK - 12
+const UP = BANK - 100
+const ON_TOP = BANK - 55
+const snowman = () => {
+  carry([600, BANK - 8], [550, DOWN])
+  carry([650, BANK - 8], [550, ON_TOP])
+  expect(played).toEqual(['ball', 'snowman'])
+}
 
-  it('keeps a ball that is let go gently, and makes a snowman of a second one put on top', () => {
-    carry([600, BANK - 8], [550, BANK - 60])
-    expect(played).toEqual(['ball'])
-    carry([650, BANK - 8], [550, BANK - 75])
-    expect(played).toEqual(['ball', 'snowman'])
+describe('building a snowman', () => {
+  it('keeps a ball that is set down on the snow, and makes a snowman of a second one put on top', () => {
+    snowman()
     // Pressing the snowman nudges it; it does not pick up new snow.
     pointer('pointerdown', 550, BANK - 40)
     expect(played).toEqual(['ball', 'snowman', 'poke'])
   })
 
-  it('breaks a ball that is thrown', () => {
+  it('bursts a ball that is dropped from above the snow, and one that is thrown', () => {
+    carry([600, BANK - 8], [500, UP])
+    expect(played).toEqual(['burst'])
     carry([600, BANK - 8], [450, BANK - 140], { fast: true })
-    expect(played).toEqual([])
+    expect(played).toEqual(['burst', 'burst'])
   })
 
-  it('rolls a ball that lands under the words to where it hides nothing', () => {
-    carry([600, BANK - 8], [360, BANK - 60])
+  it('breaks the snowman when a third ball is put on it, or falls on it', () => {
+    snowman()
+    carry([650, BANK - 8], [550, UP])
+    expect(played).toEqual(['ball', 'snowman', 'break'])
+    // Nothing is left of it: the next ball is a first one again.
+    played.length = 0
+    snowman()
+    carry([650, BANK - 8], [550, BANK - 190])
+    expect(played).toEqual(['ball', 'snowman', 'break'])
+  })
+
+  it('rolls a ball that is set down beside the words to where it hides nothing', () => {
+    carry([600, BANK - 8], [380, DOWN])
     wait(3000)
-    expect(played).toEqual(['ball'])
-    // It is not under the words any more, but beside them: there the second ball finishes it.
-    carry([650, BANK - 8], [430, BANK - 75])
+    // It lies to the right of the words now: there the second ball finishes it.
+    carry([650, BANK - 8], [430, ON_TOP])
     expect(played).toEqual(['ball', 'snowman'])
   })
 
-  it('needs two taps where there is no mouse', () => {
+  it('needs two taps where there is no mouse, and a tap on the snowman breaks it', () => {
     tap(550, BANK - 30)
     expect(played).toEqual(['ball'])
     tap(500, BANK - 30)
     expect(played).toEqual(['ball', 'snowman'])
+    tap(550, BANK - 40)
+    expect(played).toEqual(['ball', 'snowman', 'break'])
   })
 
   it('leaves taps on buttons and links alone', () => {
@@ -132,7 +147,7 @@ describe('building a snowman', () => {
   })
 
   it('waits on Home while another page is open', () => {
-    carry([600, BANK - 8], [550, BANK - 60])
+    carry([600, BANK - 8], [550, DOWN])
     const old = document.querySelector('[data-snow-yard]') as HTMLElement
     old.remove()
     wait(1000)
@@ -141,22 +156,58 @@ describe('building a snowman', () => {
     again.className = 'card'
     again.style.backgroundColor = 'rgb(255, 255, 255)'
     wait(2500)
-    carry([650, BANK - 8], [550, BANK - 75])
+    carry([650, BANK - 8], [550, ON_TOP])
     expect(played).toEqual(['ball', 'snowman'])
-  })
-
-  it('melts a lone ball after two minutes, so the next one starts again', () => {
-    carry([600, BANK - 8], [550, BANK - 60])
-    wait(140_000)
-    carry([650, BANK - 8], [550, BANK - 75])
-    expect(played).toEqual(['ball', 'ball'])
   })
 
   it('stops for good: nothing answers the pointer afterwards', () => {
     snow.stop()
-    carry([600, BANK - 8], [550, BANK - 60])
+    carry([600, BANK - 8], [550, DOWN])
     tap(550, BANK - 30)
     expect(played).toEqual([])
     expect(document.documentElement.hasAttribute('data-snow-grab')).toBe(false)
+  })
+})
+
+describe('melting', () => {
+  it('melts the snow on a card down and lets it gather again, but never leaves Santa’s bank bare', () => {
+    const bank = document.querySelector('[data-snow-yard]') as Element
+    const seen: number[] = []
+    for (let i = 0; i < 25; i++) {
+      wait(4000)
+      seen.push(snow.depth(bank, 420, 680))
+    }
+    const most = Math.max(...seen)
+    const least = Math.min(...seen)
+    expect(least).toBeLessThan(most * 0.65)
+    expect(least).toBeGreaterThan(2)
+    // It has come back after the lowest point.
+    expect(Math.max(...seen.slice(seen.indexOf(least)))).toBeGreaterThan(least * 1.3)
+    expect(snow.depth(document.createElement('div'), 0, 10)).toBe(0)
+  })
+
+  it('melts a ball that is left alone within a minute, and not at once', () => {
+    carry([600, BANK - 8], [550, DOWN])
+    wait(20_000)
+    expect(played).toEqual(['ball'])
+    wait(28_000)
+    expect(played).toEqual(['ball', 'melted'])
+  })
+
+  it('melts a snowman in about two minutes', () => {
+    snowman()
+    wait(80_000)
+    expect(played).toEqual(['ball', 'snowman'])
+    wait(45_000)
+    expect(played).toEqual(['ball', 'snowman', 'melted'])
+  })
+
+  it('still finishes a snowman on a ball that has begun to melt', () => {
+    carry([600, BANK - 8], [550, DOWN])
+    wait(30_000)
+    carry([650, BANK - 8], [550, ON_TOP + 10])
+    expect(played).toEqual(['ball', 'snowman'])
+    wait(60_000)
+    expect(played).toEqual(['ball', 'snowman'])
   })
 })
