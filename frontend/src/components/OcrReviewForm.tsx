@@ -88,6 +88,8 @@ export function OcrReviewForm({
       if (err instanceof ApiError && err.status === 409) void invalidateDocument(qc, doc)
     },
     onSuccess: async (res) => {
+      // The customer first: the verified page must not say, even for a moment, that a detail just saved is missing.
+      if (res.customer_fields_updated.length > 0) await qc.invalidateQueries({ queryKey: ['customer', doc.customer_id] })
       qc.setQueryData(['document', doc.id], res.document)
       await invalidateDocument(qc, doc)
       onVerified({ customerFieldsUpdated: res.customer_fields_updated })

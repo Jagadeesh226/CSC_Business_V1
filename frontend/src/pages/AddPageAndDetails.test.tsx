@@ -133,6 +133,35 @@ describe('details the customer does not have', () => {
     expect(within(screen.getByRole('main')).getByRole('button', { name: /^Back to/ })).toBeTruthy()
   })
 
+  it('never says a detail is missing in the moment after it was saved', async () => {
+    const seen: boolean[] = []
+    const watch = new MutationObserver(() => seen.push(document.body.textContent?.includes('Not on the customer yet') ?? false))
+    let verified = false
+    setup({
+      extra: {
+        'GET /api/v1/documents/90/ocr': () => jsonResponse(200, makeOcr([field('address', 'Address', '12, MG Road, Panaji', { reviewed_value: verified ? '12, MG Road, Panaji' : null })])),
+        'GET /api/v1/customers/7': async () => {
+          if (verified) await new Promise((r) => setTimeout(r, 60)) // the slowest answer of all
+          return jsonResponse(200, verified ? { ...bare, address: '12, MG Road, Panaji' } : bare)
+        },
+        'GET /api/v1/documents/90': () => jsonResponse(200, makeDoc(verified ? { status: 'verified' } : {})),
+        'POST /api/v1/documents/90/ocr/review': () => {
+          verified = true
+          return jsonResponse(200, { document: makeDoc({ status: 'verified' }), ocr: makeOcr([]), customer_fields_updated: ['address'] })
+        },
+      },
+    })
+    renderApp('/documents/90')
+    const box = (await screen.findByLabelText(/Update customer's address/)) as HTMLInputElement
+    await waitFor(() => expect(box.checked).toBe(true))
+    watch.observe(document.body, { subtree: true, childList: true, characterData: true })
+    await user.click(screen.getByRole('button', { name: 'Verify document' }))
+    await screen.findByText(/customer's address was updated/)
+    watch.disconnect()
+    expect(seen.length).toBeGreaterThan(0)
+    expect(seen).not.toContain(true)
+  })
+
   it('an unticked detail stays unticked, and one the customer has is never ticked by itself', async () => {
     const { reviews } = setup({ ocr: makeOcr([field('address', 'Address', '12, MG Road, Panaji'), field('name', 'Name', 'Ravi Kumar'), field('email', 'Email', 'new@example.com')]) })
     renderApp('/documents/90')
