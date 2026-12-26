@@ -12,6 +12,11 @@
             "pattern": "^[a-z][a-z0-9_]{0,49}$",
             "title": "Ocr Field",
             "type": "string"
+          },
+          "only_if_empty": {
+            "default": false,
+            "title": "Only If Empty",
+            "type": "boolean"
           }
         },
         "required": [
@@ -516,6 +521,34 @@
           "items"
         ],
         "title": "BirthdayListResponse",
+        "type": "object"
+      },
+      "Body_add_page_api_v1_documents__document_id__pages_post": {
+        "properties": {
+          "document_version": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "maximum": 2147483647.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Document Version"
+          },
+          "file": {
+            "contentMediaType": "application/octet-stream",
+            "description": "PDF, PNG or JPEG, up to 10 MB",
+            "title": "File",
+            "type": "string"
+          }
+        },
+        "required": [
+          "file"
+        ],
+        "title": "Body_add_page_api_v1_documents__document_id__pages_post",
         "type": "object"
       },
       "Body_add_version_api_v1_documents__document_id__versions_post": {
@@ -2235,7 +2268,8 @@
           "name",
           "phone",
           "email",
-          "address"
+          "address",
+          "date_of_birth"
         ],
         "title": "CustomerField",
         "type": "string"
@@ -6462,7 +6496,7 @@
             "items": {
               "$ref": "#/components/schemas/ApplyToCustomer"
             },
-            "maxItems": 4,
+            "maxItems": 5,
             "title": "Apply To Customer",
             "type": "array"
           },
@@ -13714,6 +13748,118 @@
           }
         },
         "summary": "Review Ocr",
+        "tags": [
+          "documents"
+        ]
+      }
+    },
+    "/api/v1/documents/{document_id}/pages": {
+      "post": {
+        "description": "Add the page(s) in ``file`` after the pages the document already has\n(for example the back of a card). The pages are joined into one PDF,\nsaved as the document's next version, which is read and checked again.\n``document_version``: the version being added to; 409 when a newer one\nexists.",
+        "operationId": "add_page_api_v1_documents__document_id__pages_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "document_id",
+            "required": true,
+            "schema": {
+              "exclusiveMinimum": 0,
+              "maximum": 2147483647,
+              "title": "Document Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_add_page_api_v1_documents__document_id__pages_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not signed in or session expired"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not allowed, or CSRF missing"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "File too large"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/HTTPValidationError"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ErrorResponse"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Validation error, or a business rule (e.g. the job is closed)"
+          }
+        },
+        "summary": "Add Page",
         "tags": [
           "documents"
         ]
