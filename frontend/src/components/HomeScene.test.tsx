@@ -140,7 +140,6 @@ describe('Santa on Home', () => {
     await screen.findByText('Follow-ups due')
     fireEvent.click(screen.getByRole('button', { name: 'Snow' }))
     expect(santa()).toBeNull()
-    expect(document.querySelector('.snow-hint')).toBeNull()
     expect(line()).toBe(mottoAt(0, DAY, null))
   })
 
@@ -177,24 +176,17 @@ describe('Santa on Home', () => {
     expect(line()).toBe(mottoAt(0, DAY, null))
   })
 
-  it('shows how a snowman begins until someone has built one', async () => {
+  it('has no caption about the snow, before, during or after a snowman; Santa waves when one is finished', async () => {
     winter(true)
     home(adminUser)
-    const first = renderApp('/')
-    await screen.findByText('Drag the snow to roll a ball')
-    const play = (detail: string) => act(() => void document.documentElement.dispatchEvent(new CustomEvent(SNOW_PLAY, { detail })))
-    // The first ball was dropped and burst: say what to do instead.
-    play('burst')
-    expect(screen.getByText('Set it down on the snow to keep it')).toBeTruthy()
-    play('ball')
-    expect(screen.getByText('Now put another one on top').getAttribute('aria-hidden')).toBe('true')
-    play('melted')
-    expect(screen.getByText('Drag the snow to roll a ball')).toBeTruthy()
-    play('snowman')
-    expect(document.querySelector('.snow-hint')).toBeNull()
-    first.unmount()
     renderApp('/')
     await screen.findByText('Follow-ups due')
-    expect(document.querySelector('.snow-hint')).toBeNull()
+    const words = document.querySelector('.home-scene')?.textContent
+    for (const step of ['burst', 'ball', 'melted', 'snowman']) {
+      act(() => void document.documentElement.dispatchEvent(new CustomEvent(SNOW_PLAY, { detail: step })))
+      expect(santa()?.hasAttribute('data-wave')).toBe(step === 'snowman')
+      expect(document.querySelector('.home-scene')?.textContent).toBe(words)
+    }
+    expect(screen.queryByText(/roll a ball|snowball/i)).toBeNull()
   })
 })

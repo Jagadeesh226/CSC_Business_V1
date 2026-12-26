@@ -7,26 +7,23 @@ import { MOTTO_MS, mottoAt, mottoStep, nextMottoStep } from '../lib/motto'
 import { startRide, type Ride } from '../lib/sleighRide'
 import { useSnow } from '../lib/snow/choice'
 import { SNOW_PLAY, type SnowPlay } from '../lib/snow/handle'
-import { useMediaQuery } from '../lib/useMediaQuery'
 import { SantaSleigh } from './SantaSleigh'
 
 /** Set once Santa has flown in, so he does not do it on every return to Home (this browser session). */
 const ARRIVED_KEY = 'csc-santa-arrived'
-/** Set once someone has built a snowman: they know how, so the hint is gone (this device). */
-const SNOWMAN_KEY = 'csc-snowman-made'
 /** While one of these is open the line stays as it is. */
 const COVERS = '.dialog-backdrop, .palette-backdrop'
 
-function read(storage: 'localStorage' | 'sessionStorage', key: string): boolean {
+function hasArrived(): boolean {
   try {
-    return window[storage].getItem(key) !== null
+    return sessionStorage.getItem(ARRIVED_KEY) !== null
   } catch {
     return false
   }
 }
-function remember(storage: 'localStorage' | 'sessionStorage', key: string) {
+function rememberArrival() {
   try {
-    window[storage].setItem(key, '1')
+    sessionStorage.setItem(ARRIVED_KEY, '1')
   } catch {
     // Storage blocked: it is remembered until the page is closed.
   }
@@ -67,8 +64,8 @@ export function HomeScene({ own }: { own: string | null }) {
     if (!(desk instanceof HTMLElement)) return
     const santa = startRide({ scene: scene.current, sleigh: sleigh.current, slot: slot.current, motto: motto.current, desk })
     ride.current = santa
-    if (motionAllowed() && !read('sessionStorage', ARRIVED_KEY)) {
-      remember('sessionStorage', ARRIVED_KEY)
+    if (motionAllowed() && !hasArrived()) {
+      rememberArrival()
       void santa.fly()
     }
     return () => {
@@ -76,6 +73,16 @@ export function HomeScene({ own }: { own: string | null }) {
       santa.stop()
     }
   }, [winter])
+
+  // Santa waves at every snowman somebody finishes.
+  useEffect(() => {
+    const onPlay = (e: Event) => {
+      if ((e as CustomEvent<SnowPlay>).detail === 'snowman') ride.current?.wave()
+    }
+    const root = document.documentElement
+    root.addEventListener(SNOW_PLAY, onPlay)
+    return () => root.removeEventListener(SNOW_PLAY, onPlay)
+  }, [])
 
   useLayoutEffect(() => {
     const row = motto.current
@@ -116,7 +123,6 @@ export function HomeScene({ own }: { own: string | null }) {
       </p>
       {winter && (
         <>
-          <SnowHint scene={scene} slot={slot} onSnowman={() => ride.current?.wave()} />
           <div className="sleigh-slot" data-snow-clear="" ref={slot} />
           <button type="button" className="sleigh" title="Next message" aria-label="Next message" ref={sleigh} onClick={() => void ride.current?.fly(next)}>
             <SantaSleigh />
@@ -124,66 +130,5 @@ export function HomeScene({ own }: { own: string | null }) {
         </>
       )}
     </div>
-  )
-}
-
-const HINTS = {
-  mouse: { roll: 'Drag the snow to roll a ball', set: 'Set it down on the snow to keep it', top: 'Now put another one on top' },
-  touch: { roll: 'Tap here for a snowball', set: 'Tap here for a snowball', top: 'Tap again to finish it' },
-}
-
-/** A few words that show how a snowman begins. Gone after the first one on this device. */
-function SnowHint({ scene, slot, onSnowman }: { scene: React.RefObject<HTMLDivElement | null>; slot: React.RefObject<HTMLDivElement | null>; onSnowman: () => void }) {
-  const [done, setDone] = useState(() => read('localStorage', SNOWMAN_KEY))
-  /** What comes next: a ball, setting it down (the last one was dropped), or the ball on top. */
-  const [step, setStep] = useState<'roll' | 'set' | 'top'>('roll')
-  const touch = useMediaQuery('(pointer: coarse)')
-  const words = useRef<HTMLParagraphElement>(null)
-  const told = useRef(onSnowman)
-  useEffect(() => {
-    told.current = onSnowman
-  })
-
-  useEffect(() => {
-    const onPlay = (e: Event) => {
-      const what = (e as CustomEvent<SnowPlay>).detail
-      if (what === 'ball') setStep('top')
-      if (what === 'burst') setStep((now) => (now === 'top' ? now : 'set'))
-      if (what === 'melted') setStep('roll')
-      if (what !== 'snowman') return
-      setDone(true)
-      remember('localStorage', SNOWMAN_KEY)
-      told.current()
-    }
-    const root = document.documentElement
-    root.addEventListener(SNOW_PLAY, onPlay)
-    return () => root.removeEventListener(SNOW_PLAY, onPlay)
-  }, [])
-
-  // In the middle of the free bank, between the line and the reindeer.
-  useEffect(() => {
-    if (done) return
-    const place = () => {
-      const box = scene.current?.getBoundingClientRect()
-      const line = scene.current?.querySelector('.motto > span')?.getBoundingClientRect()
-      const santa = slot.current?.getBoundingClientRect()
-      if (!box || !line || !santa || !words.current) return
-      // The hint is up to 80 above the card: a line that ends higher leaves it the whole width.
-      const from = line.bottom > box.bottom - 80 ? line.right - box.left : 0
-      const to = santa.left - box.left
-      words.current.style.visibility = to - from < 120 ? 'hidden' : ''
-      words.current.style.left = `${(from + to) / 2}px`
-      words.current.style.maxWidth = `${Math.max(0, to - from - 24)}px`
-    }
-    place()
-    const timer = window.setInterval(place, 500)
-    return () => window.clearInterval(timer)
-  }, [done, scene, slot])
-
-  if (done) return null
-  return (
-    <p className="snow-hint" aria-hidden="true" ref={words}>
-      {HINTS[touch ? 'touch' : 'mouse'][step]}
-    </p>
   )
 }
