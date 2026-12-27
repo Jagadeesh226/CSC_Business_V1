@@ -171,8 +171,32 @@ class CatalogueData(unittest.TestCase):
             ["Individual", "Family", "Group of Individuals", "Company or Business"],
         )
         for t in typed["POLICE_TENANT"]:
-            # Both keys, as the site returns them, so a second run writes nothing.
-            self.assertEqual(set(t), {"name", "note"})
+            # Every key, as the site returns them, so a second run writes nothing.
+            self.assertEqual(set(t), {"name", "note", "per_person", "options"})
+
+    def test_tenant_verification_is_charged_for_each_person(self):
+        services = [s for c in CATALOGUE["categories"] for s in c["services"]]
+        tenant = next(s for s in services if s["code"] == "POLICE_TENANT")
+        self.assertEqual(tenant["fee"], 150)
+        self.assertEqual(
+            {t["name"]: t["per_person"] for t in tenant["types"]},
+            {
+                "Individual": False,
+                "Family": True,
+                "Group of Individuals": True,
+                "Company or Business": True,
+            },
+        )
+        self.assertEqual(
+            {t["name"]: t["options"] for t in tenant["types"] if t["options"]},
+            {
+                "Company or Business": [
+                    "Commercial Use",
+                    "Resident/Staff Accommodation",
+                    "Rotating Staff/Guesthouse",
+                ]
+            },
+        )
 
 
 class Loader(unittest.TestCase):

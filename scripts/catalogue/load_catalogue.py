@@ -6,8 +6,10 @@ old jobs keep their history), and created only when neither is found. Nothing
 is deleted. Sample (TRIAL_) items and RTO-panel items are never taken over by
 name. Only changed fields are written, so a second run changes nothing. A logo
 is uploaded when the item has none, or when a "replace_logo" item is renamed.
-A service's "types" (what an employee chooses from on a new job) are written
-when the catalogue lists them; types of other services are left alone.
+A service's "types" (what an employee chooses from on a new job, with
+"per_person" for a fee charged for each person and "options" for the choices
+inside a type) are written when the catalogue lists them; types of other
+services are left alone.
 
 Documents: each new entry in "document_types" is created by its code (no OCR
 fields). Each service's "documents" become its document requirements: a missing
