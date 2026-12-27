@@ -11,6 +11,7 @@ import contextlib
 import io
 import json
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -88,6 +89,39 @@ class FakeApi:
         return r
 
 
+class EmptySite(FakeApi):
+    """A new live site: no departments, services or main document types."""
+
+    # The migrations create these two on every site.
+    BUILT_IN = ("VEHICLE_STATUS_SCREENSHOT", "OTHER_DOCUMENT")
+
+    def __init__(self, dry_run=False):
+        super().__init__([], types=self.BUILT_IN, dry_run=dry_run)
+        self.categories: list[dict] = []
+        self.logos: list[str] = []
+
+    def write(self, method: str, path: str, **kw):
+        if path.endswith("/logo"):
+            self.calls.append((method, path, None))
+            self.logos.append(path)
+            return {}
+        if self.dry_run or path.split("/")[3] not in ("service-categories", "services"):
+            return super().write(method, path, **kw)
+        if path.endswith("/document-requirements") or method != "POST":
+            return super().write(method, path, **kw)
+        self.calls.append((method, path, kw["json"]))
+        item = {**kw["json"], "id": self._id(), "is_active": True}
+        if path == "/api/v1/service-categories":
+            self.categories.append(item)
+        else:
+            tab = next(
+                c["tab"] for c in self.categories if c["id"] == item["category_id"]
+            )
+            self.services.append({**item, "category": {"tab": tab}})
+            self.reqs[item["id"]] = []
+        return item
+
+
 def quiet(fn, *args):
     out = io.StringIO()
     with contextlib.redirect_stdout(out):
@@ -141,7 +175,60 @@ def site_services() -> list:
     return out
 
 
+def run_rto(api: EmptySite, logos: Path) -> str:
+    """What main() does for the document types and the RTO panels."""
+
+    def go():
+        types = lc.ensure_document_types(api, CATALOGUE)
+        services = [dict(s) for s in api.services]
+        lc.ensure_rto(api, CATALOGUE, api.categories, services, logos)
+        lc.sync_rto(api, CATALOGUE, services, types)
+
+    return quiet(go)
+
+
 class CatalogueData(unittest.TestCase):
+    def test_an_empty_site_gets_every_document_type_the_services_ask_for(self):
+        made = [
+            t["code"]
+            for t in CATALOGUE["main_document_types"] + CATALOGUE["document_types"]
+        ]
+        self.assertEqual(len(made), len(set(made)))
+        known = set(made) | set(EmptySite.BUILT_IN)
+        entries = [s for c in CATALOGUE["categories"] for s in c["services"]]
+        for e in entries + CATALOGUE["rto_services"]:
+            for d in e["documents"]:
+                self.assertIn(d["code"], known, e["name"])
+
+    def test_numbers_on_cards_are_marked_sensitive(self):
+        main = {t["code"]: t for t in CATALOGUE["main_document_types"]}
+        hidden = {
+            (code, f["key"])
+            for code, t in main.items()
+            for f in t["ocr_fields"]
+            if f["sensitive"]
+        }
+        self.assertEqual(
+            hidden,
+            {
+                ("AADHAAR", "aadhaar_number"),
+                ("PAN", "pan_number"),
+                ("RC", "chassis_number"),
+                ("RC", "engine_number"),
+                ("DRIVING_LICENCE", "licence_number"),
+            },
+        )
+        # Owner decision 7 Dec 2026: only the photo is never checked.
+        unchecked = [c for c, t in main.items() if not t["needs_verification"]]
+        self.assertEqual(unchecked, ["PHOTO"])
+
+    def test_rto_codes_and_names_are_used_once(self):
+        services = [s for c in CATALOGUE["categories"] for s in c["services"]]
+        services += CATALOGUE["rto_services"]
+        for key in ("code", "name"):
+            values = [lc.norm(s[key]) for s in services]
+            self.assertEqual(len(values), len(set(values)), key)
+
     def test_every_document_code_is_known(self):
         known = set(EXISTING) | {t["code"] for t in CATALOGUE["document_types"]}
         entries = [s for c in CATALOGUE["categories"] for s in c["services"]]
@@ -160,7 +247,6 @@ class CatalogueData(unittest.TestCase):
             self.assertNotIn(t["code"], EXISTING)
             self.assertNotIn("ocr_fields", t)
             self.assertIn(t["sensitivity"], ("normal", "sensitive"))
-
 
     def test_tenant_verification_comes_in_four_types(self):
         services = [s for c in CATALOGUE["categories"] for s in c["services"]]
@@ -281,6 +367,57 @@ class Loader(unittest.TestCase):
         self.assertEqual(api.reqs[1], [])
         self.assertEqual(len(api.reqs[2]), 5)
         self.assertIn("'PUC': not found; skipped", out.getvalue())
+
+    def test_empty_site_gets_the_rto_panels_then_second_run_writes_nothing(self):
+        with tempfile.TemporaryDirectory() as folder:
+            logos = Path(folder)
+            wanted = CATALOGUE["rto_departments"] + CATALOGUE["rto_services"]
+            for e in wanted:
+                file = logos / e["logo"]
+                file.parent.mkdir(parents=True, exist_ok=True)
+                file.write_bytes(b"png")
+            api = EmptySite()
+            run_rto(api, logos)
+            self.assertEqual(
+                {c["tab"]: c["code"] for c in api.categories},
+                {"rto_vahan": "RTO_VAHAN", "rto_sarthi": "RTO_SARTHI"},
+            )
+            self.assertEqual(len(api.services), 12)
+            self.assertEqual(len(api.logos), 14)
+            # A fee is never guessed, and only the Vahan ones need a vehicle.
+            for s in api.services:
+                self.assertEqual(
+                    (s["fee_type"], s["default_service_fee"]), ("variable", None)
+                )
+                self.assertEqual(
+                    s["requires_vehicle"], s["category"]["tab"] == "rto_vahan"
+                )
+                self.assertTrue(api.reqs[s["id"]], s["name"])
+            rc = next(t for t in api.types if t["code"] == "RC")
+            self.assertEqual(rc["vehicle_role"], "registration_certificate")
+            self.assertEqual(rc["sort_order"], 30)
+
+            api.calls.clear()
+            out = run_rto(api, logos)
+            self.assertEqual(api.calls, [], out)
+
+    def test_an_rto_service_the_admin_changed_is_left_alone(self):
+        with tempfile.TemporaryDirectory() as folder:
+            api = EmptySite()
+            run_rto(api, Path(folder))
+            dl = next(s for s in api.services if s["code"] == "RTO_SARTHI_1")
+            dl.update(name="New licence", default_service_fee=500, is_active=False)
+            puc = next(s for s in api.services if s["code"] == "RTO_VAHAN_5")
+            puc["code"] = "OWN_CODE"  # made by hand, with the same name
+            api.calls.clear()
+            run_rto(api, Path(folder))
+            self.assertEqual(api.calls, [])
+
+    def test_dry_run_on_an_empty_site_writes_nothing(self):
+        api = EmptySite(dry_run=True)
+        out = run_rto(api, Path("/nowhere"))
+        self.assertEqual((api.categories, api.services), ([], []))
+        self.assertIn("RTO panel 'RTO Vahan' (new)", out)
 
     def test_dry_run_writes_nothing_and_handles_new_ids(self):
         api = FakeApi(site_services(), dry_run=True)
