@@ -137,8 +137,9 @@ def set_salary(
 def pay_employee(
     user_id: Id, payload: PayCreate, user: AdminUser, db: DbSession
 ) -> PayRead:
-    """Admins: record that an employee was paid for a month (salary, bonus
-    and extra money). It is a record only; no money is moved."""
+    """Admins: record that an employee was paid for a month (salary,
+    additional incentive and extra money). It is a record only; no money is
+    moved."""
     return pay_service.pay(db, user_id, payload, user)
 
 
@@ -172,7 +173,8 @@ def give_bonus(
     user_id: Id, payload: BonusCreate, user: AdminUser, db: DbSession
 ) -> BonusRead:
     """Admins: use /pay instead. Records the month's pay (the salary, and
-    this amount as the bonus) for a month whose target was reached."""
+    this amount as the additional incentive) for a month whose target was
+    reached."""
     return pay_service.give_bonus(db, user_id, payload, user)
 
 
@@ -181,7 +183,7 @@ def give_bonus(
     deprecated=True,
     response_model=BonusRead,
     responses={
-        404: {"model": ErrorResponse, "description": "Bonus not found"},
+        404: {"model": ErrorResponse, "description": "Additional incentive not found"},
         409: {"model": ErrorResponse, "description": "Already undone"},
     },
 )
@@ -194,8 +196,9 @@ def cancel_bonus(
 
 @router.get("/targets", response_model=TargetsRead)
 def get_targets(user: CurrentUser, db: DbSession) -> TargetsRead:
-    """The daily and monthly targets and the bonus, for all staff to see."""
-    return target_service.get_targets(db)
+    """The daily and monthly targets, for all staff to see. Admins also see
+    what a finished job of each department earns."""
+    return target_service.get_targets(db, user)
 
 
 @router.put("/targets", response_model=TargetsRead)

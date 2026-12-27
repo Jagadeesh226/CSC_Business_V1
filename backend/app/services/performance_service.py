@@ -3,17 +3,20 @@ them (client change, 25 Dec 2026; paying itself is in ``pay_service``).
 
 Every number of finished jobs here is a count of job credits (see
 ``credit_service`` for whom a job counts for and when); places, gold stars
-and the bonus are worked out by the plain rules in ``performance_rules``.
+and the additional incentive (``bonus`` in code and in the API) are worked
+out by the plain rules in ``performance_rules``.
 
-Who sees what: the leaderboard (names, numbers of jobs, bonus paid) is for
-all staff; an employee sees their own page and pay; admins see everybody's,
-and only admins set salaries and targets and pay."""
+Who sees what: the leaderboard (names and numbers of jobs) is for all staff;
+an employee sees their own page and what they were paid; admins see
+everybody's, and only admins set salaries and targets and pay. What a month
+earned so far is shown to admins only (owner, 27 Dec 2026)."""
 
 import calendar
 import math
 from collections import Counter
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
+from decimal import Decimal
 
 from sqlalchemy.orm import Session
 
@@ -149,7 +152,6 @@ def leaderboard(db: Session, period: LeaderboardPeriod) -> Leaderboard:
         for u in board
     }
     place = places(completed)
-    paid = {} if daily else pay_service.bonuses_paid(db, m.month)
     # By place; those without a finished job last. Names are in order already.
     no_place = len(board) + 1
     board = sorted(board, key=lambda u: place.get(u.id, no_place))
@@ -166,12 +168,10 @@ def leaderboard(db: Session, period: LeaderboardPeriod) -> Leaderboard:
                 completed=completed[u.id],
                 target_met=completed[u.id] >= target,
                 gold_stars=m.stars[u.id],
-                bonus_paid=paid.get(u.id),
             )
             for u in board
         ],
         last_winners=_last_winners(db, today) if daily else None,
-        latest_bonuses=pay_service.latest_bonuses(db),
     )
 
 
@@ -194,10 +194,13 @@ def _last_winners(db: Session, today: date) -> DayWinners | None:
     )
 
 
-# ---------- bonus ----------
+# ---------- additional incentive ----------
 
 
-def _bonus_state(rule: Rule, completed: int, given: BonusRead | None) -> BonusState:
+def _bonus_state(
+    rule: Rule, completed: int, given: BonusRead | None, earned: Decimal | None
+) -> BonusState:
+    """``earned``: so far; None for an employee, who is not shown it."""
     if given is not None:
         status = BonusStatus.GIVEN
     elif completed >= rule.monthly_target:
@@ -207,14 +210,18 @@ def _bonus_state(rule: Rule, completed: int, given: BonusRead | None) -> BonusSt
     return BonusState(
         status=status,
         jobs_to_go=max(0, rule.monthly_target - completed),
-        calculated_amount=pay_service.earned(rule, completed),
+        calculated_amount=earned,
         bonus=given,
     )
 
 
-def _own_bonus(db: Session, user_id: int, month: date) -> BonusRead | None:
+def _paid_bonus(
+    db: Session, user_id: int, month: date, *, for_admin: bool = False
+) -> BonusRead | None:
     pay = repo.paid_bonus(db, user_id, month)
-    return pay_service.bonus_reads(db, [pay])[pay.id] if pay else None
+    if pay is None:
+        return None
+    return pay_service.bonus_reads(db, [pay], for_admin=for_admin)[pay.id]
 
 
 # ---------- own progress ----------
@@ -235,13 +242,15 @@ def my_performance(db: Session, user: User) -> MyPerformance:
         completed_this_month=score.completed,
         target_days=score.days_at(m.rule.daily_target),
         gold_stars=m.stars[user.id],
-        bonus=_bonus_state(m.rule, score.completed, _own_bonus(db, user.id, m.month)),
+        bonus=_bonus_state(
+            m.rule, score.completed, _paid_bonus(db, user.id, m.month), None
+        ),
         last_month=MonthResult(
             month=month_text(last),
             completed=last_completed,
             monthly_target=last_rule.monthly_target,
             bonus=_bonus_state(
-                last_rule, last_completed, _own_bonus(db, user.id, last)
+                last_rule, last_completed, _paid_bonus(db, user.id, last), None
             ),
         ),
     )
@@ -273,7 +282,10 @@ def _status(
         pending=pending,
         overdue=overdue,
         follow_ups_due=follow_ups_due,
-        bonus=_bonus_state(m.rule, score.completed, given),
+        # ``pay`` is only there for an admin.
+        bonus=_bonus_state(
+            m.rule, score.completed, given, (pay.bonus or None) if pay else None
+        ),
         pay=pay,
     )
 
@@ -294,7 +306,9 @@ def employees(db: Session, month: str | None) -> EmployeesOverview:
     salaries = repo.salaries(db, m.month)
     standing = repo.standing_pays(db, m.month)
     paid = pay_service.reads(db, list(standing.values()))
-    given = pay_service.bonus_reads(db, list(standing.values()))
+    given = pay_service.bonus_reads(db, list(standing.values()), for_admin=True)
+    earned = pay_service.earned_in(db, m.month, m.rule)
+    departments = repo.departments(db)
 
     def status(user: User) -> EmployeeStatus:
         pay_id = standing[user.id].id if user.id in standing else None
@@ -306,8 +320,10 @@ def employees(db: Session, month: str | None) -> EmployeesOverview:
             given.get(pay_id),
             pay_service.state(
                 m.rule,
-                m.score(user.id).completed,
+                earned.get(user.id, pay_service.Earned()),
+                departments,
                 salaries.get(user.id),
+                standing.get(user.id),
                 paid.get(pay_id),
             ),
         )
@@ -316,7 +332,7 @@ def employees(db: Session, month: str | None) -> EmployeesOverview:
         as_of=today,
         month=month_text(m.month),
         days_left=_days_left(m.month, today),
-        targets=targets_read(m.month, m.rule),
+        targets=targets_read(m.month, m.rule, departments),
         employees=[status(user) for user in people],
         bonuses_due=_bonuses_due(db, today),
         pays_due=_pays_due(db, today),
@@ -332,22 +348,22 @@ def _pays_due(db: Session, today: date) -> list[PayDue]:
         m = _load(db, month, today)
         salaries = repo.salaries(db, month)
         standing = repo.standing_pays(db, month)
+        earned_by = pay_service.earned_in(db, month, m.rule)
         waiting = []
         for user in _people(db, m):
-            state = pay_service.state(
-                m.rule, m.score(user.id).completed, salaries.get(user.id), None
-            )
+            earned = earned_by.get(user.id, pay_service.Earned())
+            salary, bonus = salaries.get(user.id), earned.amount or pay_service.ZERO
+            total = (salary or pay_service.ZERO) + bonus
             paid = standing.get(user.id)
-            # Paid before the month was over, and the target reached after.
-            missing = paid is not None and paid.bonus == 0 and state.bonus > 0
-            if state.total > 0 and (paid is None or missing):
+            missing = pay_service.is_missing(earned, paid)
+            if total > 0 and (paid is None or missing):
                 waiting.append(
                     PayDue(
                         user=AssigneeRef.model_validate(user),
                         month=month_text(month),
-                        salary=state.salary,
-                        bonus=state.bonus,
-                        total=state.total,
+                        salary=salary,
+                        bonus=bonus,
+                        total=total,
                         bonus_missing=missing,
                     )
                 )
@@ -371,13 +387,14 @@ def _bonuses_due(db: Session, today: date) -> list[BonusDue]:
             if score.completed >= rule.monthly_target and who not in given
         }
         users = users_by_id(db, set(reached))
+        earned = pay_service.earned_in(db, month, rule) if reached else {}
         due += [
             BonusDue(
                 user=AssigneeRef.model_validate(users[who]),
                 month=month_text(month),
                 completed=completed,
                 monthly_target=rule.monthly_target,
-                calculated_amount=pay_service.earned(rule, completed),
+                calculated_amount=earned[who].amount,
             )
             for who, completed in sorted(
                 reached.items(), key=lambda item: (-item[1], users[item[0]].name)
@@ -412,15 +429,11 @@ def employee(
     score = m.score(user_id)
     pays = repo.last_pays(db, user_id, pay_service.LAST_PAYS)
     paid = pay_service.reads(db, pays)
-    details = pay = None
-    if job_service.is_admin(viewer):
-        standing = repo.standing_pay(db, user_id, m.month)
-        pay = pay_service.state(
-            m.rule,
-            score.completed,
-            repo.salary(db, user_id, m.month),
-            pay_service.reads(db, [standing])[standing.id] if standing else None,
-        )
+    details = pay = departments = None
+    is_admin = job_service.is_admin(viewer)
+    if is_admin:
+        departments = repo.departments(db)
+        pay = pay_service.state_of(db, user_id, m.month, m.rule)
         repeated, without_fees = repo.worth_checking(db, user_id, m.month, after)
         details = EmployeeAdminDetails(
             collected=repo.collected(db, user_id, m.month, after),
@@ -432,7 +445,7 @@ def employee(
         user,
         place.get(user_id),
         work.get(user_id, NO_WORK),
-        _own_bonus(db, user_id, m.month),
+        _paid_bonus(db, user_id, m.month, for_admin=is_admin),
         pay,
     )
     return EmployeePerformance(
@@ -440,7 +453,7 @@ def employee(
         as_of=today,
         month=month_text(m.month),
         days_left=_days_left(m.month, today),
-        targets=targets_read(m.month, m.rule),
+        targets=targets_read(m.month, m.rule, departments),
         days=[
             DayCount(day=day, completed=score.on(day))
             for day in (

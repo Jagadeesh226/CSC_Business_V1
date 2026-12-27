@@ -31,6 +31,7 @@ from app.models.performance import (
     EmployeePay,
     EmployeeSalary,
     JobCredit,
+    PerformanceJobAmount,
     PerformanceTarget,
 )
 from app.models.receipt import Receipt
@@ -93,6 +94,7 @@ __all__ = [
     "Notification",
     "OcrResult",
     "Payment",
+    "PerformanceJobAmount",
     "PerformanceTarget",
     "Receipt",
     "ReportExport",

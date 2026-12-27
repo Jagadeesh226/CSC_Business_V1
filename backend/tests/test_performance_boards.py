@@ -140,7 +140,7 @@ def test_what_employees_see_on_the_leaderboard(centre, asha, ravi):
     centre.finished(ravi, "2026-12-16", 2)
     board = centre.board(viewer=asha.client)
     assert lines(board) == [(1, "Ravi Two", 2), (None, "Asha One", 0)]
-    # Numbers of jobs, and the bonus that was paid (test_performance_pay).
+    # Numbers of jobs only; bonus_paid is always null (test_performance_pay).
     assert set(board["items"][0]) == {
         "user",
         "place",
@@ -177,6 +177,7 @@ def test_my_progress(centre, asha):
         "monthly_target": 500,
         "bonus_amount": "2000.00",
         "extra_per_job": None,
+        "job_amounts": None,
     }
     assert mine["bonus"] == {
         "status": "not_reached",

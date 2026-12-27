@@ -1,5 +1,5 @@
 """A centre whose clock a test can set, for the targets, the leaderboard and
-the bonus (25 Dec 2026). Jobs are finished and opened again through the real
+the additional incentive (25 Dec 2026). Jobs are finished and opened again through the real
 API; only the time of day is pretended. Every name here is fake."""
 
 import itertools
@@ -10,7 +10,7 @@ from zoneinfo import ZoneInfo
 from fastapi.testclient import TestClient
 from sqlalchemy import select, text
 
-from app.models import JobCredit, User
+from app.models import JobCredit, ServiceCategory, User
 from app.services import (
     credit_service,
     dashboard_service,
@@ -81,6 +81,17 @@ class Centre:
         user.created_at = datetime.fromisoformat(joined).replace(tzinfo=UTC)
         self.db.flush()
         return Person(user, self._make_client(user))
+
+    def department(self, name: str):
+        """A department with one service of its own."""
+        n = next(_numbers)
+        category = ServiceCategory(name=name, code=f"DEPT-{n}", sort_order=n)
+        self.db.add(category)
+        self.db.flush()
+        service = self.make_service(name=f"{name} service")
+        service.category_id = category.id
+        self.db.flush()
+        return service
 
     # ---------- jobs, through the API ----------
 
@@ -214,6 +225,21 @@ class Centre:
                 "monthly_target": monthly,
                 "bonus_amount": amount,
                 "extra_per_job": extra,
+            },
+        )
+
+    def set_amounts(self, per_job: dict, daily=20, monthly=500, **more):
+        """``per_job``: service -> the amount for a job of its department."""
+        return self.admin.put(
+            f"{PERFORMANCE}/targets",
+            json={
+                "applies_from": more.get("applies_from", "this_month"),
+                "daily_target": daily,
+                "monthly_target": monthly,
+                "job_amounts": [
+                    {"category_id": service.category_id, "amount": amount}
+                    for service, amount in per_job.items()
+                ],
             },
         )
 

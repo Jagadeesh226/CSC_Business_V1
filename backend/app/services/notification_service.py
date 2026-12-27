@@ -417,7 +417,7 @@ def export_downloaded(db: Session, export_id: int) -> None:
     settle(db, kinds=("export_ready",), report_export_id=export_id)
 
 
-# ---------- targets and bonus (25 Dec 2026) ----------
+# ---------- targets and pay (25 Dec 2026) ----------
 
 
 def target_reached(
@@ -427,10 +427,12 @@ def target_reached(
     month: str,
     month_name: str,
     target: int,
+    with_incentive: bool,
     admin_ids: list[int],
 ) -> None:
     """Once per person and month: well done to the employee, and to every
-    admin that a bonus is due."""
+    admin that their additional incentive is due (when amounts are set). No
+    amount is named: more jobs may still follow."""
     if user.is_active:
         _insert(
             db,
@@ -438,7 +440,9 @@ def target_reached(
             "target_reached",
             f"target_reached:{month}",
             title=f"Target reached: {target} completed jobs in {month_name}",
-            body="Well done! You have earned the bonus. It comes with your pay.",
+            body="Well done! Your additional incentive comes with your pay."
+            if with_incentive
+            else "Well done!",
         )
     for admin_id in admin_ids:
         _insert(
@@ -447,7 +451,10 @@ def target_reached(
             "bonus_due",
             _bonus_due_key(user.id, month),
             title=f"{user.name} completed {target} jobs in {month_name}",
-            body="The bonus is added to their pay. Open Employees to see it.",
+            body="Their additional incentive is added to their pay. "
+            "Open Employees to see it."
+            if with_incentive
+            else "Open Employees to see their month.",
         )
 
 
@@ -467,7 +474,7 @@ def paid(
     compliment: str | None,
     improvement: str | None,
 ) -> None:
-    """Tell the employee; the bonus is not waiting any more."""
+    """Tell the employee; nothing is waiting for the admins any more."""
     settle(db, kinds=("bonus_due",), event_key=_bonus_due_key(user_id, month))
     if _active(db, user_id) is None:
         return

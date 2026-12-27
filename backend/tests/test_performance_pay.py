@@ -1,6 +1,8 @@
 """What to pay an employee at the end of a month (owner, 25 Dec 2026): the
-salary, the bonus for reaching the target, and extra money with a compliment
-or something to improve. Every name and amount here is fake."""
+salary, the additional incentive, and extra money with a compliment or
+something to improve. The amounts here are the fixed ones of older months;
+those per job are in test_performance_incentive. Every name and amount here
+is fake."""
 
 import json
 
@@ -144,7 +146,7 @@ def test_paying_with_extra_money_and_a_word(centre, asha, admin_user, two_jobs):
     [told] = notes(centre.db, asha.id, "paid")
     assert told.title == "Your pay for December 2026: ₹15,750"
     assert told.body == (
-        "Salary ₹15,000 + bonus ₹500 + extra ₹250.\n"
+        "Salary ₹15,000 + additional incentive ₹500 + extra ₹250.\n"
         "Very kind to customers\n"
         "To improve: Enter the fee every time"
     )
@@ -208,7 +210,9 @@ def test_the_salary_is_set_before_paying(centre, asha):
         {"month": "december"},
         {"compliment": "x" * 501},
         {"improvement": "x" * 501},
-        {"bonus": "9000"},  # nobody types the bonus
+        {"bonus": "-1"},
+        {"bonus": "1.001"},
+        {"calculated_bonus": "9000"},
         {"salary": "9000"},
     ],
 )
@@ -342,10 +346,9 @@ def test_someone_who_left_is_still_paid(centre, asha):
 # ---------- who sees what ----------
 
 
-def test_everybody_sees_the_bonus_that_was_paid(centre, asha, ravi, two_jobs):
+def test_the_leaderboard_shows_nothing_of_a_pay(centre, asha, ravi, two_jobs):
+    """Since 27 Dec 2026 (owner) not even the incentive that was paid."""
     ok(centre.set_salary(asha, "15000"))
-    ok(centre.set_salary(ravi, "14000"))
-    assert centre.board()["latest_bonuses"] is None
     centre.finished_job(asha)
     centre.finished_job(asha)
     centre.finished_job(ravi)
@@ -355,38 +358,14 @@ def test_everybody_sees_the_bonus_that_was_paid(centre, asha, ravi, two_jobs):
         ),
         201,
     )
-    ok(centre.pay(ravi, "14000"), 201)
-
-    board = centre.board("this_month", viewer=ravi.client)
-    assert [(e["user"]["name"], e["bonus_paid"]) for e in board["items"]] == [
-        ("Asha One", "750.00"),
-        ("Ravi Two", None),
-    ]
-    assert board["latest_bonuses"] == {
-        "month": "2026-12",
-        "items": [{"user": {"id": asha.id, "name": "Asha One"}, "amount": "750.00"}],
-    }
-    # Never a salary, or the words that go with a pay.
     centre.at("2027-01-03 10:00")
-    for period in ("today", "this_month", "last_month"):
-        shown = centre.board(period, viewer=ravi.client)
-        assert shown["latest_bonuses"]["month"] == "2026-12"
-        for private in ("15000", "15750", "14000", "Super", "Slower"):
-            assert private not in json.dumps(shown)
-    last = centre.board("last_month", viewer=ravi.client)
-    assert last["items"][0]["bonus_paid"] == "750.00"
-    assert centre.board("this_month")["items"][0]["bonus_paid"] is None
-
-
-def test_an_undone_pay_leaves_the_leaderboard(centre, asha, two_jobs):
-    ok(centre.set_salary(asha, "15000"))
-    centre.finished_job(asha)
-    centre.finished_job(asha)
-    paid = ok(centre.pay(asha, "15500"), 201)
-    ok(centre.undo_pay(paid["id"]))
-    board = centre.board("this_month")
-    assert board["latest_bonuses"] is None
-    assert board["items"][0]["bonus_paid"] is None
+    for viewer in (centre.admin, asha.client, ravi.client):
+        for period in ("today", "this_month", "last_month"):
+            shown = centre.board(period, viewer=viewer)
+            assert shown["latest_bonuses"] is None
+            assert {e["bonus_paid"] for e in shown["items"]} == {None}
+            for private in ("15000", "15750", "750", "500.00", "Super", "Slower"):
+                assert private not in json.dumps(shown)
 
 
 def test_pay_is_between_the_admin_and_the_employee(centre, asha, ravi):
@@ -410,7 +389,7 @@ def test_the_database_refuses_amounts_that_do_not_fit(centre, asha, admin_user):
     for values in (
         "'2026-12-01', 1, 2, 100, 0, 0, 90",  # the total is wrong
         "'2026-12-01', 1, 2, 0, 0, 0, 0",
-        "'2026-12-01', 1, 2, 100, 5, 0, 105",  # a bonus below the target
+        "'2026-12-01', 1, 2, 100, -5, 0, 95",
         "'2026-12-02', 1, 2, 100, 0, 0, 100",  # not the first of a month
         "'2026-12-01', 1, 2, 100, 0, -5, 95",
     ):

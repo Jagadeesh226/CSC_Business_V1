@@ -91,9 +91,9 @@ NOTIFICATION_KINDS = (
     # Client Phase 5 review S-1: a vehicle status screenshot matched no
     # vehicle.
     "vehicle_reading_mismatch",
-    # Targets and bonus (25 Dec 2026): an employee reached the month's
-    # target; the admins are told a bonus is waiting. "bonus_given" is from
-    # before the whole pay was recorded ("paid": salary, bonus and extra).
+    # Targets and pay (25 Dec 2026): an employee reached the month's target;
+    # the admins are told an incentive is waiting. "bonus_given" is from
+    # before the whole pay was recorded ("paid": salary, incentive, extra).
     "target_reached",
     "bonus_due",
     "bonus_given",

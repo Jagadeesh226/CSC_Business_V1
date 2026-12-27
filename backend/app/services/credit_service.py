@@ -2,7 +2,7 @@
 
 Whom a finished job counts for, and on which day. ``job_service`` calls this
 for every status change, under the job's row lock and in its transaction;
-the leaderboard, the targets, the bonus and the home page only count what is
+the leaderboard, the targets, the incentive and the home page only count what is
 decided here, so they always agree.
 
 1. A job counts when it is completed, for one person: the employee who
@@ -16,8 +16,8 @@ decided here, so they always agree.
    slip: it counts on the day it is really finished.
 4. If the job was handed to someone else in between, it counts for whoever
    finishes it, on that day.
-5. Once the bonus for a month was given, that month's jobs stay in it: a job
-   that earned a bonus never counts for another month or person.
+5. Once the additional incentive for a month was paid, that month's jobs stay
+   in it: a job that earned one never counts for another month or person.
 """
 
 from datetime import date, datetime
