@@ -19,7 +19,7 @@ Branches: `owner/contract-people-count`, `feat/backend-people-count`, `feat/fron
 | A fee too large to store is refused before the job is made, so no job is left without its fee | Pass |
 | The fee line and the printed receipt say "(3 people x 150)" | Pass |
 | Later changes to the fee or the types leave older jobs alone; types saved before this round still work | Pass |
-| An employee sees the customer's phone on a vehicle only where they could already open that vehicle and customer | Pass |
+| The phone on a vehicle shows nothing new: every employee could already read it on the customer, and who may open a vehicle is unchanged | Pass (read in `vehicle_repository.visible_to` and `customer_service.get_customer`) |
 | The number from the profile is never replaced by what a document says | Pass |
 | The database change goes up and down with a job made before it | Pass |
 | Contract: only additions, all optional for the caller | Pass |
