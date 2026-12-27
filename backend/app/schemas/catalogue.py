@@ -129,20 +129,47 @@ class ServiceFeeType(StrEnum):
     VARIABLE = "variable"
 
 
+ChoiceName = Annotated[
+    str, StringConstraints(strip_whitespace=True, min_length=1, max_length=60)
+]
+
+
+def _unique_options(options: list[str]) -> list[str]:
+    if len(options) != len({o.lower() for o in options}):
+        raise ValueError("The choices inside a type must be unique.")
+    return options
+
+
 class ServiceTypeOption(BaseModel):
     """One kind a service comes in, such as "Family" for tenant verification."""
 
     model_config = ConfigDict(extra="forbid")
 
-    name: Annotated[
-        str, StringConstraints(strip_whitespace=True, min_length=1, max_length=60)
-    ]
+    name: ChoiceName
     note: (
         Annotated[
             str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)
         ]
         | None
     ) = None
+    per_person: bool = Field(
+        default=False,
+        description=(
+            "The service fee is for each person: a new job of this type must "
+            "say how many (people_count), and its fee is that many times the "
+            "default_service_fee."
+        ),
+    )
+    options: Annotated[
+        list[ChoiceName], Field(max_length=20), AfterValidator(_unique_options)
+    ] = Field(
+        default=[],
+        description=(
+            "Choices inside this type, in the order shown. When there are any, "
+            "a new job must name one (service_option) and its service is then "
+            'called "<service>/<type>/<option>".'
+        ),
+    )
 
 
 def _unique_type_names(types: list[ServiceTypeOption]) -> list[ServiceTypeOption]:

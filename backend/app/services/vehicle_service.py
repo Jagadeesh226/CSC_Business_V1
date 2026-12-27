@@ -150,7 +150,9 @@ def _reads(
         out.append(
             VehicleRead(
                 id=vehicle.id,
-                customer=VehicleCustomerRef(id=customer.id, name=customer.name),
+                customer=VehicleCustomerRef(
+                    id=customer.id, name=customer.name, phone=customer.phone
+                ),
                 registration_number=vehicle.registration_number,
                 category=vehicle.category,
                 owner_name=vehicle.owner_name,

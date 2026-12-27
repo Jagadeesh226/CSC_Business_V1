@@ -6,6 +6,7 @@ from sqlalchemy import (
     DateTime,
     ForeignKey,
     Index,
+    Integer,
     String,
     Text,
     func,
@@ -22,6 +23,10 @@ class Job(Base):
         CheckConstraint(
             "status IN ('pending', 'completed', 'cancelled')",
             name="ck_jobs_status",
+        ),
+        CheckConstraint(
+            "people_count IS NULL OR people_count BETWEEN 1 AND 500",
+            name="ck_jobs_people_count",
         ),
         # The customer list's "regular customers first" order counts each
         # customer's recent jobs.
@@ -53,6 +58,10 @@ class Job(Base):
     # it holds the chosen one too: "Police Form/Tenant Verification/Individual".
     service_name: Mapped[str | None] = mapped_column(String(200))
     service_type: Mapped[str | None] = mapped_column(String(60))
+    # The choice inside the type, for a type that has some ("Commercial Use").
+    service_option: Mapped[str | None] = mapped_column(String(60))
+    # How many people, for a type whose fee is for each person.
+    people_count: Mapped[int | None] = mapped_column(Integer)
     title: Mapped[str] = mapped_column(String(200), nullable=False)
     description: Mapped[str | None] = mapped_column(Text)
     status: Mapped[str] = mapped_column(

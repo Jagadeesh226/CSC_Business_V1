@@ -446,3 +446,21 @@ def test_another_type_of_the_same_service_is_not_a_repeat(centre, asha):
     )
     assert [i["job"]["id"] for i in repeats["items"]] == [first, again]
     assert other not in {i["job"]["id"] for i in repeats["items"]}
+
+
+def test_another_choice_inside_the_type_is_not_a_repeat(centre, asha):
+    """A company registers its shop and its staff rooms: two honest jobs."""
+    owner = centre.make_customer()
+
+    def verified(use):
+        job = centre.finished_job(asha, customer=owner)
+        row = centre.db.get(Job, job)
+        row.service_type, row.service_option = "Company or Business", use
+        centre.db.flush()
+        return job
+
+    verified("Commercial Use")
+    verified("Resident/Staff Accommodation")
+    assert centre.page(asha)["admin"]["repeated_jobs"] == 0
+    verified("Commercial Use")
+    assert centre.page(asha)["admin"]["repeated_jobs"] == 2
