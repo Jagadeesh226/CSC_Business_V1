@@ -1,9 +1,9 @@
 import type { CSSProperties } from 'react'
 import { Link } from 'react-router-dom'
 import { useMe } from '../auth/useAuth'
-import { bonusRuleText, dayLabel, jobsText, monthLabel, rupees, standingText, useLeaderboard, useTargets, winnersText } from '../lib/performance'
+import { dayLabel, monthLabel, standingText, useLeaderboard, winnersText } from '../lib/performance'
 import { useUrlFilters } from '../lib/hooks'
-import type { Leaderboard, LeaderboardEntry, LeaderboardPeriod, PaidBonuses } from '../lib/types'
+import type { Leaderboard, LeaderboardEntry, LeaderboardPeriod } from '../lib/types'
 import { Avatar } from '../components/Avatar'
 import { HowJobsCount } from '../components/HowJobsCount'
 import { Icon } from '../components/Icon'
@@ -44,7 +44,6 @@ export function LeaderboardPage() {
       {b && (
         <div className="board-page" data-stale={board.isPlaceholderData || undefined}>
           <Board key={b.period} board={b} me={me} />
-          <BonusCard latest={b.latest_bonuses} />
         </div>
       )}
     </div>
@@ -98,7 +97,6 @@ function Podium({ entries, target, me }: { entries: LeaderboardEntry[]; target: 
                       <PlaceStar place={i.place} />
                     </span>
                     <Who entry={i} me={me} />
-                    <BonusChip amount={i.bonus_paid} />
                   </div>
                 ))}
               </div>
@@ -143,18 +141,6 @@ function Who({ entry, me }: { entry: LeaderboardEntry; me: Me }) {
   )
 }
 
-/** The bonus paid for the month shown. */
-function BonusChip({ amount }: { amount: string | null | undefined }) {
-  if (!amount) return null
-  return (
-    <span className="bonus-chip">
-      <Icon name="gift" />
-      {rupees(amount)}
-      <span className="visually-hidden"> bonus</span>
-    </span>
-  )
-}
-
 /**
  * Everyone after the podium, one lane each, racing to the finish line at the target. All are on one
  * scale: up to the target, or up to the best number here once someone is past it.
@@ -177,7 +163,6 @@ function Lanes({ entries, target, me }: { entries: LeaderboardEntry[]; target: n
             <span className="lane-person">
               <Avatar user={i.user} />
               <Who entry={i} me={me} />
-              <BonusChip amount={i.bonus_paid} />
             </span>
             <span className="lane-track" aria-hidden="true">
               <span style={{ width: share(i.completed) }} />
@@ -196,42 +181,5 @@ function Lanes({ entries, target, me }: { entries: LeaderboardEntry[]; target: n
         ))}
       </ol>
     </div>
-  )
-}
-
-/** What there is to win, and who was paid it last. */
-function BonusCard({ latest }: { latest: PaidBonuses | null | undefined }) {
-  const targets = useTargets().data?.this_month
-  const rule = targets && bonusRuleText(targets)
-  if (!rule && !latest) return null
-  return (
-    <section className="card bonus-card" aria-labelledby="bonus-heading">
-      <h2 id="bonus-heading">
-        <Icon name="gift" />
-        Bonus
-      </h2>
-      {rule && targets && (
-        <p className="bonus-prize">
-          <strong>{rupees(targets.bonus_amount)}</strong> for {jobsText(targets.monthly_target)} in a month
-          {targets.extra_per_job && `, plus ${rupees(targets.extra_per_job)} for every job above`}
-        </p>
-      )}
-      {latest ? (
-        <>
-          <h3>Paid for {monthLabel(latest.month)}</h3>
-          <ul>
-            {latest.items.map((b) => (
-              <li key={b.user.id}>
-                <Avatar user={b.user} />
-                <span>{b.user.name}</span>
-                <strong>{rupees(b.amount)}</strong>
-              </li>
-            ))}
-          </ul>
-        </>
-      ) : (
-        <p className="hint">Nobody has got one yet. Who will be the first?</p>
-      )}
-    </section>
   )
 }

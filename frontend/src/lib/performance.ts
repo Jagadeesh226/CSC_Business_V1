@@ -2,12 +2,12 @@ import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { api } from './api'
 import { formatMoney } from './format'
 import { useVisiblePolling } from './hooks'
-import type { DayWinners, Leaderboard, LeaderboardEntry, LeaderboardPeriod, PayRead, PayState, Targets } from './types'
+import type { DayWinners, Leaderboard, LeaderboardEntry, LeaderboardPeriod, PayRead, Targets } from './types'
 
 /** Numbers of finished jobs on screen are fetched again this often (only while the tab is visible). */
 export const REFRESH_MS = 60_000
 
-/** Every query about targets, places and bonuses starts with this key. */
+/** Every query about targets, places and pay starts with this key. */
 export const PERFORMANCE_KEY = ['performance'] as const
 
 /** The signed-in employee's own progress. */
@@ -26,9 +26,6 @@ export function useLeaderboard(period: LeaderboardPeriod) {
   useRefresh(query.refetch)
   return query
 }
-
-/** The targets and the bonus of this month, for everybody to see. */
-export const useTargets = () => useQuery({ queryKey: [...PERFORMANCE_KEY, 'targets'], queryFn: () => api.get('/api/v1/performance/targets') })
 
 /** Admins: every employee in a month (this month when none is given). */
 export function useEmployees(month: string | undefined) {
@@ -116,18 +113,11 @@ export function namesText(names: string[]): string {
 /** '2000.00' -> '₹2,000', '10.50' -> '₹10.50': whole rupees without the paise. */
 export const rupees = (amount: string | number | null | undefined) => formatMoney(amount).replace(/\.00$/, '')
 
-/** 'Target: 20 jobs a day, 500 a month. Bonus: ₹2,000 for 500 jobs.' */
-export function targetsText(t: Targets): string {
-  const rule = bonusRuleText(t)
-  return `Target: ${jobsText(t.daily_target)} a day, ${t.monthly_target} a month. ${rule ? `Bonus: ${rule}.` : 'No bonus amount set.'}`
-}
+/** 'Target: 20 jobs a day, 500 a month.' */
+export const targetsText = (t: Targets) => `Target: ${jobsText(t.daily_target)} a day, ${t.monthly_target} a month.`
 
-/** '₹2,000 for 500 jobs, plus ₹10 for every job above'; null while no amount is set. */
-export function bonusRuleText(t: Targets): string | null {
-  if (t.bonus_amount === null) return null
-  const extra = t.extra_per_job === null ? '' : `, plus ${rupees(t.extra_per_job)} for every job above`
-  return `${rupees(t.bonus_amount)} for ${jobsText(t.monthly_target)}${extra}`
-}
+/** What the additional incentive of a month was called until 27 Dec 2026 is still its name in the API: `bonus`. */
+export const hasIncentive = (t: Targets) => (t.job_amounts ?? []).length > 0 || t.bonus_amount !== null
 
 const AMOUNT = /^\d{1,9}(\.\d{1,2})?$/
 /** What someone typed as an amount: '₹2,000' and '2 000' are 2000. */
@@ -145,15 +135,12 @@ export function addAmounts(...amounts: string[]): string {
 /** An amount from the server as it goes into a field: '2000.00' -> '2000'. */
 export const amountInput = (amount: string | null) => (amount ?? '').replace(/\.00$/, '')
 
-/** 'Salary ₹15,000 + bonus ₹500 + extra ₹250', without the parts that are nothing. */
+/** 'Salary ₹15,000 + additional incentive ₹500 + extra ₹250', without the parts that are nothing. */
 export function payParts(p: PayRead): string {
-  const parts = [['salary', p.salary], ['bonus', p.bonus], ['extra', p.extra]].filter(([, amount]) => Number(amount) > 0)
+  const parts = [['salary', p.salary], ['additional incentive', p.bonus], ['extra', p.extra]].filter(([, amount]) => Number(amount) > 0)
   const text = parts.map(([word, amount]) => `${word} ${rupees(amount)}`).join(' + ')
   return text.charAt(0).toUpperCase() + text.slice(1)
 }
-
-/** Paid before the month was over, and the target reached after that. */
-export const bonusMissing = (pay: PayState) => pay.paid !== null && Number(pay.paid.bonus) === 0 && Number(pay.bonus) > 0
 
 // ---------- places ----------
 

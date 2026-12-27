@@ -4,11 +4,11 @@ import {
   addAmounts,
   amountInput,
   amountProblem,
-  bonusRuleText,
   cleanAmount,
   dayBefore,
   dayLabel,
   daysOf,
+  hasIncentive,
   monthLabel,
   monthParam,
   namesText,
@@ -60,11 +60,12 @@ describe('words and amounts', () => {
     expect(namesText(['Asha', 'Ravi', 'Meena', 'Dev', 'Nina'])).toBe('Asha, Ravi and 3 others')
   })
 
-  it('says what a month earns', () => {
-    expect(bonusRuleText(makeTargets())).toBe('₹2,000 for 500 jobs, plus ₹10 for every job above')
-    expect(bonusRuleText(makeTargets({ extra_per_job: null }))).toBe('₹2,000 for 500 jobs')
-    expect(bonusRuleText(makeTargets({ bonus_amount: null, extra_per_job: null }))).toBeNull()
-    expect(targetsText(makeTargets({ bonus_amount: null, extra_per_job: null }))).toBe('Target: 20 jobs a day, 500 a month. No bonus amount set.')
+  it('says what the target is, and knows whether a job can earn something', () => {
+    expect(targetsText(makeTargets())).toBe('Target: 20 jobs a day, 500 a month.')
+    expect(hasIncentive(makeTargets())).toBe(true)
+    expect(hasIncentive(makeTargets({ job_amounts: [] }))).toBe(false)
+    // A month from before the amounts per job.
+    expect(hasIncentive(makeTargets({ job_amounts: [], bonus_amount: '500.00' }))).toBe(true)
   })
 
   it('reads amounts the way people type them', () => {
@@ -86,8 +87,8 @@ describe('words and amounts', () => {
   })
 
   it('writes down what a pay is made of', () => {
-    expect(payParts(makePay())).toBe('Salary ₹15,000 + bonus ₹500 + extra ₹250')
-    expect(payParts(makePay({ salary: '0.00', extra: '0.00' }))).toBe('Bonus ₹500')
+    expect(payParts(makePay())).toBe('Salary ₹15,000 + additional incentive ₹500 + extra ₹250')
+    expect(payParts(makePay({ salary: '0.00', extra: '0.00' }))).toBe('Additional incentive ₹500')
     expect(rupees('2120.00')).toBe('₹2,120')
     expect(rupees('10.50')).toBe('₹10.50')
   })

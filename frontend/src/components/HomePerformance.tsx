@@ -1,20 +1,19 @@
 import { Link } from 'react-router-dom'
 import { useMe } from '../auth/useAuth'
-import { bonusRuleText, jobsText, monthName, nobodyText, rupees, standingText, useLeaderboard, useMyPerformance } from '../lib/performance'
-import type { BonusState, MyPerformance } from '../lib/types'
+import { jobsText, monthName, nobodyText, rupees, standingText, useLeaderboard, useMyPerformance } from '../lib/performance'
+import type { BonusState } from '../lib/types'
 import { Icon } from './Icon'
 import { PlaceStar } from './PlaceStar'
 import { ErrorNotice, Loading } from './Status'
 import { TargetProgress } from './TargetMeter'
 
-/** Home, employees: today's target job by job, the month and its bonus, and who is next to catch. */
+/** Home, employees: today's target job by job, the month, and who is next to catch. */
 export function MyTargetCard() {
   const me = useMe().data
   const mine = useMyPerformance()
   const board = useLeaderboard('today')
   const d = mine.data
-  // A new month starts at 0, but last month's bonus may still be on its way.
-  const lastMonth = d && bonusNews(d.last_month.bonus)
+  const lastMonth = d && incentiveNews(d.last_month.bonus)
   return (
     <section className="card my-target" aria-labelledby="my-target-heading">
       <div>
@@ -36,7 +35,7 @@ export function MyTargetCard() {
           <h2>{monthName(d.targets.month)}</h2>
           <TargetProgress done={d.completed_this_month} target={d.targets.monthly_target}>
             <p className="target-note">
-              {monthNote(d)} <Link to="/leaderboard/me">My jobs</Link>
+              {incentiveNews(d.bonus)} <Link to="/leaderboard/me">My jobs</Link>
             </p>
             {lastMonth && (
               <p className="target-note">
@@ -50,19 +49,8 @@ export function MyTargetCard() {
   )
 }
 
-/** What became of a month's bonus; null before the target is reached. */
-function bonusNews({ bonus, status }: BonusState): string | null {
-  if (bonus) return `You got a bonus of ${rupees(bonus.amount)}.`
-  return status === 'due' ? 'You earned the bonus. It comes with your pay.' : null
-}
-
-/** The bonus this month: that it was earned or given, else what it is. */
-function monthNote(d: MyPerformance): string {
-  const news = bonusNews(d.bonus)
-  if (news) return news
-  const rule = bonusRuleText(d.targets)
-  return rule ? `Bonus: ${rule}.` : `${d.bonus.jobs_to_go} more to reach the target.`
-}
+/** The additional incentive of a month, once it was paid: nobody knows before that what it comes to. */
+const incentiveNews = ({ bonus }: BonusState) => (bonus ? `You got an additional incentive of ${rupees(bonus.amount)}.` : null)
 
 /** Rows shown on Home; the page has everyone. */
 const TOP = 5

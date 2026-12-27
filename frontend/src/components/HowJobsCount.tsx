@@ -1,6 +1,6 @@
 import { Help } from './Help'
 
-/** The counting rules in plain words, the same on every page that shows places, targets or bonuses. */
+/** The counting rules in plain words, the same on every page that shows places, targets or pay. */
 export function HowJobsCount() {
   return (
     <Help label="How jobs are counted">

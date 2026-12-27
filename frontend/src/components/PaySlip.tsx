@@ -5,8 +5,8 @@ import { ApiError, api } from '../lib/api'
 import { formatDate } from '../lib/format'
 import { useOnce } from '../lib/hooks'
 import { complimentIdeas, improvementIdeas } from '../lib/payWords'
-import { PERFORMANCE_KEY, addAmounts, amountProblem, bonusMissing, cleanAmount, jobsText, monthLabel, monthName, rupees, useEmployeeMonth } from '../lib/performance'
-import type { EmployeePerformance, PayRead, PayState } from '../lib/types'
+import { PERFORMANCE_KEY, addAmounts, amountInput, amountProblem, cleanAmount, hasIncentive, jobsText, monthLabel, monthName, rupees, useEmployeeMonth } from '../lib/performance'
+import type { EarnedAmount, EmployeePerformance, PayRead, PayState } from '../lib/types'
 import { Dialog } from './Dialog'
 import { Field } from './Field'
 import { Icon } from './Icon'
@@ -67,33 +67,64 @@ function Line({ label, note, amount, total, children }: { label: string; note?: 
   )
 }
 
-/** Why the bonus is what it is: '512 of 500 jobs', '88 jobs to go for ₹500'. */
-function bonusNote(d: EmployeePerformance): string {
-  const { monthly_target, bonus_amount } = d.targets
-  const done = `${d.completed} of ${jobsText(monthly_target)}`
-  if (bonus_amount === null) return `${done}. No bonus amount is set.`
-  if (d.completed >= monthly_target) return `${done}: target reached`
-  return d.days_left === null ? `${done}: not reached` : `${done}: ${monthly_target - d.completed} to go for ${rupees(bonus_amount)}`
+/** Why the additional incentive is what it is: which jobs of the month earn it. */
+function incentiveNote(d: EmployeePerformance): string {
+  if (!hasIncentive(d.targets)) return 'No amounts are set for this month.'
+  const { monthly_target } = d.targets
+  if (d.completed >= monthly_target) return `${d.completed} of ${jobsText(monthly_target)}: target reached`
+  return `${d.target_days} of ${d.days_worked} ${d.days_worked === 1 ? 'day' : 'days'} on target`
+}
+
+/** Department by department, how the amount was worked out. */
+function Parts({ items, changedFrom, onReset }: { items: EarnedAmount[]; changedFrom: string | null; onReset: () => void }) {
+  if (items.length === 0 && changedFrom === null) return null
+  return (
+    <ul className="slip-parts" aria-label="How the additional incentive is worked out">
+      {items.map((i) => (
+        <li key={i.category.id}>
+          <span>
+            {i.category.name}, {i.amount === null ? `${jobsText(i.jobs)}: no amount set` : `${jobsText(i.jobs)} × ${rupees(i.amount)}`}
+          </span>
+          <span>{rupees(i.total)}</span>
+        </li>
+      ))}
+      {changedFrom !== null && (
+        <li className="slip-changed">
+          <button type="button" className="link-button slip-change" onClick={onReset}>
+            Back to {rupees(changedFrom)}
+          </button>
+        </li>
+      )}
+    </ul>
+  )
 }
 
 function ToPay({ d, pay, onNews, onLeave }: { d: EmployeePerformance; pay: PayState; onNews: OnNews; onLeave?: () => void }) {
   const qc = useQueryClient()
   const once = useOnce()
   const [changing, setChanging] = useState(false)
+  // What was typed instead of the amount worked out; null while that is still there.
+  const [incentive, setIncentive] = useState<string | null>(null)
   const [extra, setExtra] = useState('')
   const [compliment, setCompliment] = useState('')
   const [improvement, setImprovement] = useState('')
   const [touched, setTouched] = useState(false)
   const typed = cleanAmount(extra)
   const problem = typed ? amountProblem(extra, { zero: true }) : undefined
-  const total = addAmounts(pay.total, typed && !problem ? typed : '0')
+  const own = incentive === null ? null : cleanAmount(incentive) || '0'
+  const ownProblem = own === null ? undefined : amountProblem(own, { zero: true })
+  // The amount worked out, typed again, is no change.
+  const changed = own !== null && (ownProblem !== undefined || Number(own) !== Number(pay.bonus))
+  const bonus = changed && !ownProblem ? own : pay.bonus
+  const total = addAmounts(pay.salary ?? '0', bonus, typed && !problem ? typed : '0')
   const month = monthLabel(d.month)
 
   const record = useMutation({
     mutationFn: () =>
       api.post('/api/v1/performance/employees/{user_id}/pay', {
         params: { user_id: d.user.id },
-        body: { month: d.month, extra: typed || '0', compliment: compliment.trim() || null, improvement: improvement.trim() || null, total },
+        // Left out, the server takes the amount worked out, and says no when that has changed.
+        body: { month: d.month, ...(changed ? { bonus } : {}), extra: typed || '0', compliment: compliment.trim() || null, improvement: improvement.trim() || null, total },
       }),
     onSettled: () => {
       // Also after a refusal: the amount may have changed, or someone else has paid.
@@ -105,7 +136,7 @@ function ToPay({ d, pay, onNews, onLeave }: { d: EmployeePerformance; pay: PaySt
   const submit = (e: FormEvent) => {
     e.preventDefault()
     setTouched(true)
-    if (!problem && pay.salary !== null && Number(total) > 0) void once(() => record.mutateAsync())
+    if (!problem && !ownProblem && pay.salary !== null && Number(total) > 0) void once(() => record.mutateAsync())
   }
   const salary =
     pay.salary === null || changing ? (
@@ -131,17 +162,20 @@ function ToPay({ d, pay, onNews, onLeave }: { d: EmployeePerformance; pay: PaySt
     <form className="slip" onSubmit={submit} noValidate>
       <div className="slip-sheet">
         {salary}
-        <dl>
-          {!salary && (
+        {!salary && (
+          <dl>
             <Line label="Salary">
               {rupees(pay.salary)}
               <button type="button" className="link-button slip-change" onClick={() => setChanging(true)}>
                 Change <span className="visually-hidden">the salary</span>
               </button>
             </Line>
-          )}
-          <Line label="Bonus" note={bonusNote(d)} amount={pay.bonus} />
-        </dl>
+          </dl>
+        )}
+        <Field label="Additional incentive" hint={incentiveNote(d)} error={touched ? ownProblem : undefined}>
+          {(p) => <input {...p} inputMode="decimal" autoComplete="off" placeholder="0" value={incentive ?? amountInput(pay.bonus)} onChange={(e) => setIncentive(e.target.value)} />}
+        </Field>
+        <Parts items={pay.bonus_items} changedFrom={changed ? pay.bonus : null} onReset={() => setIncentive(null)} />
         <Field label="Extra money" error={touched ? problem : undefined}>
           {(p) => <input {...p} inputMode="decimal" autoComplete="off" placeholder="0" value={extra} onChange={(e) => setExtra(e.target.value)} />}
         </Field>
@@ -164,7 +198,7 @@ function ToPay({ d, pay, onNews, onLeave }: { d: EmployeePerformance; pay: PaySt
             </SuggestBox>
           )}
         </Field>
-        <CheckFirst d={d} bonus={pay.bonus} onLeave={onLeave} />
+        <CheckFirst d={d} bonus={bonus} onLeave={onLeave} />
         {record.isError && (
           <div role="alert" className="notice notice-error">
             {record.error instanceof ApiError ? record.error.message : 'Something went wrong. Please try again.'}
@@ -174,13 +208,13 @@ function ToPay({ d, pay, onNews, onLeave }: { d: EmployeePerformance; pay: PaySt
           <Icon name="check" />
           {record.isPending ? 'Saving...' : `Mark ${rupees(total)} as paid`}
         </button>
-        <p className="hint">Pay the money yourself; this keeps the record. The bonus and extra money show on the leaderboard, the salary and these words only to {d.user.name}.</p>
+        <p className="hint">Pay the money yourself; this keeps the record. Of the employees, only {d.user.name} sees it.</p>
       </div>
     </form>
   )
 }
 
-/** What to look at before the bonus is paid: jobs without a fee, the same work twice, a month still running. */
+/** What to look at before the additional incentive is paid: jobs without a fee, the same work twice, a month still running. */
 function CheckFirst({ d, bonus, onLeave }: { d: EmployeePerformance; bonus: string; onLeave?: () => void }) {
   const page = (check: string) => `/employees/${d.user.id}?month=${d.month}&check=${check}#counted-heading`
   const repeated = Number(bonus) > 0 ? (d.admin?.repeated_jobs ?? 0) : 0
@@ -211,6 +245,13 @@ function CheckFirst({ d, bonus, onLeave }: { d: EmployeePerformance; bonus: stri
   )
 }
 
+/** '512 of 500 jobs', and what had been worked out when the admin paid another amount. */
+function paidNote(pay: PayState, paid: PayRead): string {
+  const workedOut = pay.bonus_when_paid ?? '0'
+  const changed = Number(workedOut) !== Number(paid.bonus)
+  return `${paid.completed_jobs} of ${jobsText(paid.monthly_target)}${changed ? `. Worked out: ${rupees(workedOut)}` : ''}`
+}
+
 function Paid({ d, pay, paid, onNews }: { d: EmployeePerformance; pay: PayState; paid: PayRead; onNews: OnNews }) {
   const [undoing, setUndoing] = useState(false)
   return (
@@ -218,7 +259,7 @@ function Paid({ d, pay, paid, onNews }: { d: EmployeePerformance; pay: PayState;
       <div className="slip-sheet">
         <dl>
           <Line label="Salary" amount={paid.salary} />
-          <Line label="Bonus" note={`${paid.completed_jobs} of ${jobsText(paid.monthly_target)}`} amount={paid.bonus} />
+          <Line label="Additional incentive" note={paidNote(pay, paid)} amount={paid.bonus} />
           {Number(paid.extra) > 0 && <Line label="Extra money" amount={paid.extra} />}
           <Line label="Paid" amount={paid.total} total />
         </dl>
@@ -228,9 +269,9 @@ function Paid({ d, pay, paid, onNews }: { d: EmployeePerformance; pay: PayState;
           <Icon name="check" />
           Paid on {formatDate(paid.paid_at)} by {paid.paid_by.name}
         </p>
-        {bonusMissing(pay) && (
+        {pay.bonus_missing && (
           <p className="notice notice-warning">
-            {d.user.name} reached the target after this was paid. Undo it and pay again to add the bonus of {rupees(pay.bonus)}.
+            {d.user.name} finished more jobs after this was paid: the additional incentive is {rupees(pay.bonus)} now. Undo it and pay again.
           </p>
         )}
         <PayWords paid={paid} />
@@ -273,7 +314,7 @@ export function PayWords({ paid }: { paid: PayRead }) {
   )
 }
 
-const UNDO_REASONS = ['Wrong amount.', 'Recorded by mistake.', 'The bonus was missing.']
+const UNDO_REASONS = ['Wrong amount.', 'Recorded by mistake.', 'Some of the additional incentive was missing.']
 
 function UndoPayDialog({ paid, onClose, onUndone }: { paid: PayRead; onClose: () => void; onUndone: () => void }) {
   const qc = useQueryClient()

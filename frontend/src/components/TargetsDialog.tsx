@@ -1,47 +1,46 @@
 import { useState, type FormEvent } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ApiError, api } from '../lib/api'
-import { PERFORMANCE_KEY, amountInput, amountProblem, cleanAmount, jobsText, monthLabel, rupees, shiftMonth } from '../lib/performance'
+import { amountProblems, useDepartments, type Amounts } from '../lib/jobAmounts'
+import { PERFORMANCE_KEY, amountInput, cleanAmount, jobsText, monthLabel, rupees, shiftMonth } from '../lib/performance'
 import type { Targets, TargetsRead } from '../lib/types'
 import { Dialog } from './Dialog'
 import { Field } from './Field'
+import { JobAmounts } from './JobAmounts'
 import { ErrorNotice, Loading } from './Status'
 
 type From = 'this_month' | 'next_month'
 interface Values {
   daily: string
   monthly: string
-  bonus: string
-  extra: string
+  /** By department: what a finished job of it earns. */
+  amounts: Amounts
 }
 
 const valuesOf = (t: Targets): Values => ({
   daily: String(t.daily_target),
   monthly: String(t.monthly_target),
-  bonus: amountInput(t.bonus_amount),
-  extra: amountInput(t.extra_per_job),
+  amounts: Object.fromEntries((t.job_amounts ?? []).map((a) => [a.category.id, amountInput(a.amount)])),
 })
 const wholeNumber = (typed: string) => (/^\d{1,5}$/.test(typed.trim()) ? Number(typed) : NaN)
 
-function problemsOf(v: Values): Partial<Values> {
-  const problems: Partial<Values> = {}
+function problemsOf(v: Values): { daily?: string; monthly?: string } {
+  const problems: { daily?: string; monthly?: string } = {}
   const daily = wholeNumber(v.daily)
   const monthly = wholeNumber(v.monthly)
   if (!(daily >= 1 && daily <= 1000)) problems.daily = 'Enter a whole number from 1 to 1000.'
   if (!(monthly >= 1 && monthly <= 30000)) problems.monthly = 'Enter a whole number from 1 to 30000.'
   else if (monthly < daily) problems.monthly = 'This cannot be less than the daily target.'
-  if (cleanAmount(v.bonus)) problems.bonus = amountProblem(v.bonus)
-  if (cleanAmount(v.extra)) problems.extra = cleanAmount(v.bonus) ? amountProblem(v.extra) : 'Set the bonus for the month first.'
   return problems
 }
 
-/** Admins: the targets, and what reaching the month's target earns. */
+/** Admins: the targets, and what a finished job of each department earns. */
 export function TargetsDialog({ onClose, onSaved }: { onClose: () => void; onSaved: () => void }) {
   const saved = useQuery({ queryKey: [...PERFORMANCE_KEY, 'targets'], queryFn: () => api.get('/api/v1/performance/targets') })
   // Never the numbers kept from an earlier look: another admin may have changed them.
   const fresh = saved.isFetchedAfterMount && !saved.isError ? saved.data : undefined
   return (
-    <Dialog title="Targets and bonus" onClose={onClose}>
+    <Dialog title="Targets and additional incentive" onClose={onClose}>
       {!fresh && !saved.isError && <Loading label="Loading the targets..." />}
       {saved.isError && <ErrorNotice error={saved.error} onRetry={() => void saved.refetch()} />}
       {fresh && <TargetsForm saved={fresh} onClose={onClose} onSaved={onSaved} />}
@@ -58,9 +57,11 @@ function TargetsForm({ saved, onClose, onSaved }: { saved: TargetsRead; onClose:
   const [typed, setTyped] = useState<Values | null>(null)
   const values = typed ?? valuesOf(from === 'this_month' ? now : next)
   const [touched, setTouched] = useState(false)
+  const [department, setDepartment] = useState<number | null>(null)
+  const departments = useDepartments(now, next)
   const problems = problemsOf(values)
-  // The bonus is one fixed amount; the extra for each job is only there where it was set before.
-  const withExtra = now.extra_per_job !== null || next.extra_per_job !== null
+  const wrongAmounts = amountProblems(values.amounts)
+  const valid = !Object.values(problems).some(Boolean) && wrongAmounts.length === 0
   const shown = touched ? problems : {}
   const nextMonth = monthLabel(shiftMonth(now.month, 1))
 
@@ -71,8 +72,10 @@ function TargetsForm({ saved, onClose, onSaved }: { saved: TargetsRead; onClose:
           applies_from: from,
           daily_target: wholeNumber(values.daily),
           monthly_target: wholeNumber(values.monthly),
-          bonus_amount: cleanAmount(values.bonus) || null,
-          extra_per_job: cleanAmount(values.extra) || null,
+          job_amounts: Object.entries(values.amounts).flatMap(([id, typed]) => {
+            const amount = cleanAmount(typed)
+            return amount ? [{ category_id: Number(id), amount }] : []
+          }),
         },
       }),
     onSuccess: () => {
@@ -84,11 +87,13 @@ function TargetsForm({ saved, onClose, onSaved }: { saved: TargetsRead; onClose:
   const submit = (e: FormEvent) => {
     e.preventDefault()
     setTouched(true)
-    if (Object.values(problems).some(Boolean) || save.isPending) return
+    // A wrong amount may be of a department that is not shown now.
+    if (wrongAmounts.length > 0 && !wrongAmounts.some(([id]) => id === department)) setDepartment(wrongAmounts[0][0])
+    if (!valid || save.isPending) return
     save.mutate()
   }
-  const input = (key: keyof Values, inputMode: 'numeric' | 'decimal') => ({
-    inputMode,
+  const input = (key: 'daily' | 'monthly') => ({
+    inputMode: 'numeric' as const,
     autoComplete: 'off',
     value: values[key],
     onChange: (e: { target: { value: string } }) => setTyped({ ...values, [key]: e.target.value }),
@@ -114,29 +119,30 @@ function TargetsForm({ saved, onClose, onSaved }: { saved: TargetsRead; onClose:
       )}
       <div className="field-pair">
         <Field label="Jobs a day" required error={shown.daily}>
-          {(p) => <input {...p} {...input('daily', 'numeric')} data-autofocus="" />}
+          {(p) => <input {...p} {...input('daily')} data-autofocus="" />}
         </Field>
         <Field label="Jobs a month" required error={shown.monthly}>
-          {(p) => <input {...p} {...input('monthly', 'numeric')} />}
+          {(p) => <input {...p} {...input('monthly')} />}
         </Field>
       </div>
-      <div className="field-pair">
-        <Field label="Bonus for the month (₹)" error={shown.bonus} hint="For reaching the month's target. Empty means no amount yet.">
-          {(p) => <input {...p} {...input('bonus', 'decimal')} />}
-        </Field>
-        {withExtra && (
-          <Field label="Extra for each job above (₹)" error={shown.extra} hint="Optional.">
-            {(p) => <input {...p} {...input('extra', 'decimal')} />}
-          </Field>
-        )}
-      </div>
-      <Example values={values} valid={!Object.values(problems).some(Boolean)} />
+      <fieldset className="field plain-fieldset incentive">
+        <legend>Additional incentive</legend>
+        <JobAmounts
+          departments={departments}
+          amounts={values.amounts}
+          chosen={department}
+          problems={touched ? wrongAmounts : []}
+          onChoose={setDepartment}
+          onChange={(amounts) => setTyped({ ...values, amounts })}
+        />
+        {valid && <Rule values={values} department={department} names={departments.names} />}
+      </fieldset>
       {save.isError && (
         <div role="alert" className="notice notice-error">
           {save.error instanceof ApiError ? save.error.message : 'Something went wrong. Please try again.'}
         </div>
       )}
-      <p className="hint">Every employee sees the targets and the bonus. Months that are over keep theirs.</p>
+      <p className="hint">Employees see the targets, not the amounts. Months that are over keep theirs.</p>
       <div className="actions">
         <button type="submit" className="btn btn-primary" disabled={save.isPending}>
           {save.isPending ? 'Saving...' : 'Save'}
@@ -149,18 +155,21 @@ function TargetsForm({ saved, onClose, onSaved }: { saved: TargetsRead; onClose:
   )
 }
 
-/** The rule in one worked example, so a wrong number is noticed before it is saved. */
-function Example({ values, valid }: { values: Values; valid: boolean }) {
-  const bonus = Number(cleanAmount(values.bonus))
-  if (!valid || !bonus) return null
-  const extra = Number(cleanAmount(values.extra))
-  const monthly = Number(values.monthly)
-  const above = 20
+/** When the amounts are earned, in one worked example, so a wrong number is noticed before it is saved. */
+function Rule({ values, department, names }: { values: Values; department: number | null; names: Map<number, string> }) {
+  const set = Object.keys(values.amounts).map(Number).filter((id) => cleanAmount(values.amounts[id]))
+  const id = department !== null && set.includes(department) ? department : set[0]
+  if (id === undefined) return null
+  const daily = Number(values.daily)
+  const amount = Number(cleanAmount(values.amounts[id]))
   return (
-    <p className="example">
-      {extra
-        ? `Example: ${jobsText(monthly + above)} in a month earn ${rupees(bonus)} + ${above} × ${rupees(extra)} = ${rupees(bonus + above * extra)}.`
-        : `Example: ${jobsText(monthly)} or more in a month earn ${rupees(bonus)}.`}
-    </p>
+    <div className="example">
+      <p>
+        {daily} {names.get(id)} {daily === 1 ? 'job' : 'jobs'} in a day: {daily} × {rupees(amount)} = {rupees(daily * amount)}.
+      </p>
+      <p>
+        A day below {daily} earns nothing, unless the month reaches {jobsText(Number(values.monthly))}. Then every job earns.
+      </p>
+    </div>
   )
 }
