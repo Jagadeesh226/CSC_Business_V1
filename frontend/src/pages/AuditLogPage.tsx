@@ -140,7 +140,7 @@ export function AuditLogPage() {
       {list.isError && <ErrorNotice error={list.error} onRetry={() => void list.refetch()} />}
       {list.data && items.length === 0 && <Empty>{filtered ? 'No entries match these filters.' : 'Nothing has been recorded yet.'}</Empty>}
       {items.length > 0 && (
-        <TableWrap layout="scroll">
+        <TableWrap>
           <table>
             <caption className="visually-hidden">Audit log, newest first</caption>
             <thead>

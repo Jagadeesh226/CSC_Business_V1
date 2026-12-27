@@ -269,6 +269,18 @@
   /* Search: the whole screen. */
   .palette-backdrop { padding: 0; }
   .palette { max-width: none; height: 100%; max-height: none; border-radius: 0; padding-top: env(safe-area-inset-top); }
+  .palette-close {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: none;
+    width: 3.5rem;
+    color: var(--color-text);
+    background: var(--color-surface);
+    border: 0;
+    cursor: pointer;
+  }
+  .palette-close:focus-visible { box-shadow: none; outline: 2px solid var(--color-primary); outline-offset: -2px; }
 
   .toast-region { width: calc(100% - 2 * var(--space-4)); display: flex; justify-content: center; }
   .toast { font-size: var(--font-size-md); padding: var(--space-3) var(--space-4); }
@@ -298,6 +310,16 @@
   }
   /* In a full-screen dialog there is no bottom bar. */
   .dialog form > .actions:last-child:not(.update-actions) { bottom: 0; }
+  /* The dialog's own padding is below the bar: covered, so the text does not show through it. */
+  .dialog form:last-child > .actions:last-child:not(.update-actions)::after {
+    content: '';
+    position: absolute;
+    top: 100%;
+    left: 0;
+    right: 0;
+    height: calc(var(--space-4) + env(safe-area-inset-bottom));
+    background: var(--color-surface);
+  }
   form > .actions:last-child:not(.update-actions) .btn { flex: 1 1 0; }
 
   /* Grid-shaped tables stay tables and scroll sideways inside their card. */
