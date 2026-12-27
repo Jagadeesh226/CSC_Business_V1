@@ -329,8 +329,9 @@ test('employee takes a job from customer to paid receipt, admin audits it, emplo
     const script = { fields: { contract_account: [account, 0.97] }, raw_text: `Contract Account No. ${account}` }
     const photo = Buffer.concat([Buffer.from('\x89PNG\r\n\x1a\n', 'binary'), Buffer.from(`FAKEOCR:${JSON.stringify(script)}`)])
     await page.goto('/departments')
-    await page.getByRole('button', { name: 'More' }).click()
-    await page.getByRole('link', { name: 'Electricity bills' }).click()
+    await page.getByRole('link', { name: /^Bills/ }).click()
+    await expect(page.getByRole('link', { name: 'Water Bill' })).toHaveAttribute('href', /^\/jobs\/new\?service_id=\d+$/)
+    await page.getByRole('link', { name: 'Electricity Bill' }).click()
     await page.getByLabel('Choose the photo of the bill').setInputFiles({ name: 'bill.png', mimeType: 'image/png', buffer: photo })
     await page.getByRole('button', { name: 'Read the bill' }).click()
     const name = `SAMPLE CONSUMER ${account.slice(-4)}`
@@ -352,6 +353,8 @@ test('employee takes a job from customer to paid receipt, admin audits it, emplo
     await expect(page.getByRole('button', { name: 'Not paid yet' })).toBeVisible()
     await page.goto('/electricity-bills')
     await expect(page.getByText('No bills to pay.')).toBeVisible()
+    await page.getByRole('link', { name: 'New Electricity Bill job' }).click()
+    await expect(page.getByRole('combobox', { name: 'Service' })).toHaveValue('Electricity Bill')
   })
 
   await test.step('an employee is refused the users page and the employees page', async () => {

@@ -1,8 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { screen, waitFor, within } from '@testing-library/react'
+import { cleanup, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { adminUser, employeeUser, jsonResponse, renderApp, stubFetch } from '../test/utils'
+import { service } from '../test/fixtures'
 import { readPollConfig } from '../lib/documentRead'
+import { ELECTRICITY_BILL_CODE } from '../lib/serviceTypes'
 import { PAYMENT_SITE_URL, accountText, detailText, dueText, searchPollConfig, type ElectricityBill } from '../lib/electricity'
 
 const user = userEvent.setup({ applyAccept: false })
@@ -62,6 +64,7 @@ function setup(path = '/electricity-bills', extra: Record<string, unknown> = {},
     'GET /api/v1/auth/me': me,
     'GET /api/v1/notifications': { items: [], unread: 0, total: 0, page: 1, page_size: 1, total_pages: 0 },
     'GET /api/v1/electricity-bills': listOf([]),
+    'GET /api/v1/services': [{ ...service, id: 90, name: 'Electricity Bill', code: ELECTRICITY_BILL_CODE }],
     [`GET /api/v1/electricity-bills/${bill.id}`]: bill,
     'POST /api/v1/document-reads': jsonResponse(202, { id: 9, status: 'pending' }),
     'GET /api/v1/document-reads/9': readOf(ACCOUNT),
@@ -225,6 +228,15 @@ describe('the list', () => {
     setup('/electricity-bills', { 'GET /api/v1/electricity-bills': listOf([makeBill()]) })
     await screen.findByRole('link', { name: 'ASHA SAMPLE' })
     expect(screen.queryByRole('columnheader', { name: 'Added by' })).toBeNull()
+  })
+
+  it('starts a job with this service chosen, while the service is there', async () => {
+    setup()
+    expect((await screen.findByRole('link', { name: 'New Electricity Bill job' })).getAttribute('href')).toBe('/jobs/new?service_id=90')
+    cleanup()
+    setup('/electricity-bills', { 'GET /api/v1/services': [service] })
+    await screen.findByText('No bills to pay.')
+    expect(screen.queryByRole('link', { name: 'New Electricity Bill job' })).toBeNull()
   })
 
   it('downloads the open tab as Excel', async () => {
