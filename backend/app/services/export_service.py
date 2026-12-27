@@ -74,7 +74,9 @@ def _cell(ws, value) -> WriteOnlyCell:
     if isinstance(value, str):
         cell.data_type = "s"  # never a formula, whatever it starts with
     elif isinstance(value, date):
-        cell.number_format = "DD-MM-YYYY"
+        # Small letters: Apple Numbers reads DD as the day of the year and YYYY
+        # as the year of the week (15-12-2026 was shown as 349-12-2026).
+        cell.number_format = "dd-mm-yyyy"
     return cell
 
 
