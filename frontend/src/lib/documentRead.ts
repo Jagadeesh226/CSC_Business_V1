@@ -7,6 +7,7 @@ import type { components } from '../api/schema'
 export type ReadFields = components['schemas']['ReadFields']
 export type ReadFieldKey = 'name' | 'address' | 'date_of_birth' | 'gender' | 'mobile' | 'email'
 export type VehicleReadFields = components['schemas']['VehicleReadFields']
+export type BillReadFields = components['schemas']['BillReadFields']
 /** What can be asked for (upload) and what was recognised (result). */
 export type CardType = components['schemas']['DocumentReadType']
 
@@ -30,6 +31,7 @@ export const READ_KIND_LABEL: Record<CardType, string> = {
   fitness: 'Fitness certificate',
   tax_receipt: 'Tax receipt',
   vehicle_status_screenshot: 'Vehicle status screenshot',
+  electricity_bill: 'Electricity bill',
 }
 export const readKindLabel = (type: string | null | undefined): string => READ_KIND_LABEL[type as CardType] ?? 'Other document'
 
@@ -46,6 +48,8 @@ export interface ReadResult {
   typeId: number | null
   fields: ReadFields
   vehicleFields: VehicleReadFields | null
+  /** Electricity bills only: the number to search for. */
+  billFields: BillReadFields | null
 }
 
 export const isLowConfidence = (confidence: number | null | undefined): boolean => confidence == null || confidence < CONFIDENCE_OK
@@ -129,7 +133,7 @@ export function useDocumentRead(onDone: (read: ReadResult) => number | void) {
           if (read.status === 'done') {
             const kind = read.document_type ?? type ?? 'other'
             setState({ phase: 'done', id, type: kind })
-            latest.current({ id, type: kind, typeId: read.document_type_id ?? null, fields: read.fields ?? {}, vehicleFields: read.vehicle_fields ?? null })
+            latest.current({ id, type: kind, typeId: read.document_type_id ?? null, fields: read.fields ?? {}, vehicleFields: read.vehicle_fields ?? null, billFields: read.bill_fields ?? null })
             return
           }
           if (read.status === 'failed') {

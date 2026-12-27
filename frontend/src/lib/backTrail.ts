@@ -63,6 +63,7 @@ const ONE_OF: Record<string, string> = {
   departments: 'the department',
   services: 'the service',
   employees: 'the employee',
+  'electricity-bills': 'the bill',
 }
 
 /** "Back to the job", "Back to Customers". */

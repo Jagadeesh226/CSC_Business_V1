@@ -31,6 +31,7 @@ export const PRIMARY_TABS: NavItem[] = [
  */
 export const MORE_ITEMS: NavItem[] = [
   { to: '/reminders', label: 'Reminders', icon: 'reminders' },
+  { to: '/electricity-bills', label: 'Electricity bills', icon: 'bolt' },
   { to: '/notifications', label: 'Notifications', icon: 'bell' },
   { to: '/reports', label: 'Reports & Exports', employeeLabel: 'Exports', icon: 'reports' },
   { to: '/services', label: 'Service catalogue', icon: 'services', adminOnly: true },
@@ -70,6 +71,7 @@ const AREA_PREFIXES: [string, Area][] = [
   ['/jobs', 'jobs'],
   ['/departments', 'departments'],
   ['/services', 'departments'],
+  ['/electricity-bills', 'departments'],
   ['/documents', 'documents'],
   ['/vehicles', 'vehicles'],
   ['/reminders', 'vehicles'],
