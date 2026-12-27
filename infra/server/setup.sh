@@ -66,7 +66,7 @@ cmd_prepare() {
   log "installing updates (a few minutes)"
   apt-get update -q
   apt-get -y -q -o Dpkg::Options::=--force-confold upgrade
-  apt-get -y -q install tzdata ca-certificates curl git openssl unattended-upgrades ufw
+  apt-get -y -q install tzdata ca-certificates curl git openssl python3 unattended-upgrades ufw
 
   log "turning on automatic security updates"
   cat > /etc/apt/apt.conf.d/20auto-upgrades <<'CONF'
@@ -138,7 +138,9 @@ KbdInteractiveAuthentication no
 PermitRootLogin prohibit-password
 CONF
   mkdir -p /run/sshd
-  if ! sshd -t || ! sshd -T | grep -qx 'passwordauthentication no'; then
+  local now
+  now="$(sshd -T)" || now=""
+  if ! grep -qx 'passwordauthentication no' <<< "$now"; then
     rm -f "$file"
     die "the SSH settings did not take it, so nothing changed"
   fi
@@ -199,13 +201,27 @@ CONF
   echo "  sudo grep DOCUMENT_ENCRYPTION_KEY $ENV_FILE"
 }
 
+# The IPv4 (or IPv6) addresses of a name. Not getent: that hides IPv6 ones on a
+# server without IPv6, but Let's Encrypt would still try them.
+addresses() {
+  python3 - "$1" "$2" <<'PY'
+import socket, sys
+family = {"4": socket.AF_INET, "6": socket.AF_INET6}[sys.argv[2]]
+try:
+    found = socket.getaddrinfo(sys.argv[1], None, family, socket.SOCK_STREAM)
+except socket.gaierror:
+    found = []
+print("\n".join(sorted({f[4][0] for f in found})))
+PY
+}
+
 # Let's Encrypt gives the certificate only if the name leads here, and blocks
 # a name for a while after several failed tries: so look before starting.
 check_address() {
   local site="$1" v4 v6 mine address
   is_test_address "$site" && return 0
-  v4="$(getent ahostsv4 "$site" | awk '{print $1}' | sort -u || true)"
-  v6="$(getent ahostsv6 "$site" | awk '{print $1}' | grep -v '^::ffff:' | sort -u || true)"
+  v4="$(addresses "$site" 4)"
+  v6="$(addresses "$site" 6)"
   [[ -n "$v4" ]] || die "$site does not lead anywhere yet: add its DNS A record, wait some minutes, and try again"
   [[ -z "$v6" ]] || die "$site has an IPv6 (AAAA) record: delete it at the domain company, wait, and try again"
   mine=" $(hostname -I) "
