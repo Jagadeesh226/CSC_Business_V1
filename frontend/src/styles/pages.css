@@ -819,3 +819,4 @@ td.mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 .bill-card-head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: var(--space-3); margin-bottom: var(--space-4); }
 .bill-card-name { margin: 0 0 var(--space-2); overflow-wrap: anywhere; }
 .bill-card-amount { font-size: var(--font-size-xl); font-variant-numeric: tabular-nums; }
+.bill-check { align-items: center; }
