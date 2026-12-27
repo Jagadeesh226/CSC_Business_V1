@@ -90,7 +90,11 @@ def test_create_vehicle(client, admin_user, customer, db_session):
     )
 
     assert body["registration_number"] == "GA 07 AB 1234"
-    assert body["customer"] == {"id": customer.id, "name": "Ravi Kumar"}
+    assert body["customer"] == {
+        "id": customer.id,
+        "name": "Ravi Kumar",
+        "phone": customer.phone,
+    }
     assert body["category"] == "private_four_wheeler"
     # Identifiers are shown in full (owner decision, 12 Dec 2026: nothing
     # masked); stored encrypted with the last four in clear.
