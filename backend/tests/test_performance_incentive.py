@@ -92,7 +92,7 @@ def test_an_admin_sets_an_amount_for_each_department(centre, police, health):
     changed = ok(centre.set_amounts({health: "3"}, daily=10))["this_month"]
     assert [a["amount"] for a in changed["job_amounts"]] == ["3.00"]
     assert [
-        (e["from"]["job_amounts"], e["to"]["job_amounts"])
+        (e["from"]["incentive_per_job"], e["to"]["incentive_per_job"])
         for e in audit(centre.db, "targets_updated")
     ] == [
         ({}, {"Police": "5.00", "Health": "2.50"}),
@@ -271,8 +271,8 @@ def test_the_admin_may_pay_another_amount(centre, asha, worth_ten, typed, total)
     # Both amounts are kept, and a lower one is not "missing".
     assert (state["bonus_when_paid"], state["bonus_missing"]) == ("10.00", False)
     [entry] = audit(centre.db, "employee_paid")
-    assert entry["calculated_bonus"] == "10.00"
-    assert float(entry["bonus"]) == float(typed)
+    assert entry["incentive_worked_out"] == "10.00"
+    assert float(entry["additional_incentive"]) == float(typed)
     centre.at("2027-01-02 10:00")
     assert centre.overview()["pays_due"] == []
 
