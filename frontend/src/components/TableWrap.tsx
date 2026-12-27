@@ -9,8 +9,7 @@ import { useOverflowHint } from '../lib/useOverflowHint'
  * - `cards` (record lists): on phones and portrait tablets each row becomes a
  *   card with every value labelled by its column name; on wider screens it is
  *   a normal table.
- * - `scroll` (tables that only make sense as a grid, such as fees or the audit
- *   log): always a table, scrolling sideways inside its card on narrow screens.
+ * - `scroll` (tables that only make sense as a grid, such as fees): always a table, scrolling sideways inside its card on narrow screens.
  *
  * Either way, when the table is wider than its card a fade on the edge shows
  * that it scrolls.

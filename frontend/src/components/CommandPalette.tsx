@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import { useNavigate } from 'react-router-dom'
 import { api } from '../lib/api'
 import { statusLabel } from '../lib/format'
+import { Icon } from './Icon'
 import { ErrorNotice } from './Status'
 import { vehicleSearchText } from '../lib/capitals'
 
@@ -31,6 +32,7 @@ export function CommandPalette({ onClose }: { onClose: (opts: { restoreFocus: bo
   const navigate = useNavigate()
   const listId = useId()
   const inputRef = useRef<HTMLInputElement>(null)
+  const closeRef = useRef<HTMLButtonElement>(null)
   const [term, setTerm] = useState('')
   const [active, setActive] = useState(0)
   const search = useDebounced(term.trim(), 250)
@@ -108,6 +110,14 @@ export function CommandPalette({ onClose }: { onClose: (opts: { restoreFocus: bo
     if (e.key === 'Escape') {
       e.preventDefault()
       onClose({ restoreFocus: true })
+    } else if (e.key === 'Tab') {
+      // Two stops, and never out of the dialog: the input and Close. On wider screens Close
+      // is not shown, so it cannot take the focus and the input keeps it.
+      e.preventDefault()
+      const next = document.activeElement === inputRef.current ? closeRef : inputRef
+      next.current?.focus()
+    } else if (e.target === closeRef.current) {
+      // Enter and Space press the button; they do not choose a result.
     } else if (e.key === 'ArrowDown' && items.length) {
       e.preventDefault()
       setActive((activeIndex + 1) % items.length)
@@ -117,9 +127,6 @@ export function CommandPalette({ onClose }: { onClose: (opts: { restoreFocus: bo
     } else if (e.key === 'Enter' && items[activeIndex]) {
       e.preventDefault()
       choose(items[activeIndex])
-    } else if (e.key === 'Tab') {
-      // The input is the only stop inside the dialog: keep focus trapped.
-      e.preventDefault()
     }
   }
 
@@ -137,23 +144,30 @@ export function CommandPalette({ onClose }: { onClose: (opts: { restoreFocus: bo
       }}
     >
       <div className="palette" role="dialog" aria-modal="true" aria-label="Search" onKeyDown={onKeyDown}>
-        <input
-          ref={inputRef}
-          type="text"
-          role="combobox"
-          aria-label="Search customers, jobs and vehicles"
-          aria-expanded={items.length > 0}
-          aria-controls={listId}
-          aria-activedescendant={activeId}
-          aria-autocomplete="list"
-          autoComplete="off"
-          placeholder="Search customers, jobs, vehicles..."
-          value={term}
-          onChange={(e) => {
-            setTerm(vehicleSearchText(e))
-            setActive(0)
-          }}
-        />
+        <div className="palette-top">
+          <input
+            ref={inputRef}
+            type="text"
+            role="combobox"
+            aria-label="Search customers, jobs and vehicles"
+            aria-expanded={items.length > 0}
+            aria-controls={listId}
+            aria-activedescendant={activeId}
+            aria-autocomplete="list"
+            autoComplete="off"
+            placeholder="Search customers, jobs, vehicles..."
+            value={term}
+            onChange={(e) => {
+              setTerm(vehicleSearchText(e))
+              setActive(0)
+            }}
+          />
+          {/* On a phone the dialog fills the screen: no Escape key and nothing beside it to tap. */}
+          <button type="button" ref={closeRef} className="palette-close" onClick={() => onClose({ restoreFocus: true })}>
+            <Icon name="close" />
+            <span className="visually-hidden">Close search</span>
+          </button>
+        </div>
         <div className="palette-results">
           <div role="status" className="palette-status">
             {status}

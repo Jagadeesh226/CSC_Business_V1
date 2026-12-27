@@ -74,11 +74,38 @@ describe('command palette', () => {
     const trigger = screen.getByRole('button', { name: /Search/ })
     await userEvent.click(trigger)
     const input = await screen.findByRole('combobox')
+    // Tab goes to Close and back, never to the page behind.
+    await userEvent.tab()
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Close search' }))
     await userEvent.tab()
     expect(document.activeElement).toBe(input)
     await userEvent.keyboard('{Escape}')
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
     expect(document.activeElement).toBe(trigger)
+  })
+
+  it('has a button to close it, for phones: it fills the screen there', async () => {
+    setup()
+    renderApp('/')
+    await screen.findByRole('heading', { name: 'Dashboard' })
+    const trigger = screen.getByRole('button', { name: /Search/ })
+    await userEvent.click(trigger)
+    await userEvent.click(await screen.findByRole('button', { name: 'Close search' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(document.activeElement).toBe(trigger)
+  })
+
+  it('does not open a result when Enter is pressed on the close button', async () => {
+    setup()
+    renderApp('/')
+    await screen.findByRole('heading', { name: 'Dashboard' })
+    await userEvent.click(screen.getByRole('button', { name: /Search/ }))
+    await userEvent.type(await screen.findByRole('combobox'), 'ra')
+    await screen.findAllByRole('option')
+    await userEvent.tab()
+    await userEvent.keyboard('{Enter}')
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(screen.getByRole('heading', { name: 'Dashboard' })).toBeTruthy()
   })
 
   it('waits for a pause in typing before searching', async () => {
