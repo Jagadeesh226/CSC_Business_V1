@@ -14,7 +14,8 @@ class DocumentReadType(StrEnum):
     vehicle document; ``rc``, ``insurance``, ``puc``, ``permit``,
     ``fitness``, ``tax_receipt`` and ``vehicle_status_screenshot`` fix it.
     ``auto`` recognises a vehicle's papers too (not the screenshot) and
-    gives their owner's name and address.
+    gives their owner's name and address. ``electricity_bill`` reads only
+    the contract account number of an electricity bill, to look it up.
 
     In a result, ``document_type`` is the kind recognised (``other`` when
     none); while a recognising read is still pending (or failed) it is the
@@ -33,6 +34,7 @@ class DocumentReadType(StrEnum):
     FITNESS = "fitness"
     TAX_RECEIPT = "tax_receipt"
     VEHICLE_STATUS_SCREENSHOT = "vehicle_status_screenshot"
+    ELECTRICITY_BILL = "electricity_bill"
 
 
 class DocumentReadStatus(StrEnum):
@@ -105,6 +107,13 @@ class VehicleReadFields(BaseModel):
     national_permit_valid_until: ReadField | None = None
 
 
+class BillReadFields(BaseModel):
+    """The number an electricity bill is looked up with (11 digits); null:
+    not found. Under 0.80, or not starting with 600, a person checks it."""
+
+    contract_account: ReadField | None = None
+
+
 class DocumentReadResult(BaseModel):
     id: int
     document_type: DocumentReadType
@@ -117,7 +126,11 @@ class DocumentReadResult(BaseModel):
     # Vehicle reads only (left out for customer reads): the add-vehicle
     # form's fields.
     vehicle_fields: VehicleReadFields | None = None
+    # Electricity bill reads only (left out for the others).
+    bill_fields: BillReadFields | None = None
 
     @model_serializer(mode="wrap")
     def _serialize(self, handler):
-        return _omit_nulls(handler(self), ("vehicle_fields", "document_type_id"))
+        return _omit_nulls(
+            handler(self), ("vehicle_fields", "bill_fields", "document_type_id")
+        )

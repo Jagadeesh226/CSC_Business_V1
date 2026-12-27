@@ -63,6 +63,9 @@ TASK_LIMITS: dict[str, tuple[int, int]] = {
     "document_read_ocr": (180, 3),
     # Looks at a few pages for a face; it may wait for a document being read.
     "customer_photo": (120, 3),
+    # One search on the electricity site. Not repeated by itself: the person
+    # is waiting and is told to try again.
+    "electricity_lookup": (120, 1),
 }
 DEFAULT_LIMITS = (120, 3)
 

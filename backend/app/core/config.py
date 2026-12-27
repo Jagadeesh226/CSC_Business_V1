@@ -67,6 +67,23 @@ class Settings(BaseSettings):
     # comma-separated (CHALLAN_ALLOWED_HOSTS). Private addresses never.
     challan_allowed_hosts: str = "parivahan.nic.in,parivahan.gov.in"
 
+    # Electricity bills (27 Dec 2026). ELECTRICITY_PROVIDER=goa (the payment
+    # site, opened by the background worker) or fake (invented bills, no
+    # internet); empty means goa in production and fake elsewhere.
+    electricity_provider: str = ""
+
+    @property
+    def effective_electricity_provider(self) -> str:
+        return self.electricity_provider or ("goa" if self.is_production else "fake")
+
+    @field_validator("electricity_provider")
+    @classmethod
+    def known_electricity_provider(cls, value: str) -> str:
+        cleaned = value.strip().lower()
+        if cleaned not in ("", "fake", "goa"):
+            raise ValueError("ELECTRICITY_PROVIDER must be fake or goa.")
+        return cleaned
+
     @property
     def challan_allowed_host_list(self) -> list[str]:
         return [

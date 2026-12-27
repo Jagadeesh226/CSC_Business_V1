@@ -25,6 +25,10 @@ recognised, the catalogue's type for that kind when there is one. The
 legacy ``aadhaar`` and ``pan`` reads work exactly as before. A read is
 used by the form it was uploaded for only (customer or vehicle).
 
+An electricity bill (owner, 27 Dec 2026): ``electricity_bill`` reads only
+the contract account number, to look the bill up. The photo is never kept:
+like any unused read it is deleted within a day.
+
 A vehicle's papers on the customer form (owner, 25 Dec 2026: "some people
 might come with rc or any vehicle related documents"): they are recognised
 there too, and give the owner's name and address. The document is filed
@@ -60,6 +64,7 @@ from app.models import (
 )
 from app.schemas.document import DocumentStatus
 from app.schemas.document_read import (
+    BillReadFields,
     DocumentReadCreated,
     DocumentReadResult,
     DocumentReadStatus,
@@ -122,6 +127,7 @@ WRONG_FORM = {
         "document_type 'vehicle' to add a vehicle."
     ),
 }
+BILL_READ = "This document read is only for looking up an electricity bill."
 OTHER_CODE = "OTHER_DOCUMENT"
 # Read types -> the kind's canonical type code (None: to be recognised).
 KIND_CODES: dict[DocumentReadType, str] = {
@@ -136,6 +142,7 @@ KIND_CODES: dict[DocumentReadType, str] = {
     DocumentReadType.FITNESS: "FITNESS",
     DocumentReadType.TAX_RECEIPT: "TAX",
     DocumentReadType.VEHICLE_STATUS_SCREENSHOT: document_kind.SCREENSHOT,
+    DocumentReadType.ELECTRICITY_BILL: document_kind.ELECTRICITY_BILL,
 }
 CODE_KINDS = {code: kind for kind, code in KIND_CODES.items()}
 VEHICLE_TYPES = (
@@ -152,7 +159,10 @@ log = logging.getLogger(__name__)
 
 
 def mode_of(read_type: str) -> str:
-    """'person' (the customer form) or 'vehicle' (the add-vehicle form)."""
+    """'person' (the customer form), 'vehicle' (the add-vehicle form) or
+    'bill' (the electricity bill's number)."""
+    if read_type == DocumentReadType.ELECTRICITY_BILL.value:
+        return document_kind.BILL
     return (
         document_kind.VEHICLE
         if DocumentReadType(read_type) in VEHICLE_TYPES
@@ -175,6 +185,8 @@ def detected_kind(read: DocumentRead, code: str | None) -> DocumentReadType:
     the read's form does not take, is 'other'."""
     if read.document_type in LEGACY:
         return DocumentReadType(read.document_type)
+    if mode_of(read.document_type) == document_kind.BILL:
+        return DocumentReadType.ELECTRICITY_BILL
     kind = CODE_KINDS.get(code or "", DocumentReadType.OTHER)
     taken = (
         document_kind.VEHICLE_KINDS
@@ -496,6 +508,15 @@ def _vehicle_fields(read: DocumentRead) -> VehicleReadFields | None:
     return _read_fields(read, keys, VehicleReadFields)
 
 
+def _bill_fields(read: DocumentRead) -> BillReadFields | None:
+    if mode_of(read.document_type) != document_kind.BILL:
+        return None
+    if read.status != DocumentReadStatus.DONE.value:
+        return BillReadFields()
+    keys = [k for k, _ in document_kind.BILL_FIELDS]
+    return _read_fields(read, keys, BillReadFields)
+
+
 def get_read(db: Session, read_id: int, viewer: User) -> DocumentReadResult:
     read = _visible(db, db.get(DocumentRead, read_id), viewer)
     if read.status != DocumentReadStatus.PENDING.value:
@@ -514,6 +535,7 @@ def get_read(db: Session, read_id: int, viewer: User) -> DocumentReadResult:
         ),
         fields=_fields(read),
         vehicle_fields=_vehicle_fields(read),
+        bill_fields=_bill_fields(read),
     )
 
 
@@ -542,6 +564,8 @@ def lock_for_attach(
     if read.consumed_at is not None:
         raise ConflictError(already_used(read))
     if mode_of(read.document_type) != mode:
+        if mode_of(read.document_type) == document_kind.BILL:
+            raise BusinessRuleError(BILL_READ)
         raise BusinessRuleError(WRONG_FORM[mode])
     return read
 

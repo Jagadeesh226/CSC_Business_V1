@@ -10,6 +10,8 @@ Two forms are filled from a document read before its record exists:
 - ``vehicle``: the add-vehicle form from a vehicle document: RC,
   insurance, PUC, permit, fitness certificate, tax receipt or a vehicle
   status screenshot.
+- ``bill`` (owner, 27 Dec 2026): the contract account number of an
+  electricity bill, to look the bill up (``electricity_reader``).
 
 ``classify`` names the document from its OCR text (keywords and number
 formats, see ``SIGNS``); nothing is named unless the evidence reaches
@@ -31,19 +33,23 @@ Nothing here logs; values never leave except as the return value.
 
 import re
 
+from app.services.integration import electricity_reader
 from app.services.integration import ocr_fields as f
 from app.services.integration import ocr_validators as v
 from app.services.integration.ocr_fields import NOT_FOUND, Found, Line
 
 PERSON = "person"
 VEHICLE = "vehicle"
-MODES = (PERSON, VEHICLE)
+BILL = "bill"
+MODES = (PERSON, VEHICLE, BILL)
 
 # Canonical codes (``ocr_fields.canonical_type``) each form can recognise.
 SCREENSHOT = f.VEHICLE_STATUS
 PERSON_KINDS = ("AADHAAR", "PAN", "DRIVING_LICENCE")
 VEHICLE_PAPERS = ("RC", "INSURANCE_POLICY", "PUC", "PERMIT", "FITNESS", "TAX")
 VEHICLE_KINDS = (SCREENSHOT, *VEHICLE_PAPERS)
+ELECTRICITY_BILL = "ELECTRICITY_BILL"
+BILL_KINDS = (ELECTRICITY_BILL,)
 
 PERSON_FIELDS = (
     ("name", "Name"),
@@ -72,7 +78,8 @@ VEHICLE_FIELDS = (
     ("permit_valid_until", "Permit valid until"),
     ("national_permit_valid_until", "National permit valid until"),
 )
-FORM_FIELDS = {PERSON: PERSON_FIELDS, VEHICLE: VEHICLE_FIELDS}
+BILL_FIELDS = ((electricity_reader.KEY, "Contract account number"),)
+FORM_FIELDS = {PERSON: PERSON_FIELDS, VEHICLE: VEHICLE_FIELDS, BILL: BILL_FIELDS}
 
 THRESHOLD = 3
 OTHER = "OTHER"  # a kind fixed by the caller: read with the generic reader
@@ -380,6 +387,9 @@ def read_form(
     other key (a catalogue type's own field, e.g. ``aadhaar_number``) with
     the document's normal reader. ``kind`` None (or "OTHER"): an
     unrecognised document."""
+    if mode == BILL:
+        found = electricity_reader.read_fields(lines, [key for key, _ in specs])
+        return f.unmasked(found)
     if kind == OTHER:
         kind = None
     form_keys = {k for k, _ in FORM_FIELDS[mode]}
@@ -418,7 +428,12 @@ def parse_form_code(code: str | None) -> tuple[str, str | None] | None:
     if parts[0] not in MODES:
         return None
     kind = parts[1] if len(parts) > 1 and parts[1] else None
-    if kind is not None and kind not in (*PERSON_KINDS, *VEHICLE_KINDS, OTHER):
+    if kind is not None and kind not in (
+        *PERSON_KINDS,
+        *VEHICLE_KINDS,
+        *BILL_KINDS,
+        OTHER,
+    ):
         return None
     return parts[0], kind
 
