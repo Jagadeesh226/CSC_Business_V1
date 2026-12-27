@@ -13,6 +13,7 @@
     {"code": "PHOTO", "name": "Passport-size photo", "sensitivity": "normal", "needs_verification": false, "sort_order": 80, "ocr_fields": []},
     {"code": "BILL", "name": "Bill to pay", "sensitivity": "normal", "needs_verification": true, "sort_order": 90, "ocr_fields": [{"key": "consumer_number", "label": "Consumer number", "sensitive": false}, {"key": "amount", "label": "Amount", "sensitive": false}]}
   ],
+  "built_in_types_order": {"VEHICLE_STATUS_SCREENSHOT": 91, "OTHER_DOCUMENT": 92},
   "document_types": [
     {"code": "BIRTH_PROOF", "name": "Birth / age proof (birth or school leaving certificate)", "sensitivity": "normal", "needs_verification": true},
     {"code": "SIGNATURE", "name": "Signature (on white paper)", "sensitivity": "normal", "needs_verification": false},

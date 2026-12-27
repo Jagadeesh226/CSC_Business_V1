@@ -396,6 +396,10 @@ class Loader(unittest.TestCase):
             rc = next(t for t in api.types if t["code"] == "RC")
             self.assertEqual(rc["vehicle_role"], "registration_certificate")
             self.assertEqual(rc["sort_order"], 30)
+            # The built-in ones move behind the main papers.
+            order = {t["code"]: t["sort_order"] for t in api.types}
+            self.assertEqual(order["OTHER_DOCUMENT"], 92)
+            self.assertLess(order["BILL"], order["VEHICLE_STATUS_SCREENSHOT"])
 
             api.calls.clear()
             out = run_rto(api, logos)

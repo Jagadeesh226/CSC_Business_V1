@@ -178,6 +178,8 @@ DEFAULT_TYPES = {
 def ensure_document_types(api: "Api", catalogue: dict) -> dict:
     """Code -> document type; creates the catalogue's new types that are missing."""
     types = {t["code"]: t for t in api.get_all("/api/v1/document-types")}
+    main_codes = {e["code"] for e in catalogue.get("main_document_types", [])}
+    empty_site = bool(main_codes) and not main_codes & set(types)
     # The main papers bring their own place in the list; the others follow.
     entries = [(e["sort_order"], e) for e in catalogue.get("main_document_types", [])]
     entries += [
@@ -205,6 +207,17 @@ def ensure_document_types(api: "Api", catalogue: dict) -> dict:
         }
         created = api.write("POST", "/api/v1/document-types", json=body)
         types[entry["code"]] = {**body, "id": created.get("id", 0), "is_active": True}
+    if empty_site:
+        # The two that every new site is born with come first there; in the
+        # lists they belong after the main papers.
+        for code, sort_order in catalogue.get("built_in_types_order", {}).items():
+            if code in types and types[code].get("sort_order") != sort_order:
+                print(f"Document type {code} moved after the main ones")
+                api.write(
+                    "PATCH",
+                    f"/api/v1/document-types/{types[code]['id']}",
+                    json={"sort_order": sort_order},
+                )
     return types
 
 
