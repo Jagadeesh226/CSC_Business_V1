@@ -44,6 +44,17 @@ Branches: `owner/contract-additional-incentive`, `feat/backend-additional-incent
 - `pay_service.py`, `target_service.py`: the audit log page shows the names of the details as they are stored, and still said
   "bonus". New entries say `additional_incentive`, `incentive_worked_out` and `incentive_per_job`. Older entries are not changed.
 
+## Phone fixes added to this round (asked by the owner on 27 Dec 2026)
+
+Found while showing the owner every page on a phone (37 screens, no page wider than the phone):
+
+- `CommandPalette.tsx`: search fills the screen on a phone and had no button to close it. It has one now, on phones only; Tab
+  goes between the box and the button and never to the page behind.
+- `AuditLogPage.tsx`: a wide table with dates broken over four lines. On phones and upright tablets each entry is a card, like
+  the other lists. The table on a computer is unchanged.
+- `responsive.css`: text showed below the bar with Save and Cancel while a dialog was scrolled. Checked on the targets, job and
+  vehicle dialogs, light and dark.
+
 ## Known limits
 
 - The amounts start empty. Until the admin enters them nobody earns an additional incentive.
