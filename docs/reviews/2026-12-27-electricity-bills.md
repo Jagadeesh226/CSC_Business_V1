@@ -45,11 +45,13 @@ Branches: `owner/contract-electricity-bills`, `feat/backend-electricity-bills`, 
 - Checked: browser test from the Bills department to the bill, the notification, the Excel file and the job; pictures on phone,
   tablet and computer. The server code did not change.
 
-## Not verified
+## Tried with a real bill
 
-- No real bill has been searched. The site's own way of writing dates and amounts is therefore not confirmed; a date it writes in
-  an unknown way is shown as text, and that bill would have no due date and no notification.
-- No photo of a real bill has been read, only drawn ones.
+- The owner tried a real bill on the trial (27 Dec 2026): the bill was found, and its bill date, due date and amounts were
+  understood. This confirms the site's way of writing dates and amounts for the bills tried; no other kind of bill is known yet.
+- The owner found the dates wrong in the Excel file when opened with Apple Numbers: 29-12-2026 was shown as 363-12-2027. The date
+  style was written in capitals, which Numbers reads as the day of the year and the year of the week. The dates in the file were
+  right. Fixed in `export_service.py` for every Excel file of the app, and checked in Apple's viewer.
 
 ## Known limits
 
