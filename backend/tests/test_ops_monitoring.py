@@ -293,6 +293,7 @@ def test_queue_counts_by_type(client, db_session, ran_today):
         "report_export",
         "document_read_ocr",
         "customer_photo",
+        "electricity_lookup",
     }
     exports = queue["report_export"]
     assert {k: v for k, v in exports.items() if k != "oldest_due_seconds"} == {

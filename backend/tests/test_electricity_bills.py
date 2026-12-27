@@ -267,6 +267,23 @@ def test_the_same_bill_again_brings_it_up_to_date(
     assert employee_client.get(BILLS).json()["total"] == 2
 
 
+def test_bills_without_a_number_are_told_apart_by_their_due_date(
+    employee_client, add, monkeypatch
+):
+    due = {"due_date": "2026-12-01"}
+
+    def nameless(self, number):
+        return FoundBill({"contract_account": number, "bill_amount": "10.00"} | due)
+
+    monkeypatch.setattr(electricity.FakeElectricityProvider, "find", nameless)
+    first = add(employee_client, account(30))
+    employee_client.patch(f"{BILLS}/{first['id']}", json={"paid": True})
+    assert add(employee_client, account(30))["id"] == first["id"]
+    due["due_date"] = "2027-01-01"
+    later = add(employee_client, account(30))
+    assert (later["id"] != first["id"], later["paid_at"]) == (True, None)
+
+
 def test_a_search_whose_task_vanished_fails(employee_client, db_session):
     lookup = search(employee_client, account(20))
     db_session.query(BackgroundTask).delete()

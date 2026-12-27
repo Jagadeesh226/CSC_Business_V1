@@ -169,7 +169,9 @@ def _lookup_read(
 def save_found(db: Session, lookup: ElectricityLookup, found: FoundBill) -> int:
     """Save what the site showed (a new bill, or the same one brought up to
     date), finish the search and remind whoever is due a reminder."""
-    key = (found.bill_no or found.details.get("bill_period") or "")[:100]
+    # A site answer without a bill number still tells one month from the next,
+    # so a new bill never takes the place of an old one (and its "paid").
+    key = found.bill_no or found.details.get("bill_period") or str(found.due_date or "")
     values = {
         "name": found.name,
         "bill_no": found.bill_no[:100] if found.bill_no else None,
@@ -183,7 +185,7 @@ def save_found(db: Session, lookup: ElectricityLookup, found: FoundBill) -> int:
         insert(ElectricityBill)
         .values(
             contract_account=lookup.contract_account,
-            bill_key=key,
+            bill_key=key[:100],
             created_by=lookup.requested_by,
             **values,
         )
