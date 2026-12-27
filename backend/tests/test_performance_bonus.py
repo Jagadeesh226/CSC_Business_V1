@@ -87,16 +87,14 @@ def test_an_admin_changes_this_month(centre, admin_user):
             "from": {
                 "daily_target": 20,
                 "monthly_target": 500,
-                "bonus_amount": None,
-                "extra_per_job": None,
-                "job_amounts": {},
+                "incentive_per_job": {},
             },
             "to": {
                 "daily_target": 25,
                 "monthly_target": 600,
-                "bonus_amount": "2500.00",
+                "incentive_per_job": {},
+                "fixed_incentive": "2500.00",
                 "extra_per_job": "5.00",
-                "job_amounts": {},
             },
         }
     ]
@@ -260,8 +258,8 @@ def test_giving_the_bonus(centre, asha, admin_user):
             "completed_jobs": 2,
             "monthly_target": 2,
             "salary": "0.00",
-            "calculated_bonus": "2000.00",
-            "bonus": "2000.00",
+            "incentive_worked_out": "2000.00",
+            "additional_incentive": "2000.00",
             "extra": "0.00",
             "total": "2000.00",
         }

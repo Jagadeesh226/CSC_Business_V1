@@ -201,8 +201,16 @@ def set_targets(db: Session, data: TargetsUpdate, actor: User) -> TargetsRead:
 
 
 def _for_audit(rule: Rule, names: dict[int, str]) -> dict:
-    amounts = {names[d]: amount for d, amount in rule.job_amounts.items()}
-    return {**rule.numbers, "job_amounts": amounts}
+    """In words, as the audit log shows it."""
+    details = {
+        "daily_target": rule.daily_target,
+        "monthly_target": rule.monthly_target,
+        "incentive_per_job": {names[d]: n for d, n in rule.job_amounts.items()},
+    }
+    if rule.bonus_amount is not None:
+        details["fixed_incentive"] = rule.bonus_amount
+        details["extra_per_job"] = rule.extra_per_job
+    return details
 
 
 # ---------- reaching the month's target ----------
