@@ -315,3 +315,18 @@ Added by owner request on 2026-12-27.
 - The form for a new vehicle starts with the mobile number from the customer's profile. It is empty when the profile has none.
 - While the box holds the customer's own number, the vehicle keeps no number of its own. A number changed later on the profile is then used for this vehicle's reminders too.
 - Another number typed in the box is kept on the vehicle, and only for its reminders.
+
+## 24. Electricity Bills
+
+Added by owner request on 2026-12-27.
+
+- The Bills department has three more services: Electricity Change of Name, Electricity Category Change and Electricity Load Change. Their fees vary until the owner gives them.
+- An employee takes or uploads a photo of an electricity bill. The app reads only the contract account number from it (11 digits, starting with 600). A number that is not clearly read is checked by the person before it is used. The photo is not kept.
+- The background worker types the number on the payment site behind "HDFC Bank" on goaelectricity.gov.in/pay-online and presses Search, once for each search a person asks for. It presses nothing else: the app never pays a bill.
+- Everything the site shows is saved and listed, one row for each account and bill number. Searching the same bill again brings its row up to date.
+- The list can be downloaded as an Excel file with every detail. Each download is audited.
+- Every active admin, and everybody who searched for the bill, gets a notification 10 days and again 5 days before the due date. A bill found later than that is notified at once. Nobody is notified of a bill that is marked as paid, removed, has nothing to pay, or has no due date.
+- "Paid" is marked by a person. It can be undone.
+- An admin sees every bill. An employee sees the bills they searched for themselves.
+- A bill found with a wrong number can be removed from the list by the person who added it, or by an admin.
+- `ELECTRICITY_PROVIDER` is `goa` (the real site) in production without being set, and `fake` (invented bills) in development and tests.
