@@ -41,12 +41,14 @@ describe('back trail', () => {
     expect(['/', '/jobs', '/jobs/21', '/leaderboard/me', '/departments/2/services/5'].map(parentOf)).toEqual([
       null, '/', '/jobs', '/leaderboard', '/departments/2',
     ])
+    expect(['/electricity-bills', '/electricity-bills/61'].map(parentOf)).toEqual(['/departments', '/electricity-bills'])
   })
 
   it('says where it goes', () => {
     expect(['/', '/customers', '/customers/7', '/jobs/21', '/jobs/new', '/documents', '/reminders', '/x/y'].map(backLabel)).toEqual([
       'Back to Home', 'Back to Customers', 'Back to the customer', 'Back to the job', 'Back to the job', 'Back to Documents', 'Back to Reminders', 'Back',
     ])
+    expect(['/electricity-bills', '/electricity-bills/61'].map(backLabel)).toEqual(['Back to Electricity Bill', 'Back to the bill'])
     expect(backLabel(null)).toBe('Back')
   })
 })

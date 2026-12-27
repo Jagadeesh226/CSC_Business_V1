@@ -6,6 +6,7 @@ import { api, getFile } from '../lib/api'
 import { dueText, type BillState } from '../lib/electricity'
 import { formatDate, formatMoney } from '../lib/format'
 import { KEEP_INPUT, debounceConfig, useDebounced, useTypedText } from '../lib/hooks'
+import { ELECTRICITY_BILL_CODE, newJobPath } from '../lib/serviceTypes'
 import { errorText } from '../lib/vehicles'
 import { ClickableRow } from '../components/ClickableRow'
 import { ElectricitySearch } from '../components/ElectricitySearch'
@@ -29,7 +30,7 @@ const EMPTY: Record<BillState, string> = {
   all: 'No bills yet. Upload one above.',
 }
 
-/** Electricity bills: a photo gives the number, the number gives the bill; the list goes to Excel. */
+/** The Electricity Bill service of the Bills department: a photo gives the number, the number gives the bill; the list goes to Excel. */
 export function ElectricityBillsPage() {
   const isAdmin = useMe().data?.role === 'admin'
   const [params, setParams] = useSearchParams()
@@ -52,12 +53,15 @@ export function ElectricityBillsPage() {
     <div>
       <div className="page-head">
         <div className="title-help">
-          <h1>Electricity bills</h1>
+          <h1>Electricity Bill</h1>
           <Help label="About electricity bills">
             <p>You and the admins get a notification 10 days and 5 days before the due date, until the bill is marked as paid.</p>
           </Help>
         </div>
-        <DownloadBills state={state} search={search} />
+        <div className="bill-page-actions">
+          <NewBillJob />
+          <DownloadBills state={state} search={search} />
+        </div>
       </div>
       <ElectricitySearch />
       <Tabs label="Bills" tabs={TABS} active={state} onSelect={(key) => show({ state: key })} />
@@ -128,6 +132,22 @@ export function ElectricityBillsPage() {
   )
 }
 
+/** Starts a job (for the customer's fee) with this service chosen. Not there while the service is switched off. */
+function NewBillJob() {
+  const services = useQuery({
+    queryKey: ['services', 'departments', 'active'],
+    queryFn: () => api.get('/api/v1/services', { query: { tab: 'departments', active: true } }),
+  })
+  const service = services.data?.find((s) => s.code === ELECTRICITY_BILL_CODE)
+  if (!service) return null
+  return (
+    <Link to={newJobPath(service.id)} className="btn">
+      <Icon name="plus" />
+      New {service.name} job
+    </Link>
+  )
+}
+
 /** The bills shown in the open tab, with every detail, as an Excel file. */
 function DownloadBills({ state, search }: { state: BillState; search: string }) {
   const [busy, setBusy] = useState(false)
@@ -160,7 +180,7 @@ function DownloadBills({ state, search }: { state: BillState; search: string }) 
     }
   }
   return (
-    <div className="bill-download">
+    <div>
       <button type="button" className="btn" disabled={busy} onClick={() => void download()}>
         <Icon name="download" />
         {busy ? 'Preparing...' : 'Download Excel'}

@@ -42,7 +42,7 @@ describe('top navigation', () => {
     expect(within(nav).getByRole('link', { name: 'Home' }).getAttribute('aria-current')).toBe('page')
     await userEvent.click(within(nav).getByRole('button', { name: 'More' }))
     const more = nav.querySelector('#more-menu') as HTMLElement
-    expect(within(more).getAllByRole('link').map((l) => l.textContent)).toEqual(['Reminders', 'Electricity bills', 'Notifications', 'Exports'])
+    expect(within(more).getAllByRole('link').map((l) => l.textContent)).toEqual(['Reminders', 'Notifications', 'Exports'])
     await userEvent.keyboard('{Escape}')
     expect(nav.querySelector('#more-menu')).toBeNull()
     expect(document.activeElement).toBe(within(nav).getByRole('button', { name: 'More' }))
@@ -60,7 +60,7 @@ describe('top navigation', () => {
     await userEvent.click(within(nav).getByRole('button', { name: 'More' }))
     const more = nav.querySelector('#more-menu') as HTMLElement
     expect(within(more).getAllByRole('link').map((l) => l.textContent)).toEqual([
-      'Reminders', 'Electricity bills', 'Notifications', 'Reports & Exports', 'Service catalogue', 'Users', 'Audit log', 'Background work', 'Settings',
+      'Reminders', 'Notifications', 'Reports & Exports', 'Service catalogue', 'Users', 'Audit log', 'Background work', 'Settings',
     ])
   })
 
@@ -93,7 +93,6 @@ describe('More menu focus and highlight', () => {
     await userEvent.click(within(nav).getByRole('button', { name: 'More' }))
     expect(nav.querySelector('#more-menu')).toBeTruthy()
     await userEvent.tab() // Reminders
-    await userEvent.tab() // Electricity bills
     await userEvent.tab() // Notifications
     await userEvent.tab() // Exports
     expect(nav.querySelector('#more-menu')).toBeTruthy()

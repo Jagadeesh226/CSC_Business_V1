@@ -29,9 +29,14 @@ export function newJobPath(serviceId: number, type?: string): string {
   return `/jobs/new?${params.toString()}`
 }
 
-/** Where clicking a service on Departments goes: to its types when it has some, else straight to New Job. */
-export const serviceStartPath = (service: Pick<Service, 'id' | 'category' | 'types'>): string =>
-  typesOf(service).length > 0 ? `/departments/${service.category.id}/services/${service.id}` : newJobPath(service.id)
+/** The service whose tile opens the electricity bills (upload, search, list) instead of a new job. */
+export const ELECTRICITY_BILL_CODE = 'BILLS_ELECTRICITY'
+
+/** Where clicking a service on Departments goes: to its own page or its types when it has them, else straight to New Job. */
+export function serviceStartPath(service: Pick<Service, 'id' | 'code' | 'category' | 'types'>): string {
+  if (service.code === ELECTRICITY_BILL_CODE) return '/electricity-bills'
+  return typesOf(service).length > 0 ? `/departments/${service.category.id}/services/${service.id}` : newJobPath(service.id)
+}
 
 export type TypePicture = 'person' | 'family' | 'group' | 'company'
 

@@ -51,6 +51,8 @@ export function parentOf(path: string): string | null {
   if (parts.length === 0) return null
   const service = /^(\/departments\/\d+)\/services\/\d+$/.exec(path)
   if (service) return service[1]
+  // Opened from its service in a department.
+  if (path === '/electricity-bills') return '/departments'
   return parts.length === 1 ? '/' : `/${parts.slice(0, -1).join('/')}`
 }
 
@@ -70,6 +72,7 @@ const ONE_OF: Record<string, string> = {
 export function backLabel(path: string | null): string {
   if (path === null) return 'Back'
   if (path === '/jobs/new') return 'Back to the job'
+  if (path === '/electricity-bills') return 'Back to Electricity Bill'
   const item = [...PRIMARY_TABS, ...BOTTOM_TABS, ...MORE_ITEMS].find((i) => i.to === path)
   if (item) return `Back to ${item.label}`
   const parts = path.split('/').filter(Boolean)
