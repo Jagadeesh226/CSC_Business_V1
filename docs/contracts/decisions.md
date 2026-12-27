@@ -193,7 +193,7 @@ Important actions must be recorded, including:
 
 ## 16. Targets, Leaderboard and Bonus
 
-Added by owner request on 2026-12-25.
+Added by owner request on 2026-12-25. The bonus is called additional incentive since 2026-12-27, and section 25 replaces how it is worked out and who sees it.
 
 Targets:
 - Every employee has a daily target (20 completed jobs) and a monthly target (500 completed jobs).
@@ -206,18 +206,17 @@ Which jobs count:
 - A job that is opened again stops counting until it is completed again. It then goes back to the same person and the same day, so opening old jobs again never adds to today or to this month.
 - A job opened again on the very day it was completed counts on the day it is really completed.
 - If the job was given to someone else in between, it counts for whoever completes it.
-- A job that already earned a bonus never counts for another month or person.
+- A job of a month whose additional incentive was paid never counts for another month or person.
 
 Leaderboard:
 - All employees see it, for today, this month and last month. The most completed jobs are first; equal numbers share a place; without a completed job there is no place.
 - The first three places have a gold, a silver and a bronze star. Finishing a day in first place wins a gold star that stays.
 - Admins are not on the leaderboard.
+- Nothing about pay is on it.
 
-- Everyone sees on it which bonus was paid to whom (the bonus and any extra money), for the month shown and for the last month in which one was paid. Never a salary.
-
-Bonus:
-- An employee who reaches the monthly target has earned the bonus: one fixed amount that an admin sets (an optional extra for every job above the target is still possible, but is offered on screen only where it was set before).
-- The bonus is part of the month's pay (section 20). Nobody types it.
+Additional incentive (see section 25):
+- Until November 2026 it was one fixed amount for reaching the monthly target. Months that were over by then keep it.
+- It is part of the month's pay (section 20).
 - Before paying, an admin sees how many counted jobs were repeated (the same customer, service (with its type) and vehicle in the month) and how many have no fees.
 - Changes of the targets are audited.
 
@@ -268,24 +267,24 @@ Changed by owner request on 2026-12-25.
 
 ## 20. Salary and Monthly Pay
 
-Added by owner request on 2026-12-25. It replaces giving the bonus by itself.
+Added by owner request on 2026-12-25. It replaces giving the additional incentive by itself.
 
 - An admin sets the monthly salary of each employee. It counts from the month chosen until another one is set, so months that are over keep theirs.
-- What to pay for a month is the salary, plus the bonus if the monthly target was reached, plus any extra money the admin adds.
+- What to pay for a month is the salary, plus the additional incentive (section 25), plus any extra money the admin adds.
 - With the pay an admin can write a compliment and what to improve.
 - An employee is paid once for a month. The app only records what the admin saw on the screen: if a salary or a finished job changed the amount in the meantime, it says so instead.
 - A pay can be undone with a reason and recorded again. The record stays.
 - It is a record. The app moves no money.
-- A month that is over stays on the Employees page until everyone with a salary or a bonus in it is paid (the last three months). If someone was paid early and reached the target after that, the app says that the bonus is missing.
+- A month that is over stays on the Employees page until everyone with a salary or an additional incentive in it is paid (the last three months). If someone was paid early and earned more after that than they were paid, the app says that some is missing.
 
 Who sees what:
 - Admins see everything.
 - An employee sees what they were paid, with the compliment and what to improve, once it is recorded, and is told about it.
-- Colleagues see only the bonus and extra money, on the leaderboard.
+- Colleagues see nothing of it.
 
 Setting a salary, paying and undoing are audited, without the words written to the employee.
 
-The older routes `POST /performance/employees/{user_id}/bonus` and `POST /performance/bonuses/{bonus_id}/cancel` still work but are deprecated: they record and undo the whole month's pay, with the bonus amount that is sent.
+The older routes `POST /performance/employees/{user_id}/bonus` and `POST /performance/bonuses/{bonus_id}/cancel` still work but are deprecated: they record and undo the whole month's pay, with the amount that is sent.
 
 ## 21. Another Page, and Empty Details Filled from a Document
 
@@ -331,3 +330,28 @@ Added by owner request on 2026-12-27.
 - An admin sees every bill. An employee sees the bills they searched for themselves.
 - A bill found with a wrong number can be removed from the list by the person who added it, or by an admin.
 - `ELECTRICITY_PROVIDER` is `goa` (the real site) in production without being set, and `fake` (invented bills) in development and tests.
+
+## 25. Additional Incentive
+
+Added by owner request on 2026-12-27. It replaces the fixed bonus of section 16.
+
+The word:
+- "Bonus" is called "Additional incentive" everywhere people see it. The names in the API and the database stay as they were (`bonus`), so nothing that uses them breaks.
+
+What a job earns:
+- An admin sets an amount for each finished job, one for each department (Police, Health and so on), next to the targets. A department without an amount earns nothing. The app never invents one.
+- Like the targets, the amounts count from this month or from next month on. Months that are over keep theirs.
+- A day's finished jobs earn their amounts when the daily target was reached on that day. The days that were reached count even when the month falls short of its target.
+- When the monthly target is reached, every finished job of the month earns its amount, also those of days below the daily target.
+- Which jobs count, and for whom, is as in section 16. The department is the one the service is in now.
+
+Paying it:
+- The pay of a month starts with the amount worked out, and shows how: the jobs and the amount for each department.
+- The admin can change the amount before paying, up or down, also when nothing was earned. Both amounts are kept, and are in the audit log.
+- While the admin has not changed it, the app still refuses to record a pay if a finished job changed the amount in the meantime.
+
+Who sees what:
+- The leaderboard shows nothing about it.
+- During the month an employee is not shown an amount, or the amounts for each job. They see what they got when it is paid.
+- An admin sees the amount so far, because they pay by it.
+- `bonus_paid` and `latest_bonuses` of the leaderboard stay in the API and are always null.
