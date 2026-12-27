@@ -34,7 +34,7 @@ export function TypesEditor({ value, onChange, error }: { value: TypeDraft[]; on
               Fee is for each person (asks how many people)
             </label>
             <Field label="Choices inside it (optional)" hint="One on each line, for example Commercial Use.">
-              {(p) => <textarea {...p} rows={2} value={t.options} onChange={(e) => set(t.key, { options: e.target.value })} />}
+              {(p) => <textarea {...p} rows={Math.min(6, Math.max(2, t.options.split('\n').length))} value={t.options} onChange={(e) => set(t.key, { options: e.target.value })} />}
             </Field>
             <div className="actions">
               {i > 0 && (
