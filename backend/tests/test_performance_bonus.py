@@ -1,7 +1,8 @@
-"""Targets and the bonus (client change, 25 Dec 2026): 20 completed jobs a
-day and 500 a month; reaching the month's target earns a bonus. The bonus is
-part of the month's pay (test_performance_pay); the routes that give it by
-itself still work. Every name here is fake."""
+"""Targets and the fixed bonus (client change, 25 Dec 2026): 20 completed
+jobs a day and 500 a month; reaching the month's target earned one amount.
+Months from then keep it, and the routes that give it by itself still work.
+Since 27 Dec 2026 every job earns its department's amount instead
+(test_performance_incentive). Every name here is fake."""
 
 import json
 import threading
@@ -51,7 +52,8 @@ def audit(db, action):
 
 
 def test_the_targets_start_at_20_a_day_and_500_a_month(centre, asha):
-    for viewer in (centre.admin, asha.client):
+    # An employee is not shown the amounts per job.
+    for viewer, amounts in ((centre.admin, []), (asha.client, None)):
         targets = ok(viewer.get(f"{PERFORMANCE}/targets"))
         assert targets == {
             "this_month": {
@@ -60,6 +62,7 @@ def test_the_targets_start_at_20_a_day_and_500_a_month(centre, asha):
                 "monthly_target": 500,
                 "bonus_amount": None,
                 "extra_per_job": None,
+                "job_amounts": amounts,
             },
             "next_month": None,
             "updated_by": None,
@@ -75,6 +78,7 @@ def test_an_admin_changes_this_month(centre, admin_user):
         "monthly_target": 600,
         "bonus_amount": "2500.00",
         "extra_per_job": "5.00",
+        "job_amounts": [],
     }
     assert changed["updated_by"]["id"] == admin_user.id
     assert audit(centre.db, "targets_updated") == [
@@ -85,12 +89,14 @@ def test_an_admin_changes_this_month(centre, admin_user):
                 "monthly_target": 500,
                 "bonus_amount": None,
                 "extra_per_job": None,
+                "job_amounts": {},
             },
             "to": {
                 "daily_target": 25,
                 "monthly_target": 600,
                 "bonus_amount": "2500.00",
                 "extra_per_job": "5.00",
+                "job_amounts": {},
             },
         }
     ]
@@ -172,7 +178,7 @@ def test_500_completed_jobs_and_not_one_less(centre, asha):
     refused = centre.give(asha, "2026-12")
     assert refused.status_code == 422
     assert refused.json()["detail"] == (
-        "The bonus needs 500 completed jobs in a month. "
+        "The additional incentive needs 500 completed jobs in a month. "
         "Asha One completed 499 in December 2026."
     )
     assert centre.status(asha)["bonus"]["status"] == "not_reached"
@@ -224,7 +230,7 @@ def test_a_job_opened_again_takes_the_bonus_back_out_of_reach(centre, asha):
 # ---------- giving it ----------
 
 
-def test_giving_the_bonus(centre, asha, ravi, admin_user):
+def test_giving_the_bonus(centre, asha, admin_user):
     ok(centre.set_targets(daily=1, monthly=2, amount="2000"))
     centre.finished_job(asha)
     centre.finished_job(asha)
@@ -241,11 +247,11 @@ def test_giving_the_bonus(centre, asha, ravi, admin_user):
     state = centre.status(asha)["bonus"]
     assert (state["status"], state["bonus"]["id"]) == ("given", given["id"])
     assert centre.overview()["bonuses_due"] == []
-    # She sees it herself, and her colleagues see it on the leaderboard.
+    # She sees it herself, but not what had been worked out.
+    assert given["calculated_amount"] == "2000.00"
     mine = ok(asha.client.get(f"{PERFORMANCE}/me"))
     assert mine["bonus"]["bonus"]["amount"] == "2000.00"
-    [entry, _] = centre.board("this_month", viewer=ravi.client)["items"]
-    assert (entry["user"]["id"], entry["bonus_paid"]) == (asha.id, "2000.00")
+    assert mine["bonus"]["bonus"]["calculated_amount"] is None
     # It is the month's pay: here of someone without a salary.
     assert audit(centre.db, "employee_paid") == [
         {
@@ -254,6 +260,7 @@ def test_giving_the_bonus(centre, asha, ravi, admin_user):
             "completed_jobs": 2,
             "monthly_target": 2,
             "salary": "0.00",
+            "calculated_bonus": "2000.00",
             "bonus": "2000.00",
             "extra": "0.00",
             "total": "2000.00",
@@ -268,7 +275,7 @@ def test_a_month_is_rewarded_once(centre, asha):
     again = centre.give(asha, "2026-12")
     assert again.status_code == 409
     assert again.json()["detail"] == (
-        "Asha One already got the bonus for December 2026."
+        "Asha One already got the additional incentive for December 2026."
     )
 
 
@@ -389,9 +396,14 @@ def test_reaching_the_target_tells_the_employee_and_the_admins_once(
     centre.finished_job(asha)
     [mine] = notes(centre.db, asha.id, "target_reached")
     assert mine.title == "Target reached: 2 completed jobs in December 2026"
+    assert mine.body == "Well done! Your additional incentive comes with your pay."
     for admin in (admin_user, other_admin):
         [note] = notes(centre.db, admin.id, "bonus_due")
         assert note.title == "Asha One completed 2 jobs in December 2026"
+        assert note.body == (
+            "Their additional incentive is added to their pay. "
+            "Open Employees to see it."
+        )
     # Once: not for every job after it, nor when one is opened and finished.
     centre.finished_job(asha)
     centre.reopen(first)
@@ -402,7 +414,7 @@ def test_reaching_the_target_tells_the_employee_and_the_admins_once(
     given = ok(centre.give(asha, "2026-12", amount="1250.50", note="Well done"), 201)
     [got] = notes(centre.db, asha.id, "paid")
     assert got.title == "Your pay for December 2026: ₹1,250.50"
-    assert got.body == "Bonus ₹1,250.50.\nWell done"
+    assert got.body == "Additional incentive ₹1,250.50.\nWell done"
     # Nobody needs to give it any more.
     for admin in (admin_user, other_admin):
         assert notes(centre.db, admin.id, "bonus_due")[0].read_at is not None

@@ -1,4 +1,7 @@
-"""Targets, leaderboard, employees' status, bonuses and pay (25 Dec 2026).
+"""Targets, leaderboard, employees' status and pay (25 Dec 2026).
+
+On screen the bonus is called "additional incentive" (owner, 27 Dec 2026).
+The fields and routes keep the names they had.
 
 "Completed" always means finished jobs that count now: one job counts once,
 for one person, on the centre's calendar (India). Pending and cancelled jobs
@@ -17,8 +20,9 @@ from pydantic import (
     model_validator,
 )
 
+from app.schemas.catalogue import CategoryRef
 from app.schemas.fee import Amount, AmountOrZero
-from app.schemas.job import AssigneeRef, JobRead, Reason
+from app.schemas.job import MAX_DB_INT, AssigneeRef, JobRead, Reason
 
 MONTH_PATTERN = r"^20\d{2}-(0[1-9]|1[0-2])$"
 Month = Annotated[str, StringConstraints(pattern=MONTH_PATTERN)]
@@ -27,16 +31,27 @@ Month = Annotated[str, StringConstraints(pattern=MONTH_PATTERN)]
 # ---------- targets ----------
 
 
+class JobAmount(BaseModel):
+    """What one finished job of a department earns."""
+
+    category: CategoryRef
+    amount: Decimal
+
+
 class Targets(BaseModel):
-    """The targets and the bonus of one month."""
+    """The targets of one month."""
 
     month: str
     daily_target: int
     monthly_target: int
-    # For reaching the monthly target; null until an admin sets it.
+    # Before 27 Dec 2026 the incentive was one amount for reaching the
+    # monthly target, and an extra for every job above it. Null since then.
     bonus_amount: Decimal | None
-    # Added for every job above the monthly target; null when not used.
     extra_per_job: Decimal | None
+    # The additional incentive: an amount for each finished job, by the
+    # department of its service. A department that is not here earns nothing.
+    # Null for an employee.
+    job_amounts: list[JobAmount] | None = None
 
 
 class TargetsRead(BaseModel):
@@ -46,6 +61,13 @@ class TargetsRead(BaseModel):
     # Who last changed this month's targets; null while they are the app's own.
     updated_by: AssigneeRef | None
     updated_at: datetime | None
+
+
+class JobAmountSet(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    category_id: Annotated[int, Field(gt=0, le=MAX_DB_INT)]
+    amount: Amount
 
 
 class TargetsFrom(StrEnum):
@@ -62,23 +84,30 @@ class TargetsUpdate(BaseModel):
     applies_from: TargetsFrom
     daily_target: Annotated[int, Field(ge=1, le=1000)]
     monthly_target: Annotated[int, Field(ge=1, le=30000)]
+    # The older way (see Targets); leave them out.
     bonus_amount: Amount | None = None
     extra_per_job: Amount | None = None
+    # The whole list, one entry for a department. Left out: it stays.
+    job_amounts: Annotated[list[JobAmountSet], Field(max_length=200)] | None = None
 
     @model_validator(mode="after")
     def they_fit_together(self) -> "TargetsUpdate":
         if self.monthly_target < self.daily_target:
             raise ValueError("The monthly target cannot be below the daily target.")
         if self.extra_per_job is not None and self.bonus_amount is None:
-            raise ValueError("Set the bonus before the extra for each job.")
+            raise ValueError("Set the amount before the extra for each job.")
+        chosen = [a.category_id for a in self.job_amounts or []]
+        if len(chosen) != len(set(chosen)):
+            raise ValueError("Give each department one amount.")
         return self
 
 
-# ---------- bonuses ----------
+# ---------- the additional incentive of a month ----------
 
 
 class BonusRead(BaseModel):
-    """A bonus an admin gave. A record only: the app moves no money."""
+    """The additional incentive an admin paid. A record only: the app moves
+    no money."""
 
     id: int
     user: AssigneeRef
@@ -86,6 +115,7 @@ class BonusRead(BaseModel):
     # As they were when it was given.
     completed_jobs: int
     monthly_target: int
+    # Null for an employee.
     calculated_amount: Decimal | None
     amount: Decimal
     note: str | None
@@ -99,7 +129,7 @@ class BonusRead(BaseModel):
 
 class BonusStatus(StrEnum):
     NOT_REACHED = "not_reached"  # still below the monthly target
-    DUE = "due"  # reached: an admin can give it
+    DUE = "due"  # reached, and not paid yet
     GIVEN = "given"
 
 
@@ -107,8 +137,9 @@ class BonusState(BaseModel):
     status: BonusStatus
     # Completed jobs still missing to the monthly target.
     jobs_to_go: int
-    # What the rule works out once the target is reached; null before that
-    # and while no bonus amount is set.
+    # What the finished jobs earned so far (days on target count before the
+    # monthly target is reached); null when nothing, and for an employee,
+    # who sees the amount once it is paid.
     calculated_amount: Decimal | None
     bonus: BonusRead | None
 
@@ -153,6 +184,7 @@ class PayRead(BaseModel):
     completed_jobs: int
     monthly_target: int
     salary: Decimal
+    # The additional incentive.
     bonus: Decimal
     extra: Decimal
     # salary + bonus + extra
@@ -167,23 +199,44 @@ class PayRead(BaseModel):
     cancel_reason: str | None
 
 
+class EarnedAmount(BaseModel):
+    """The finished jobs of one department that earn its amount."""
+
+    category: CategoryRef
+    jobs: int
+    # Null while no amount is set for this department: they earn nothing.
+    amount: Decimal | None
+    total: Decimal
+
+
 class PayState(BaseModel):
     """What to pay an employee for a month (admins)."""
 
     # In force in that month; null until an admin sets it.
     salary: Decimal | None
-    # What the finished jobs earned so far; 0 below the monthly target.
+    # The additional incentive the finished jobs earned so far.
     bonus: Decimal
     # salary + bonus, before any extra money.
     total: Decimal
     paid: PayRead | None
+    # How it is worked out, by department. Only the jobs of days on target,
+    # or all of the month's once the monthly target is reached.
+    bonus_items: list[EarnedAmount] = []
+    # What had been worked out when it was paid; the admin may have paid
+    # another amount. Null while not paid, and when nothing was earned.
+    bonus_when_paid: Decimal | None = None
+    # Paid already, but more was earned after that than was paid.
+    bonus_missing: bool = False
 
 
 class PayCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     month: Month
-    # Added to the salary and the bonus.
+    # The additional incentive, when the admin changed it. Left out: what the
+    # finished jobs earned.
+    bonus: AmountOrZero | None = None
+    # Added to the salary and the additional incentive.
     extra: AmountOrZero = Decimal("0.00")
     # Both are shown to the employee only.
     compliment: BonusNote | None = None
@@ -201,14 +254,12 @@ class PayDue(BaseModel):
     salary: Decimal | None
     bonus: Decimal
     total: Decimal
-    # Paid already, but the target was reached after that: the bonus is
-    # missing in it.
+    # Paid already, but more was earned after that than was paid.
     bonus_missing: bool
 
 
 class PaidBonus(BaseModel):
     user: AssigneeRef
-    # The bonus and any extra money. Never the salary.
     amount: Decimal
 
 
@@ -236,8 +287,8 @@ class LeaderboardEntry(BaseModel):
     target_met: bool
     # Days of the month in first place (days that are over).
     gold_stars: int
-    # Bonus and extra money paid for the month shown, for everybody to see
-    # (owner, 25 Dec 2026). Null when none, and with period=today.
+    # Always null since 27 Dec 2026 (owner): what someone was paid is no
+    # longer shown to colleagues.
     bonus_paid: Decimal | None = None
 
 
@@ -257,8 +308,7 @@ class Leaderboard(BaseModel):
     items: list[LeaderboardEntry]
     # Who won the last gold star (only with period=today).
     last_winners: DayWinners | None
-    # The latest month in which bonuses were paid, highest first; null while
-    # none was.
+    # Always null since 27 Dec 2026, like bonus_paid.
     latest_bonuses: PaidBonuses | None = None
 
 
@@ -324,7 +374,8 @@ class EmployeesOverview(BaseModel):
     days_left: int | None
     targets: Targets
     employees: list[EmployeeStatus]
-    # Reached the target this month or last month, bonus not given yet.
+    # Reached the monthly target this month or last month, and no additional
+    # incentive paid yet.
     bonuses_due: list[BonusDue]
     # Of the last months that are over, the longest waiting first.
     pays_due: list[PayDue] = []
@@ -336,7 +387,7 @@ class DayCount(BaseModel):
 
 
 class JobCheck(StrEnum):
-    """Counted jobs an admin may want to look at before giving a bonus."""
+    """Counted jobs an admin may want to look at before paying."""
 
     # The same service for the same customer (and vehicle, if the job is for
     # one) more than once in the month.
