@@ -847,7 +847,7 @@
         "type": "object"
       },
       "BonusRead": {
-        "description": "A bonus an admin gave. A record only: the app moves no money.",
+        "description": "The additional incentive an admin paid. A record only: the app moves\nno money.",
         "properties": {
           "amount": {
             "title": "Amount",
@@ -3902,6 +3902,41 @@
         "title": "DuesListResponse",
         "type": "object"
       },
+      "EarnedAmount": {
+        "description": "The finished jobs of one department that earn its amount.",
+        "properties": {
+          "amount": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Amount"
+          },
+          "category": {
+            "$ref": "#/components/schemas/CategoryRef"
+          },
+          "jobs": {
+            "title": "Jobs",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "string"
+          }
+        },
+        "required": [
+          "category",
+          "jobs",
+          "amount",
+          "total"
+        ],
+        "title": "EarnedAmount",
+        "type": "object"
+      },
       "ElectricityBillList": {
         "properties": {
           "items": {
@@ -5670,8 +5705,55 @@
         "title": "IntakeVehicleRef",
         "type": "object"
       },
+      "JobAmount": {
+        "description": "What one finished job of a department earns.",
+        "properties": {
+          "amount": {
+            "title": "Amount",
+            "type": "string"
+          },
+          "category": {
+            "$ref": "#/components/schemas/CategoryRef"
+          }
+        },
+        "required": [
+          "category",
+          "amount"
+        ],
+        "title": "JobAmount",
+        "type": "object"
+      },
+      "JobAmountSet": {
+        "additionalProperties": false,
+        "properties": {
+          "amount": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Amount"
+          },
+          "category_id": {
+            "exclusiveMinimum": 0.0,
+            "maximum": 2147483647.0,
+            "title": "Category Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "category_id",
+          "amount"
+        ],
+        "title": "JobAmountSet",
+        "type": "object"
+      },
       "JobCheck": {
-        "description": "Counted jobs an admin may want to look at before giving a bonus.",
+        "description": "Counted jobs an admin may want to look at before paying.",
         "enum": [
           "repeated",
           "no_fees"
@@ -7166,6 +7248,21 @@
       "PayCreate": {
         "additionalProperties": false,
         "properties": {
+          "bonus": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bonus"
+          },
           "compliment": {
             "anyOf": [
               {
@@ -7402,6 +7499,30 @@
           "bonus": {
             "title": "Bonus",
             "type": "string"
+          },
+          "bonus_items": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/EarnedAmount"
+            },
+            "title": "Bonus Items",
+            "type": "array"
+          },
+          "bonus_missing": {
+            "default": false,
+            "title": "Bonus Missing",
+            "type": "boolean"
+          },
+          "bonus_when_paid": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bonus When Paid"
           },
           "paid": {
             "anyOf": [
@@ -9642,7 +9763,7 @@
         "type": "object"
       },
       "Targets": {
-        "description": "The targets and the bonus of one month.",
+        "description": "The targets of one month.",
         "properties": {
           "bonus_amount": {
             "anyOf": [
@@ -9669,6 +9790,20 @@
               }
             ],
             "title": "Extra Per Job"
+          },
+          "job_amounts": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/JobAmount"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Job Amounts"
           },
           "month": {
             "title": "Month",
@@ -9786,6 +9921,21 @@
               }
             ],
             "title": "Extra Per Job"
+          },
+          "job_amounts": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/JobAmountSet"
+                },
+                "maxItems": 200,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Job Amounts"
           },
           "monthly_target": {
             "maximum": 30000.0,
@@ -18375,7 +18525,7 @@
                 }
               }
             },
-            "description": "Bonus not found"
+            "description": "Additional incentive not found"
           },
           "409": {
             "content": {
@@ -18588,7 +18738,7 @@
     "/api/v1/performance/employees/{user_id}/bonus": {
       "post": {
         "deprecated": true,
-        "description": "Admins: use /pay instead. Records the month's pay (the salary, and\nthis amount as the bonus) for a month whose target was reached.",
+        "description": "Admins: use /pay instead. Records the month's pay (the salary, and\nthis amount as the additional incentive) for a month whose target was\nreached.",
         "operationId": "give_bonus_api_v1_performance_employees__user_id__bonus_post",
         "parameters": [
           {
@@ -18852,7 +19002,7 @@
     },
     "/api/v1/performance/employees/{user_id}/pay": {
       "post": {
-        "description": "Admins: record that an employee was paid for a month (salary, bonus\nand extra money). It is a record only; no money is moved.",
+        "description": "Admins: record that an employee was paid for a month (salary,\nadditional incentive and extra money). It is a record only; no money is\nmoved.",
         "operationId": "pay_employee_api_v1_performance_employees__user_id__pay_post",
         "parameters": [
           {
@@ -19246,7 +19396,7 @@
     },
     "/api/v1/performance/targets": {
       "get": {
-        "description": "The daily and monthly targets and the bonus, for all staff to see.",
+        "description": "The daily and monthly targets, for all staff to see. Admins also see\nwhat a finished job of each department earns.",
         "operationId": "get_targets_api_v1_performance_targets_get",
         "responses": {
           "200": {
