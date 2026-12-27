@@ -36,6 +36,15 @@ Branches: `owner/contract-electricity-bills`, `feat/backend-electricity-bills`, 
   old one and stayed "paid", so nobody would be reminded. The due date now tells them apart.
 - `ElectricitySearch.tsx`: after an unclear reading the cursor did not go to the number box, because the box was still disabled.
 
+## Changed after the owner's first look (27 Dec 2026)
+
+- "Water/Electricity/Other Bills" is three services: Electricity Bill, Water Bill and Other Bill. The old one is renamed to
+  Other Bill, so jobs made with it keep their service.
+- Electricity Bill opens the upload and search page. Its place under More and the button on the department are gone. A job with
+  this service can be started from the page, or from New Job as before. Water Bill and Other Bill start a job as before.
+- Checked: browser test from the Bills department to the bill, the notification, the Excel file and the job; pictures on phone,
+  tablet and computer. The server code did not change.
+
 ## Not verified
 
 - No real bill has been searched. The site's own way of writing dates and amounts is therefore not confirmed; a date it writes in
