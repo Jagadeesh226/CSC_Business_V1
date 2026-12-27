@@ -31,6 +31,7 @@ READ_TYPES = (
     "fitness",
     "tax_receipt",
     "vehicle_status_screenshot",
+    "electricity_bill",
 )
 # ... and kinds recognised (no 'auto' or 'vehicle').
 DETECTED_TYPES = tuple(t for t in READ_TYPES if t not in ("auto", "vehicle"))

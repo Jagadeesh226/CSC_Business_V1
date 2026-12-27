@@ -116,13 +116,14 @@ class NotificationRead(BaseModel):
     # export_ready, export_failed, birthdays, follow_up_due,
     # vehicle_reading_mismatch (a vehicle status screenshot matched no
     # vehicle; document_id links it), target_reached, bonus_given and paid
-    # (the employee's own), bonus_due (admins)
+    # (the employee's own), bonus_due (admins), electricity_bill_due
     kind: str
     reminder_id: int | None
     # Phase 5.1: what it is about, for a link (unset ones are null).
     job_id: int | None = None
     document_id: int | None = None
     report_export_id: int | None = None
+    electricity_bill_id: int | None = None
     task_type: str | None = None
     # How many times it happened (task failures in the same hour).
     occurrences: int = 1

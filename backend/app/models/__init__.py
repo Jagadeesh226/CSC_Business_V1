@@ -16,6 +16,7 @@ from app.models.document import Document
 from app.models.document_read import DocumentRead
 from app.models.document_type import DocumentType
 from app.models.document_version import DocumentVersion
+from app.models.electricity_bill import ElectricityBill, ElectricityLookup
 from app.models.job import Job
 from app.models.job_assignment import JobAssignment
 from app.models.job_checklist_item import JobChecklistItem
@@ -76,6 +77,8 @@ __all__ = [
     "DocumentRead",
     "DocumentType",
     "DocumentVersion",
+    "ElectricityBill",
+    "ElectricityLookup",
     "EmployeePay",
     "EmployeeSalary",
     "Job",
