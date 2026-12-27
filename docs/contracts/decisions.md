@@ -321,6 +321,7 @@ Added by owner request on 2026-12-27.
 Added by owner request on 2026-12-27.
 
 - The Bills department has three more services: Electricity Change of Name, Electricity Category Change and Electricity Load Change. Their fees vary until the owner gives them.
+- "Water/Electricity/Other Bills" is three services: Electricity Bill, Water Bill and Other Bill. The old service becomes Other Bill, so jobs made with it keep a service. Clicking Electricity Bill (code `BILLS_ELECTRICITY`) opens the page described here; clicking any other service starts a job.
 - An employee takes or uploads a photo of an electricity bill. The app reads only the contract account number from it (11 digits, starting with 600). A number that is not clearly read is checked by the person before it is used. The photo is not kept.
 - The background worker types the number on the payment site behind "HDFC Bank" on goaelectricity.gov.in/pay-online and presses Search, once for each search a person asks for. It presses nothing else: the app never pays a bill.
 - Everything the site shows is saved and listed, one row for each account and bill number. Searching the same bill again brings its row up to date.
