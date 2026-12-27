@@ -326,10 +326,10 @@ test('employee takes a job from customer to paid receipt, admin audits it, emplo
   await test.step('a photo of an electricity bill gives the bill, the notification and the Excel file', async () => {
     // The pretend electricity site: the last two digits are the days left.
     const account = `6001${suffix}108`
-    const script = { fields: {}, raw_text: `GOVERNMENT OF GOA ELECTRICITY DEPARTMENT\nContract Account No. ${account}\nBill No. 700${suffix}` }
+    const script = { fields: { contract_account: [account, 0.97] }, raw_text: `Contract Account No. ${account}` }
     const photo = Buffer.concat([Buffer.from('\x89PNG\r\n\x1a\n', 'binary'), Buffer.from(`FAKEOCR:${JSON.stringify(script)}`)])
     await page.goto('/departments')
-    await page.getByRole('link', { name: 'More' }).or(page.getByRole('button', { name: 'More' })).first().click()
+    await page.getByRole('button', { name: 'More' }).click()
     await page.getByRole('link', { name: 'Electricity bills' }).click()
     await page.getByLabel('Choose the photo of the bill').setInputFiles({ name: 'bill.png', mimeType: 'image/png', buffer: photo })
     await page.getByRole('button', { name: 'Read the bill' }).click()

@@ -34,7 +34,7 @@ function Bill({ id }: { id: number }) {
       <section className="section card">
         <ElectricityBillCard bill={bill.data} heading="h1" onChanged={keep} onRemoved={() => void navigate('/electricity-bills', { replace: true })} />
       </section>
-      <div className="actions">
+      <div className="actions bill-check">
         <button type="button" className="btn" disabled={searching} onClick={() => void search(bill.data.contract_account)}>
           {searching ? 'Searching...' : 'Check the site again'}
         </button>

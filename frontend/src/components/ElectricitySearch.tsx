@@ -67,7 +67,7 @@ export function ElectricitySearch() {
         }}
       />
       <form className="filters" onSubmit={submit} noValidate aria-label="Get a bill">
-        <Field label="Contract account number" hint="11 digits, starting with 600." error={error || undefined}>
+        <Field label="Contract account number" error={error || undefined}>
           {(p) => (
             <input
               {...p}
@@ -75,6 +75,7 @@ export function ElectricitySearch() {
               type="text"
               inputMode="numeric"
               autoComplete="off"
+              placeholder="11 digits"
               value={account}
               readOnly={reading}
               onChange={(e) => {
