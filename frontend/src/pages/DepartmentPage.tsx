@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import { api } from '../lib/api'
 import { positiveId } from '../lib/admin'
 import { formatMoney } from '../lib/format'
+import { Icon } from '../components/Icon'
 import { Logo } from '../components/Logo'
 import { ServiceTile } from '../components/ServiceTile'
 import { serviceStartPath, typesOf } from '../lib/serviceTypes'
@@ -39,6 +40,12 @@ export function DepartmentPage() {
       <div className="dept-head">
         <Logo kind="category" id={dept.id} version={dept.logo_version} name={dept.name} size="lg" />
         <h1>{dept.name}</h1>
+        {dept.code === 'BILLS' && (
+          <Link to="/electricity-bills" className="btn btn-primary dept-head-action">
+            <Icon name="bolt" />
+            Electricity bills
+          </Link>
+        )}
       </div>
       {services.isPending && <Loading label="Loading services..." />}
       {services.isError && <ErrorNotice error={services.error} onRetry={() => void services.refetch()} />}

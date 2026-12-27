@@ -8,6 +8,7 @@ describe('areaFor', () => {
     expect(areaFor('/jobs/new')).toBe('jobs')
     expect(areaFor('/services/3')).toBe('departments')
     expect(areaFor('/reminders')).toBe('vehicles')
+    expect(areaFor('/electricity-bills/4')).toBe('departments')
     expect(areaFor('/receipts/2')).toBe('payments')
     expect(areaFor('/jobsx')).toBe('other')
     expect(areaFor('/users')).toBe('other')
