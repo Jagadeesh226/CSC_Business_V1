@@ -526,6 +526,9 @@ def test_excel_has_every_detail(
     assert row["Bill amount"].value == 1250.5
     due = business_today(db_session) + timedelta(days=12)
     assert row["Due date"].value.date() == due
+    # Capital letters mean other things to Apple Numbers (day of the year).
+    for column in ("Bill date", "Due date", "Added on"):
+        assert row[column].number_format == "dd-mm-yyyy"
     assert row["Paid"].value == "Yes"
     assert row["Added by"].value == "Employee Test"
     other = next(r for r in rows if r is not row)
