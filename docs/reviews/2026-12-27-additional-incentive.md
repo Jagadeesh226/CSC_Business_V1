@@ -12,7 +12,7 @@ Branches: `owner/contract-additional-incentive`, `feat/backend-additional-incent
 4. Nothing about it on the leaderboard: nobody knows the sum before the month is over.
 5. "Bonus" is called "additional incentive" everywhere.
 
-## How it is worked out (the owner has yet to confirm the second line)
+## How it is worked out (the second line confirmed by the owner on 27 Dec 2026)
 
 | Case | What earns |
 |---|---|
