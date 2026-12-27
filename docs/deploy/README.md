@@ -133,6 +133,7 @@ Optional settings and their defaults:
 | `LOG_FORMAT` / `LOG_LEVEL` | `json` / `INFO` | Log lines |
 | `CHALLAN_MAX_OPEN` | `3` | e-Challan checks open at once (1-10); same value for the API and the worker |
 | `CHALLAN_ENTRY_URL` | the e-Challan services page | Where View challan starts |
+| `ELECTRICITY_PROVIDER` | `goa` on the live site | Where electricity bills are searched: the real payment site. Leave it out |
 | `WEB_CONCURRENCY` | `2` | API processes |
 | `SESSION_TTL_HOURS` | `12` | How long a sign-in lasts |
 | `LOGIN_MAX_FAILURES_PER_EMAIL_ADDRESS` / `_PER_EMAIL` / `_PER_IP` | `5` / `20` / `100` | Sign-in lockout (15 minutes) |

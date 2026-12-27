@@ -54,6 +54,8 @@ The Read-only / Auditor role was removed by owner decision on 2026-11-19. The on
 | Complete reminders | Full | Assigned / authorized reminders |
 | View reminders | Full | Authorized records |
 | Generate Excel exports | Full | Restricted to permitted datasets |
+| Search, view and mark electricity bills | Full | Bills they searched for |
+| Remove an electricity bill from the list | Full | Bills they added |
 | View the leaderboard and the targets | Full | Read |
 | View an employee's work (jobs per day, counted jobs, bonus) | Full | Own only |
 | Set the targets and the bonus amount | Full | No |
