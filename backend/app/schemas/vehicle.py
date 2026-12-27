@@ -168,6 +168,8 @@ class ExpiryRead(BaseModel):
 class VehicleCustomerRef(BaseModel):
     id: int
     name: str
+    # Reminders go to this number when the vehicle has no contact_phone.
+    phone: str | None = None
 
 
 class VehicleRead(BaseModel):

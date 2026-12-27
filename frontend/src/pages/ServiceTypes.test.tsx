@@ -202,3 +202,165 @@ describe('a service that comes in types, on New Job', () => {
     expect(radios()).toHaveLength(0)
   })
 })
+
+describe('a type charged for each person, on New Job', () => {
+  const USES = ['Commercial Use', 'Resident/Staff Accommodation', 'Rotating Staff/Guesthouse']
+  const perPerson = {
+    ...tenant,
+    types: [
+      { name: 'Individual', note: null, per_person: false, options: [] },
+      { name: 'Family', note: null, per_person: true, options: [] },
+      { name: 'Group of Individuals', note: null, per_person: true, options: [] },
+      { name: 'Company or Business', note: null, per_person: true, options: USES },
+    ],
+  }
+  const start = (over: Record<string, unknown> = {}) => {
+    const service4 = { ...perPerson, ...over }
+    return setup({
+      'GET /api/v1/services': (url: URL) => jsonResponse(200, (url.searchParams.get('tab') ?? 'departments') === 'departments' ? [service4, pcc] : []),
+      'GET /api/v1/services/4': service4,
+    })
+  }
+  const people = () => screen.queryByLabelText('Number of people') as HTMLInputElement | null
+  const sum = () => document.querySelector('.people-sum')?.textContent
+  const pick = (name: string) => user.click(screen.getByRole('radio', { name: new RegExp(`^${name}`) }))
+  const create = () => user.click(screen.getByRole('button', { name: 'Create job' }))
+
+  it('asks a family how many people, shows 150 times that many, and sends the number', async () => {
+    const posted = start()
+    renderApp('/jobs/new')
+    await chooseService(user, NAME)
+    expect(people()).toBeNull()
+    await pick('Individual')
+    // One person: nothing more to say.
+    expect(people()).toBeNull()
+
+    await pick('Family')
+    expect(people()?.value).toBe('')
+    expect(sum()).toBe('₹150.00 for each person')
+    await pickCustomer()
+    await create()
+    expect((await screen.findByRole('alert')).textContent).toBe('Enter how many people, from 1 to 500.')
+    expect(people()?.getAttribute('aria-invalid')).toBe('true')
+    expect(posted).toHaveLength(0)
+
+    await user.type(people()!, '2')
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(sum()).toBe('2 × ₹150.00 = ₹300.00')
+    expect(screen.getByText(/service fee ₹300\.00 for 2 people/)).toBeTruthy()
+    // The number is not a part of the name.
+    expect(title().value).toBe(`${NAME}/Family`)
+    await create()
+    await waitFor(() => expect(posted).toHaveLength(1))
+    expect(posted[0]).toMatchObject({ service_id: 4, service_type: 'Family', people_count: 2 })
+    expect(posted[0]).not.toHaveProperty('service_option')
+  })
+
+  it('the buttons count up and down, and only a number from 1 to 500 is taken', async () => {
+    start()
+    renderApp('/jobs/new?service_id=4&service_type=Group%20of%20Individuals')
+    await waitFor(() => expect(people()).toBeTruthy())
+    const more = screen.getByRole('button', { name: 'One person more' })
+    const less = screen.getByRole('button', { name: 'One person less' })
+    await user.click(more)
+    expect(people()?.value).toBe('1')
+    expect(screen.getByText(/service fee ₹150\.00 for 1 person/)).toBeTruthy()
+    await user.click(less)
+    expect(people()?.value).toBe('1')
+    await user.click(more)
+    await user.click(more)
+    expect(sum()).toBe('3 × ₹150.00 = ₹450.00')
+    await user.clear(people()!)
+    await user.type(people()!, '-5x00')
+    expect(people()?.value).toBe('500')
+    await user.click(more)
+    expect(people()?.value).toBe('500')
+    await user.clear(people()!)
+    await user.type(people()!, '0')
+    expect(sum()).toBe('₹150.00 for each person')
+  })
+
+  it('a company also says what it is for, out of three', async () => {
+    const posted = start()
+    renderApp('/jobs/new')
+    await chooseService(user, NAME)
+    await pickCustomer()
+    await pick('Company or Business')
+    const uses = screen.getByRole('group', { name: 'What is it for? (Company or Business)' })
+    expect(within(uses).getAllByRole('radio').map((r) => (r as HTMLInputElement).value)).toEqual(USES)
+    expect(uses.querySelector('.type-logo')).toBeNull()
+    await user.type(people()!, '4')
+    await create()
+    expect((await screen.findByRole('alert')).textContent).toBe('Choose what it is for.')
+    expect(posted).toHaveLength(0)
+
+    await pick('Resident/Staff Accommodation')
+    // Both choices stay chosen: one of the types and one of its uses.
+    expect(radios().filter((r) => r.checked).map((r) => r.value)).toEqual(['Company or Business', 'Resident/Staff Accommodation'])
+    const full = `${NAME}/Company or Business/Resident/Staff Accommodation`
+    expect(title().value).toBe(full)
+    expect((await serviceBox()).value).toBe(full)
+    await create()
+    await waitFor(() => expect(posted).toHaveLength(1))
+    expect(posted[0]).toMatchObject({ service_type: 'Company or Business', service_option: 'Resident/Staff Accommodation', people_count: 4, title: full })
+  })
+
+  it('another type keeps the number but not the use; a type for one person sends neither', async () => {
+    const posted = start()
+    renderApp('/jobs/new')
+    await chooseService(user, NAME)
+    await pickCustomer()
+    await pick('Company or Business')
+    await pick('Commercial Use')
+    await user.type(people()!, '6')
+    await pick('Family')
+    expect(people()?.value).toBe('6')
+    expect(screen.queryByRole('radio', { name: 'Commercial Use' })).toBeNull()
+    expect(title().value).toBe(`${NAME}/Family`)
+    await pick('Individual')
+    expect(people()).toBeNull()
+    expect(screen.getByText(/service fee ₹150\.00/).textContent).not.toMatch(/people|person/)
+    await create()
+    await waitFor(() => expect(posted).toHaveLength(1))
+    expect(posted[0]).toMatchObject({ service_type: 'Individual' })
+    expect(posted[0]).not.toHaveProperty('people_count')
+    expect(posted[0]).not.toHaveProperty('service_option')
+  })
+
+  it('coming back to the service starts the count again', async () => {
+    start()
+    renderApp('/jobs/new')
+    await chooseService(user, NAME)
+    await pick('Family')
+    await user.type(people()!, '3')
+    await chooseService(user, 'Clearance certificate')
+    expect(people()).toBeNull()
+    await chooseService(user, NAME)
+    await pick('Family')
+    expect(people()?.value).toBe('')
+  })
+
+  it('a fee decided per job asks how many people but promises no amount', async () => {
+    const posted = start({ fee_type: 'variable', default_service_fee: null })
+    renderApp('/jobs/new')
+    await chooseService(user, NAME)
+    await pick('Family')
+    await user.type(people()!, '3')
+    expect(sum()).toBeUndefined()
+    expect(screen.getByText(/service fee decided per job/)).toBeTruthy()
+    await pickCustomer()
+    await create()
+    await waitFor(() => expect(posted[0]).toMatchObject({ people_count: 3 }))
+  })
+
+  it('the job page says how many people it is for, and other jobs say nothing', async () => {
+    setup({ 'GET /api/v1/jobs/21': makeJob({ people_count: 3 }) })
+    const first = renderApp('/jobs/21')
+    expect((await screen.findByText('Number of people')).nextElementSibling?.textContent).toBe('3')
+    first.unmount()
+    setup()
+    renderApp('/jobs/21')
+    await screen.findByText('Due date')
+    expect(screen.queryByText('Number of people')).toBeNull()
+  })
+})

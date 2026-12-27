@@ -152,15 +152,14 @@ describe('dashboard look', () => {
     expect(tile('Documents to review').getAttribute('data-tone')).toBe('forest')
   })
 
-  it('shows four stat cards in the sample order, each with its small link word', async () => {
+  it('shows the four numbers that need someone first on the card Santa stands on, each with one link', async () => {
     setup()
     renderApp('/')
     await screen.findByText('Follow-ups due')
-    const cards = [...document.querySelectorAll('.stat-cards > li')]
+    const cards = [...document.querySelectorAll('.desk > .stat-cards > li')]
     expect(cards.map((c) => c.querySelector('.label')?.textContent)).toEqual(['Pending', 'Overdue', 'Follow-ups due', 'Due today'])
-    expect(cards.map((c) => c.querySelector('.tile-cue')?.textContent)).toEqual(['Filter', 'Clear', 'Call', 'Today'])
+    expect(cards.map((c) => c.querySelector('a')?.getAttribute('href'))).toEqual(['/jobs?status=pending', '/jobs?due=overdue', '/jobs?follow_up_due=true', '/jobs?due=today'])
     expect(cards.map((c) => c.querySelector('.value')?.textContent)).toEqual(['1', '2', '3', '1'])
-    // One link per card (the cue is part of it, not a second link).
     expect(cards.map((c) => c.querySelectorAll('a').length)).toEqual([1, 1, 1, 1])
     // The date sits under the greeting as plain text, not a chip with an icon.
     expect(document.querySelector('.today svg')).toBeNull()
@@ -177,24 +176,29 @@ describe('Home quick links', () => {
     })
   const hrefs = (el: HTMLElement) => [...el.querySelectorAll('a')].map((a) => a.getAttribute('href'))
 
-  it('has three buttons by the greeting and different pages under Quick actions, with nothing repeated', async () => {
+  it('has the six everyday pages in one row of buttons, none of them twice', async () => {
     setup()
     renderApp('/')
-    const quickCard = (await screen.findByRole('heading', { name: 'Quick actions' })).closest('section') as HTMLElement
-    const hero = document.querySelector('.home-quick') as HTMLElement
-    expect(hrefs(hero)).toEqual(['/customers?new=1', '/vehicles?view=expiries', '/documents'])
-    expect(hrefs(quickCard)).toEqual(['/reminders', '/receipts', '/departments', '/reports'])
-    expect(hrefs(quickCard).filter((h) => hrefs(hero).includes(h))).toEqual([])
-    expect(screen.getByRole('link', { name: 'Reports & Exports' })).toBeTruthy()
+    const quick = await screen.findByRole('group', { name: 'Quick actions' })
+    expect(within(quick).getAllByRole('link').map((a) => a.textContent)).toEqual(['New customer', 'Renewals due', 'Review documents', 'Reminders', 'Payments', 'Reports & Exports'])
+    expect(hrefs(quick)).toEqual(['/customers?new=1', '/vehicles?view=expiries', '/documents', '/reminders', '/receipts', '/reports'])
     // New Job lives in the top bar only.
     expect(within(screen.getByRole('main')).queryByRole('link', { name: /new job/i })).toBeNull()
+  })
+
+  it('still leads to the departments, from the tabs', async () => {
+    setup()
+    renderApp('/')
+    await screen.findByRole('group', { name: 'Quick actions' })
+    expect(document.querySelector('a[href="/departments"]')).toBeTruthy()
   })
 
   it('calls the reports link Exports for employees', async () => {
     setup(employeeUser)
     renderApp('/')
-    const quickCard = (await screen.findByRole('heading', { name: 'Quick actions' })).closest('section') as HTMLElement
-    expect(within(quickCard).getByRole('link', { name: 'Exports' }).getAttribute('href')).toBe('/reports')
+    const quick = await screen.findByRole('group', { name: 'Quick actions' })
+    expect(within(quick).getByRole('link', { name: 'Exports' }).getAttribute('href')).toBe('/reports')
+    expect(within(quick).getAllByRole('link')).toHaveLength(6)
   })
 
   it('shows three numbers in the today strip for employees and four for admins (Unassigned open jobs)', async () => {
@@ -309,14 +313,14 @@ describe('Home: work to do', () => {
     localStorage.removeItem('csc-home-hide-zeros')
   })
 
-  it('keeps Team workload for admins, as a compact card in the side column after Quick actions', async () => {
+  it('keeps Team workload for admins, as a compact card at the end of the side column', async () => {
     setup()
     renderApp('/')
     const workload = (await screen.findByRole('heading', { name: 'Team workload' })).closest('section') as HTMLElement
     const side = document.querySelector('.home-side') as HTMLElement
     expect(side.contains(workload)).toBe(true)
     const headings = [...side.querySelectorAll('h2')].map((h) => h.textContent)
-    expect(headings).toEqual(['Leaderboard today', 'Birthdays today', 'Quick actions', 'Team workload'])
+    expect(headings).toEqual(['Leaderboard today', 'Birthdays today', 'Team workload'])
     const row = within(workload).getByRole('row', { name: /Asha Rao/ })
     expect(within(row).getAllByRole('cell').map((c) => c.textContent)).toEqual(['3', '4', '1']) // today, pending, overdue
     expect(within(row).getByRole('link', { name: 'Asha Rao' }).getAttribute('href')).toBe('/employees/2')

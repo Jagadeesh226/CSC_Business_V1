@@ -16,6 +16,8 @@ import { UPLOAD_HINT, validateUpload } from '../lib/files'
 import { useAlive } from '../lib/hooks'
 import { prepareUpload } from '../lib/photo'
 import type { ChecklistItem, ChecklistResponse, DocumentRead } from '../lib/types'
+import { takesMorePages } from '../lib/pages'
+import { AddPage } from './AddPage'
 import { ErrorNotice, Loading } from './Status'
 import { VerifiedTick } from './Toast'
 import { PagePicker } from './PagePicker'
@@ -85,7 +87,8 @@ export function ChecklistPanel({ jobId, customerId, canChange, onBusyChange }: P
     enabled: canChange,
   })
 
-  const busy = Object.keys(uploading).length > 0
+  const [addingPages, setAddingPages] = useState(0)
+  const busy = Object.keys(uploading).length > 0 || addingPages > 0
   useEffect(() => {
     onBusyChange?.(busy)
   }, [busy, onBusyChange])
@@ -242,6 +245,11 @@ export function ChecklistPanel({ jobId, customerId, canChange, onBusyChange }: P
             onReuse={(documentId) => link.mutate({ itemId: item.id, documentId })}
             removing={unlink.isPending}
             onRemove={(documentId) => unlink.mutate({ itemId: item.id, documentId })}
+            onPageBusy={(on) => setAddingPages((n) => n + (on ? 1 : -1))}
+            onPageAdded={() => {
+              setAttempt((n) => n + 1)
+              refresh()
+            }}
           />
         ))}
       </ul>
@@ -260,6 +268,8 @@ function ChecklistRow({
   onReuse,
   removing,
   onRemove,
+  onPageBusy,
+  onPageAdded,
 }: {
   item: ChecklistItem
   canChange: boolean
@@ -272,6 +282,8 @@ function ChecklistRow({
   removing: boolean
   /** Take a saved document off this job; the customer keeps it. */
   onRemove: (documentId: number) => void
+  onPageBusy: (busy: boolean) => void
+  onPageAdded: () => void
 }) {
   const id = useId()
   const [reuseId, setReuseId] = useState('')
@@ -326,6 +338,9 @@ function ChecklistRow({
                     Keep it
                   </button>
                 </span>
+              )}
+              {canChange && takesMorePages(item.document_type_code) && confirmId !== d.id && (
+                <AddPage doc={d} onBusyChange={onPageBusy} onAdded={onPageAdded} />
               )}
             </li>
           ))}

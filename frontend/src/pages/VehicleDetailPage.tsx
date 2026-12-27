@@ -100,7 +100,8 @@ function VehicleDetail() {
           <div>
             <dt>Reminder mobile number</dt>
             <dd>
-              {v.contact_phone ?? 'Customer’s own number'}
+              {v.contact_phone ?? (v.customer.phone === null ? 'None yet' : 'Customer’s own number')}
+              {!v.contact_phone && v.customer.phone && <span className="hint"> ({v.customer.phone})</span>}
               {v.contact_phone_source && <span className="hint"> ({sourceLabel(v.contact_phone_source)})</span>}
             </dd>
           </div>

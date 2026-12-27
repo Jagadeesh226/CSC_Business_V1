@@ -31,6 +31,8 @@ from app.services.errors import BusinessRuleError, NotFoundError
 # "no payment received yet" cannot change between this check and the insert.
 
 FEE_NOT_FOUND = "Fee not found."
+# job_fees.amount is NUMERIC(12, 2).
+MAX_AMOUNT = Decimal("9999999999.99")
 
 
 def _audit_value(value: object) -> str:
@@ -136,21 +138,53 @@ def _add(
     return fee
 
 
+def _default_service_fee(service, people: int | None) -> Decimal | None:
+    """What a new job starts with; None when it starts without a fee."""
+    default = service.default_service_fee
+    # A zero default means "no charge": fees are always positive amounts.
+    if service.fee_type != "fixed" or default is None or default <= 0:
+        return None
+    return default * (people or 1)
+
+
+def check_default_service_fee(service, people: int | None) -> None:
+    """Before a job is made: many people must not take the fee past what a
+    fee can hold."""
+    amount = _default_service_fee(service, people)
+    if amount is not None and amount > MAX_AMOUNT:
+        raise BusinessRuleError("The fee for this many people is too large.")
+
+
+def _fee_name(service_name: str, each: Decimal, people: int | None) -> str:
+    """The line on the job and the receipt: "<service> (3 people x 150)"."""
+    if people is None:
+        return service_name
+    if people == 1:
+        return f"{service_name} (1 person)"
+    rate = f"{each:.2f}".removesuffix(".00")
+    return f"{service_name} ({people} people x {rate})"
+
+
 def add_default_service_fee(
-    db: Session, job_id: int, service, service_name: str, actor_id: int | None
+    db: Session,
+    job_id: int,
+    service,
+    service_name: str,
+    actor_id: int | None,
+    people: int | None = None,
 ) -> None:
     """On job creation: a fixed-fee service starts the job with its default
     service fee as an expense line called ``service_name`` (caller commits).
-    Variable-fee services add none."""
-    default = service.default_service_fee
-    # A zero default means "no charge": fees are always positive amounts.
-    if service.fee_type == "fixed" and default is not None and default > 0:
+    ``people``: the fee is for each person, so it is that many times the
+    default. Variable-fee services add none."""
+    amount = _default_service_fee(service, people)
+    if amount is not None:
         _add(
             db,
             job_id,
             FeeType.EXPENSE,
-            service_name,
-            default,
+            _fee_name(service_name, service.default_service_fee, people),
+            amount,
             actor_id,
             reason="service_default",
         )

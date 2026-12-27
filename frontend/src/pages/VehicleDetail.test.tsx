@@ -43,6 +43,16 @@ describe('vehicle page', () => {
     expect(screen.getByRole('link', { name: 'All vehicles' }).getAttribute('href')).toBe('/vehicles')
   })
 
+  it.each([
+    ['the customer\u2019s own number, shown', { customer: { id: 7, name: 'Ravi Kumar', phone: '9876543210' } }, 'Customer\u2019s own number (9876543210)'],
+    ['a customer without a number', { customer: { id: 7, name: 'Ravi Kumar', phone: null } }, 'None yet'],
+    ['its own number', { customer: { id: 7, name: 'Ravi Kumar', phone: '9876543210' }, contact_phone: '9123456780' }, '9123456780'],
+  ])('says where reminders go: %s', async (_what, over, text) => {
+    stubFetch(base(employeeUser, { 'GET /api/v1/vehicles/5': makeVehicle(over) }))
+    renderApp('/vehicles/5')
+    expect((await screen.findByText('Reminder mobile number')).nextElementSibling?.textContent).toBe(text)
+  })
+
   it('says so for a vehicle that is not found or has a bad id', async () => {
     stubFetch({ 'GET /api/v1/auth/me': employeeUser, 'GET /api/v1/vehicles/5': jsonResponse(404, { detail: 'Vehicle not found.' }) })
     renderApp('/vehicles/5')

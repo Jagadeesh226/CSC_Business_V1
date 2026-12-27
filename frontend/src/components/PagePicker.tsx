@@ -4,7 +4,7 @@ import { useAlive } from '../lib/hooks'
 import { prepareUpload, toPageJpeg } from '../lib/photo'
 import { picturesToPdf } from '../lib/pdf'
 import { TakePhotoButton } from './TakePhotoButton'
-import { MAX_PAGES, PAGES_HINT, PDF_MIX, READ_PAGES, pageLabel } from '../lib/pages'
+import { MAX_PAGES, PAGES_HINT, PDF_MIX, READ_PAGES, extraPageLabel, pageLabel } from '../lib/pages'
 
 interface Page {
   key: number
@@ -31,11 +31,14 @@ export function PagePicker({
   describedBy,
   inputLabel,
   trigger,
+  triggerFor,
   triggerClassName = 'btn btn-primary',
   cameraLabel,
   submitLabel,
   disabled = false,
   hint = true,
+  extra = false,
+  moreAfter = false,
   onSubmit,
 }: {
   /** Id for the file input (a label elsewhere points at it). */
@@ -43,6 +46,8 @@ export function PagePicker({
   describedBy?: string
   /** Accessible name of the file input when no visible label points at it. */
   inputLabel?: string
+  /** What the trigger is for, said to screen readers after its text. */
+  triggerFor?: string
   /** Show a button with this text instead of the visible file input. */
   trigger?: string
   triggerClassName?: string
@@ -51,12 +56,19 @@ export function PagePicker({
   disabled?: boolean
   /** Show the "front and back" hint. */
   hint?: boolean
+  /** The pages go after the ones a document already has (so they are not its front and back). */
+  extra?: boolean
+  /** Offer "Add another page" to the pictures that were just sent: they are then sent again, together with the new one. */
+  moreAfter?: boolean
   onSubmit: (file: File) => void | boolean | Promise<void | boolean>
 }) {
   const [pages, setPages] = useState<Page[]>([])
   const [problem, setProblem] = useState('')
   const [working, setWorking] = useState('')
   const [cameraBusy, setCameraBusy] = useState(false)
+  // The pictures sent last (only when `moreAfter` may bring them back), and whether the next one joins them.
+  const [sent, setSent] = useState<File[]>([])
+  const joinSent = useRef(false)
   const alive = useAlive()
   const input = useRef<HTMLInputElement>(null)
   const triggerButton = useRef<HTMLButtonElement>(null)
@@ -131,15 +143,22 @@ export function PagePicker({
       }
       const pdfs = prepared.filter((f) => f.type === 'application/pdf')
       if (pdfs.length > 0) {
-        if (prepared.length === 1 && live.current.length === 0 && problems.length === 0 && !sending.current) {
+        if (prepared.length === 1 && live.current.length === 0 && problems.length === 0 && !sending.current && !joinSent.current) {
           setWorking('')
-          await hand(prepared[0])
+          if (await hand(prepared[0])) setSent([])
           return
         }
+        joinSent.current = false
         problems.push(PDF_MIX)
         setProblem(problems.join(' '))
         return
       }
+      if (joinSent.current && live.current.length === 0 && prepared.length > 0) {
+        const again = sent.map((file) => ({ key: nextKey.current++, file, url: undefined }) as Page)
+        commit(again)
+        again.forEach((page) => void thumbnail(page))
+      }
+      joinSent.current = false
       const room = Math.max(0, MAX_PAGES - live.current.length)
       const taken = prepared.slice(0, room).map((file) => ({ key: nextKey.current++, file, url: undefined }) as Page)
       if (prepared.length > room) problems.push(`Up to ${MAX_PAGES} pictures can be added to one document.`)
@@ -188,19 +207,33 @@ export function PagePicker({
       if (!alive.current) return
       sending.current = false
       const ok = await hand(file)
-      if (ok && alive.current) clear()
+      if (ok && alive.current) {
+        setSent(current.map((p) => p.file))
+        clear()
+      }
     } finally {
       sending.current = false
     }
   }
 
+  const name = (index: number) => (extra ? extraPageLabel(index) : pageLabel(index))
+  const choose = (join: boolean) => {
+    joinSent.current = join
+    input.current?.click()
+  }
   const off = disabled || working !== '' || cameraBusy
   const full = pages.length >= MAX_PAGES
   return (
     <div className="page-picker">
       {trigger && !tray && (
-        <button ref={triggerButton} type="button" className={triggerClassName} disabled={off} onClick={() => input.current?.click()}>
+        <button ref={triggerButton} type="button" className={triggerClassName} disabled={off} onClick={() => choose(false)}>
           {trigger}
+          {triggerFor && (
+            <>
+              {' '}
+              <span className="visually-hidden">{triggerFor}</span>
+            </>
+          )}
         </button>
       )}
       <input
@@ -221,25 +254,44 @@ export function PagePicker({
           add(files)
         }}
       />
-      {!tray && <TakePhotoButton disabled={off} label={cameraLabel} onPreparing={setCameraBusy} onFile={(f) => f && add([f])} />}
+      {!tray && (
+        <TakePhotoButton
+          disabled={off}
+          label={cameraLabel}
+          onPreparing={setCameraBusy}
+          onFile={(f) => {
+            joinSent.current = false
+            if (f) add([f])
+          }}
+        />
+      )}
+      {!tray && moreAfter && sent.length > 0 && sent.length < MAX_PAGES && (
+        <button type="button" className="btn" disabled={off} onClick={() => choose(true)}>
+          Add another page
+        </button>
+      )}
       {!tray && hint && <span className="hint page-picker-hint">{PAGES_HINT}</span>}
       {tray && (
         <div className="page-tray" role="group" aria-label="Pages of this document" tabIndex={-1} ref={trayRef}>
           <ol className="page-tray-list">
             {pages.map((p, i) => (
               <li key={p.key} className="page-thumb">
-                {p.url ? <img src={p.url} alt={`${pageLabel(i)} picture`} decoding="async" /> : <span className="page-thumb-blank" aria-hidden="true" />}
-                <span className="page-thumb-label">{pageLabel(i)}</span>
-                <button type="button" className="btn btn-quiet" aria-label={`Remove ${pageLabel(i)}`} disabled={off} onClick={() => remove(p.key)}>
+                {p.url ? <img src={p.url} alt={`${name(i)} picture`} decoding="async" /> : <span className="page-thumb-blank" aria-hidden="true" />}
+                <span className="page-thumb-label">{name(i)}</span>
+                <button type="button" className="btn btn-quiet" aria-label={`Remove ${name(i)}`} disabled={off} onClick={() => remove(p.key)}>
                   Remove
                 </button>
               </li>
             ))}
           </ol>
+          {extra ? (
+            <p className="hint">Added after the pages already there. The document is then read again.</p>
+          ) : (
           <p className="hint">
             {pages.length === 1 ? 'One picture is sent as it is. ' : `${pages.length} pictures are saved as one PDF document. `}
             Up to {MAX_PAGES} pictures; the first {READ_PAGES} pages are read for filling.
           </p>
+          )}
           <div className="actions">
             <button type="button" className="btn btn-primary" disabled={off} onClick={() => void finish()}>
               {submitLabel}

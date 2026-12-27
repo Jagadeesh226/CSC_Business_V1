@@ -706,6 +706,28 @@ describe('unsaved-changes dialog', () => {
     expect(fresh.value).toBe('')
   })
 
+  it('shows the created job again after opening another page and coming back', async () => {
+    const { routes } = wizardRoutes()
+    stubFetch({ ...routes, 'GET /api/v1/customers/7': customer, 'GET /api/v1/customers/7/photo': jsonResponse(404, { detail: 'No picture' }), 'GET /api/v1/vehicles': page([]) })
+    const { router } = renderApp('/jobs/new')
+    await fillAndCreate()
+    expect(router.state.location.search).toBe('?job=21')
+    await user.click(await screen.findByRole('link', { name: 'Open customer' }))
+    await waitFor(() => expect(router.state.location.pathname).toBe('/customers/7'))
+    await user.click(await screen.findByRole('button', { name: 'Back to the job' }))
+    expect(await screen.findByRole('heading', { name: 'Job J-0021 created' })).toBeTruthy()
+  })
+
+  it('New Job in the menu gives an empty form while a created job is shown', async () => {
+    const { routes } = wizardRoutes()
+    stubFetch(routes)
+    const { router } = renderApp('/jobs/new?job=21')
+    await screen.findByRole('heading', { name: 'Job J-0021 created' })
+    await user.click(within(screen.getByRole('navigation', { name: 'Main' })).getByRole('link', { name: 'New Job' }))
+    expect((await serviceBox()).value).toBe('')
+    expect(router.state.location.search).toBe('')
+  })
+
   it('starts fresh at once when nothing is pending', async () => {
     const { routes } = wizardRoutes()
     stubFetch(routes)

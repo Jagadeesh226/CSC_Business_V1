@@ -399,6 +399,81 @@ def test_review_verifies_and_applies_chosen_fields_to_customer(
     assert item["state"] == "verified"
 
 
+def fill(*fields, only_if_empty=True):
+    return [
+        {"customer_field": f, "ocr_field": f, "only_if_empty": only_if_empty}
+        for f in fields
+    ]
+
+
+def test_empty_details_are_filled_and_the_ones_there_are_kept(
+    client, job, customer, db_session
+):
+    """Owner request (26 Dec 2026): the address on the back of the card goes
+    to a customer without one."""
+    doc = upload_aadhaar(client, job)
+    run_ocr(db_session, doc["id"])
+    response = review(
+        client, doc["id"], apply_to_customer=fill("name", "address", "date_of_birth")
+    )
+    assert response.status_code == 200, response.text
+    # The customer had a name: it stays, and is not reported as changed.
+    assert response.json()["customer_fields_updated"] == ["address", "date_of_birth"]
+    db_session.refresh(customer)
+    assert customer.name == "R Kumar"
+    assert customer.address == "12 MG Road, Bengaluru"
+    # 01/01/1990 on the card, day first.
+    assert customer.date_of_birth.isoformat() == "1990-01-01"
+
+
+def test_a_detail_saved_meanwhile_is_not_replaced(client, job, customer, db_session):
+    """It was empty on the reviewer's screen; a colleague filled it since."""
+    doc = upload_aadhaar(client, job)
+    run_ocr(db_session, doc["id"])
+    customer.address = "7 Church Road, Mapusa"
+    db_session.flush()
+    body = review(client, doc["id"], apply_to_customer=fill("address")).json()
+    assert body["document"]["status"] == "verified"
+    assert body["customer_fields_updated"] == []
+    db_session.refresh(customer)
+    assert customer.address == "7 Church Road, Mapusa"
+    assert not db_session.scalar(
+        select(AuditLog).where(AuditLog.action == "customer_updated_from_ocr")
+    )
+
+
+def test_a_chosen_detail_still_replaces_the_one_there(
+    client, job, customer, db_session
+):
+    doc = upload_aadhaar(client, job)
+    run_ocr(db_session, doc["id"])
+    customer.address = "7 Church Road, Mapusa"
+    db_session.flush()
+    body = review(
+        client, doc["id"], apply_to_customer=fill("address", only_if_empty=False)
+    ).json()
+    assert body["customer_fields_updated"] == ["address"]
+    db_session.refresh(customer)
+    assert customer.address == "12 MG Road, Bengaluru"
+
+
+def test_a_date_of_birth_that_is_no_date_is_refused(client, job, customer, db_session):
+    doc = upload_aadhaar(client, job)
+    run_ocr(db_session, doc["id"])
+    fields = {
+        "name": "Ravi",
+        "aadhaar_number": None,
+        "date_of_birth": "not clear",
+        "address": None,
+    }
+    response = review(
+        client, doc["id"], fields, apply_to_customer=fill("date_of_birth")
+    )
+    assert response.status_code == 422
+    assert "date_of_birth" in response.json()["detail"]
+    assert db_session.get(Document, doc["id"]).status == "needs_review"
+
+
 def test_review_without_applying_changes_no_customer_data(
     client, job, customer, db_session
 ):

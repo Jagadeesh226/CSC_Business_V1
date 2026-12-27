@@ -220,7 +220,7 @@ def test_secure_qr_photo_bytes_containing_255_do_not_break_fields():
         "12345",  # too short
         "not a number",
         "9" * 500,  # not gzip
-        str(int.from_bytes(gzip.compress(b"hello" * 100), "big")),  # no fields
+        str(int.from_bytes(gzip.compress(b"hello" * 100, mtime=0), "big")),  # no fields
     ],
 )
 def test_not_a_secure_qr(text):

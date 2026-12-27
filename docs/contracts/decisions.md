@@ -286,3 +286,32 @@ Who sees what:
 Setting a salary, paying and undoing are audited, without the words written to the employee.
 
 The older routes `POST /performance/employees/{user_id}/bonus` and `POST /performance/bonuses/{bonus_id}/cancel` still work but are deprecated: they record and undo the whole month's pay, with the bonus amount that is sent.
+
+## 21. Another Page, and Empty Details Filled from a Document
+
+Added by owner request on 2026-12-26.
+
+- A page forgotten when a document was uploaded (the back of a card) can be added to that same document. The pages become one PDF, saved as the document's next version. The file as first uploaded stays as the version before it.
+- Adding a page follows the rules of replacing the file: the same people may do it, and the document is read and checked again. A profile picture taken from the document stays, because its earlier pages are still there.
+- When a person verifies a document, details the customer does not have yet (mobile number, email, address, date of birth) are ticked to be saved to the customer. They are shown on the screen and can be unticked.
+- They are not ticked when the name on the document is another person's.
+- A detail the customer already has is never replaced unless the person ticks it. If someone else filled an empty one in the meantime, theirs is kept.
+
+## 22. Fee for Each Person, and Choices Inside a Type
+
+Added by owner request on 2026-12-27.
+
+- A type of a service can have its fee for each person. A new job of that type asks how many people, from 1 to 500, and starts with that many times the service's fee. The number is kept on the job, and the fee line on the job and the receipt says it: "(3 people x 150)".
+- A type can have choices inside it. A new job of that type must name one, and its service is then called "<service>/<type>/<choice>".
+- Tenant verification uses both. The fee is 150 for each person. Individual is always one person and does not ask. Family, Group of Individuals, and Company or Business ask how many. Company or Business also asks what it is for: Commercial Use, Resident/Staff Accommodation, or Rotating Staff/Guesthouse.
+- An admin sets both on the service, for this or any other service.
+- The number is fixed once the job is made. To correct it, an admin edits the fee, as with any other fee.
+- Jobs made before this keep their fee and have no number of people.
+
+## 23. The Mobile Number of a New Vehicle
+
+Added by owner request on 2026-12-27.
+
+- The form for a new vehicle starts with the mobile number from the customer's profile. It is empty when the profile has none.
+- While the box holds the customer's own number, the vehicle keeps no number of its own. A number changed later on the profile is then used for this vehicle's reminders too.
+- Another number typed in the box is kept on the vehicle, and only for its reminders.

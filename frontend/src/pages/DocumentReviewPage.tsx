@@ -8,6 +8,10 @@ import { documentStatusLabel, documentStatusText, invalidateDocument, isProcessi
 import { formatDate, formatDateTime } from '../lib/format'
 import { useJobsCancelled } from '../lib/useJobsCancelled'
 import type { CustomerField, DocumentDetail, OcrRead } from '../lib/types'
+import { takesMorePages } from '../lib/pages'
+import { AddPage } from '../components/AddPage'
+import { BackButton } from '../components/BackButton'
+import { DetailsToSave } from '../components/DetailsToSave'
 import { DocumentActions } from '../components/DocumentActions'
 import { DocumentPreview } from '../components/DocumentPreview'
 import { OcrReviewForm, type ReviewOutcome } from '../components/OcrReviewForm'
@@ -21,6 +25,7 @@ const CUSTOMER_FIELD_TEXT: Record<CustomerField, string> = {
   phone: 'mobile number',
   email: 'email',
   address: 'address',
+  date_of_birth: 'date of birth',
 }
 
 export function DocumentReviewPage() {
@@ -151,6 +156,12 @@ export function DocumentReviewPage() {
   if (seenVersion === null) setSeenVersion(d.current_version)
   const stale = seenVersion !== null && seenVersion !== d.current_version
   const typeName = d.document_type?.name ?? 'Document'
+  // A new file (or page) starts a new reading: wait for it again, and look at the new version.
+  const onNewVersion = (updated: DocumentDetail) => {
+    setStarted(Date.now())
+    setSeenVersion(updated.current_version)
+    setOutcome('')
+  }
 
   return (
     <div>
@@ -209,6 +220,12 @@ export function DocumentReviewPage() {
       <p role="status" ref={outcomeRef} tabIndex={-1} className={outcome ? 'notice' : undefined}>
         {outcome}
       </p>
+      {/* The work here is done: straight back to the job (or wherever the person came from). */}
+      {outcome && (
+        <div className="actions">
+          <BackButton className="btn btn-primary" full />
+        </div>
+      )}
       {d.rejection_reason && d.status === 'rejected' && (
         <div className="notice notice-warning">
           <strong>Rejected:</strong> {d.rejection_reason}
@@ -227,7 +244,12 @@ export function DocumentReviewPage() {
       )}
 
       <div className="review-layout">
-        <DocumentPreview key={`${d.id}-${d.current_version}`} doc={d} />
+        <div className="preview-side">
+          <DocumentPreview key={`${d.id}-${d.current_version}`} doc={d} />
+          {!stale && !jobsLoading && !allJobsCancelled && !d.archived_at && takesMorePages(d.document_type?.code) && (
+            <AddPage key={`add-${d.id}`} doc={d} onAdded={onNewVersion} />
+          )}
+        </div>
         <div className="review-side">
           {stale && (
             <div role="alert" className="notice notice-warning">
@@ -285,6 +307,9 @@ export function DocumentReviewPage() {
             retrying={retry.isPending}
             retryError={retry.error}
           />}
+          {!stale && !jobsLoading && !allJobsCancelled && d.status === 'verified' && ocr.data && customer.data && (
+            <DetailsToSave ocr={ocr.data} customer={customer.data} version={d.current_version} />
+          )}
           {!stale && !jobsLoading && !allJobsCancelled && <VehicleIntakePanel key={`${d.id}-${d.current_version}`} doc={d} enabled={ocr.data?.ocr_status === 'completed' && ocr.data.document_version === d.current_version} />}
           <section className="section" aria-label="Document actions">
             <h2>File</h2>
@@ -293,12 +318,7 @@ export function DocumentReviewPage() {
               isAdmin={isAdmin}
               readOnly={allJobsCancelled || jobsLoading}
               noCheck={noCheck}
-              onChanged={(updated) => {
-                // A new file starts a new reading: wait for it again, and look at the new version.
-                setStarted(Date.now())
-                setSeenVersion(updated.current_version)
-                setOutcome('')
-              }}
+              onChanged={onNewVersion}
             />
           </section>
         </div>

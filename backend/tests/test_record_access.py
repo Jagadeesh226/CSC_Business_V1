@@ -192,6 +192,11 @@ def test_other_employees_document_is_404_everywhere(e2, world):
                 "data": {"change_reason": "x"},
             },
         ),
+        (
+            "post",
+            f"/documents/{d1}/pages",
+            {"files": {"file": ("p.png", photo(), "image/png")}},
+        ),
     ]:
         r = getattr(c, method)(f"{API}{path}", **kw)
         assert r.status_code == 404, (method, path, r.status_code, r.text)

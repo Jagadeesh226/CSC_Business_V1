@@ -163,8 +163,21 @@ test('employee takes a job from customer to paid receipt, admin audits it, emplo
     const number = page.getByLabel('Aadhaar number')
     await expect(number).toHaveValue(AADHAAR_NUMBER)
     await expect(page.getByRole('button', { name: /Reveal/ })).toHaveCount(0)
+    // The customer has no address yet, so the one on the card is ticked by itself.
+    await expect(page.getByLabel("Update customer's address")).toBeChecked()
+    await expect(page.getByLabel("Update customer's name")).not.toBeChecked()
     await page.getByRole('button', { name: 'Verify document' }).click()
-    await expect(page.getByRole('status').filter({ hasText: /^Document verified\. No customer details were changed\.$/ })).toBeVisible()
+    await expect(page.getByRole('status').filter({ hasText: /^Document verified\. The customer's address was updated\.$/ })).toBeVisible()
+  })
+
+  await test.step('Back returns to the job just created, and the profile has the address', async () => {
+    await page.getByRole('main').getByRole('button', { name: 'Back to the job' }).click()
+    await expect(page.getByRole('heading', { name: /^Job .+ created$/ })).toBeVisible()
+    await expect(page.getByRole('button', { name: /^Add another page to / })).toBeVisible()
+    await page.getByRole('link', { name: 'Open customer' }).click()
+    await expect(page.getByText('12 Test Street')).toBeVisible()
+    await page.getByRole('navigation').getByRole('button', { name: 'Back to the job' }).click()
+    await expect(page.getByRole('heading', { name: /^Job .+ created$/ })).toBeVisible()
   })
 
   await test.step('record the cash payment for the balance', async () => {
@@ -226,11 +239,48 @@ test('employee takes a job from customer to paid receipt, admin audits it, emplo
     await expect(box).toHaveValue('E2E Tenant Form/Individual')
     await page.getByRole('radio', { name: /^Family/ }).check()
     await expect(box).toHaveValue('E2E Tenant Form/Family')
+    // A family is charged for each person.
+    await page.getByLabel('Number of people').fill('2')
+    await expect(page.getByText('2 × ₹150.00 = ₹300.00')).toBeVisible()
     await page.getByLabel('Customer name or phone number').fill(CUSTOMER_PHONE)
     await page.getByRole('button', { name: /Choose customer/ }).click()
     await page.getByRole('button', { name: 'Create job' }).click()
     await page.getByRole('link', { name: 'Open job' }).click()
     await expect(page.getByText('E2E Tenant Form/Family').first()).toBeVisible()
+    await expect(page.getByText('E2E Tenant Form/Family (2 people x 150)')).toBeVisible()
+    await expect(page.getByText('Number of people').locator('xpath=following-sibling::dd')).toHaveText('2')
+  })
+
+  await test.step('a company also says what it is for, and the fee follows the number of people', async () => {
+    await page.goto('/jobs/new')
+    const box = page.getByRole('combobox', { name: 'Service' })
+    await box.fill('guesthouse')
+    await page.getByRole('option', { name: 'E2E Tenant Form' }).click()
+    await page.getByRole('radio', { name: /^Company/ }).check()
+    await page.getByRole('radio', { name: 'Guesthouse' }).check()
+    await expect(page.getByRole('radio', { name: /^Company/ })).toBeChecked()
+    for (let i = 0; i < 3; i++) await page.getByRole('button', { name: 'One person more' }).click()
+    await expect(page.getByText('3 × ₹150.00 = ₹450.00')).toBeVisible()
+    await page.getByLabel('Customer name or phone number').fill(CUSTOMER_PHONE)
+    await page.getByRole('button', { name: /Choose customer/ }).click()
+    await page.getByRole('button', { name: 'Create job' }).click()
+    await page.getByRole('link', { name: 'Open job' }).click()
+    await expect(page.getByText('E2E Tenant Form/Company/Guesthouse (3 people x 150)')).toBeVisible()
+    await expect(page.getByText('₹450.00').first()).toBeVisible()
+  })
+
+  await test.step('a vehicle takes the mobile number from the customer, who already has one', async () => {
+    await page.goto('/vehicles')
+    await page.getByRole('button', { name: 'Add vehicle' }).click()
+    await page.getByLabel('Customer name or phone number').fill(CUSTOMER_PHONE)
+    await page.getByRole('button', { name: /Choose customer/ }).click()
+    const form = page.getByRole('dialog', { name: /^Add vehicle for/ })
+    const number = form.getByLabel('Mobile number for reminders (optional)')
+    await expect(number).toHaveValue(new RegExp(`${CUSTOMER_PHONE.slice(-10)}$`))
+    await form.getByLabel('Registration number').fill(`GA07E${suffix}`)
+    await form.getByLabel('Category').selectOption('two_wheeler')
+    await form.getByRole('button', { name: 'Add vehicle' }).click()
+    await expect(page.getByText('Reminder mobile number').locator('xpath=following-sibling::dd')).toContainText(CUSTOMER_PHONE.slice(-10))
   })
 
   await test.step('a customer filled from a document gets the photo on it, on their page and in the list', async () => {

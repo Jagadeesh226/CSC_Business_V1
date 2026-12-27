@@ -209,4 +209,42 @@ describe('PagePicker', () => {
     await user.click(screen.getByRole('button', { name: 'Cancel' }))
     await waitFor(() => expect(document.activeElement).toBe(input()))
   })
+
+  it('pages for a document that is already there are called new pages, not front and back', async () => {
+    render(<PagePicker inputLabel="Choose the file" submitLabel="Add" extra onSubmit={vi.fn()} />)
+    await user.upload(input(), [jpg('back.jpg'), jpg('more.jpg')])
+    expect(await screen.findByText('New page 2')).toBeTruthy()
+    expect(screen.getByText('New page')).toBeTruthy()
+    expect(screen.queryByText(/front/)).toBeNull()
+  })
+
+  it('moreAfter: a page remembered afterwards joins the pictures already sent, and all go together', async () => {
+    const onSubmit = vi.fn()
+    const picker = (more: boolean) => <PagePicker trigger="Upload a document" inputLabel="Choose the file" submitLabel="Read" moreAfter={more} onSubmit={onSubmit} />
+    const { rerender } = render(picker(false))
+    await user.upload(input(), jpg('front.jpg'))
+    await user.click(await screen.findByRole('button', { name: 'Read' }))
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1))
+    expect(screen.queryByRole('button', { name: 'Add another page' })).toBeNull()
+    rerender(picker(true))
+    await user.click(await screen.findByRole('button', { name: 'Add another page' }))
+    await user.upload(input(), jpg('back.jpg'))
+    await waitFor(() => expect(thumbs()).toHaveLength(2))
+    await user.click(screen.getByRole('button', { name: 'Read' }))
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(2))
+    const both = onSubmit.mock.calls[1][0] as File
+    expect(both.type).toBe('application/pdf')
+    expect(await readText(both)).toContain('/Count 2')
+  })
+
+  it('moreAfter: the main button starts over with the new picture alone', async () => {
+    const onSubmit = vi.fn()
+    render(<PagePicker trigger="Upload a document" inputLabel="Choose the file" submitLabel="Read" moreAfter onSubmit={onSubmit} />)
+    await user.upload(input(), jpg('one.jpg'))
+    await user.click(await screen.findByRole('button', { name: 'Read' }))
+    await screen.findByRole('button', { name: 'Add another page' })
+    await user.click(screen.getByRole('button', { name: 'Upload a document' }))
+    await user.upload(input(), jpg('two.jpg'))
+    await waitFor(() => expect(thumbs()).toHaveLength(1))
+  })
 })

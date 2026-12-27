@@ -9,3 +9,9 @@ export const PDF_MIX = "A PDF can't be combined with pictures. Upload the PDF on
 
 /** "Page 1 (front)", "Page 2 (back)", "Page 3"... */
 export const pageLabel = (index: number) => `Page ${index + 1}${index === 0 ? ' (front)' : index === 1 ? ' (back)' : ''}`
+/** Pages added to a document later: "New page", "New page 2"... */
+export const extraPageLabel = (index: number) => (index === 0 ? 'New page' : `New page ${index + 1}`)
+
+/** Kinds that are one picture by nature: nothing to add to them. */
+const ONE_PICTURE = new Set(['PHOTO', 'SIGNATURE', 'VEHICLE_STATUS_SCREENSHOT'])
+export const takesMorePages = (typeCode: string | null | undefined): boolean => !ONE_PICTURE.has((typeCode ?? '').toUpperCase())

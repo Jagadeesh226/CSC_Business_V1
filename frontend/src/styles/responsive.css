@@ -92,9 +92,12 @@
     font-size: 0.75rem;
     line-height: 1.2;
   }
+  .nav-back { flex-direction: column; justify-content: center; gap: 2px; min-width: 2.75rem; padding: 0 var(--space-2); border-radius: var(--radius-md); font-size: 0.75rem; line-height: 1.2; }
 }
 @media screen and (min-width: 1024px) and (max-width: 1279.98px) {
   .tiles { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .nav-tabs { gap: 0; }
+  .nav a, .nav-more-toggle { gap: 0.25rem; font-size: 0.8125rem; }
 }
 /* Tables: a record number in the first column stays on one line. */
 @media screen and (min-width: 1024px) {
@@ -103,6 +106,7 @@
 /* Tablets: slightly tighter tabs so more of them fit before the row scrolls. */
 @media screen and (min-width: 768px) and (max-width: 1279.98px) {
   .nav a, .nav-more-toggle { padding: 0 var(--space-2); }
+  .nav-back { min-height: var(--target-size); }
 }
 
 /* ---------- Phones ---------- */
@@ -117,6 +121,9 @@
     padding-left: max(var(--space-3), env(safe-area-inset-left));
     padding-right: max(var(--space-3), env(safe-area-inset-right));
   }
+  /* Stays at the top, so Back is always in reach. */
+  .header { position: sticky; top: 0; z-index: 5; }
+  .header .header-back { width: var(--target-size); padding: 0; justify-content: center; }
   .header .centre-name { font-size: var(--font-size-md); }
   .brand { gap: var(--space-2); }
   .brand-mark { width: 2rem; height: 2rem; }
@@ -273,7 +280,7 @@
   .page-head { align-items: flex-start; }
 
   /* A field scrolled into view (Tab, the iPhone "next" arrow) is not left under the bars. */
-  html { scroll-padding-bottom: calc(var(--bottom-bar-h) + env(safe-area-inset-bottom) + 5rem); }
+  html { scroll-padding-top: 4rem; scroll-padding-bottom: calc(var(--bottom-bar-h) + env(safe-area-inset-bottom) + 5rem); }
   /* While typing (keyboard up) the bottom bar is hidden (PhoneNav), so the Save bar drops to the bottom. */
   html.typing { scroll-padding-bottom: 5rem; }
   html.typing form > .actions:last-child:not(.update-actions) { bottom: 0; }

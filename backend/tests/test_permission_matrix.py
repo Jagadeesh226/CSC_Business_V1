@@ -53,6 +53,7 @@ MATRIX = {
     ("GET", "/api/v1/documents/{document_id}/ocr"): STAFF,
     ("POST", "/api/v1/documents/{document_id}/ocr/retry"): STAFF,
     ("POST", "/api/v1/documents/{document_id}/ocr/review"): STAFF,
+    ("POST", "/api/v1/documents/{document_id}/pages"): STAFF,
     ("GET", "/api/v1/documents/{document_id}/preview"): STAFF,
     ("POST", "/api/v1/documents/{document_id}/reject"): STAFF,
     ("GET", "/api/v1/documents/{document_id}/vehicle-intake"): STAFF,

@@ -67,6 +67,10 @@ Reason = Annotated[
 ]
 
 
+# The most people one job can be for.
+MAX_PEOPLE = 500
+
+
 class JobCreate(BaseModel):
     # Unknown fields (job_number, status, created_by, ...) are rejected with 422.
     model_config = ConfigDict(extra="forbid")
@@ -85,6 +89,15 @@ class JobCreate(BaseModel):
         ]
         | None
     ) = None
+    # For a type with choices inside it: the name of the chosen one.
+    service_option: (
+        Annotated[
+            str, StringConstraints(strip_whitespace=True, min_length=1, max_length=60)
+        ]
+        | None
+    ) = None
+    # For a type whose fee is for each person: how many people.
+    people_count: Annotated[int, Field(ge=1, le=MAX_PEOPLE)] | None = None
 
 
 class JobUpdate(BaseModel):
@@ -217,6 +230,8 @@ class JobRead(BaseModel):
     payment_summary: PaymentSummary | None = None
     # The vehicle the job is for, if any.
     vehicle: JobVehicleRef | None = None
+    # How many people the job is for, when its fee is for each person.
+    people_count: int | None = None
 
 
 class JobListResponse(BaseModel):

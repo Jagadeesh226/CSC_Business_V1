@@ -8,9 +8,12 @@
 - Reviewing: the employee assigned to a job using the document (or an admin)
   confirms every field, then verifies or rejects the document. Confirmed
   values are stored encrypted. Values reach the customer record only for the
-  fields the reviewer explicitly maps, never automatically (AGENTS.md: OCR
-  must not silently overwrite verified data); everything is validated before
-  anything changes, and each change is audited by field name only.
+  fields the request maps, never automatically (AGENTS.md: OCR must not
+  silently overwrite verified data). The app offers the customer's empty
+  fields by itself (``only_if_empty``, owner request, 26 Dec 2026); a value
+  the customer has is replaced only when the reviewer chose that. Everything
+  is validated before anything changes, and each change is audited by field
+  name only.
 - Retrying / starting: OCR can be run again for the current version after it
   failed, or started for a document that was never read.
 """
@@ -26,6 +29,7 @@ from app.models import BackgroundTask, Customer, Document, OcrResult, User
 from app.schemas.customer import CustomerUpdate
 from app.schemas.job import AssigneeRef
 from app.schemas.ocr import (
+    CustomerField,
     FieldFlag,
     OcrFieldRead,
     OcrRead,
@@ -42,6 +46,7 @@ from app.services import (
     task_queue,
 )
 from app.services.errors import BusinessRuleError, ConflictError
+from app.services.integration.ocr_validators import clean_date
 from app.workers import ocr_handler, registry
 
 
@@ -205,6 +210,10 @@ def _prepare_customer_changes(request: OcrReviewRequest, confirmed: dict) -> dic
             raise BusinessRuleError(
                 f"'{item.ocr_field}' has no confirmed value to apply."
             )
+        if item.customer_field == CustomerField.DATE_OF_BIRTH:
+            # As people write it (01/02/1990); an unreadable one is refused
+            # below.
+            value = clean_date(value) or value
         changes[item.customer_field.value] = value
     try:
         validated = CustomerUpdate(**changes).model_dump(exclude_unset=True)
@@ -220,10 +229,18 @@ def _prepare_customer_changes(request: OcrReviewRequest, confirmed: dict) -> dic
 
 
 def _apply_to_customer(
-    db: Session, document: Document, validated: dict, actor: User
+    db: Session, document: Document, validated: dict, only_empty: set, actor: User
 ) -> list:
-    customer = db.get(Customer, document.customer_id)
-    changed = sorted(k for k, v in validated.items() if getattr(customer, k) != v)
+    # Locked and read again: "only if empty" is decided on what the customer
+    # has now, not on what was on the reviewer's screen.
+    customer = db.get(
+        Customer, document.customer_id, with_for_update=True, populate_existing=True
+    )
+    changed = sorted(
+        k
+        for k, v in validated.items()
+        if getattr(customer, k) != v and not (k in only_empty and getattr(customer, k))
+    )
     for field in changed:
         setattr(customer, field, validated[field])
     if changed:
@@ -296,7 +313,10 @@ def review(
     updated: list = []
     if request.decision == ReviewDecision.VERIFY:
         document_service.apply_verify(db, document, jobs, actor)
-        updated = _apply_to_customer(db, document, customer_changes, actor)
+        only_empty = {
+            a.customer_field.value for a in request.apply_to_customer if a.only_if_empty
+        }
+        updated = _apply_to_customer(db, document, customer_changes, only_empty, actor)
         customer_photo_service.name_confirmed(document)
     else:
         document_service.apply_reject(db, document, jobs, request.reason, actor)

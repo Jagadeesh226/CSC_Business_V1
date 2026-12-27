@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useLayoutEffect, useState } from 'react'
 
 const NOT_TYPED = new Set(['checkbox', 'radio', 'file', 'button', 'submit', 'reset', 'range', 'color', 'image'])
 
@@ -40,7 +40,8 @@ export function useTyping(): boolean {
   }, [])
 
   const typing = focused || keyboard
-  useEffect(() => {
+  // In the same step as the bar itself, so the page never moves a moment before or after it.
+  useLayoutEffect(() => {
     document.documentElement.classList.toggle('typing', typing)
     return () => document.documentElement.classList.remove('typing')
   }, [typing])

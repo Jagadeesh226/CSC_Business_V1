@@ -45,6 +45,7 @@ from app.schemas.job import FINAL_STATUSES, AssigneeRef, JobStatus
 from app.services import (
     audit_service,
     customer_photo_service,
+    document_pages,
     job_service,
     notification_service,
     task_queue,
@@ -608,10 +609,55 @@ def _queue_ocr(db: Session, document: Document, actor: User) -> None:
 queue_ocr = _queue_ocr
 
 
-def add_version(
-    db: Session, document_id: int, file: CheckedFile, change_reason: str, actor: User
+PAGE_ADDED = "Another page was added."
+
+
+def add_page(
+    db: Session,
+    document_id: int,
+    file: CheckedFile,
+    actor: User,
+    version: int | None = None,
 ) -> DocumentDetail:
+    """Add the page(s) of ``file`` after the ones the document has (owner
+    request, 26 Dec 2026). The result is its next version, with the same
+    rules as uploading one: it is read and checked again.
+
+    The files are joined before any lock is taken, as it can take a second;
+    a version that arrived meanwhile is noticed under the lock (409)."""
+    document = get_accessible(db, document_id, actor)
+    ensure_can_review(db, document, actor)
+    ensure_version(document, version)
+    if document.archived_at is not None:
+        raise BusinessRuleError("An archived document cannot get another page.")
+    # Refused for pictures-only types before any work.
+    check_file_for_type(db, document.document_type_id, document_pages.PDF)
+    current = repo.get_version(db, document_id, document.current_version)
+    both = document_pages.joined(
+        document_pages.Part(
+            get_storage().load(current.storage_key), current.content_type
+        ),
+        document_pages.Part(file.data, file.content_type),
+        document.filename,
+    )
+    return add_version(
+        db, document_id, both, PAGE_ADDED, actor, page_added_to=current.version
+    )
+
+
+def add_version(
+    db: Session,
+    document_id: int,
+    file: CheckedFile,
+    change_reason: str,
+    actor: User,
+    *,
+    page_added_to: int | None = None,
+) -> DocumentDetail:
+    """``page_added_to``: the version ``file`` was made from by adding pages
+    to it; refused if it is no longer the current one."""
     document, jobs = lock_for_write(db, document_id, actor)
+    ensure_version(document, page_added_to)
     # Replacing a file un-verifies it, so it needs the same right as
     # verifying or rejecting (review M-1).
     ensure_can_review(db, document, actor)
@@ -642,14 +688,18 @@ def add_version(
                 )
     version = document.current_version + 1
     storage_key = _store(db, document, file, version, actor, change_reason)
-    customer_photo_service.document_withdrawn(db, document, actor)
+    if page_added_to is None:
+        # Another file. With a page added, the earlier pages are still there
+        # and a profile picture taken from them is still right.
+        customer_photo_service.document_withdrawn(db, document, actor)
     # A new file must be checked again.
     document.status = DocumentStatus.UPLOADED.value
     document.verified_by = None
     document.verified_at = None
     document.rejection_reason = None
     notification_service.document_handled(db, document.id)
-    _audit(db, "document_version_added", document.id, actor, version=version)
+    details = {} if page_added_to is None else {"page_added": True}
+    _audit(db, "document_version_added", document.id, actor, version=version, **details)
     _queue_ocr(db, document, actor)
     _commit_or_discard(db, storage_key)
     return _detail(db, document, actor)

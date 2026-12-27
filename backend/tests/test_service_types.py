@@ -12,10 +12,13 @@ from app.models import AuditLog, Job, JobFee, Receipt
 API = "/api/v1"
 NAME = "Police Form/Tenant Verification"
 TYPES = [
-    {"name": "Individual", "note": "One person"},
-    {"name": "Family", "note": None},
-    {"name": "Group of Individuals", "note": "Co-workers or friends"},
-    {"name": "Company or Business", "note": "Commercial spaces"},
+    {"name": name, "note": note, "per_person": False, "options": []}
+    for name, note in (
+        ("Individual", "One person"),
+        ("Family", None),
+        ("Group of Individuals", "Co-workers or friends"),
+        ("Company or Business", "Commercial spaces"),
+    )
 ]
 
 
@@ -84,7 +87,9 @@ def test_an_admin_changes_the_whole_list(client, db_session, tenant):
     assert other["types"] == TYPES  # left out: not touched
     changed = client.patch(path, json={"types": [{"name": " Family "}]})
     assert changed.status_code == 200, changed.text
-    assert changed.json()["types"] == [{"name": "Family", "note": None}]
+    assert changed.json()["types"] == [
+        {"name": "Family", "note": None, "per_person": False, "options": []}
+    ]
     last = db_session.scalars(
         select(AuditLog)
         .where(AuditLog.action == "service_updated")

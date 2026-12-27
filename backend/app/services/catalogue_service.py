@@ -235,8 +235,16 @@ def _check_category(db: Session, category_id: int) -> None:
 
 
 def _check_full_names(name: str, types: list[dict]) -> None:
-    """A job keeps "<service>/<type>" as its service name and title."""
-    longest = max((len(t["name"]) for t in types), default=0)
+    """A job keeps "<service>/<type>" (and "/<option>" for a type with choices
+    inside it) as its service name and title."""
+    longest = max(
+        (
+            len("/".join([t["name"], option] if option else [t["name"]]))
+            for t in types
+            for option in (t.get("options") or [""])
+        ),
+        default=0,
+    )
     if longest and len(name) + 1 + longest > JOB_SERVICE_NAME_MAX:
         raise BusinessRuleError(
             "The service name together with a type can have at most "

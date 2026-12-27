@@ -314,7 +314,9 @@ def test_get_job(client, customer, service):
         "document_progress",
         "payment_summary",
         "vehicle",
+        "people_count",
     }
+    assert body["people_count"] is None
     assert body["customer"] == {
         "id": customer.id,
         "name": "Asha Test",

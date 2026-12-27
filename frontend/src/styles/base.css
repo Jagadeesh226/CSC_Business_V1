@@ -335,6 +335,19 @@ td a:hover, th a:hover { text-decoration: underline; }
 .nav a[aria-current='page'], .nav-more-toggle[data-current] { color: var(--color-link); font-weight: 650; }
 .nav a[aria-current='page']::after, .nav-more-toggle[data-current]::after { transform: scaleX(1); opacity: 1; }
 .nav a:focus-visible, .nav-more-toggle:focus-visible { border-radius: var(--radius-sm); }
+/* Back: always at the start of the row, which stays on screen while the page scrolls. */
+.nav-back {
+  display: inline-flex; flex: none; align-items: center; gap: var(--space-2);
+  min-height: 2.25rem; padding: 0 var(--space-3) 0 var(--space-2);
+  color: var(--color-mint-ink); background: var(--color-mint);
+  border: 1px solid transparent; border-radius: var(--radius-pill);
+  font: inherit; font-size: 0.9375rem; font-weight: 650; white-space: nowrap; cursor: pointer;
+  transition: background-color var(--dur-fast) var(--ease), opacity var(--dur-fast) var(--ease);
+}
+.nav-back .icon { width: 1.0625rem; height: 1.0625rem; transition: transform var(--dur-fast) var(--ease); }
+.nav-back:hover:not(:disabled) { background: var(--color-mint-2); }
+.nav-back:hover:not(:disabled) .icon { transform: translateX(-2px); }
+.nav-back:disabled { opacity: 0.45; cursor: default; }
 .nav-more { position: relative; }
 .nav-more-list {
   position: absolute; right: 0; top: calc(100% + var(--space-2)); z-index: 20; min-width: 15rem;
@@ -606,7 +619,7 @@ tr.row-link:hover td, tr.row-link:hover th { background: var(--color-row-hover);
     transition: none !important;
     scroll-behavior: auto !important;
   }
-  .btn:active:not(:disabled), .tile:has(a):hover, .dept-card:hover, .notification-list li.row-link:hover, .seg-tab:active, .quick-row:active, .nav a.nav-new-job-link:active { transform: none; }
+  .btn:active:not(:disabled), .tile:has(a):hover, .dept-card:hover, .notification-list li.row-link:hover, .seg-tab:active, .nav a.nav-new-job-link:active { transform: none; }
 }
 
 /* Sign-in card: the brand mark above the name. */

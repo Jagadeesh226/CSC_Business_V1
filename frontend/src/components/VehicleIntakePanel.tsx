@@ -108,7 +108,7 @@ function AddMissingVehicle({ doc, message }: { doc: DocumentDetail; message: str
       {open && customer.data && (
         <VehicleFormDialog
           allowFill={false}
-          mode={{ kind: 'create', customer: { id: customer.data.id, name: customer.data.name }, registration: NUMBER_IN_MESSAGE.exec(message)?.[1] }}
+          mode={{ kind: 'create', customer: { id: customer.data.id, name: customer.data.name, phone: customer.data.phone }, registration: NUMBER_IN_MESSAGE.exec(message)?.[1] }}
           isAdmin={me.data?.role === 'admin'}
           meId={me.data?.id}
           onClose={() => setOpen(false)}

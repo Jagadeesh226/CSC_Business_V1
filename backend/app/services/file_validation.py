@@ -4,6 +4,7 @@ import hashlib
 import io
 import re
 import threading
+from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import PurePath
 
@@ -15,6 +16,14 @@ MAX_BYTES = 10 * 1024 * 1024  # 10 MB
 MAX_PDF_PAGES = 20
 # Parsing a hostile PDF can take a lot of memory; parse a few at a time.
 _PDF_PARSE_SLOTS = threading.BoundedSemaphore(2)
+
+
+@contextmanager
+def pdf_slot():
+    """One of the few places for parsing a PDF (see above)."""
+    with _PDF_PARSE_SLOTS:
+        yield
+
 
 # (content type, allowed extensions, signature check)
 _TYPES = (
@@ -65,7 +74,7 @@ def check_upload(data: bytes, filename: str | None) -> CheckedFile:
     page_count = None
     if content_type == "application/pdf":
         try:
-            with _PDF_PARSE_SLOTS:
+            with pdf_slot():
                 reader = PdfReader(io.BytesIO(data))
                 if reader.is_encrypted:
                     raise BusinessRuleError("Password-protected PDFs are not accepted.")

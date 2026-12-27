@@ -166,6 +166,7 @@ def _to_read(
         )
         if vehicle is not None
         else None,
+        people_count=job.people_count,
     )
 
 
@@ -184,13 +185,13 @@ def get_job(db: Session, job_id: int, viewer: User | None = None) -> JobRead:
     )
 
 
-def _service_name(service: Service, chosen: str | None) -> str:
-    """What the job calls its service: with the chosen type when it has types."""
+def _chosen_type(service: Service, chosen: str | None) -> dict | None:
+    """The type the job names, or None for a service without types."""
     names = [t["name"] for t in service.types]
     if not names:
         if chosen is not None:
             raise BusinessRuleError("This service has no types to choose from.")
-        return service.name
+        return None
     if chosen is None:
         raise BusinessRuleError(f"Choose the type of service: {', '.join(names)}.")
     if chosen not in names:
@@ -198,7 +199,38 @@ def _service_name(service: Service, chosen: str | None) -> str:
             f"This service has no type called {chosen}. Choose one of: "
             f"{', '.join(names)}."
         )
-    return f"{service.name}/{chosen}"
+    return service.types[names.index(chosen)]
+
+
+def _service_name(service: Service, kind: dict | None, option: str | None) -> str:
+    """What the job calls its service: with the chosen type when it has types,
+    and with the choice inside that type when it has some."""
+    # Types saved before 27 Dec 2026 have no "options" or "per_person".
+    options = (kind or {}).get("options") or []
+    if not options:
+        if option is not None:
+            raise BusinessRuleError(
+                "There is no second choice to make for this service."
+            )
+        return f"{service.name}/{kind['name']}" if kind else service.name
+    if option is None:
+        raise BusinessRuleError(
+            f"Choose what {kind['name']} is for: {', '.join(options)}."
+        )
+    if option not in options:
+        raise BusinessRuleError(
+            f"{kind['name']} has no choice called {option}. Choose one of: "
+            f"{', '.join(options)}."
+        )
+    return f"{service.name}/{kind['name']}/{option}"
+
+
+def _check_people(kind: dict | None, people: int | None) -> None:
+    if (kind or {}).get("per_person"):
+        if people is None:
+            raise BusinessRuleError("Enter how many people this is for.")
+    elif people is not None:
+        raise BusinessRuleError("The number of people is not used for this service.")
 
 
 def create_job(db: Session, data: JobCreate, creator: User | None = None) -> JobRead:
@@ -220,7 +252,10 @@ def create_job(db: Session, data: JobCreate, creator: User | None = None) -> Job
             "The service's category is inactive, so it cannot be used for new jobs."
         )
 
-    service_name = _service_name(service, data.service_type)
+    kind = _chosen_type(service, data.service_type)
+    service_name = _service_name(service, kind, data.service_option)
+    _check_people(kind, data.people_count)
+    fee_service.check_default_service_fee(service, data.people_count)
     if data.vehicle_id is not None:
         _check_vehicle(db, data.vehicle_id, data.customer_id)
 
@@ -250,6 +285,8 @@ def create_job(db: Session, data: JobCreate, creator: User | None = None) -> Job
                     service_id=data.service_id,
                     service_name=service_name,
                     service_type=data.service_type,
+                    service_option=data.service_option,
+                    people_count=data.people_count,
                     title=data.title,
                     description=data.description,
                     due_date=data.due_date,
@@ -277,7 +314,7 @@ def create_job(db: Session, data: JobCreate, creator: User | None = None) -> Job
                 details={"job_number": job.job_number},
             )
             fee_service.add_default_service_fee(
-                db, job.id, service, service_name, created_by
+                db, job.id, service, service_name, created_by, data.people_count
             )
             # The job's document checklist, frozen from the service today.
             document_service.create_checklist(db, job, service.id)
