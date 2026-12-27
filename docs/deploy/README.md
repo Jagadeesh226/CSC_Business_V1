@@ -149,8 +149,8 @@ departments, the two RTO panels and their services with the documents each one
 needs. Fees that are not in the catalogue are "varies": set them on the
 **Services** page. It is safe to run again: a second run changes nothing.
 
-Then, as the admin: add the employees (**Employees** page), their pay, the
-targets and the additional incentive, and check the fees. Set up the
+Then, as the admin: add the employees (**Users** page), then their salaries,
+targets and additional incentive (**Employees** page), and check the fees. Set up the
 **[backups](backups.md)** before the first real customer.
 
 ## 5. Everyday checks
