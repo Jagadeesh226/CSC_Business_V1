@@ -36,50 +36,39 @@ describe('Home: my target', () => {
     expect(await within(card).findByText('7 to go')).toBeTruthy()
     expect(card.querySelectorAll('.meter-marks > [data-done]')).toHaveLength(13)
     expect(await within(card).findByText(/You are 7th today\. 1 more job to catch Sita Gaude\./)).toBeTruthy()
-    expect(card.textContent).toContain('December412 of 500 jobs88 to goBonus: ₹2,000 for 500 jobs, plus ₹10 for every job above.')
+    expect(card.textContent).toContain('December412 of 500 jobs88 to go My jobs')
+    // What the month will earn is not known yet, so it is not talked about.
+    expect(card.textContent).not.toMatch(/incentive|₹/)
     expect(within(card).getByRole('link', { name: 'My jobs' }).getAttribute('href')).toBe('/leaderboard/me')
   })
 
-  it('says when the target is reached, and what happens with the bonus', async () => {
+  it('says when the target is reached, and what came of it once it is paid', async () => {
     const reached = { completed_today: 22, completed_this_month: 512 }
-    home(employeeUser, makeMine({ ...reached, bonus: makeBonusState({ status: 'due', jobs_to_go: 0, calculated_amount: '2120.00' }) }))
+    home(employeeUser, makeMine({ ...reached, bonus: makeBonusState({ status: 'due', jobs_to_go: 0 }) }))
     const first = renderApp('/')
     expect(await screen.findByText('Target reached, 2 more')).toBeTruthy()
     expect(screen.getByText('Target reached, 12 more')).toBeTruthy()
-    expect(screen.getByText(/You earned the bonus\. It comes with your pay\./)).toBeTruthy()
+    expect(screen.queryByText(/incentive/)).toBeNull()
     first.unmount()
 
     home(employeeUser, makeMine({ ...reached, bonus: makeBonusState({ status: 'given', jobs_to_go: 0, bonus: makeBonus() }) }))
     renderApp('/')
-    expect(await screen.findByText(/You got a bonus of ₹2,120\./)).toBeTruthy()
+    expect(await screen.findByText(/You got an additional incentive of ₹2,120\./)).toBeTruthy()
   })
 
-  it('does not forget last month: its bonus may still be waiting', async () => {
+  it('says what last month brought, once it is paid', async () => {
     const mine = (last: Partial<MyPerformance['last_month']>) =>
       makeMine({ completed_today: 0, completed_this_month: 0, targets: makeTargets({ month: '2027-01' }), last_month: { month: '2026-12', completed: 512, monthly_target: 500, bonus: makeBonusState(), ...last } })
-    home(employeeUser, mine({ bonus: makeBonusState({ status: 'due', jobs_to_go: 0, calculated_amount: '2120.00' }) }))
-    const waiting = renderApp('/')
-    expect(await screen.findByText('December: 512 jobs. You earned the bonus. It comes with your pay.')).toBeTruthy()
-    expect(screen.getByRole('heading', { name: 'January' })).toBeTruthy()
-    waiting.unmount()
-
     home(employeeUser, mine({ bonus: makeBonusState({ status: 'given', jobs_to_go: 0, bonus: makeBonus() }) }))
     const given = renderApp('/')
-    expect(await screen.findByText('December: 512 jobs. You got a bonus of ₹2,120.')).toBeTruthy()
+    expect(await screen.findByText('December: 512 jobs. You got an additional incentive of ₹2,120.')).toBeTruthy()
     given.unmount()
 
-    home(employeeUser, mine({ completed: 480, bonus: makeBonusState({ jobs_to_go: 20 }) }))
+    home(employeeUser, mine({ bonus: makeBonusState({ status: 'due', jobs_to_go: 0 }) }))
     renderApp('/')
     const card = await target()
     await within(card).findByRole('heading', { name: 'January' })
     expect(within(card).queryByText(/December/)).toBeNull()
-  })
-
-  it('does not promise a bonus while no amount is set', async () => {
-    home(employeeUser, makeMine({ targets: makeTargets({ bonus_amount: null, extra_per_job: null }) }))
-    renderApp('/')
-    expect(await screen.findByText(/88 more to reach the target\./)).toBeTruthy()
-    expect(screen.queryByText(/Bonus/)).toBeNull()
   })
 
   it('is not there for admins, who have no target', async () => {

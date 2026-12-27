@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { adminUser, employeeUser, jsonResponse, renderApp, stubFetch } from '../test/utils'
-import { NOW, makeBoard, makeTargets } from '../test/performance'
+import { NOW, makeBoard } from '../test/performance'
 import type { Leaderboard } from '../lib/types'
 
 beforeEach(() => {
@@ -29,13 +29,12 @@ const busy = makeBoard([[5, 'Asha Rao', 13, 1], [2, 'Ravi Employee', 8, 2], [6, 
 const routes = (me: object, board: Leaderboard | ((url: URL) => Response) = today) => ({
   'GET /api/v1/auth/me': me,
   'GET /api/v1/performance/leaderboard': board,
-  'GET /api/v1/performance/targets': { this_month: makeTargets({ bonus_amount: '500.00', extra_per_job: null }), next_month: null, updated_by: null, updated_at: null },
 })
 const lanes = () => [...document.querySelectorAll<HTMLElement>('ol > .lane')]
 const winners = () => [...document.querySelectorAll<HTMLElement>('.podium .winner')]
 const steps = () => [...document.querySelectorAll<HTMLElement>('.podium > .step')].map((s) => s.textContent)
 /** The one line about where someone stands: the board is there. */
-const standing = (name: string | RegExp = /^(?!Bonus$)/) => screen.findByRole('heading', { level: 2, name })
+const standing = (name: string | RegExp = /./) => screen.findByRole('heading', { level: 2, name })
 
 describe('leaderboard', () => {
   it('puts the first three places on the podium, and shares a step on equal numbers', async () => {
@@ -97,33 +96,16 @@ describe('leaderboard', () => {
     expect(lanes()).toHaveLength(2)
   })
 
-  it('shows everybody the bonuses that were paid', async () => {
-    const latest_bonuses = { month: '2026-11', items: [{ user: { id: 5, name: 'Asha Rao' }, amount: '750.00' }, { user: { id: 7, name: 'Dev Kamat' }, amount: '200.00' }] }
-    const november = makeBoard([[5, 'Asha Rao', 512, 1, 3, '750.00'], [2, 'Ravi Employee', 480, 2], [6, 'Meena Shet', 470, 3], [7, 'Dev Kamat', 300, 4, 0, '200.00']], 'last_month', { latest_bonuses })
-    stubFetch(routes(employeeUser, (url) => jsonResponse(200, url.searchParams.get('period') === 'last_month' ? november : { ...today, latest_bonuses })))
-    renderApp('/leaderboard')
-    const card = await screen.findByRole('region', { name: 'Bonus' })
-    expect(await within(card).findByText('₹500')).toBeTruthy()
-    expect(card.textContent).toContain('₹500 for 500 jobs in a month')
-    expect(within(card).getByRole('heading', { name: 'Paid for November 2026' })).toBeTruthy()
-    expect(within(card).getAllByRole('listitem').map((l) => l.textContent)).toEqual(['ARAsha Rao₹750', 'DKDev Kamat₹200'])
-    // On the month itself they stand with the people too.
-    await userEvent.click(screen.getByRole('button', { name: 'Last month' }))
+  it('is about jobs only: nothing of what anybody was paid, whatever the server says', async () => {
+    const latest_bonuses = { month: '2026-11', items: [{ user: { id: 5, name: 'Asha Rao' }, amount: '750.00' }] }
+    const november = makeBoard([[5, 'Asha Rao', 512, 1, 3], [2, 'Ravi Employee', 480, 2]], 'last_month', { latest_bonuses })
+    november.items[0].bonus_paid = '750.00'
+    const fetched = stubFetch(routes(employeeUser, november))
+    renderApp('/leaderboard?period=last_month')
     await standing('You finished 2nd in November.')
-    expect(within(winners()[0]).getByText('₹750')).toBeTruthy()
-    expect(winners()[1].querySelector('.bonus-chip')).toBeNull()
-    expect(within(lanes()[0]).getByText('₹200')).toBeTruthy()
-  })
-
-  it('invites the first bonus, and says nothing while none is set', async () => {
-    stubFetch(routes(employeeUser))
-    const first = renderApp('/leaderboard')
-    expect(await screen.findByText('Nobody has got one yet. Who will be the first?')).toBeTruthy()
-    first.unmount()
-    stubFetch({ ...routes(employeeUser), 'GET /api/v1/performance/targets': { this_month: makeTargets({ bonus_amount: null, extra_per_job: null }), next_month: null, updated_by: null, updated_at: null } })
-    renderApp('/leaderboard')
-    await standing()
-    expect(screen.queryByRole('region', { name: 'Bonus' })).toBeNull()
+    expect(document.getElementById('main')?.textContent).not.toMatch(/₹|bonus|incentive/i)
+    expect(screen.getAllByRole('heading', { level: 2 })).toHaveLength(1)
+    expect(fetched.mock.calls.some(([u]) => String(u).includes('/performance/targets'))).toBe(false)
   })
 
   it('switches between today, this month and last month, and keeps the choice in the address', async () => {

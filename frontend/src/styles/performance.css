@@ -1,4 +1,4 @@
-/* Targets, leaderboard and bonus (25 Dec 2026): the cards on Home, Leaderboard, Employees. */
+/* Targets, leaderboard and pay (25 Dec 2026): the cards on Home, Leaderboard, Employees. */
 
 /* While another month or tab loads, the old numbers stay, dimmed. */
 [data-stale] { opacity: 0.55; transition: opacity var(--dur) var(--ease); }
@@ -30,7 +30,6 @@
 
 /* ---------- Leaderboard: the podium, then a race to the finish line ---------- */
 .board-page { display: grid; gap: var(--space-4); align-items: start; }
-@media (min-width: 1100px) { .board-page:has(.bonus-card) { grid-template-columns: minmax(0, 1fr) 20rem; } }
 .race { padding: 0; overflow: hidden; }
 .race-head { padding: var(--space-5) 1.25rem 0; color: #fff; text-align: center; background: var(--gradient-rto-vahan); }
 .race-head h2 { margin: 0; color: inherit; font-size: 1.375rem; text-wrap: balance; }
@@ -65,18 +64,7 @@
 .winner .lane-who .you { margin: 0; color: var(--color-forest); background: #fff; }
 .winner .gold-stars { color: inherit; }
 .race-head a:focus-visible { box-shadow: 0 0 0 2px #1d3c34, 0 0 0 4px #fff; border-radius: 4px; }
-.bonus-chip { display: inline-flex; align-items: center; gap: 0.25rem; padding: 0.125rem 0.5rem; border-radius: var(--radius-pill); color: var(--medal-gold-ink); background: var(--medal-gold); font-size: 0.8125rem; font-weight: 700; white-space: nowrap; font-variant-numeric: tabular-nums; }
-.bonus-chip .icon { width: 0.875rem; height: 0.875rem; }
 
-.bonus-card h2 { display: flex; align-items: center; gap: var(--space-2); margin: 0 0 var(--space-2); }
-.bonus-card h2 .icon { width: 1.25rem; height: 1.25rem; color: var(--color-primary); }
-.bonus-card h3 { margin: var(--space-4) 0 var(--space-1); padding-top: var(--space-4); border-top: 1px solid var(--color-border-soft); font-size: 0.9375rem; }
-.bonus-prize { margin: 0; }
-.bonus-prize strong { display: block; font-size: 2rem; line-height: 1.15; letter-spacing: -0.02em; }
-.bonus-card ul { margin: 0; padding: 0; list-style: none; }
-.bonus-card li { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-2) 0; }
-.bonus-card li > span:nth-child(2) { flex: 1; min-width: 0; overflow-wrap: anywhere; }
-.bonus-card li strong { font-variant-numeric: tabular-nums; }
 
 .lanes ol { margin: 0; padding: 0; list-style: none; }
 .lane, .lanes-finish {
@@ -202,6 +190,12 @@
 .text-success { color: var(--color-success); }
 .salary-button { margin-left: calc(-1 * var(--space-2)); white-space: nowrap; }
 .employees-table .hint { white-space: nowrap; }
+/* Two-word headings go on two lines, so the Pay button stays in view on a small computer screen. */
+@media screen and (min-width: 1024px) {
+  .employees-table thead th { white-space: normal; vertical-align: bottom; }
+  .employees-table :is(th, td) { padding-left: var(--space-3); padding-right: var(--space-3); }
+  .employees-table .hint { display: block; }
+}
 .pay-cell { display: flex; align-items: center; gap: var(--space-3); white-space: nowrap; }
 .pay-cell .btn { min-height: 2.25rem; margin-left: auto; }
 @media screen and (max-width: 767.98px) { .pay-cell .btn { min-height: var(--target-size); margin-left: 0; } }
@@ -215,11 +209,16 @@
 .slip-sheet .field, .slip-sheet .salary-form { margin: 0; padding: var(--space-3) 0; border-bottom: 1px dashed var(--color-control); }
 .slip-sheet .salary-form .field { padding: 0; border: 0; }
 .slip-sheet .hint { color: inherit; }
-/* Extra money stands in the column of the amounts. */
+/* What can be typed stands in the column of the amounts. */
 .slip-sheet > .field { display: grid; grid-template-columns: minmax(0, 1fr) 8rem; align-items: center; gap: var(--space-1) var(--space-3); }
 .slip-sheet > .field label { margin: 0; font-weight: 600; }
 .slip-sheet > .field input { min-width: 0; width: 100%; text-align: right; font-weight: 700; font-variant-numeric: tabular-nums; }
-.slip-sheet > .field .field-error { grid-column: 1 / -1; }
+.slip-sheet > .field :is(.field-error, .hint) { grid-column: 1 / -1; }
+.slip-sheet > .field:has(+ .slip-parts) { padding-bottom: 0; border-bottom: 0; }
+.slip-parts { margin: 0; padding: 0 0 var(--space-3); list-style: none; border-bottom: 1px dashed var(--color-control); font-size: var(--font-size-sm); }
+.slip-parts li { display: flex; justify-content: space-between; gap: var(--space-3); padding: 0.125rem 0; font-variant-numeric: tabular-nums; }
+.slip-parts li > span:first-child { min-width: 0; overflow-wrap: anywhere; }
+.slip-parts .slip-changed { justify-content: flex-end; }
 .slip-line { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); min-height: 3.25rem; padding: var(--space-2) 0; border-bottom: 1px dashed var(--color-control); }
 .slip-line dt { font-weight: 600; }
 .slip-line dd { display: flex; flex-direction: column; align-items: flex-end; margin: 0; font-size: 1.125rem; font-weight: 700; white-space: nowrap; font-variant-numeric: tabular-nums; }
@@ -263,6 +262,15 @@
 .own-place { display: flex; align-items: center; gap: var(--space-2); margin: calc(-1 * var(--space-3)) 0 var(--space-4); font-weight: 600; }
 
 .field-pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr)); gap: 0 var(--space-4); align-items: start; }
+.incentive { margin-bottom: var(--space-3); padding-top: var(--space-3); border-top: 1px solid var(--color-border-soft); }
+.incentive legend { padding: 0; font-weight: 650; }
+.job-amounts { margin: 0 0 var(--space-3); padding: 0; list-style: none; border: 1px solid var(--color-border-soft); border-radius: var(--radius-md); }
+.job-amounts li { display: flex; align-items: center; gap: var(--space-1) var(--space-3); padding: 0 var(--space-2) 0 var(--space-3); }
+.job-amounts li + li { border-top: 1px solid var(--color-border-soft); }
+.job-amounts li > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.job-amounts strong { font-variant-numeric: tabular-nums; }
+.example p { margin: 0; }
+.example p + p { margin-top: var(--space-1); font-weight: 400; }
 .example { margin: 0 0 var(--space-3); padding: var(--space-3) var(--space-4); border-radius: var(--radius-md); background: var(--color-surface-muted); font-weight: 600; }
 .start-from { margin-bottom: var(--space-4); }
 .start-from legend { margin-bottom: var(--space-1); padding: 0; font-weight: 600; }

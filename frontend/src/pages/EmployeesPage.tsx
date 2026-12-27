@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { formatDate, formatTime, todayInIndia } from '../lib/format'
 import { useUrlFilters } from '../lib/hooks'
-import { addAmounts, bonusMissing, jobsText, monthLabel, monthName, monthParam, namesText, rupees, targetsText, useEmployees } from '../lib/performance'
+import { addAmounts, hasIncentive, jobsText, monthLabel, monthName, monthParam, namesText, rupees, targetsText, useEmployees } from '../lib/performance'
 import type { EmployeesOverview, EmployeeStatus, PayDue } from '../lib/types'
 import { ClickableRow } from '../components/ClickableRow'
 import { HowJobsCount } from '../components/HowJobsCount'
@@ -36,7 +36,7 @@ export function EmployeesPage() {
         <div className="inline">
           <MonthSelect month={month} today={today} onChange={(m) => update({ month: m })} />
           <button type="button" className="btn" onClick={() => setEditing(true)}>
-            Targets and bonus
+            Targets and additional incentive
           </button>
         </div>
       </div>
@@ -50,11 +50,11 @@ export function EmployeesPage() {
       {o && (
         <div data-stale={overview.isPlaceholderData || undefined}>
           <NotPaidYet due={o.pays_due.filter((d) => d.month !== o.month)} onShow={(m) => update({ month: m })} />
-          {o.days_left !== null && o.targets.bonus_amount === null && (
+          {o.days_left !== null && !hasIncentive(o.targets) && (
             <p className="notice">
-              No bonus amount is set yet, so employees see the target but not what it earns them.{' '}
+              No additional incentive is set yet.{' '}
               <button type="button" className="link-button" onClick={() => setEditing(true)}>
-                Set the bonus
+                Set the amounts
               </button>
             </p>
           )}
@@ -82,7 +82,7 @@ export function EmployeesPage() {
           onClose={() => setEditing(false)}
           onSaved={() => {
             setEditing(false)
-            setNews('Targets and bonus saved.')
+            setNews('Targets and additional incentive saved.')
           }}
         />
       )}
@@ -171,7 +171,7 @@ function EmployeesTable({ o, onPay, onSalary }: { o: EmployeesOverview; onPay: O
             )}
             <th scope="col">Last finished</th>
             <th scope="col">Salary</th>
-            <th scope="col">Bonus</th>
+            <th scope="col">Additional incentive</th>
             <th scope="col">To pay</th>
           </tr>
         </thead>
@@ -208,7 +208,7 @@ function EmployeesTable({ o, onPay, onSalary }: { o: EmployeesOverview; onPay: O
                 </button>
               </td>
               <td>
-                <BonusCell e={e} running={running} />
+                <IncentiveCell e={e} running={running} />
               </td>
               <td>
                 <PayCell e={e} onPay={onPay} />
@@ -239,12 +239,17 @@ function lastFinished(at: string | null, today: string): string {
   return todayInIndia(new Date(at)) === today ? formatTime(at) : formatDate(at)
 }
 
-/** What it is worth once it is reached; before that how far it is. */
-function BonusCell({ e, running }: { e: EmployeeStatus; running: boolean }) {
-  const paid = e.pay?.paid
-  if (paid && Number(paid.bonus) > 0) return <>{rupees(paid.bonus)}</>
-  if (e.bonus.status !== 'not_reached') return <strong className="text-success">{e.bonus.calculated_amount ? rupees(e.bonus.calculated_amount) : 'Reached'}</strong>
-  return <span className="hint">{running ? `${jobsText(e.bonus.jobs_to_go)} to go` : 'Not reached'}</span>
+/** What was paid, else what the finished jobs earned: until the month is over that is not the last word. */
+function IncentiveCell({ e, running }: { e: EmployeeStatus; running: boolean }) {
+  if (!e.pay) return null
+  const amount = e.pay.paid ? e.pay.paid.bonus : e.pay.bonus
+  if (Number(amount) === 0) return <span className="hint">-</span>
+  return (
+    <>
+      {rupees(amount)}
+      {running && !e.pay.paid && <span className="hint"> so far</span>}
+    </>
+  )
 }
 
 function PayCell({ e, onPay }: { e: EmployeeStatus; onPay: OnEmployee }) {
@@ -254,7 +259,7 @@ function PayCell({ e, onPay }: { e: EmployeeStatus; onPay: OnEmployee }) {
     return (
       <span className="cell-line">
         <StatusBadge tone="success">Paid {rupees(pay.paid.total)}</StatusBadge>
-        {bonusMissing(pay) && <StatusBadge tone="warning">Bonus missing</StatusBadge>}
+        {pay.bonus_missing && <StatusBadge tone="warning">More to pay</StatusBadge>}
       </span>
     )
   }

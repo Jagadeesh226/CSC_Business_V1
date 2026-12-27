@@ -7,7 +7,6 @@ import { formatDateTime, formatMoney, paymentStateLabel, todayInIndia } from '..
 import { useUrlFilters } from '../lib/hooks'
 import { PERFORMANCE_KEY, dayLabel, jobsText, monthLabel, monthName, monthParam, ordinal, useEmployeeMonth, useRefresh } from '../lib/performance'
 import type { EmployeePerformance } from '../lib/types'
-import { BonusPanel } from '../components/BonusPanel'
 import { ClickableRow } from '../components/ClickableRow'
 import { DayChart } from '../components/DayChart'
 import { HowJobsCount } from '../components/HowJobsCount'
@@ -119,7 +118,6 @@ function Progress({ userId, isAdmin }: { userId: number; isAdmin: boolean }) {
                 {d.days_left !== null && <p className="target-note">{d.days_left === 1 ? 'Today is the last day.' : `${d.days_left} days left, today included.`}</p>}
               </TargetProgress>
             </div>
-            {!isAdmin && <BonusPanel d={d} />}
           </section>
           {!isAdmin && <PayHistory title="My pay" pays={d.pays} />}
           <Facts d={d} />
