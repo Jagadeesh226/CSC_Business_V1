@@ -5315,11 +5315,37 @@
             ],
             "title": "Due Date"
           },
+          "people_count": {
+            "anyOf": [
+              {
+                "maximum": 500.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "People Count"
+          },
           "service_id": {
             "exclusiveMinimum": 0.0,
             "maximum": 2147483647.0,
             "title": "Service Id",
             "type": "integer"
+          },
+          "service_option": {
+            "anyOf": [
+              {
+                "maxLength": 60,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Service Option"
           },
           "service_type": {
             "anyOf": [
@@ -5524,6 +5550,17 @@
                 "type": "null"
               }
             ]
+          },
+          "people_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "People Count"
           },
           "service": {
             "anyOf": [
@@ -8799,6 +8836,24 @@
               }
             ],
             "title": "Note"
+          },
+          "options": {
+            "default": [],
+            "description": "Choices inside this type, in the order shown. When there are any, a new job must name one (service_option) and its service is then called \"<service>/<type>/<option>\".",
+            "items": {
+              "maxLength": 60,
+              "minLength": 1,
+              "type": "string"
+            },
+            "maxItems": 20,
+            "title": "Options",
+            "type": "array"
+          },
+          "per_person": {
+            "default": false,
+            "description": "The service fee is for each person: a new job of this type must say how many (people_count), and its fee is that many times the default_service_fee.",
+            "title": "Per Person",
+            "type": "boolean"
           }
         },
         "required": [
@@ -9947,6 +10002,17 @@
           "name": {
             "title": "Name",
             "type": "string"
+          },
+          "phone": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Phone"
           }
         },
         "required": [
