@@ -14,7 +14,7 @@ import { Field } from '../components/Field'
 import { FeesPanel } from '../components/FeesPanel'
 import { hasReceivedPayment, isCancelled, isClosed } from '../lib/jobs'
 import { ServicePicker } from '../components/ServicePicker'
-import { fullServiceName, typesOf } from '../lib/serviceTypes'
+import { MAX_PEOPLE, fullServiceName, optionsOf, peopleNumber, typesOf } from '../lib/serviceTypes'
 import { SuggestBox } from '../components/SuggestBox'
 import { jobNoteSuggestions } from '../lib/suggestions'
 import { VehicleFormDialog } from '../components/VehicleFormDialog'
@@ -72,6 +72,8 @@ function Wizard({
   const urlServiceId = positiveId(params.get('service_id')) ?? 0
   const [pickedService, setPickedService] = useState<Service | null | undefined>(undefined)
   const [pickedType, setPickedType] = useState<string | null | undefined>(undefined)
+  const [pickedOption, setPickedOption] = useState<string | null>(null)
+  const [peopleText, setPeopleText] = useState('')
   const [mobile, setMobile] = useState('')
   const [picked, setPicked] = useState<PickedCustomer | null | undefined>(undefined)
   const [titleText, setTitleText] = useState<string | null>(null) // null: follow the service name
@@ -106,7 +108,12 @@ function Wizard({
   const types = service ? typesOf(service) : []
   const urlType = params.get('service_type')
   const wantedType = pickedType !== undefined ? pickedType : urlType
-  const serviceType = types.some((t) => t.name === wantedType) ? wantedType : null
+  const type = types.find((t) => t.name === wantedType) ?? null
+  const serviceType = type?.name ?? null
+  // What the type itself asks: one of its choices, and how many people its fee is for.
+  const options = optionsOf(type)
+  const serviceOption = pickedOption !== null && options.includes(pickedOption) ? pickedOption : null
+  const people = type?.per_person ? peopleNumber(peopleText) : null
   const urlCustomer: PickedCustomer | null = fromUrl.data
     ? { id: fromUrl.data.id, name: fromUrl.data.name, phone: fromUrl.data.phone }
     : null
@@ -114,7 +121,11 @@ function Wizard({
   // A vehicle belongs to one customer and one kind of service: start again when either changes.
   const chooseService = (next: Service | null) => {
     // Choosing the same service again keeps its type.
-    if (next?.id !== service?.id) setPickedType(null)
+    if (next?.id !== service?.id) {
+      setPickedType(null)
+      setPickedOption(null)
+      setPeopleText('')
+    }
     setPickedService(next)
     setVehicleId('')
     setVehicleWarning('')
@@ -125,7 +136,7 @@ function Wizard({
     setVehicleWarning('')
   }
 
-  const title = titleText ?? (service ? fullServiceName(service, serviceType) : '')
+  const title = titleText ?? (service ? fullServiceName(service, serviceType, serviceOption) : '')
 
   const vehicles = useQuery({
     queryKey: ['vehicles', { customer_id: customer?.id }],
@@ -147,6 +158,8 @@ function Wizard({
           customer_id: customer?.id ?? 0,
           service_id: service?.id ?? 0,
           ...(serviceType ? { service_type: serviceType } : {}),
+          ...(serviceOption ? { service_option: serviceOption } : {}),
+          ...(people !== null ? { people_count: people } : {}),
           title: title.trim(),
           due_date: dueDate || null,
           description: description.trim() || null,
@@ -164,13 +177,15 @@ function Wizard({
   const errors = {
     service: service ? undefined : 'Choose a service.',
     type: types.length > 0 && !serviceType ? 'Choose the type.' : undefined,
+    option: options.length > 0 && !serviceOption ? 'Choose what it is for.' : undefined,
+    people: type?.per_person && people === null ? `Enter how many people, from 1 to ${MAX_PEOPLE}.` : undefined,
     customer: customer ? undefined : 'Choose or create a customer.',
     title: title.trim() ? (title.trim().length > 200 ? 'Use 200 characters or fewer.' : undefined) : 'Enter a job title.',
   }
   const submit = (e: FormEvent) => {
     e.preventDefault()
     setTouched(true)
-    if (errors.service || errors.type || errors.customer || errors.title) return
+    if (Object.values(errors).some(Boolean)) return
     void once(() => create.mutateAsync())
   }
 
@@ -181,6 +196,8 @@ function Wizard({
   const beforeDirty =
     (pickedService !== undefined && (pickedService?.id ?? null) !== (urlService?.id ?? null)) ||
     (serviceType !== null && serviceType !== urlType) ||
+    serviceOption !== null ||
+    (type?.per_person === true && peopleText !== '') ||
     mobile.trim() !== '' ||
     titleText !== null ||
     dueDate !== '' ||
@@ -211,6 +228,12 @@ function Wizard({
               type={serviceType}
               onTypeChange={setPickedType}
               typeError={touched ? errors.type : undefined}
+              option={serviceOption}
+              onOptionChange={setPickedOption}
+              optionError={touched ? errors.option : undefined}
+              people={peopleText}
+              onPeopleChange={setPeopleText}
+              peopleError={touched ? errors.people : undefined}
             />
             {urlServiceId > 0 && serviceFromUrl.isError && <ErrorNotice error={serviceFromUrl.error} onRetry={() => void serviceFromUrl.refetch()} />}
             {serviceFromUrl.data && !serviceFromUrl.data.is_active && pickedService === undefined && (
@@ -312,7 +335,7 @@ function Wizard({
           </form>
         {addingVehicle && customer && (
         <VehicleFormDialog
-          mode={{ kind: 'create', customer: { id: customer.id, name: customer.name } }}
+          mode={{ kind: 'create', customer }}
           isAdmin={isAdmin}
           meId={me.data?.id}
           onClose={() => setAddingVehicle(false)}

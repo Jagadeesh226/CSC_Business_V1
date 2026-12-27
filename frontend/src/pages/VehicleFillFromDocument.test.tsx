@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { employeeUser, jsonResponse, renderWithProviders, stubFetch } from '../test/utils'
 import { makeVehicle } from '../test/fixtures'
@@ -68,7 +68,7 @@ function setup(vehicleFields: Record<string, unknown> = RC_FIELDS, extra: Record
   })
   const onSaved = vi.fn()
   renderWithProviders(
-    <VehicleFormDialog mode={{ kind: 'create', customer: { id: 7, name: 'Ravi Kumar' } }} isAdmin={false} meId={employeeUser.id} onClose={() => {}} onSaved={onSaved} />,
+    <VehicleFormDialog mode={{ kind: 'create', customer: { id: 7, name: 'Ravi Kumar', phone: null } }} isAdmin={false} meId={employeeUser.id} onClose={() => {}} onSaved={onSaved} />,
   )
   return { fn, saved, onSaved }
 }
@@ -105,7 +105,7 @@ describe('add vehicle: fill from a vehicle document', () => {
     expect(value('Emission norm (optional)')).toBe('BHARAT STAGE VI')
     expect(value('Hypothecated (optional)')).toBe('yes')
     expect(value('Registering authority (optional)')).toBe('') // not found: left for the employee
-    expect(value('Mobile number for reminders (optional)')).toBe('') // never read
+    expect(value('Mobile number for reminders (optional)')).toBe('') // never read; this customer has none
     expect(value('Category')).toBe('') // never guessed
     const expiry = screen.getByRole('group', { name: 'Expiry dates' })
     expect((within(expiry).getByLabelText('Insurance valid until') as HTMLInputElement).value).toBe('2027-12-19')
@@ -369,5 +369,93 @@ describe('add vehicle: fill from a vehicle document', () => {
     stubFetch({ 'GET /api/v1/users': { items: [], total: 0, page: 1, page_size: 100 } })
     renderWithProviders(<VehicleFormDialog mode={{ kind: 'edit', vehicle: makeVehicle() as unknown as Vehicle, canEditNumbers: false }} isAdmin={false} meId={2} onClose={() => {}} onSaved={() => {}} />)
     expect(screen.queryByText(/Fill from a vehicle document/)).toBeNull()
+  })
+})
+
+describe('the mobile number of a vehicle', () => {
+  const BOX = 'Mobile number for reminders (optional)'
+  const hint = () => document.getElementById(screen.getByLabelText(BOX).getAttribute('aria-describedby') ?? '')?.textContent ?? ''
+  function open(mode: Parameters<typeof VehicleFormDialog>[0]['mode']) {
+    const sent: Record<string, unknown>[] = []
+    const keep = (status: number) => (_u: URL, init: RequestInit) => {
+      sent.push(JSON.parse(String(init.body)))
+      return jsonResponse(status, makeVehicle())
+    }
+    stubFetch({
+      'GET /api/v1/users': { items: [], total: 0, page: 1, page_size: 100 },
+      'POST /api/v1/document-reads': jsonResponse(202, { id: 9, status: 'pending' }),
+      'GET /api/v1/document-reads/9': readOf('rc', RC_FIELDS),
+      'POST /api/v1/vehicles': keep(201),
+      'PATCH /api/v1/vehicles/5': keep(200),
+    })
+    renderWithProviders(<VehicleFormDialog mode={mode} isAdmin meId={employeeUser.id} onClose={() => {}} onSaved={() => {}} />)
+    return sent
+  }
+  const adding = (phone: string | null) => open({ kind: 'create', customer: { id: 7, name: 'Ravi Kumar', phone } })
+  const fill = async () => {
+    await upload()
+    await waitFor(() => expect(value('Registration number')).toBe('KA01AB1234'))
+    await user.selectOptions(screen.getByLabelText('Category'), 'two_wheeler')
+  }
+  const add = () => user.click(screen.getByRole('button', { name: 'Add vehicle' }))
+
+  it('is there from the customer\u2019s profile, and reading a document leaves it', async () => {
+    const sent = adding('+919876543210')
+    expect(value(BOX)).toBe('+919876543210')
+    expect(hint()).toMatch(/^From the customer\u2019s profile/)
+    await fill()
+    expect(value(BOX)).toBe('+919876543210')
+    await add()
+    await waitFor(() => expect(sent).toHaveLength(1))
+    // It stays the customer's number: a new number on the profile is then the vehicle's too.
+    expect(sent[0]).not.toHaveProperty('contact_phone')
+  })
+
+  it.each([null, '', '  '])('is left empty for a customer without a number (%j), and the typed one is saved', async (phone) => {
+    const sent = adding(phone)
+    expect(value(BOX)).toBe('')
+    expect(hint()).toMatch(/profile has no number/)
+    await fill()
+    await user.type(screen.getByLabelText(BOX), '9123456780')
+    await add()
+    await waitFor(() => expect(sent).toHaveLength(1))
+    expect(sent[0].contact_phone).toBe('9123456780')
+  })
+
+  it('can be another number, and the customer\u2019s own typed another way is still theirs', async () => {
+    const sent = adding('+919876543210')
+    await fill()
+    const box = screen.getByLabelText(BOX)
+    await user.clear(box)
+    expect(hint()).toMatch(/^Empty: reminders go to the customer\u2019s own number/)
+    await user.type(box, '9123456780')
+    expect(hint()).not.toMatch(/^From the customer/)
+    await add()
+    await waitFor(() => expect(sent[0]?.contact_phone).toBe('9123456780'))
+    await user.clear(box)
+    await user.type(box, '98765 43210')
+    expect(hint()).toMatch(/^From the customer\u2019s profile/)
+    await add()
+    await waitFor(() => expect(sent).toHaveLength(2))
+    expect(sent[1]).not.toHaveProperty('contact_phone')
+  })
+
+  it('on an edit is sent only when it changed, and as none when it is the customer\u2019s again', async () => {
+    const customer = { id: 7, name: 'Ravi Kumar', phone: '9876543210' }
+    const save = () => user.click(screen.getByRole('button', { name: 'Save changes' }))
+    const edit = (over: Record<string, unknown>) => open({ kind: 'edit', vehicle: makeVehicle({ customer, ...over }) as never, canEditNumbers: true })
+    let sent = edit({})
+    expect(value(BOX)).toBe('9876543210')
+    await user.type(screen.getByLabelText('Owner name (optional)'), ' Senior')
+    await save()
+    await waitFor(() => expect(sent).toEqual([{ owner_name: 'Ravi Kumar Senior' }]))
+    cleanup()
+
+    sent = edit({ contact_phone: '9123456780' })
+    expect(value(BOX)).toBe('9123456780')
+    await user.clear(screen.getByLabelText(BOX))
+    await user.type(screen.getByLabelText(BOX), '9876543210')
+    await save()
+    await waitFor(() => expect(sent).toEqual([{ contact_phone: null }]))
   })
 })

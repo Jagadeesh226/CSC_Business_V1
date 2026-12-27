@@ -136,7 +136,7 @@ export function makeExpiry(over: Record<string, unknown> = {}) {
 export function makeVehicle(over: Record<string, unknown> = {}) {
   return {
     id: 5,
-    customer: { id: 7, name: 'Ravi Kumar' },
+    customer: { id: 7, name: 'Ravi Kumar', phone: '9876543210' },
     registration_number: 'KA01AB1234',
     category: 'two_wheeler',
     owner_name: 'Ravi Kumar',

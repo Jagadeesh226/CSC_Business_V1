@@ -347,7 +347,8 @@ async function seed() {
     default_service_fee: '150.00',
     types: [
       { name: 'Individual', note: 'One person' },
-      { name: 'Family', note: 'One family' },
+      { name: 'Family', note: 'One family', per_person: true },
+      { name: 'Company', note: 'Commercial spaces', per_person: true, options: ['Commercial Use', 'Guesthouse'] },
     ],
   })
 }

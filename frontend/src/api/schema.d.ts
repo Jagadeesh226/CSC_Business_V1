@@ -3822,8 +3822,12 @@ export interface components {
             description?: string | null;
             /** Due Date */
             due_date?: string | null;
+            /** People Count */
+            people_count?: number | null;
             /** Service Id */
             service_id: number;
+            /** Service Option */
+            service_option?: string | null;
             /** Service Type */
             service_type?: string | null;
             /** Title */
@@ -3885,6 +3889,8 @@ export interface components {
             /** Latest Remark */
             latest_remark?: string | null;
             payment_summary?: components["schemas"]["PaymentSummary"] | null;
+            /** People Count */
+            people_count?: number | null;
             service: components["schemas"]["ServiceRef"] | null;
             /** Status */
             status: string;
@@ -4950,6 +4956,18 @@ export interface components {
             name: string;
             /** Note */
             note?: string | null;
+            /**
+             * Options
+             * @description Choices inside this type, in the order shown. When there are any, a new job must name one (service_option) and its service is then called "<service>/<type>/<option>".
+             * @default []
+             */
+            options: string[];
+            /**
+             * Per Person
+             * @description The service fee is for each person: a new job of this type must say how many (people_count), and its fee is that many times the default_service_fee.
+             * @default false
+             */
+            per_person: boolean;
         };
         /** ServiceUpdate */
         ServiceUpdate: {
@@ -5288,6 +5306,8 @@ export interface components {
             id: number;
             /** Name */
             name: string;
+            /** Phone */
+            phone?: string | null;
         };
         /** VehicleListResponse */
         VehicleListResponse: {

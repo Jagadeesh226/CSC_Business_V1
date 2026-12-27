@@ -68,15 +68,19 @@ const FIELD_NAME: Record<string, string> = {
 }
 
 export type VehicleFormMode =
-  | { kind: 'create'; customer: { id: number; name: string }; /** filled in when the number is already known */ registration?: string }
+  | { kind: 'create'; customer: { id: number; name: string; /** their own number, from the profile */ phone: string | null }; /** filled in when the number is already known */ registration?: string }
   | { kind: 'edit'; vehicle: Vehicle; /** may change chassis/engine (admin or responsible employee) */ canEditNumbers: boolean }
 
 const plainNumber = (s: string) => s.replace(/[^A-Za-z0-9]/g, '').toUpperCase()
 const blankToNull = (v: string) => (v.trim() === '' ? null : v.trim())
+/** The same number however it was typed: "+91 98765 43210" and "9876543210". */
+const lastTen = (s: string) => s.replace(/\D/g, '').slice(-10)
 const hypothecatedValue = (v: '' | 'yes' | 'no') => (v === '' ? null : v === 'yes')
 
 /**
  * Add a vehicle, or edit one. Chassis and engine numbers are shown in full.
+ * The mobile number starts as the customer's own. While it is that one, the vehicle
+ * keeps none itself, so a number changed on the profile later is used here too.
  */
 export function VehicleFormDialog({
   mode,
@@ -95,13 +99,15 @@ export function VehicleFormDialog({
   onSaved: (vehicle: Vehicle) => void
 }) {
   const editing = mode.kind === 'edit' ? mode.vehicle : null
+  const ownPhone = (mode.kind === 'create' ? mode.customer.phone : mode.vehicle.customer.phone)?.trim() ?? ''
+  const isOwnPhone = (text: string) => lastTen(ownPhone) !== '' && lastTen(text) === lastTen(ownPhone)
   const initial: Values = {
     registration: editing?.registration_number ?? (mode.kind === 'create' ? (mode.registration ?? '') : ''),
     category: editing?.category ?? '',
     owner: editing?.owner_name ?? '',
     chassis: editing?.chassis_number ?? '',
     engine: editing?.engine_number ?? '',
-    phone: editing?.contact_phone ?? '',
+    phone: editing?.contact_phone ?? ownPhone,
     vehicleClass: editing?.vehicle_class ?? '',
     fuelType: editing?.fuel_type ?? '',
     registrationDate: editing?.registration_date ?? '',
@@ -241,7 +247,7 @@ export function VehicleFormDialog({
         if (v.owner.trim()) body.owner_name = v.owner.trim()
         if (v.chassis.trim()) body.chassis_number = v.chassis.trim()
         if (v.engine.trim()) body.engine_number = v.engine.trim()
-        if (v.phone.trim()) body.contact_phone = v.phone.trim()
+        if (v.phone.trim() && !isOwnPhone(v.phone)) body.contact_phone = v.phone.trim()
         if (v.vehicleClass.trim()) body.vehicle_class = v.vehicleClass.trim()
         if (v.fuelType.trim()) body.fuel_type = v.fuelType.trim()
         if (v.registrationDate) body.registration_date = v.registrationDate
@@ -260,7 +266,10 @@ export function VehicleFormDialog({
       if (v.registration.trim() !== was.registration_number) body.registration_number = v.registration.trim()
       if (v.category && v.category !== was.category) body.category = v.category
       if (v.owner.trim() !== (was.owner_name ?? '')) body.owner_name = blankToNull(v.owner)
-      if (v.phone.trim() !== (was.contact_phone ?? '')) body.contact_phone = blankToNull(v.phone)
+      if (v.phone.trim() !== initial.phone) {
+        const phone = isOwnPhone(v.phone) ? null : blankToNull(v.phone)
+        if (phone !== was.contact_phone) body.contact_phone = phone
+      }
       if (v.vehicleClass.trim() !== (was.vehicle_class ?? '')) body.vehicle_class = blankToNull(v.vehicleClass)
       if (v.fuelType.trim() !== (was.fuel_type ?? '')) body.fuel_type = blankToNull(v.fuelType)
       if (v.registrationDate !== (was.registration_date ?? '')) body.registration_date = v.registrationDate || null
@@ -367,7 +376,11 @@ export function VehicleFormDialog({
         {flag('owner')}
         <Field
           label="Mobile number for reminders (optional)"
-          hint="Only when it is not the customer's own number. A valid Indian mobile (10 digits, starting 6 to 9) gets a WhatsApp link."
+          hint={
+            isOwnPhone(v.phone)
+              ? 'From the customer\u2019s profile. Change it only if reminders should go to another number.'
+              : `${ownPhone ? 'Empty: reminders go to the customer\u2019s own number.' : 'The customer\u2019s profile has no number.'} A valid Indian mobile (10 digits, starting 6 to 9) gets a WhatsApp link.`
+          }
           error={errors.contact_phone}
         >
           {(p) => <input {...p} type="tel" inputMode="tel" autoComplete="off" value={v.phone} onChange={(e) => set('phone', e.target.value)} />}

@@ -128,6 +128,12 @@ export function JobDetailPage() {
             <dt>Service</dt>
             <dd>{j.service?.name ?? '-'}</dd>
           </div>
+          {j.people_count != null && (
+            <div>
+              <dt>Number of people</dt>
+              <dd>{j.people_count}</dd>
+            </div>
+          )}
           <div>
             <dt>Due date</dt>
             <dd>{formatDate(j.due_date)}</dd>
