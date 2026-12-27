@@ -6,7 +6,8 @@ export type JobStatus = S['JobStatus']
 export type Customer = S['CustomerRead']
 export type CustomerSummary = S['CustomerSummary']
 export type Service = S['ServiceRead']
-export type ServiceTypeOption = S['ServiceTypeOption']
+/** A type of a service. A fee for each person and choices inside it are optional: most types have neither. */
+export type ServiceTypeOption = Pick<S['ServiceTypeOption'], 'name' | 'note'> & Partial<S['ServiceTypeOption']>
 export type Category = S['CategoryRead']
 export type Requirement = S['RequirementRead']
 export type ChecklistResponse = S['ChecklistResponse']

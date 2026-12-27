@@ -144,7 +144,7 @@ describe('names and hints', () => {
   })
 
   it('tells an employee they will be responsible for a vehicle they add, and not an admin', () => {
-    const mode = { kind: 'create' as const, customer: { id: 7, name: 'Ravi Kumar' } }
+    const mode = { kind: 'create' as const, customer: { id: 7, name: 'Ravi Kumar', phone: '9876543210' } }
     stubFetch({ 'GET /api/v1/users': page([adminUser]) })
     const first = renderWithProviders(<VehicleFormDialog mode={mode} isAdmin={false} meId={2} onClose={() => {}} onSaved={() => {}} />)
     expect(screen.getByText('You will be responsible for this vehicle.')).toBeTruthy()

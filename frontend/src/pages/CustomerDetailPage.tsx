@@ -163,7 +163,7 @@ export function CustomerDetailPage() {
         {active === 'overview' && <Overview customerId={c.id} />}
         {active === 'jobs' && <CustomerJobs customerId={c.id} />}
         {active === 'documents' && <CustomerDocuments customerId={c.id} />}
-        {active === 'vehicles' && <CustomerVehicles customer={{ id: c.id, name: c.name }} />}
+        {active === 'vehicles' && <CustomerVehicles customer={{ id: c.id, name: c.name, phone: c.phone }} />}
         {active === 'receipts' && <CustomerReceipts customerId={c.id} />}
         {active === 'activity' && isAdmin && <CustomerActivity customerId={c.id} />}
       </div>
@@ -425,7 +425,7 @@ function UploadDocument({ customerId }: { customerId: number }) {
   )
 }
 
-function CustomerVehicles({ customer }: { customer: { id: number; name: string } }) {
+function CustomerVehicles({ customer }: { customer: { id: number; name: string; phone: string | null } }) {
   const me = useMe()
   const navigate = useNavigate()
   const qc = useQueryClient()

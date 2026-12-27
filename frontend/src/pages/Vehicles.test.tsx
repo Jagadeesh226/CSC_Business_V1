@@ -219,6 +219,8 @@ describe('add a vehicle from the customer page', () => {
     expect((await screen.findByRole('link', { name: 'KA01AB1234' })).getAttribute('href')).toBe('/vehicles/5')
     await user.click(screen.getByRole('button', { name: 'Add vehicle' }))
     const dialog = await screen.findByRole('dialog', { name: /Add vehicle for Ravi Kumar/ })
+    // The mobile number is the customer's already, so nobody types it again.
+    expect((within(dialog).getByLabelText('Mobile number for reminders (optional)') as HTMLInputElement).value).toBe(customer.phone)
     await user.click(within(dialog).getByRole('button', { name: 'Add vehicle' }))
     // empty form: errors tied to fields, nothing sent
     expect(within(dialog).getByText('Enter the registration number.')).toBeTruthy()

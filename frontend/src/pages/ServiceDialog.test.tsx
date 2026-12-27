@@ -318,29 +318,83 @@ describe('Service page: edit and activate', () => {
     expect((await screen.findByRole('status')).textContent).toMatch(/RC renewal 2 was updated/)
   })
 
-  it('shows the types and edits them, one on each line', async () => {
+  const typeBoxes = (dialog: HTMLElement, name: string | RegExp) => {
+    const group = within(dialog).getByRole('group', { name })
+    return {
+      name: within(group).getByLabelText('Name of the type') as HTMLInputElement,
+      note: within(group).getByLabelText('Short note (optional)') as HTMLInputElement,
+      each: within(group).getByRole('checkbox', { name: 'Fee is for each person (asks how many people)' }) as HTMLInputElement,
+      choices: within(group).getByLabelText('Choices inside it (optional)') as HTMLTextAreaElement,
+      group,
+    }
+  }
+  const typeNames = (dialog: HTMLElement) => within(dialog).getAllByLabelText('Name of the type').map((i) => (i as HTMLInputElement).value)
+
+  it('shows the types and edits them, each in its own boxes', async () => {
     const typed = { ...service, types: [{ name: 'Individual', note: 'One person' }, { name: 'Family', note: null }] }
     const fn = detail({ 'GET /api/v1/services/3': typed, 'PATCH /api/v1/services/3': jsonResponse(200, typed) })
     renderApp('/services/3')
     expect((await screen.findByText('Types:')).closest('p')?.textContent).toBe('Types: Individual, Family')
     await user.click(screen.getByRole('button', { name: 'Edit service' }))
     const dialog = await screen.findByRole('dialog', { name: /Edit service/ })
-    const box = within(dialog).getByLabelText('Types (optional)') as HTMLTextAreaElement
-    expect(box.value).toBe('Individual - One person\nFamily')
+    expect(typeNames(dialog)).toEqual(['Individual', 'Family'])
+    expect(typeBoxes(dialog, 'Individual').note.value).toBe('One person')
 
-    await user.type(box, '\nfamily')
+    await user.click(within(dialog).getByRole('button', { name: 'Add a type' }))
+    const added = typeBoxes(dialog, 'Type 3').name
+    await waitFor(() => expect(document.activeElement).toBe(added))
+    await user.type(added, 'family')
     await user.click(within(dialog).getByRole('button', { name: 'Save changes' }))
     expect(await within(dialog).findByText('family is there twice.')).toBeTruthy()
-    expect(box.getAttribute('aria-invalid')).toBe('true')
     expect(patches(fn)).toHaveLength(0)
 
-    await user.clear(box)
-    await user.type(box, 'Individual - One person\nCompany or Business')
+    await user.click(within(dialog).getByRole('button', { name: 'Remove Family' }))
+    expect(document.activeElement).toBe(within(dialog).getByRole('button', { name: 'Add a type' }))
+    await user.clear(added)
+    await user.type(added, 'Company or Business')
+    // An empty row is no type.
+    await user.click(within(dialog).getByRole('button', { name: 'Add a type' }))
     await user.click(within(dialog).getByRole('button', { name: 'Save changes' }))
     await waitFor(() => expect(patches(fn)).toHaveLength(1))
     expect(patches(fn)[0].types).toEqual([
-      { name: 'Individual', note: 'One person' },
-      { name: 'Company or Business', note: null },
+      { name: 'Individual', note: 'One person', per_person: false, options: [] },
+      { name: 'Company or Business', note: null, per_person: false, options: [] },
+    ])
+  })
+
+  it('sets a fee for each person and the choices inside a type, which stay with it when it is renamed or moved', async () => {
+    const typed = {
+      ...service,
+      types: [
+        { name: 'Family', note: null, per_person: true, options: [] },
+        { name: 'Company', note: 'Commercial spaces', per_person: false, options: ['Shop'] },
+      ],
+    }
+    const fn = detail({ 'GET /api/v1/services/3': typed, 'PATCH /api/v1/services/3': jsonResponse(200, typed) })
+    renderApp('/services/3')
+    await user.click(await screen.findByRole('button', { name: 'Edit service' }))
+    const dialog = await screen.findByRole('dialog', { name: /Edit service/ })
+    expect(typeBoxes(dialog, 'Family').each.checked).toBe(true)
+    const company = typeBoxes(dialog, 'Company')
+    expect([company.each.checked, company.choices.value]).toEqual([false, 'Shop'])
+
+    await user.click(company.each)
+    await user.type(company.choices, '\nshop')
+    await user.click(within(dialog).getByRole('button', { name: 'Save changes' }))
+    expect(await within(dialog).findByText('A choice inside Company is there twice.')).toBeTruthy()
+    expect(patches(fn)).toHaveLength(0)
+    await user.type(company.choices, ' for staff \n\n')
+    await user.type(company.name, ' or Business')
+    await user.click(within(typeBoxes(dialog, 'Company or Business').group).getByRole('button', { name: 'Move up' }))
+    expect(typeNames(dialog)).toEqual(['Company or Business', 'Family'])
+    // The first one has nowhere to go.
+    expect(within(dialog).getAllByRole('button', { name: 'Move up' })).toHaveLength(1)
+
+    await user.click(within(dialog).getByRole('button', { name: 'Save changes' }))
+    await waitFor(() => expect(patches(fn)).toHaveLength(1))
+    expect(patches(fn)[0].types).toEqual([
+      { name: 'Company or Business', note: 'Commercial spaces', per_person: true, options: ['Shop', 'shop for staff'] },
+      { name: 'Family', note: null, per_person: true, options: [] },
     ])
   })
 

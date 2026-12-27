@@ -3,8 +3,24 @@ import type { Service, ServiceTypeOption } from './types'
 /** The kinds a service comes in ("Individual", "Family"...); most services have none. */
 export const typesOf = (service: { types?: ServiceTypeOption[] | null }): ServiceTypeOption[] => service.types ?? []
 
-/** What a job calls its service: "Police Form/Tenant Verification/Individual". The server builds the same name. */
-export const fullServiceName = (service: { name: string }, type: string | null): string => (type ? `${service.name}/${type}` : service.name)
+/** What a job calls its service: "Police Form/Tenant Verification/Company or Business/Commercial Use". The server builds the same name. */
+export const fullServiceName = (service: { name: string }, type: string | null, option: string | null = null): string =>
+  [service.name, ...(type ? [type, ...(option ? [option] : [])] : [])].join('/')
+
+/** The choices inside a type ("Commercial Use"...); most types have none. */
+export const optionsOf = (type: ServiceTypeOption | null | undefined): string[] => type?.options ?? []
+
+/** The most people one job can be for (the server's limit). */
+export const MAX_PEOPLE = 500
+
+/** The number of people as typed, or null when it is not one a job can have. */
+export function peopleNumber(text: string): number | null {
+  const n = /^\d{1,3}$/.test(text.trim()) ? Number(text) : 0
+  return n >= 1 && n <= MAX_PEOPLE ? n : null
+}
+
+/** A fee for each person, times the people. Counted in paise, so nothing is lost. */
+export const feeForPeople = (each: string, people: number): number => (Math.round(Number(each) * 100) * people) / 100
 
 /** New Job with this service (and type) already chosen. */
 export function newJobPath(serviceId: number, type?: string): string {
@@ -34,30 +50,55 @@ const MAX_TYPES = 20
 const MAX_NAME = 60
 const MAX_NOTE = 100
 
-/** The types as an admin edits them: one on each line, a note after " - ". */
-export const typesToText = (types: ServiceTypeOption[]): string => types.map((t) => (t.note ? `${t.name} - ${t.note}` : t.name)).join('\n')
-
-export function textToTypes(text: string): ServiceTypeOption[] {
-  return text
-    .split('\n')
-    .map((line) => line.trim())
-    .filter(Boolean)
-    .map((line) => {
-      const at = line.indexOf(' - ')
-      return at < 0 ? { name: line, note: null } : { name: line.slice(0, at).trim(), note: line.slice(at + 3).trim() || null }
-    })
+/** A type while an admin edits it: its texts as typed, the choices one on each line. */
+export interface TypeDraft {
+  /** Tells the rows apart while they are renamed and moved. */
+  key: number
+  name: string
+  note: string
+  perPerson: boolean
+  options: string
 }
 
-/** What is wrong with the typed types, or '' when they can be saved. */
+export const draftsOf = (types: ServiceTypeOption[]): TypeDraft[] =>
+  types.map((t, key) => ({ key, name: t.name, note: t.note ?? '', perPerson: t.per_person ?? false, options: optionsOf(t).join('\n') }))
+
+export const newDraft = (others: TypeDraft[]): TypeDraft => ({
+  key: Math.max(-1, ...others.map((t) => t.key)) + 1,
+  name: '',
+  note: '',
+  perPerson: false,
+  options: '',
+})
+
+const lines = (text: string): string[] =>
+  text
+    .split('\n')
+    .map((l) => l.trim())
+    .filter(Boolean)
+
+/** The types as they are sent. A row left empty is no type. */
+export const typesFromDrafts = (drafts: TypeDraft[]): Required<ServiceTypeOption>[] =>
+  drafts
+    .map((t) => ({ name: t.name.trim(), note: t.note.trim() || null, per_person: t.perPerson, options: lines(t.options) }))
+    .filter((t) => t.name || t.note || t.per_person || t.options.length > 0)
+
+/** What is wrong with the types, or '' when they can be saved. */
 export function typesProblem(types: ServiceTypeOption[], serviceName: string): string {
   if (types.length > MAX_TYPES) return `Use at most ${MAX_TYPES} types.`
   const seen = new Set<string>()
-  for (const { name, note } of types) {
+  for (const { name, note, options = [] } of types) {
+    if (!name) return 'Enter a name for each type, or remove it.'
     if (name.length > MAX_NAME) return `"${name.slice(0, 20)}..." is too long. Use at most ${MAX_NAME} characters for a type.`
     if (note && note.length > MAX_NOTE) return `The note for ${name} is too long. Use at most ${MAX_NOTE} characters.`
     if (seen.has(name.toLowerCase())) return `${name} is there twice.`
     seen.add(name.toLowerCase())
-    if (fullServiceName({ name: serviceName.trim() }, name).length > 200) return `The service name together with "${name}" is too long. Use at most 200 characters.`
+    if (options.length > MAX_TYPES) return `Use at most ${MAX_TYPES} choices inside ${name}.`
+    if (new Set(options.map((o) => o.toLowerCase())).size < options.length) return `A choice inside ${name} is there twice.`
+    for (const option of [null, ...options]) {
+      if (option && option.length > MAX_NAME) return `"${option.slice(0, 20)}..." is too long. Use at most ${MAX_NAME} characters for a choice.`
+      if (fullServiceName({ name: serviceName.trim() }, name, option).length > 200) return `The service name together with "${option ?? name}" is too long. Use at most 200 characters.`
+    }
   }
   return ''
 }
