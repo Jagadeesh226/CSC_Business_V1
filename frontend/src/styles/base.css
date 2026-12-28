@@ -158,9 +158,8 @@ input[type='checkbox'], input[type='radio'] { accent-color: var(--color-primary)
   display: grid;
   place-items: center;
   padding: var(--space-4);
-  background:
-    radial-gradient(60rem 30rem at 0% 0%, var(--color-mint) 0%, transparent 60%),
-    var(--color-bg);
+  /* No plain colour under it: the snow falls between this and the page's own background. */
+  background: radial-gradient(60rem 30rem at 0% 0%, var(--color-mint) 0%, transparent 60%);
 }
 .centered-page .card { width: 100%; max-width: 26rem; padding: var(--space-6) var(--space-5); box-shadow: var(--shadow-md); }
 .centered-page h1 { color: var(--color-text); }
