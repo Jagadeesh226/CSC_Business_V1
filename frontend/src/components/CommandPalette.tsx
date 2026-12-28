@@ -172,7 +172,12 @@ export function CommandPalette({ onClose }: { onClose: (opts: { restoreFocus: bo
           <div role="status" className="palette-status">
             {status}
           </div>
-          {error && !fetching && <ErrorNotice error={error} />}
+          {error && !fetching && (
+            <ErrorNotice
+              error={error}
+              onRetry={() => [customers, jobs, vehicles].forEach((q) => q.isError && void q.refetch())}
+            />
+          )}
           <div id={listId} role="listbox" aria-label="Search results">
             {GROUPS.map((group) => {
               const groupItems = items.filter((i) => i.group === group)

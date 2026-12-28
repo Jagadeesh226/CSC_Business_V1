@@ -160,6 +160,28 @@ describe('building a snowman', () => {
     expect(played).toEqual(['ball', 'snowman'])
   })
 
+  it('takes the snow of a card away with the card, before the next page has any', () => {
+    // The lying snow is drawn on the taller canvas, always after wiping it.
+    let lying = false
+    let shapes = 0
+    const watched = nothingDrawn as { clearRect?: unknown; fill?: unknown }
+    watched.clearRect = (_x: number, _y: number, _w: number, h: number) => {
+      lying = h > 700
+      if (lying) shapes = 0
+    }
+    watched.fill = () => lying && shapes++
+    try {
+      wait(400)
+      expect(shapes).toBeGreaterThan(0)
+      document.querySelector('[data-snow-yard]')?.remove()
+      wait(220)
+      expect(shapes).toBe(0)
+    } finally {
+      delete watched.clearRect
+      delete watched.fill
+    }
+  })
+
   it('stops for good: nothing answers the pointer afterwards', () => {
     snow.stop()
     carry([600, BANK - 8], [550, DOWN])

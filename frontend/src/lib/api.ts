@@ -5,6 +5,8 @@ import type { components, paths } from '../api/schema'
 export const SESSION_ENDED_MESSAGE = 'Your session has ended. Please sign in again.'
 export const PASSWORD_CHANGE_DETAIL = 'You must change your password first.'
 export const NETWORK_MESSAGE = "Can't reach the server. Check your connection."
+export const SLOW_MESSAGE = 'Slow internet: this could not load.'
+export const NO_ANSWER_MESSAGE = 'Slow internet: no answer came. Check whether it was saved before you try again.'
 const FORBIDDEN_MESSAGE = "You don't have access to this."
 export const CSRF_DETAIL = 'Missing or invalid CSRF token.'
 export const CSRF_MESSAGE = 'Your session needs refreshing. Please sign in again.'
@@ -60,6 +62,93 @@ export function asDuplicateConflict(err: unknown): CustomerDuplicateConflict | n
   const body = err.body as { possible_duplicates?: unknown } | null | undefined
   if (!body || !Array.isArray(body.possible_duplicates) || body.possible_duplicates.length === 0) return null
   return body as CustomerDuplicateConflict
+}
+
+/**
+ * How long to wait for an answer. Nothing on screen may load forever: a request that gets
+ * lost on a bad line is asked again, and after the last try the person gets a message.
+ */
+export const patience = {
+  /** Reading: nothing at all arrived for this long. A large file that keeps coming is never cut off. */
+  quietMs: 10_000,
+  /** Reading changes nothing, so it is tried this many times. */
+  tries: 3,
+  /** Saving is asked once only: it may have worked although no answer came. */
+  saveMs: 60_000,
+  /** The same for sending files (up to 10 MB). */
+  uploadMs: 5 * 60_000,
+}
+
+const ABORTED = (err: unknown) => err instanceof DOMException && err.name === 'AbortError'
+
+/** The whole body, calling `alive` each time a part of it arrives. */
+async function readBlob(res: Response, alive: () => void): Promise<Blob> {
+  if (!res.body) return res.blob()
+  const reader = res.body.getReader()
+  const parts: BlobPart[] = []
+  for (;;) {
+    const { done, value } = await reader.read()
+    if (done) break
+    alive()
+    parts.push(value)
+  }
+  return new Blob(parts, { type: res.headers.get('Content-Type') ?? '' })
+}
+
+/**
+ * One request and what `read` makes of its answer, never waiting longer than `patience` allows.
+ * `read` gets `alive`, to be called whenever something arrived.
+ */
+async function send<T>(
+  url: string,
+  init: RequestInit,
+  signal: AbortSignal | undefined,
+  read: (res: Response, alive: () => void) => Promise<T>,
+  isPublic = false,
+): Promise<T> {
+  const reading = (init.method ?? 'GET') === 'GET'
+  const limit = reading ? patience.quietMs : init.body instanceof FormData ? patience.uploadMs : patience.saveMs
+  for (let left = reading ? patience.tries : 1; ; left--) {
+    const ctl = new AbortController()
+    let late = false
+    let timer: ReturnType<typeof setTimeout> | undefined
+    // Races the request as well as aborting it, so that no browser can leave us waiting.
+    let giveUp: (err: unknown) => void = () => {}
+    const tooLate = new Promise<never>((_, reject) => (giveUp = reject))
+    const alive = () => {
+      clearTimeout(timer)
+      timer = setTimeout(() => {
+        late = true
+        ctl.abort()
+        giveUp(new DOMException('No answer', 'AbortError'))
+      }, limit)
+    }
+    const cancel = () => ctl.abort()
+    if (signal?.aborted) cancel()
+    signal?.addEventListener('abort', cancel)
+    alive()
+    try {
+      const work = (async () => {
+        const res = await fetch(url, { ...init, signal: ctl.signal })
+        if (!late) alive()
+        return read(res, () => {
+          if (!late) alive()
+        })
+      })()
+      return await Promise.race([work, tooLate])
+    } catch (err) {
+      if (err instanceof ApiError) throw err
+      if (!late) {
+        if (ABORTED(err)) throw err
+        throw new ApiError('network', 0, NETWORK_MESSAGE)
+      }
+      if (left > 1) continue
+      throw new ApiError('network', 0, reading || isPublic ? SLOW_MESSAGE : NO_ANSWER_MESSAGE)
+    } finally {
+      clearTimeout(timer)
+      signal?.removeEventListener('abort', cancel)
+    }
+  }
 }
 
 interface Handlers {
@@ -235,34 +324,35 @@ async function request(method: string, path: string, opts: RequestOptions = {}):
   }
 
   const url = buildUrl(path, opts) // throws on a missing path parameter, before any request
-  let res: Response
-  try {
-    res = await fetch(url, {
-      method,
-      headers,
-      credentials: 'include',
-      body: opts.form ?? (opts.body !== undefined ? JSON.stringify(opts.body) : undefined),
-      signal: opts.signal,
-    })
-  } catch (err) {
-    if (err instanceof DOMException && err.name === 'AbortError') throw err
-    throw new ApiError('network', 0, NETWORK_MESSAGE)
+  const init: RequestInit = {
+    method,
+    headers,
+    credentials: 'include',
+    body: opts.form ?? (opts.body !== undefined ? JSON.stringify(opts.body) : undefined),
   }
-
-  if (!res.ok) {
-    const error = await toError(res, opts)
-    if (!opts.public) {
-      if (error.kind === 'session_ended') handlers.onSessionEnded?.(error.message)
-      if (error.kind === 'password_change_required') handlers.onPasswordChangeRequired?.()
-    }
-    throw error
-  }
-  if (res.status === 204) return undefined
-  try {
-    return await res.json()
-  } catch {
-    return undefined
-  }
+  return send(
+    url,
+    init,
+    opts.signal,
+    async (res) => {
+      if (!res.ok) {
+        const error = await toError(res, opts)
+        if (!opts.public) {
+          if (error.kind === 'session_ended') handlers.onSessionEnded?.(error.message)
+          if (error.kind === 'password_change_required') handlers.onPasswordChangeRequired?.()
+        }
+        throw error
+      }
+      if (res.status === 204) return undefined
+      const text = await res.text()
+      try {
+        return JSON.parse(text) as unknown
+      } catch {
+        return undefined
+      }
+    },
+    opts.public,
+  )
 }
 
 /** The file name the server suggests (Content-Disposition), or null. */
@@ -283,20 +373,14 @@ export function filenameFrom(res: Response): string | null {
 
 /** A file (not JSON) from a GET path, with the name the server suggests. */
 export async function getFile(path: string, opts: RequestOptions = {}): Promise<{ blob: Blob; filename: string | null }> {
-  const url = buildUrl(path, opts)
-  let res: Response
-  try {
-    res = await fetch(url, { method: 'GET', credentials: 'include', signal: opts.signal })
-  } catch (err) {
-    if (err instanceof DOMException && err.name === 'AbortError') throw err
-    throw new ApiError('network', 0, NETWORK_MESSAGE)
-  }
-  if (!res.ok) {
-    const error = await toError(res, opts)
-    if (error.kind === 'session_ended') handlers.onSessionEnded?.(error.message)
-    throw error
-  }
-  return { blob: await res.blob(), filename: filenameFrom(res) }
+  return send(buildUrl(path, opts), { method: 'GET', credentials: 'include' }, opts.signal, async (res, alive) => {
+    if (!res.ok) {
+      const error = await toError(res, opts)
+      if (error.kind === 'session_ended') handlers.onSessionEnded?.(error.message)
+      throw error
+    }
+    return { blob: await readBlob(res, alive), filename: filenameFrom(res) }
+  })
 }
 
 /** A file (not JSON) from a GET path, sent with the session cookie. */
@@ -310,20 +394,15 @@ export async function postBlob(path: string, opts: RequestOptions = {}): Promise
   const headers: Record<string, string> = { ...opts.headers }
   const csrf = readCsrfToken()
   if (csrf) headers['X-CSRF-Token'] = csrf
-  let res: Response
-  try {
-    res = await fetch(url, { method: 'POST', headers, credentials: 'include', signal: opts.signal })
-  } catch (err) {
-    if (err instanceof DOMException && err.name === 'AbortError') throw err
-    throw new ApiError('network', 0, NETWORK_MESSAGE)
-  }
-  if (!res.ok) {
-    const error = await toError(res, opts)
-    if (error.kind === 'session_ended') handlers.onSessionEnded?.(error.message)
-    if (error.kind === 'password_change_required') handlers.onPasswordChangeRequired?.()
-    throw error
-  }
-  return res.blob()
+  return send(url, { method: 'POST', headers, credentials: 'include' }, opts.signal, async (res, alive) => {
+    if (!res.ok) {
+      const error = await toError(res, opts)
+      if (error.kind === 'session_ended') handlers.onSessionEnded?.(error.message)
+      if (error.kind === 'password_change_required') handlers.onPasswordChangeRequired?.()
+      throw error
+    }
+    return readBlob(res, alive)
+  })
 }
 
 export const api = {
