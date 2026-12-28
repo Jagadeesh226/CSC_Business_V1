@@ -11663,6 +11663,16 @@
         "additionalProperties": false,
         "description": "The same filters as GET /reports/vehicles.xlsx.",
         "properties": {
+          "category": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/VehicleCategory"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "customer_id": {
             "anyOf": [
               {
@@ -21127,6 +21137,22 @@
         "description": "Vehicles with their expiry dates and a WhatsApp link per row\n(chassis, engine and mobile numbers in full). Employees get the vehicles they\nmay see. Audited.",
         "operationId": "vehicles_export_api_v1_reports_vehicles_xlsx_get",
         "parameters": [
+          {
+            "in": "query",
+            "name": "category",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/VehicleCategory"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Category"
+            }
+          },
           {
             "description": "Only vehicles with a date expiring within this many days (expired ones included)",
             "in": "query",
