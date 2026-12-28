@@ -36,6 +36,7 @@ from app.repositories.document_repository import users_by_id
 from app.repositories.readiness_repository import BUSINESS_TIMEZONE, business_today
 from app.schemas.electricity import BillState
 from app.schemas.reminder import EXPIRY_LABELS
+from app.schemas.vehicle import VehicleCategory
 from app.services import (
     audit_service,
     electricity_service,
@@ -114,6 +115,7 @@ def vehicles_xlsx(
     db: Session,
     viewer: User,
     *,
+    category: VehicleCategory | None = None,
     due_within_days: int | None = None,
     include_inactive: bool = False,
     customer_id: int | None = None,
@@ -123,6 +125,7 @@ def vehicles_xlsx(
     filename, data, count = build_vehicles(
         db,
         viewer,
+        category=category,
         due_within_days=due_within_days,
         include_inactive=include_inactive,
         customer_id=customer_id,
@@ -136,6 +139,7 @@ def vehicles_xlsx(
         user_id=viewer.id,
         details={
             "rows": count,
+            "category": category.value if category else None,
             "due_within_days": due_within_days,
             "include_inactive": include_inactive,
             "customer_id": customer_id,
@@ -185,6 +189,7 @@ def build_vehicles(
     db: Session,
     viewer: User,
     *,
+    category: VehicleCategory | None = None,
     due_within_days: int | None = None,
     include_inactive: bool = False,
     customer_id: int | None = None,
@@ -200,6 +205,8 @@ def build_vehicles(
         conditions.append(vehicle_repository.visible_to(viewer.id))
     if not include_inactive:
         conditions.append(Vehicle.is_active.is_(True))
+    if category is not None:
+        conditions.append(Vehicle.category == category.value)
     if customer_id is not None:
         conditions.append(Vehicle.customer_id == customer_id)
     if due_within_days is not None:
@@ -285,6 +292,7 @@ def build_vehicles(
         viewer,
         [
             ("Vehicles", len(rows)),
+            ("Category", CATEGORY_LABELS[category.value] if category else "All"),
             (
                 "Due within days",
                 due_within_days if due_within_days is not None else "All",
@@ -294,7 +302,9 @@ def build_vehicles(
     )
     out = io.BytesIO()
     wb.save(out)
-    return f"vehicles-{today.strftime('%Y%m%d')}.xlsx", out.getvalue(), len(rows)
+    # The name says which vehicles are inside, so two files are not mixed up.
+    what = f"vehicles-{category.value.replace('_', '-')}" if category else "vehicles"
+    return f"{what}-{today.strftime('%Y%m%d')}.xlsx", out.getvalue(), len(rows)
 
 
 # ---------- jobs (Phase 5.2) ----------
