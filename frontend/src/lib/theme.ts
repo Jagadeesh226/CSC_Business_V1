@@ -8,7 +8,7 @@ export type Theme = 'light' | 'dark'
 export const THEME_KEY = 'csc-theme'
 const DARK_QUERY = '(prefers-color-scheme: dark)'
 /** The browser bar colour per theme: the top bar's forest. */
-const BAR_COLOUR: Record<Theme, string> = { light: '#1d3c34', dark: '#0c1f19' }
+const BAR_COLOUR: Record<Theme, string> = { light: '#0e4238', dark: '#07261f' }
 
 export function storedChoice(): ThemeChoice {
   try {

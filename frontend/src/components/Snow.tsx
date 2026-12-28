@@ -2,13 +2,14 @@ import { useEffect, useRef } from 'react'
 import { useSnow } from '../lib/snow/choice'
 import { setSnowNow } from '../lib/snow/handle'
 
-/** The winter snow over every page. Decoration only: it is hidden from screen readers and never takes a click. */
+/** The winter snow behind every page and on the edges of its cards. Decoration only: it is hidden from screen readers and never takes a click. */
 export function Snow() {
   const { on } = useSnow()
   return on ? <SnowCanvases /> : null
 }
 
 function SnowCanvases() {
+  const sky = useRef<HTMLCanvasElement>(null)
   const air = useRef<HTMLCanvasElement>(null)
   const land = useRef<HTMLCanvasElement>(null)
   useEffect(() => {
@@ -18,8 +19,8 @@ function SnowCanvases() {
     // Loaded after the page itself, so the snow never delays the work.
     void import('../lib/snow/engine').then(
       ({ startSnow }) => {
-        if (left || !air.current || !land.current) return
-        const snow = startSnow({ air: air.current, land: land.current })
+        if (left || !sky.current || !air.current || !land.current) return
+        const snow = startSnow({ sky: sky.current, air: air.current, land: land.current })
         stop = snow.stop
         setSnowNow(snow)
       },
@@ -35,6 +36,7 @@ function SnowCanvases() {
   }, [])
   return (
     <>
+      <canvas ref={sky} className="snow-sky" aria-hidden="true" />
       <div className="snow-land" aria-hidden="true">
         <canvas ref={land} />
       </div>

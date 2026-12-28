@@ -70,7 +70,7 @@ beforeEach(() => {
   block('data-snow-clear', 700, 200, 190, 100)
   played = []
   document.documentElement.addEventListener(SNOW_PLAY, onPlay)
-  snow = startSnow({ air: document.createElement('canvas'), land: document.createElement('canvas') })
+  snow = startSnow({ sky: document.createElement('canvas'), air: document.createElement('canvas'), land: document.createElement('canvas') })
   wait(2500) // the first snow has gathered
 })
 afterEach(() => {
@@ -188,6 +188,40 @@ describe('building a snowman', () => {
     tap(550, BANK - 30)
     expect(played).toEqual([])
     expect(document.documentElement.hasAttribute('data-snow-grab')).toBe(false)
+  })
+})
+
+describe('falling snow', () => {
+  it('is never drawn over a card, nor over words that stand on the page itself', () => {
+    snow.stop()
+    const main = document.createElement('main')
+    main.textContent = 'Reports & Exports'
+    document.body.append(main)
+    // Only the drawing is left out, so the places it would draw at can be read.
+    const kept = Object.getOwnPropertyDescriptor(Range.prototype, 'getBoundingClientRect')
+    Range.prototype.getBoundingClientRect = rect(400, 100, 250, 40)
+    const watched = nothingDrawn as { setTransform?: unknown; drawImage?: unknown }
+    let at = [0, 0]
+    const drawn: { x: number; y: number }[] = []
+    watched.setTransform = (_a: number, _b: number, _c: number, _d: number, x: number, y: number) => (at = [x, y])
+    watched.drawImage = (_img: unknown, x: number, y: number, w: number, h: number) => w === h && w < 40 && drawn.push({ x: at[0] + x + w / 2, y: at[1] + y + h / 2 })
+    try {
+      snow = startSnow({ sky: document.createElement('canvas'), air: document.createElement('canvas'), land: document.createElement('canvas') })
+      wait(14_000)
+      const inside = (l: number, t: number, r: number, b: number) => drawn.filter((f) => f.x > l && f.x < r && f.y > t && f.y < b).length
+      expect(inside(0, 0, 1000, 700)).toBeGreaterThan(5000)
+      expect(inside(400, 100, 650, 140)).toBe(0)
+      // Up to half a flake may still show at the edge of the card, where the card hides the rest.
+      expect(inside(112, BANK + 12, 888, BANK + 188)).toBe(0)
+      // Beside and under the card it does fall.
+      expect(inside(0, BANK, 100, 700)).toBeGreaterThan(50)
+      expect(inside(400, 0, 650, 80)).toBeGreaterThan(50)
+    } finally {
+      delete watched.setTransform
+      delete watched.drawImage
+      if (kept) Object.defineProperty(Range.prototype, 'getBoundingClientRect', kept)
+      else delete (Range.prototype as { getBoundingClientRect?: unknown }).getBoundingClientRect
+    }
   })
 })
 
