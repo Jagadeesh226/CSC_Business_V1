@@ -75,7 +75,13 @@ export function UnsavedWarning({ dirty, message }: { dirty: boolean; message: st
   }
 
   return createPortal(
-    <div className="dialog-backdrop">
+    // A click outside is the same as staying.
+    <div
+      className="dialog-backdrop"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) blocker.reset()
+      }}
+    >
       <div
         role="alertdialog"
         aria-modal="true"

@@ -93,7 +93,7 @@ export function ReasonDialog({
   }
 
   return (
-    <Dialog title={title} onClose={() => !pending && onClose()} alert describedBy={`${id}-intro`}>
+    <Dialog title={title} onClose={onClose} busy={pending} alert describedBy={`${id}-intro`}>
       <form onSubmit={submit} noValidate>
         <div id={`${id}-intro`} className="notice notice-warning">
           {intro}

@@ -61,7 +61,7 @@ function FormDialog({
     if (!pending) onSubmit()
   }
   return (
-    <Dialog title={title} onClose={() => !pending && onClose()}>
+    <Dialog title={title} onClose={onClose} busy={pending}>
       <form onSubmit={submit} noValidate className={wide ? 'dialog-wide' : undefined}>
         {children}
         <Failure error={error} hide={hideError} />

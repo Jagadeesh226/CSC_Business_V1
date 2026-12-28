@@ -125,6 +125,23 @@ describe('View challan', () => {
     expect(JSON.parse(String(count(fn, 'POST', '/api/v1/challan-checks/3/answer')[1][1]?.body))).toEqual({ captcha: 'AbC12' })
   })
 
+  it('is not stopped by a click outside it without asking', async () => {
+    stubFetch(
+      base({
+        'POST /api/v1/vehicles/5/challan-checks': () => jsonResponse(202, check()),
+        'GET /api/v1/challan-checks/3': () => jsonResponse(200, waiting()),
+      }),
+    )
+    await open()
+    await tick(1600)
+    await screen.findByAltText('CAPTCHA picture')
+    await user.click(document.querySelector('.dialog-backdrop') as HTMLElement)
+    expect(screen.getByRole('alertdialog', { name: 'Close this?' })).toBeTruthy()
+    await user.click(screen.getByRole('button', { name: 'Keep it open' }))
+    expect(screen.queryByRole('alertdialog')).toBeNull()
+    expect(screen.getByAltText('CAPTCHA picture')).toBeTruthy()
+  })
+
   it('asks for a new picture, waits for it, and only then lets the employee answer', async () => {
     let version = 1
     const fn = stubFetch(

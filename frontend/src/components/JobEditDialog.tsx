@@ -77,7 +77,7 @@ export function JobEditDialog({ job, onClose, onSaved }: { job: Job; onClose: ()
   const showServerMessage = serverMessage !== '' && Object.keys(errors).length === 0
 
   return (
-    <Dialog title={`Edit job ${job.job_number}`} onClose={() => !save.isPending && onClose()}>
+    <Dialog title={`Edit job ${job.job_number}`} onClose={onClose} busy={save.isPending}>
       <form onSubmit={submit} noValidate>
         <Field label="Job title" error={errors.title}>
           {(p) => <input {...p} data-autofocus maxLength={200} autoComplete="off" value={title} onChange={(e) => setTitle(e.target.value)} />}

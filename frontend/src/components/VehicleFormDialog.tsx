@@ -323,7 +323,7 @@ export function VehicleFormDialog({
   const title = mode.kind === 'create' ? `Add vehicle for ${mode.customer.name}` : `Edit ${mode.vehicle.registration_number}`
   const numberHint = '6 to 25 letters and digits.'
   return (
-    <Dialog title={title} onClose={() => !save.isPending && onClose()}>
+    <Dialog title={title} onClose={onClose} busy={save.isPending}>
       <form onSubmit={submit} noValidate>
         {mode.kind === 'create' && allowFill && (
           <>

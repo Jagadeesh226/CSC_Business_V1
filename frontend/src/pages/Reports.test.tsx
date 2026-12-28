@@ -47,6 +47,7 @@ describe('reports page', () => {
     expect(screen.queryByText(/Reports are for admins/)).toBeNull()
     expect(fn.mock.calls.some(([u]) => String(u).includes('collections'))).toBe(false)
     expect(fn.mock.calls.some(([u]) => String(u).includes('billing'))).toBe(false)
+    expect(fn.mock.calls.some(([u]) => String(u).includes('profit'))).toBe(false)
   })
 
   it('shows billed, received and pending with a per-day table and the note', async () => {
@@ -59,7 +60,7 @@ describe('reports page', () => {
       'GET /api/v1/auth/me': adminUser,
       'GET /api/v1/reports/collections': report,
     })
-    renderApp('/reports')
+    renderApp('/reports?view=collections')
     const card = await screen.findByRole('region', { name: 'Billed vs received' })
     await within(card).findByText(/Billed/, { selector: 'p.billing-summary' })
     expect(card.querySelector('p.billing-summary')?.textContent).toBe('Billed ₹7,500.00 · Received ₹4,000.00 · Pending ₹3,500.00')
@@ -87,7 +88,7 @@ describe('reports page', () => {
       'GET /api/v1/auth/me': adminUser,
       'GET /api/v1/reports/collections': report,
     })
-    renderApp('/reports')
+    renderApp('/reports?view=collections')
     const card = await screen.findByRole('region', { name: 'Billed vs received' })
     await within(card).findByText(/Billed/, { selector: 'p.billing-summary' })
     expect(card.querySelector('p.billing-summary')?.textContent).toBe(
@@ -108,16 +109,16 @@ describe('reports page', () => {
         return jsonResponse(200, report)
       },
     })
-    const { container } = renderApp('/reports')
+    renderApp('/reports?view=collections')
     expect(await screen.findByRole('heading', { name: 'Collections' })).toBeTruthy()
-    expect(await screen.findByText('₹1,500.00', { selector: 'dd' })).toBeTruthy()
+    expect(await screen.findByText('₹1,500.00', { selector: '.collected strong' })).toBeTruthy()
     expect(screen.getByText(/This is collections, not profit/)).toBeTruthy()
     expect(screen.getByText('1 (₹200.00)')).toBeTruthy()
     expect(screen.getByText('2 (₹300.00)')).toBeTruthy()
     expect(screen.getByText('Ravi Employee')).toBeTruthy()
     expect(screen.getByText('UPI')).toBeTruthy()
-    // the only place the word appears is the server's own note saying it is not profit
-    const text = (container.textContent ?? '').toLowerCase().replace(report.note.toLowerCase(), '')
+    // on this tab the only place the word appears is the server's own note saying it is not profit
+    const text = (screen.getByRole('tabpanel', { name: 'Collections' }).textContent ?? '').toLowerCase().replace(report.note.toLowerCase(), '')
     expect(text).not.toContain('profit')
     // default is this month, starting on the 1st
     expect(queries[0].get('date_from')).toMatch(/^\d{4}-\d{2}-01$/)
@@ -126,38 +127,39 @@ describe('reports page', () => {
 
   it('refuses a period longer than 366 days or outside 2000-2099 without asking the server', async () => {
     const fn = stubFetch({ ...billingRoute, 'GET /api/v1/auth/me': adminUser, 'GET /api/v1/reports/collections': jsonResponse(200, report) })
-    renderApp('/reports')
+    renderApp('/reports?view=collections')
     await screen.findByRole('heading', { name: 'Collections' })
     const calls = () => fn.mock.calls.filter(([u]) => String(u).includes('collections')).length
-    await screen.findByText(/Total collected/)
+    await screen.findByText('₹1,500.00', { selector: '.collected strong' })
+    await user.click(screen.getByRole('button', { name: 'Choose dates' }))
     const before = calls()
 
     fireEvent.change(screen.getByLabelText('From'), { target: { value: '2025-01-01' } })
     fireEvent.change(screen.getByLabelText('To'), { target: { value: '2026-01-02' } })
-    await user.click(screen.getByRole('button', { name: 'Show collections' }))
+    await user.click(screen.getByRole('button', { name: 'Show' }))
     expect(await screen.findByText(/at most 366 days/)).toBeTruthy()
 
     fireEvent.change(screen.getByLabelText('From'), { target: { value: '1999-12-31' } })
     fireEvent.change(screen.getByLabelText('To'), { target: { value: '2026-01-02' } })
-    await user.click(screen.getByRole('button', { name: 'Show collections' }))
+    await user.click(screen.getByRole('button', { name: 'Show' }))
     expect(await screen.findByText(/between 2000 and 2099/)).toBeTruthy()
 
     fireEvent.change(screen.getByLabelText('From'), { target: { value: '2026-01-10' } })
     fireEvent.change(screen.getByLabelText('To'), { target: { value: '2026-01-02' } })
-    await user.click(screen.getByRole('button', { name: 'Show collections' }))
+    await user.click(screen.getByRole('button', { name: 'Show' }))
     expect(await screen.findByText(/on or after the first day/)).toBeTruthy()
     expect(calls()).toBe(before)
 
     // exactly 366 days is allowed
     fireEvent.change(screen.getByLabelText('From'), { target: { value: '2025-01-01' } })
     fireEvent.change(screen.getByLabelText('To'), { target: { value: '2026-01-01' } })
-    await user.click(screen.getByRole('button', { name: 'Show collections' }))
+    await user.click(screen.getByRole('button', { name: 'Show' }))
     await waitFor(() => expect(calls()).toBe(before + 1))
   })
 
   it('shows the server message when it refuses', async () => {
     stubFetch({ ...billingRoute, 'GET /api/v1/auth/me': adminUser, 'GET /api/v1/reports/collections': jsonResponse(422, { detail: 'Choose a period of at most 366 days.' }) })
-    renderApp('/reports')
+    renderApp('/reports?view=collections')
     expect(await screen.findByText('Choose a period of at most 366 days.')).toBeTruthy()
   })
 })

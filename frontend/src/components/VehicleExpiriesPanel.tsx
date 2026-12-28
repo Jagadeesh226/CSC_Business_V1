@@ -180,7 +180,7 @@ function SetDateDialog({
     save.mutate(date === '' ? null : date)
   }
   return (
-    <Dialog title={`${expiryLabel(type)} valid until`} onClose={() => !save.isPending && onClose()}>
+    <Dialog title={`${expiryLabel(type)} valid until`} onClose={onClose} busy={save.isPending}>
       <form onSubmit={submit} noValidate>
         <Field
           label="Valid until"
