@@ -355,3 +355,30 @@ Who sees what:
 - During the month an employee is not shown an amount, or the amounts for each job. They see what they got when it is paid.
 - An admin sees the amount so far, because they pay by it.
 - `bonus_paid` and `latest_bonuses` of the leaderboard stay in the API and are always null.
+
+## 26. Profit and Other Costs
+
+Added by owner request on 2026-12-28.
+
+The profit of a period, for admins only:
+- Gross profit is the money collected, less the department fees.
+- Profit is the gross profit, less salaries, additional incentives and other costs. Below zero it is a loss.
+- Everything counts by day, so any period can be chosen and its days add up to it. Days still to come are left out.
+
+Department fees:
+- The money received on a job covers its department fee first. A part payment is therefore the department's until its fee is covered, and never more than the fee is taken off.
+- An "Expense" fee counts as the centre's own money. What the centre pays to others out of it is added as another cost.
+
+Salaries:
+- Nobody has to enter them. The month's salary (section 20) divided by the days of the month counts for every day the employee works here: from the day the account was made, or from an earlier month the salary was set for, until they are made inactive.
+- Once a month is paid, what was paid counts instead: the salary, the additional incentive and the extra money, over the days of that month.
+- An incentive that is not paid yet is not counted, because the admin may still change it.
+- An employee without a salary is named on the page, because the profit is then too high.
+
+Other costs (electricity, internet, rent and so on):
+- An admin adds them, once on a day or for every month. A monthly cost counts a little each day, from its first month until its last month, if it has one.
+- Correcting a cost corrects it in every month it counts. For a new price, the old cost gets a last month and the new price is added.
+- A cost can be removed. It then stops counting, also in the past. The record stays.
+- Adding, correcting and removing are audited.
+
+The collections report stays as it was: it is never called profit.

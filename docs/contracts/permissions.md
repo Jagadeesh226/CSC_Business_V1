@@ -62,6 +62,7 @@ The Read-only / Auditor role was removed by owner decision on 2026-11-19. The on
 | View the amounts per job, and what a month earned so far | Full | No |
 | Set the targets and the amounts per job | Full | No |
 | Set a salary, record or undo a pay | Full | No |
+| See the profit report; add, correct or remove other costs | Full | No |
 | Manage users | Full | No |
 | Create employee accounts | Full | No |
 | Deactivate users | Full | No |

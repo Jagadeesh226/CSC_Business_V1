@@ -2050,6 +2050,175 @@
         "title": "CollectionsVoided",
         "type": "object"
       },
+      "CostInPeriod": {
+        "properties": {
+          "amount": {
+            "title": "Amount",
+            "type": "string"
+          },
+          "cost": {
+            "$ref": "#/components/schemas/CostRead"
+          }
+        },
+        "required": [
+          "cost",
+          "amount"
+        ],
+        "title": "CostInPeriod",
+        "type": "object"
+      },
+      "CostKind": {
+        "enum": [
+          "once",
+          "monthly"
+        ],
+        "title": "CostKind",
+        "type": "string"
+      },
+      "CostRead": {
+        "properties": {
+          "amount": {
+            "title": "Amount",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "created_by": {
+            "$ref": "#/components/schemas/AssigneeRef"
+          },
+          "date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Date"
+          },
+          "from_month": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "From Month"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/CostKind"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "until_month": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Until Month"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "kind",
+          "amount",
+          "date",
+          "from_month",
+          "until_month",
+          "created_by",
+          "created_at"
+        ],
+        "title": "CostRead",
+        "type": "object"
+      },
+      "CostWrite": {
+        "additionalProperties": false,
+        "description": "``once`` needs ``date``. ``monthly`` needs ``from_month``, and goes on\nuntil ``until_month`` (that month included), or until it is changed.",
+        "properties": {
+          "amount": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Amount"
+          },
+          "date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Date"
+          },
+          "from_month": {
+            "anyOf": [
+              {
+                "pattern": "^20\\d{2}-(0[1-9]|1[0-2])$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "From Month"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/CostKind"
+          },
+          "name": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "until_month": {
+            "anyOf": [
+              {
+                "pattern": "^20\\d{2}-(0[1-9]|1[0-2])$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Until Month"
+          }
+        },
+        "required": [
+          "name",
+          "kind",
+          "amount"
+        ],
+        "title": "CostWrite",
+        "type": "object"
+      },
       "CountedJob": {
         "properties": {
           "counted_at": {
@@ -4338,6 +4507,33 @@
           "jobs_without_fees"
         ],
         "title": "EmployeeAdminDetails",
+        "type": "object"
+      },
+      "EmployeeCost": {
+        "properties": {
+          "days": {
+            "title": "Days",
+            "type": "integer"
+          },
+          "incentives": {
+            "title": "Incentives",
+            "type": "string"
+          },
+          "salary": {
+            "title": "Salary",
+            "type": "string"
+          },
+          "user": {
+            "$ref": "#/components/schemas/AssigneeRef"
+          }
+        },
+        "required": [
+          "user",
+          "days",
+          "salary",
+          "incentives"
+        ],
+        "title": "EmployeeCost",
         "type": "object"
       },
       "EmployeePerformance": {
@@ -8102,6 +8298,160 @@
         "title": "PaymentWithSummary",
         "type": "object"
       },
+      "ProfitDay": {
+        "properties": {
+          "collected": {
+            "title": "Collected",
+            "type": "string"
+          },
+          "date": {
+            "format": "date",
+            "title": "Date",
+            "type": "string"
+          },
+          "department_fees": {
+            "title": "Department Fees",
+            "type": "string"
+          },
+          "gross_profit": {
+            "title": "Gross Profit",
+            "type": "string"
+          },
+          "incentives": {
+            "title": "Incentives",
+            "type": "string"
+          },
+          "other_costs": {
+            "title": "Other Costs",
+            "type": "string"
+          },
+          "profit": {
+            "title": "Profit",
+            "type": "string"
+          },
+          "salaries": {
+            "title": "Salaries",
+            "type": "string"
+          }
+        },
+        "required": [
+          "collected",
+          "department_fees",
+          "gross_profit",
+          "salaries",
+          "incentives",
+          "other_costs",
+          "profit",
+          "date"
+        ],
+        "title": "ProfitDay",
+        "type": "object"
+      },
+      "ProfitReport": {
+        "properties": {
+          "by_day": {
+            "items": {
+              "$ref": "#/components/schemas/ProfitDay"
+            },
+            "title": "By Day",
+            "type": "array"
+          },
+          "by_employee": {
+            "items": {
+              "$ref": "#/components/schemas/EmployeeCost"
+            },
+            "title": "By Employee",
+            "type": "array"
+          },
+          "collected": {
+            "title": "Collected",
+            "type": "string"
+          },
+          "costs": {
+            "items": {
+              "$ref": "#/components/schemas/CostInPeriod"
+            },
+            "title": "Costs",
+            "type": "array"
+          },
+          "counted_to": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Counted To"
+          },
+          "date_from": {
+            "format": "date",
+            "title": "Date From",
+            "type": "string"
+          },
+          "date_to": {
+            "format": "date",
+            "title": "Date To",
+            "type": "string"
+          },
+          "department_fees": {
+            "title": "Department Fees",
+            "type": "string"
+          },
+          "gross_profit": {
+            "title": "Gross Profit",
+            "type": "string"
+          },
+          "incentives": {
+            "title": "Incentives",
+            "type": "string"
+          },
+          "other_costs": {
+            "title": "Other Costs",
+            "type": "string"
+          },
+          "payment_count": {
+            "title": "Payment Count",
+            "type": "integer"
+          },
+          "profit": {
+            "title": "Profit",
+            "type": "string"
+          },
+          "salaries": {
+            "title": "Salaries",
+            "type": "string"
+          },
+          "salary_missing": {
+            "items": {
+              "$ref": "#/components/schemas/SalaryMissing"
+            },
+            "title": "Salary Missing",
+            "type": "array"
+          }
+        },
+        "required": [
+          "collected",
+          "department_fees",
+          "gross_profit",
+          "salaries",
+          "incentives",
+          "other_costs",
+          "profit",
+          "date_from",
+          "date_to",
+          "counted_to",
+          "payment_count",
+          "by_day",
+          "by_employee",
+          "salary_missing",
+          "costs"
+        ],
+        "title": "ProfitReport",
+        "type": "object"
+      },
       "ReadField": {
         "description": "One value OCR read, with its confidence (0..1). Values under 0.80\nneed a person's check: values with no check behind them (names,\naddresses, gender read from the text) are never above 0.79.",
         "properties": {
@@ -9157,6 +9507,27 @@
           "total_pages"
         ],
         "title": "ReviewQueueResponse",
+        "type": "object"
+      },
+      "SalaryMissing": {
+        "description": "An employee who worked here in the period without a salary set.",
+        "properties": {
+          "months": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Months",
+            "type": "array"
+          },
+          "user": {
+            "$ref": "#/components/schemas/AssigneeRef"
+          }
+        },
+        "required": [
+          "user",
+          "months"
+        ],
+        "title": "SalaryMissing",
         "type": "object"
       },
       "SalaryUpdate": {
@@ -12542,6 +12913,233 @@
         "summary": "New Captcha",
         "tags": [
           "challans"
+        ]
+      }
+    },
+    "/api/v1/costs": {
+      "post": {
+        "description": "Add what the centre paid, once or for every month. Audited.",
+        "operationId": "add_cost_api_v1_costs_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CostWrite"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CostRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not signed in or session expired"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not allowed, or CSRF missing"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/HTTPValidationError"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ErrorResponse"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Validation error, or a business rule (e.g. the job is closed)"
+          }
+        },
+        "summary": "Add Cost",
+        "tags": [
+          "reports"
+        ]
+      }
+    },
+    "/api/v1/costs/{cost_id}": {
+      "delete": {
+        "description": "Take a cost out of the profit, also of past days. Audited.",
+        "operationId": "remove_cost_api_v1_costs__cost_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "cost_id",
+            "required": true,
+            "schema": {
+              "exclusiveMinimum": 0,
+              "maximum": 2147483647,
+              "title": "Cost Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not signed in or session expired"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not allowed, or CSRF missing"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Cost not found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Remove Cost",
+        "tags": [
+          "reports"
+        ]
+      },
+      "put": {
+        "description": "Correct a cost, in every month it counts. Audited.",
+        "operationId": "change_cost_api_v1_costs__cost_id__put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "cost_id",
+            "required": true,
+            "schema": {
+              "exclusiveMinimum": 0,
+              "maximum": 2147483647,
+              "title": "Cost Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CostWrite"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CostRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not signed in or session expired"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not allowed, or CSRF missing"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Cost not found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/HTTPValidationError"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ErrorResponse"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Validation error, or a business rule (e.g. the job is closed)"
+          }
+        },
+        "summary": "Change Cost",
+        "tags": [
+          "reports"
         ]
       }
     },
@@ -20427,6 +21025,98 @@
           }
         },
         "summary": "Electricity Bills Export",
+        "tags": [
+          "reports"
+        ]
+      }
+    },
+    "/api/v1/reports/profit": {
+      "get": {
+        "description": "What is left of the money received after department fees, salaries,\nincentives and other costs, for each day.",
+        "operationId": "profit_api_v1_reports_profit_get",
+        "parameters": [
+          {
+            "description": "First day, inclusive (default: date_to)",
+            "in": "query",
+            "name": "date_from",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "First day, inclusive (default: date_to)",
+              "title": "Date From"
+            }
+          },
+          {
+            "description": "Last day, inclusive (default: today, centre's calendar)",
+            "in": "query",
+            "name": "date_to",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Last day, inclusive (default: today, centre's calendar)",
+              "title": "Date To"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProfitReport"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not signed in or session expired"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not allowed, or CSRF missing"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Profit",
         "tags": [
           "reports"
         ]
