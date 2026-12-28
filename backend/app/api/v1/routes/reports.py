@@ -6,10 +6,11 @@ from fastapi import APIRouter, Query, Response
 from app.core.dependencies import AUTH_RESPONSES, AdminUser, CurrentUser, DbSession
 from app.schemas.electricity import BillState
 from app.schemas.job import MAX_DB_INT
-from app.schemas.report import BillingReport, CollectionsReport
-from app.services import export_service, report_service
+from app.schemas.report import BillingReport, CollectionsReport, ProfitReport
+from app.services import export_service, profit_service, report_service
 
-# Reports. Collections and billing are admin-only; exports follow each user's access.
+# Reports. Collections, billing and profit are admin-only; exports follow each
+# user's access.
 router = APIRouter(prefix="/reports", tags=["reports"], responses=AUTH_RESPONSES)
 
 
@@ -46,6 +47,24 @@ def billing(
     """Jobs opened per day: fees billed, paid so far and still pending.
     Billing, not profit."""
     return report_service.billing(db, date_from, date_to)
+
+
+@router.get("/profit", response_model=ProfitReport)
+def profit(
+    user: AdminUser,
+    db: DbSession,
+    date_from: Annotated[
+        date | None,
+        Query(description="First day, inclusive (default: date_to)"),
+    ] = None,
+    date_to: Annotated[
+        date | None,
+        Query(description="Last day, inclusive (default: today, centre's calendar)"),
+    ] = None,
+) -> ProfitReport:
+    """What is left of the money received after department fees, salaries,
+    incentives and other costs, for each day."""
+    return profit_service.profit(db, date_from, date_to)
 
 
 @router.get(

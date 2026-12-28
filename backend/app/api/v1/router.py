@@ -4,6 +4,7 @@ from app.api.v1.routes import (
     auth,
     catalogue,
     challans,
+    costs,
     customers,
     dashboard,
     document_reads,
@@ -43,6 +44,7 @@ api_router.include_router(performance.router)
 api_router.include_router(payments.router)
 api_router.include_router(receipts.router)
 api_router.include_router(reports.router)
+api_router.include_router(costs.router)
 api_router.include_router(settings.router)
 api_router.include_router(exports.router)
 api_router.include_router(vehicles.router)
