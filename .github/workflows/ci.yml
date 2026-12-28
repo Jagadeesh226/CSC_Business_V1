@@ -140,6 +140,14 @@ jobs:
           sudo --preserve-env=ADMIN_PASSWORD ADMIN_NAME='CI admin' ADMIN_EMAIL=ci@example.com \
             bash infra/server/setup.sh admin
 
+      # HTTP/3 got stuck on the shop's internet line: never offer it.
+      - name: The site offers HTTP/2, not HTTP/3
+        run: |
+          head="$(curl -ksSI https://localhost/login)"
+          grep -q '^HTTP/2 200' <<< "$head"
+          grep -qi '^alt-svc: clear' <<< "$head"
+          if grep -qi 'h3=' <<< "$head"; then exit 1; fi
+
       - name: Setup uv
         uses: astral-sh/setup-uv@v6
 
