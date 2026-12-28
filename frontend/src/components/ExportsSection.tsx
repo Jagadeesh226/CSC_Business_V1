@@ -236,7 +236,7 @@ function RequestForm({ onRequested }: { onRequested: (e: ExportRead) => void }) 
       {kind === 'vehicles' ? (
         <>
           {select('Category', category, setCategory, CATEGORIES)}
-          <Field label="Valid dates within (days)" hint="Leave empty for all vehicles." error={touched ? daysError : undefined}>
+          <Field label="Valid dates within (days)" hint="Leave empty for any date." error={touched ? daysError : undefined}>
             {(p) => <input {...p} type="number" inputMode="numeric" min={0} max={366} value={days} onChange={(e) => setDays(e.target.value)} />}
           </Field>
           <div className="field">
