@@ -207,6 +207,10 @@ git checkout "$OLD"
 APP_VERSION=$OLD $C up -d
 ```
 
+**Going back to `820ac38` (28 Dec 2026) or older:** documents saved since then
+are compressed, and those versions cannot open them. Documents saved earlier
+still open.
+
 If it **did** change the database, check out the old version and restore
 the `before-update` backup ([backups.md](backups.md), section 6). Never run
 an older version against a newer database.
