@@ -29,8 +29,8 @@ If the server is lost, these plus the code are everything needed to rebuild.
 
 ## 2. Off-site storage (one time)
 
-Suggested: **Amazon S3 in Hyderabad (`ap-south-2`)**, a different region
-from the Mumbai server. Any S3-compatible storage works the same way.
+Suggested: **Amazon S3 in Hyderabad (`ap-south-2`)**, a different city
+and company from the server. Any S3-compatible storage works the same way.
 
 1. In the AWS console, create an S3 bucket in **Asia Pacific (Hyderabad)**,
    e.g. `yourcentre-crm-backups`. Keep "Block all public access" **on**.
@@ -69,36 +69,31 @@ on failure; if no ping arrives in time, you get an email.
 
 ## 4. Set up the backups on the server (one time)
 
-Create the backup settings file, readable only by root:
-
-```bash
-sudo install -m 600 -o root /dev/null /etc/csc-crm/backup.env
-openssl rand -base64 33 | tr -d '/+='     # RESTIC_PASSWORD: write it down offline now
-sudo nano /etc/csc-crm/backup.env
-```
-
-```ini
-RESTIC_REPOSITORY=s3:s3.ap-south-2.amazonaws.com/yourcentre-crm-backups/csc-crm
-RESTIC_PASSWORD=<the value printed above>
-AWS_ACCESS_KEY_ID=<the crm-backup user's access key>
-AWS_SECRET_ACCESS_KEY=<its secret key>
-AWS_DEFAULT_REGION=ap-south-2
-BACKUP_PING_URL=<the healthchecks.io ping URL>
-```
-
-(No quotes are needed here; never use `$` in a value.)
-
-Create the repository, take the first backup, and turn on the nightly timer:
-
 ```bash
 cd /opt/csc-crm/app
-sudo infra/backup/backup.sh init
-sudo infra/backup/backup.sh
-sudo infra/backup/backup.sh snapshots      # the first backup is listed
-sudo cp infra/backup/csc-crm-backup.service infra/backup/csc-crm-backup.timer /etc/systemd/system/
-sudo systemctl daemon-reload
-sudo systemctl enable --now csc-crm-backup.timer
-systemctl list-timers csc-crm-backup.timer   # shows the next run
+sudo bash infra/server/setup.sh backups
+```
+
+It asks for the bucket's name, the `crm-backup` user's two keys and the ping
+address, makes the backup password by itself, and writes them to
+`/etc/csc-crm/backup.env`, readable only by root. Then it takes the first
+backup, lists it, and turns on the nightly timer. If it says the storage did
+not accept the keys, correct them (`sudo nano /etc/csc-crm/backup.env`; no
+quotes, and never `$` in a value) and run it again.
+
+**Copy `RESTIC_PASSWORD` to paper and to a password manager now** (the command
+says how to show it).
+
+For storage outside `ap-south-2`, start it with `BACKUP_REGION=<region>` after
+`sudo`. For another company's storage, write the file by hand first:
+
+```ini
+RESTIC_REPOSITORY=s3:<the storage's address>/<bucket>/csc-crm
+RESTIC_PASSWORD=<a long random password>
+AWS_ACCESS_KEY_ID=<access key>
+AWS_SECRET_ACCESS_KEY=<secret key>
+AWS_DEFAULT_REGION=<region>
+BACKUP_PING_URL=<the healthchecks.io ping URL>
 ```
 
 The scripts must run as root (they read both settings files and use Docker).
@@ -142,7 +137,7 @@ commands above with that update's `before-update` backup ID.
    **saved** `production.env` (same `DOCUMENT_ENCRYPTION_KEY`) and
    `backup.env`.
 2. Start it once so the volumes exist:
-   `docker compose -f infra/compose.prod.yaml --env-file /etc/csc-crm/production.env up -d`
+   `sudo bash infra/server/setup.sh start`
 3. `sudo APP_VERSION=$(git rev-parse --short HEAD) infra/backup/restore.sh latest`
 4. For a real move, point the DNS record at the new server.
 

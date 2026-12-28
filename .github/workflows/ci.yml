@@ -129,6 +129,36 @@ jobs:
           printf 'POSTGRES_DB=x\nPOSTGRES_USER=x\nPOSTGRES_PASSWORD=x\nREDIS_PASSWORD=x\nSITE_ADDRESS=localhost\nCSC_ENV_FILE=/dev/null\n' > "$RUNNER_TEMP/ci.env"
           docker compose -f infra/compose.prod.yaml --env-file "$RUNNER_TEMP/ci.env" config --quiet
 
+      # The runner is the same system as the real server (Ubuntu, x86-64), so
+      # this is the server guide's steps 3 and 4 on an empty machine.
+      - name: Set up a site with the server script
+        run: |
+          export ADMIN_PASSWORD="$(openssl rand -hex 16)"
+          printf 'login\nci@example.com %s\n' "$ADMIN_PASSWORD" > "$RUNNER_TEMP/login.txt"
+          sudo SITE_ADDRESS=localhost CENTRE_NAME='CI centre' bash infra/server/setup.sh settings
+          sudo bash infra/server/setup.sh start
+          sudo --preserve-env=ADMIN_PASSWORD ADMIN_NAME='CI admin' ADMIN_EMAIL=ci@example.com \
+            bash infra/server/setup.sh admin
+
+      - name: Setup uv
+        uses: astral-sh/setup-uv@v6
+
+      - name: Fill the empty site, twice (the second run changes nothing)
+        run: |
+          python3 -m unittest discover -s scripts/catalogue -p 'test_*.py'
+          load() {
+            uv run --no-project --with httpx==0.28.1 python scripts/catalogue/load_catalogue.py \
+              --site https://localhost --insecure --logos /nonexistent \
+              --login-file "$RUNNER_TEMP/login.txt" > "$1"
+          }
+          load first.txt
+          tail -n 3 first.txt
+          load second.txt
+          if grep -E '\(new\)|^ +[+~] ' second.txt; then
+            echo "The second run still changed something." >&2
+            exit 1
+          fi
+
   backend-tests:
     # The tests in three groups at the same time, each with a database of its
     # own; every test is in exactly one group (backend/tests/test_groups.py).

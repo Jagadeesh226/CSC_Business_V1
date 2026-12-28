@@ -11,15 +11,25 @@ A service's "types" (what an employee chooses from on a new job, with
 inside a type) are written when the catalogue lists them; types of other
 services are left alone.
 
-Documents: each new entry in "document_types" is created by its code (no OCR
-fields). Each service's "documents" become its document requirements: a missing
+Documents: the papers the app reads by itself ("main_document_types", with the
+fields it reads) and the plain ones ("document_types") are created by their
+code where a site does not have them. Each service's "documents" become its document requirements: a missing
 one is added, an inactive one is switched back on, and "required" / "note" are
 updated when they differ. Requirements on the site that the catalogue does not
-list are never removed; they are reported as extras. RTO-panel services are
-never created: each "rto_services" entry is found in its panel by code (if
-given) or name and only gets its requirements.
+list are never removed; they are reported as extras.
+
+RTO panels (Vehicles tab): a panel or service is created, with its logo, only
+when the site has none with its code or name, so an empty live site gets them
+too. One that is there keeps its name, fee and logo and only gets its
+requirements.
 
 Usage (from backend/, so httpx is available):
+
+A live site (asks for the admin's email and password; see docs/deploy/README.md):
+  uv run python ../scripts/catalogue/load_catalogue.py \
+      --site https://crm.example.in --logos ~/csc-crm-trial/logos
+
+The trial site:
   uv run python ../scripts/catalogue/load_catalogue.py \
       --site https://localhost:8443 --logos ~/csc-crm-trial/logos \
       --login-file ~/csc-crm-trial/admin-login.txt [--insecure] [--dry-run]
@@ -168,7 +178,15 @@ DEFAULT_TYPES = {
 def ensure_document_types(api: "Api", catalogue: dict) -> dict:
     """Code -> document type; creates the catalogue's new types that are missing."""
     types = {t["code"]: t for t in api.get_all("/api/v1/document-types")}
-    for order, entry in enumerate(catalogue.get("document_types", []), start=1):
+    main_codes = {e["code"] for e in catalogue.get("main_document_types", [])}
+    empty_site = bool(main_codes) and not main_codes & set(types)
+    # The main papers bring their own place in the list; the others follow.
+    entries = [(e["sort_order"], e) for e in catalogue.get("main_document_types", [])]
+    entries += [
+        (500 + order * 10, e)
+        for order, e in enumerate(catalogue.get("document_types", []), start=1)
+    ]
+    for sort_order, entry in entries:
         found = types.get(entry["code"])
         if found:
             if not found.get("is_active", True):
@@ -185,10 +203,21 @@ def ensure_document_types(api: "Api", catalogue: dict) -> dict:
             **DEFAULT_TYPES,
             **{k: v for k, v in entry.items() if k != "code"},
             "code": entry["code"],
-            "sort_order": 500 + order * 10,
+            "sort_order": sort_order,
         }
         created = api.write("POST", "/api/v1/document-types", json=body)
         types[entry["code"]] = {**body, "id": created.get("id", 0), "is_active": True}
+    if empty_site:
+        # The two that every new site is born with come first there; in the
+        # lists they belong after the main papers.
+        for code, sort_order in catalogue.get("built_in_types_order", {}).items():
+            if code in types and types[code].get("sort_order") != sort_order:
+                print(f"Document type {code} moved after the main ones")
+                api.write(
+                    "PATCH",
+                    f"/api/v1/document-types/{types[code]['id']}",
+                    json={"sort_order": sort_order},
+                )
     return types
 
 
@@ -242,6 +271,74 @@ def sync_requirements(
     for code, req in have.items():
         if code not in wanted and req.get("is_active", True):
             print(f"    ? {label}: extra requirement {code} kept (not in catalogue)")
+
+
+def ensure_rto(
+    api: "Api", catalogue: dict, categories: list, services: list, logos: Path
+) -> None:
+    """Create the RTO panels and services a site does not have (an empty one).
+
+    Never changes one that is there. New services are added to ``services``,
+    so sync_rto gives them their documents like the others.
+    """
+    panels = {}
+    for entry in catalogue.get("rto_departments", []):
+        in_tab = [c for c in categories if c.get("tab") == entry["tab"]]
+        found = next((c for c in in_tab if c["code"] == entry["code"]), None)
+        if found is None:
+            names = [c for c in in_tab if norm(c["name"]) == norm(entry["name"])]
+            found = names[0] if names else None
+        if found is None:
+            print(f"RTO panel {entry['name']!r} (new)")
+            body = {k: entry[k] for k in ("code", "name", "description", "tab")}
+            found = api.write(
+                "POST",
+                "/api/v1/service-categories",
+                json={**body, "sort_order": entry["sort_order"]},
+            )
+            upload_logo(
+                api,
+                f"/api/v1/service-categories/{found['id']}/logo",
+                logos,
+                entry["logo"],
+            )
+        panels[entry["tab"]] = found["id"]
+
+    for entry in catalogue.get("rto_services", []):
+        names = {norm(n) for n in [entry["name"], *entry.get("match", [])]}
+        if any(
+            s["code"] == entry["code"]
+            or (
+                (s.get("category") or {}).get("tab") == entry["tab"]
+                and norm(s["name"]) in names
+            )
+            for s in services
+        ):
+            continue
+        print(f"RTO {entry['tab']} {entry['name']!r} (new)")
+        created = api.write(
+            "POST",
+            "/api/v1/services",
+            json={
+                "category_id": panels[entry["tab"]],
+                "code": entry["code"],
+                "name": entry["name"],
+                "description": entry["description"],
+                "fee_type": "variable",
+                "default_service_fee": None,
+                "requires_vehicle": bool(entry.get("requires_vehicle", False)),
+                "sort_order": entry["sort_order"],
+            },
+        )
+        upload_logo(api, f"/api/v1/services/{created['id']}/logo", logos, entry["logo"])
+        services.append(
+            {
+                "id": created["id"],
+                "code": entry["code"],
+                "name": entry["name"],
+                "category": {"tab": entry["tab"]},
+            }
+        )
 
 
 def sync_rto(api: "Api", catalogue: dict, services: list, types: dict) -> None:
@@ -353,6 +450,7 @@ def main() -> None:
                 upload_logo(api, f"/api/v1/services/{svc_id}/logo", logos, svc["logo"])
             if "documents" in svc:
                 sync_requirements(api, svc_id, svc["documents"], types, svc["name"])
+    ensure_rto(api, catalogue, categories, services, logos)
     sync_rto(api, catalogue, services, types)
     print("Done.")
 

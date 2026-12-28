@@ -1,9 +1,12 @@
 # Running CSC Business CRM on a cloud server
 
 This guide installs the CRM on **one Linux server** (Ubuntu 24.04 LTS) with
-Docker. It works with any cloud company; the suggestion is **AWS Lightsail,
-Mumbai** (2 vCPU, 4 GB RAM, 80 GB disk) so customer data stays in India, with
-off-site backups in another region (step 7.5).
+Docker. What to buy and collect first is in **[before-you-start.md](before-you-start.md)**.
+
+It works with any cloud company. The suggestion is a server **in India**, so
+customer data stays here, with **8 GB of memory** (Hostinger KVM 2 on
+27 Dec 2026). 4 GB works but is tight when documents are read. Backups go to
+another company's storage in another city ([backups.md](backups.md)).
 
 What runs (all from `infra/compose.prod.yaml`):
 
@@ -11,120 +14,79 @@ What runs (all from `infra/compose.prod.yaml`):
 |---|---|---|
 | `web` (Caddy) | HTTPS with a free Let's Encrypt certificate, the website, forwards `/api` | Yes: ports 80 and 443 only |
 | `api` | The backend API | No |
-| `worker` | Background work: OCR, exports, reminders, clean-up | No |
+| `worker` | Background work: OCR, exports, reminders, e-Challan and electricity searches, clean-up | No |
 | `migrate` | Updates the database schema at each start, then stops | No |
 | `postgres` | The database (data in a Docker volume) | No |
 | `redis` | Wakes the worker up quickly | No |
 
-Documents are stored encrypted in the `documents` volume. Backups:
-see **[backups.md](backups.md)** (set them up right after the first start).
+Documents are stored encrypted in the `documents` volume.
+
+The work is done by one script, `infra/server/setup.sh`. Each of its commands
+can be run again: it does not repeat or overwrite what is already done.
 
 ---
 
 ## 1. Before you start (one time)
 
-1. **Buy the server** and note its public IP address.
-2. **Buy the domain** (e.g. `yourcentre.in`) and add a DNS **A record**:
-   `crm.yourcentre.in → <server IP>`. Wait until
-   `ping crm.yourcentre.in` shows that IP. **Do not add an AAAA (IPv6)
-   record**: this setup counts sign-in attempts by IPv4 address.
-3. In the cloud company's firewall, allow only **TCP 80 and 443**, and
-   **SSH (22) only from your own internet address** if you have a fixed one.
-   (Optionally also UDP 443, for slightly faster HTTP/3.)
+1. **Buy the server** with plain **Ubuntu 24.04** (no control panel), add your
+   SSH key when it asks, and note its public IP address.
+2. **Buy the domain** and add a DNS **A record**:
+   `crm.yourcentre.in → <server IP>`. Delete any other A record for that name.
+   **No AAAA (IPv6) record**: this setup counts sign-in attempts by IPv4
+   address, and the script stops if it finds one.
+3. If the cloud company has its own firewall, allow only **TCP 80 and 443**,
+   and **SSH (22)**, only from your own internet address if you have a fixed
+   one. (Optionally also UDP 443, for slightly faster HTTP/3.)
 
 ## 2. Prepare the server (one time)
 
-Sign in with SSH as the default user, then:
+Sign in with SSH (`ssh root@<server IP>`), then get the code:
 
 ```bash
-sudo apt-get update && sudo apt-get -y upgrade
-sudo apt-get -y install ca-certificates curl git unattended-upgrades ufw
-sudo dpkg-reconfigure -plow unattended-upgrades
-sudo ufw allow OpenSSH && sudo ufw allow 80/tcp && sudo ufw allow 443 && sudo ufw --force enable
-curl -fsSL https://get.docker.com | sudo sh
-sudo usermod -aG docker "$USER"
-# Security updates may need a restart: allow one at 03:30 when needed.
-echo 'Unattended-Upgrade::Automatic-Reboot "true";
-Unattended-Upgrade::Automatic-Reboot-Time "03:30";' | sudo tee /etc/apt/apt.conf.d/52csc-reboot
-# 2 GB of swap, so building a new version cannot run the 4 GB server out of memory.
-sudo fallocate -l 2G /swapfile && sudo chmod 600 /swapfile && sudo mkswap /swapfile && sudo swapon /swapfile
-echo '/swapfile none swap sw 0 0' | sudo tee -a /etc/fstab
+sudo apt-get update && sudo apt-get -y install git
+sudo git clone https://github.com/Jagadeesh226/CSC_Business_V1.git /opt/csc-crm/app
+cd /opt/csc-crm/app
+```
+
+(For a private repository, add a read-only deploy key to GitHub first.)
+
+```bash
+sudo bash infra/server/setup.sh prepare
+```
+
+This sets the clock to India time, installs all updates, turns on automatic
+security updates (with a restart at 03:30 when one needs it), turns on the
+firewall, adds 2 GB of swap, and installs Docker. If it says a restart is
+needed: `sudo reboot`, wait a minute, and sign in again.
+
+Then let only keys sign in to the server, so nobody can guess a password. Do
+it only after you have signed in **with your key** at least once:
+
+```bash
+sudo bash infra/server/setup.sh keys-only
 ```
 
 Note: ports published by Docker bypass `ufw`. That is fine here, because
 only Caddy publishes ports (80 and 443); never publish the database or Redis.
 
-Sign out and back in (so Docker works without `sudo`), then get the code:
-
-```bash
-sudo mkdir -p /opt/csc-crm && sudo chown "$USER" /opt/csc-crm
-git clone https://github.com/Jagadeesh226/CSC_Business_V1.git /opt/csc-crm/app
-```
-
-(For a private repository, add a read-only deploy key to GitHub first.)
-
 ## 3. Settings and secrets (one time)
 
-All settings live in **one file on the server**, never in git:
-`/etc/csc-crm/production.env`, readable only by root and your user.
-
-Make the secrets on the server (each command prints one value):
-
 ```bash
-openssl rand -base64 32 | tr -d '/+=' | cut -c1-32   # POSTGRES_PASSWORD
-openssl rand -base64 32 | tr -d '/+=' | cut -c1-32   # REDIS_PASSWORD (run again)
-openssl rand -base64 32 | tr '+/' '-_'               # DOCUMENT_ENCRYPTION_KEY
+sudo bash infra/server/setup.sh settings
 ```
 
-Create the file, readable only by you and root:
+It asks for the web address and the centre's name, makes the passwords and the
+document key by itself, and writes them to **one file on the server**, never in
+git: `/etc/csc-crm/production.env`, readable only by root.
 
-```bash
-sudo mkdir -p /etc/csc-crm
-sudo install -m 600 -o "$USER" /dev/null /etc/csc-crm/production.env
-nano /etc/csc-crm/production.env
-```
+**Copy `DOCUMENT_ENCRYPTION_KEY` to paper and to a password manager now** (the
+command says how to show it). Without it, the stored documents cannot be read,
+even from a backup.
 
-Contents (replace everything in `<...>`). **Rules for this file:** put
-any value that has spaces or symbols (such as the centre name) in single
-quotes, like `CENTRE_NAME='Shop #12, Main Road'`; without them,
-everything after ` #` is dropped. The generated passwords and key need no
-quotes (letters, digits, `-` and `_` only); never use `$` in a value.
-
-```ini
-# --- where the env file is (keep as is) ---
-CSC_ENV_FILE=/etc/csc-crm/production.env
-
-# --- the site ---
-SITE_ADDRESS=crm.yourcentre.in
-APP_ENV=production
-COOKIE_SECURE=true
-# The website and API share one address, so no other origins are needed.
-CORS_ORIGINS=
-
-# --- database (the same user/password/name in both places) ---
-POSTGRES_DB=csc_crm
-POSTGRES_USER=csc_app
-POSTGRES_PASSWORD=<random 32 characters>
-DATABASE_URL=postgresql+psycopg://csc_app:<same password>@postgres:5432/csc_crm
-
-# --- redis ---
-REDIS_PASSWORD=<another random 32 characters>
-REDIS_URL=redis://:<same redis password>@redis:6379/0
-
-# --- documents ---
-DOCUMENT_ENCRYPTION_KEY=<the third value above>
-
-# --- the name at the end of WhatsApp messages ---
-CENTRE_NAME='<Your Centre Name>'
-# Receipts say TS COMPUTERS at the top. Only to print another name:
-# RECEIPT_HEADING='<name>'
-
-# --- OCR (runs on this server; nothing is sent out) ---
-OCR_PROVIDER=local
-
-# --- View challan (the worker opens the e-Challan site; staff type the CAPTCHA) ---
-CHALLAN_PROVIDER=echallan
-```
+To change something later: `sudo nano /etc/csc-crm/production.env`, then
+`setup.sh start`. **Rules for this file:** put any value that has spaces or
+symbols in single quotes, like `CENTRE_NAME='Shop #12, Main Road'`; without
+them, everything after ` #` is dropped. Never use `$` in a value.
 
 Optional settings and their defaults:
 
@@ -134,15 +96,12 @@ Optional settings and their defaults:
 | `CHALLAN_MAX_OPEN` | `3` | e-Challan checks open at once (1-10); same value for the API and the worker |
 | `CHALLAN_ENTRY_URL` | the e-Challan services page | Where View challan starts |
 | `ELECTRICITY_PROVIDER` | `goa` on the live site | Where electricity bills are searched: the real payment site. Leave it out |
+| `RECEIPT_HEADING` | `TS COMPUTERS` | The name at the top of receipts |
 | `WEB_CONCURRENCY` | `2` | API processes |
 | `SESSION_TTL_HOURS` | `12` | How long a sign-in lasts |
 | `LOGIN_MAX_FAILURES_PER_EMAIL_ADDRESS` / `_PER_EMAIL` / `_PER_IP` | `5` / `20` / `100` | Sign-in lockout (15 minutes) |
 | `RETENTION_*_DAYS` | see `backend/app/core/config.py` | Daily clean-up |
 | `RECEIPT_FONT_PATH` | none | Font for names the built-in font cannot print |
-
-**Keep a copy of `DOCUMENT_ENCRYPTION_KEY` somewhere safe and offline**
-(e.g. a password manager). Without it, the stored documents cannot be read,
-even from a backup.
 
 The server refuses to start with unsafe settings (insecure cookies, missing
 keys, a mistyped `APP_ENV`) and says which setting is wrong.
@@ -150,30 +109,57 @@ keys, a mistyped `APP_ENV`) and says which setting is wrong.
 ## 4. First start
 
 ```bash
-cd /opt/csc-crm/app
-docker compose -f infra/compose.prod.yaml --env-file /etc/csc-crm/production.env up -d --build
-docker compose -f infra/compose.prod.yaml --env-file /etc/csc-crm/production.env ps
+sudo bash infra/server/setup.sh start
 ```
 
-All parts should be `running` (`migrate` shows `exited (0)`). Caddy gets
-the certificate within a minute; then open `https://crm.yourcentre.in`.
+It first checks that the web address leads to this server, then builds and
+starts everything (several minutes the first time) and waits until
+`https://crm.yourcentre.in` answers with a valid certificate.
 
 Create the first admin (the password is asked for and never shown):
 
 ```bash
-read -rs -p "Admin password: " ADMIN_PASSWORD; echo; export ADMIN_PASSWORD
-docker compose -f infra/compose.prod.yaml --env-file /etc/csc-crm/production.env \
-  run --rm --no-deps -e ADMIN_PASSWORD worker \
-  python -m app.cli create-admin --name "Owner" --email you@yourcentre.in --password-env ADMIN_PASSWORD
-unset ADMIN_PASSWORD
+sudo bash infra/server/setup.sh admin
 ```
 
-(One-off commands run through the `worker` service; the `api` service has a
-fixed internal address, so a second copy of it cannot start.)
+### Check the two government sites, inside the refund period
+
+```bash
+sudo bash infra/server/setup.sh sites
+```
+
+It opens the e-Challan site and the electricity payment site the way the CRM
+does. Some such sites refuse computers in data centres; then View challan or
+the electricity bills would not work from this server. If one fails, try again
+in an hour, and if it keeps failing while it works on your own computer, decide
+before the company's refund period ends.
+
+### Fill the empty site: departments, services, documents, logos
+
+A new site is empty. From the computer that has the logos (the client's own
+pictures are not in git), in `backend/`:
+
+```bash
+uv run python ../scripts/catalogue/load_catalogue.py \
+    --site https://crm.yourcentre.in --logos ~/csc-crm-trial/logos
+```
+
+It asks for the admin's email and password. It adds the document types, the 13
+departments, the two RTO panels and their services with the documents each one
+needs. Fees that are not in the catalogue are "varies": set them on the
+**Services** page. It is safe to run again: a second run changes nothing.
+
+Then, as the admin: add the employees (**Users** page), then their salaries,
+targets and additional incentive (**Employees** page), and check the fees. Set up the
+**[backups](backups.md)** before the first real customer.
 
 ## 5. Everyday checks
 
+`sudo bash infra/server/setup.sh status` shows what is running, the free disk
+space and the next backup. More detail:
+
 ```bash
+sudo -i                     # the settings file is only for root
 cd /opt/csc-crm/app
 C="docker compose -f infra/compose.prod.yaml --env-file /etc/csc-crm/production.env"
 $C ps                       # everything running?
@@ -192,17 +178,17 @@ Every version gets its own images, so the previous ones stay on the server
 for a quick rollback.
 
 ```bash
+sudo -i
 cd /opt/csc-crm/app
 C="docker compose -f infra/compose.prod.yaml --env-file /etc/csc-crm/production.env"
 OLD=$(git rev-parse --short HEAD); echo "now running $OLD"   # write this down
-sudo infra/backup/backup.sh before-update      # always, before updating
+infra/backup/backup.sh before-update      # always, before updating
 git fetch --tags
 git checkout <new tag or commit>
 NEW=$(git rev-parse --short HEAD)
 # Does the update change the database? (any file listed means yes)
 git diff --stat "$OLD" "$NEW" -- backend/migrations/versions
-APP_VERSION=$NEW $C up -d --build
-APP_VERSION=$NEW $C ps
+bash infra/server/setup.sh start               # builds it and waits until it answers
 ```
 
 The database is updated automatically (`migrate`) before the API and worker
