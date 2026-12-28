@@ -323,6 +323,40 @@ test('employee takes a job from customer to paid receipt, admin audits it, emplo
     await expect(top).toHaveAttribute('data-photo', 'yes')
   })
 
+  await test.step('a photo of an electricity bill gives the bill, the notification and the Excel file', async () => {
+    // The pretend electricity site: the last two digits are the days left.
+    const account = `6001${suffix}108`
+    const script = { fields: { contract_account: [account, 0.97] }, raw_text: `Contract Account No. ${account}` }
+    const photo = Buffer.concat([Buffer.from('\x89PNG\r\n\x1a\n', 'binary'), Buffer.from(`FAKEOCR:${JSON.stringify(script)}`)])
+    await page.goto('/departments')
+    await page.getByRole('link', { name: /^Bills/ }).click()
+    await expect(page.getByRole('link', { name: 'Water Bill' })).toHaveAttribute('href', /^\/jobs\/new\?service_id=\d+$/)
+    await page.getByRole('link', { name: 'Electricity Bill' }).click()
+    await page.getByLabel('Choose the photo of the bill').setInputFiles({ name: 'bill.png', mimeType: 'image/png', buffer: photo })
+    await page.getByRole('button', { name: 'Read the bill' }).click()
+    const name = `SAMPLE CONSUMER ${account.slice(-4)}`
+    const bill = page.getByRole('article', { name: `Bill of ${name}` })
+    await expect(bill).toContainText('Due in 8 days', { timeout: 60_000 })
+    await expect(bill).toContainText('₹1,250.50')
+    await expect(page.getByLabel('Contract account number', { exact: true })).toHaveValue(account)
+    await expect(page.getByRole('row', { name: new RegExp(account) })).toContainText('Due in 8 days')
+
+    const download = page.waitForEvent('download')
+    await page.getByRole('button', { name: 'Download Excel' }).click()
+    expect((await download).suggestedFilename()).toMatch(/^electricity-bills.*\.xlsx$/)
+
+    // 8 days left: the 10-day notification comes at once.
+    await page.goto('/notifications')
+    await page.getByRole('link', { name: /Open the bill/ }).first().click()
+    await expect(page.getByRole('heading', { level: 1, name })).toBeVisible()
+    await page.getByRole('button', { name: 'Mark as paid' }).click()
+    await expect(page.getByRole('button', { name: 'Not paid yet' })).toBeVisible()
+    await page.goto('/electricity-bills')
+    await expect(page.getByText('No bills to pay.')).toBeVisible()
+    await page.getByRole('link', { name: 'New Electricity Bill job' }).click()
+    await expect(page.getByRole('combobox', { name: 'Service' })).toHaveValue('Electricity Bill')
+  })
+
   await test.step('an employee is refused the users page and the employees page', async () => {
     for (const path of ['/users', '/employees']) {
       await page.goto(path)

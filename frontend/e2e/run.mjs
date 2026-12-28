@@ -339,6 +339,10 @@ async function seed() {
   await admin.request('POST', `/api/v1/services/${service.id}/document-requirements`, {
     document_type_id: aadhaar.id,
   })
+  const bills = await admin.request('POST', '/api/v1/service-categories', { name: 'Bills', code: 'BILLS' })
+  for (const [name, code] of [['Electricity Bill', 'BILLS_ELECTRICITY'], ['Water Bill', 'BILLS_WATER']]) {
+    await admin.request('POST', '/api/v1/services', { category_id: bills.id, name, code, fee_type: 'variable' })
+  }
   await admin.request('POST', '/api/v1/services', {
     category_id: category.id,
     name: 'E2E Tenant Form',

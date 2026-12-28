@@ -9,6 +9,7 @@ from app.api.v1.routes import (
     document_reads,
     documents,
     dues,
+    electricity_bills,
     exports,
     fees,
     jobs,
@@ -47,4 +48,5 @@ api_router.include_router(exports.router)
 api_router.include_router(vehicles.router)
 api_router.include_router(challans.router)
 api_router.include_router(vehicle_intake.router)
+api_router.include_router(electricity_bills.router)
 api_router.include_router(reminders.router)

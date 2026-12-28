@@ -18,6 +18,8 @@ import { ReportsPage } from './pages/ReportsPage'
 import { NewJobPage } from './pages/NewJobPage'
 import { VehiclesPage } from './pages/VehiclesPage'
 import { VehicleDetailPage } from './pages/VehicleDetailPage'
+import { ElectricityBillPage } from './pages/ElectricityBillPage'
+import { ElectricityBillsPage } from './pages/ElectricityBillsPage'
 import { RemindersPage } from './pages/RemindersPage'
 import { NotificationsPage } from './pages/NotificationsPage'
 import { NotFoundPage } from './pages/NotFoundPage'
@@ -59,6 +61,8 @@ export function AppRoutes() {
             <Route path="vehicles" element={<VehiclesPage />} />
             <Route path="vehicles/:id" element={<VehicleDetailPage />} />
             <Route path="reminders" element={<RemindersPage />} />
+            <Route path="electricity-bills" element={<ElectricityBillsPage />} />
+            <Route path="electricity-bills/:id" element={<ElectricityBillPage />} />
             <Route path="notifications" element={<NotificationsPage />} />
             <Route path="reports" element={<ReportsPage />} />
             <Route path="leaderboard" element={<LeaderboardPage />} />

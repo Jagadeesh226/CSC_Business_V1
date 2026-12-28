@@ -678,6 +678,88 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/electricity-bills": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Bills */
+        get: operations["list_bills_api_v1_electricity_bills_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/electricity-bills/lookups": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Search Bill
+         * @description Search the Goa electricity payment site for a contract account number.
+         *     Done in the background: poll GET /electricity-bills/lookups/{id}. The bill
+         *     found is saved. Nothing is paid.
+         */
+        post: operations["search_bill_api_v1_electricity_bills_lookups_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/electricity-bills/lookups/{lookup_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Search */
+        get: operations["get_search_api_v1_electricity_bills_lookups__lookup_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/electricity-bills/{bill_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Bill */
+        get: operations["get_bill_api_v1_electricity_bills__bill_id__get"];
+        put?: never;
+        post?: never;
+        /**
+         * Remove Bill
+         * @description Take a bill off the list (a wrong number was searched): the person who
+         *     added it, or an admin.
+         */
+        delete: operations["remove_bill_api_v1_electricity_bills__bill_id__delete"];
+        options?: never;
+        head?: never;
+        /**
+         * Update Bill
+         * @description Mark the bill as paid, or not paid. Its reminders stop, or start again.
+         */
+        patch: operations["update_bill_api_v1_electricity_bills__bill_id__patch"];
+        trace?: never;
+    };
     "/api/v1/exports": {
         parameters: {
             query?: never;
@@ -1489,6 +1571,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/reports/electricity-bills.xlsx": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Electricity Bills Export
+         * @description Every detail of the electricity bills, one row per bill. Employees get
+         *     the bills they looked up. Audited.
+         */
+        get: operations["electricity_bills_export_api_v1_reports_electricity_bills_xlsx_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/reports/vehicles.xlsx": {
         parameters: {
             query?: never;
@@ -2156,6 +2259,38 @@ export interface components {
             /** Workers */
             workers: components["schemas"]["WorkerStatus"][];
         };
+        /**
+         * BillDetail
+         * @description One thing the site shows about the bill, with the site's label.
+         *     ``value`` is its text; an amount is a plain decimal and a date is
+         *     YYYY-MM-DD when ``kind`` says so.
+         */
+        BillDetail: {
+            /** Key */
+            key: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "text" | "amount" | "date";
+            /** Label */
+            label: string;
+            /** Value */
+            value: string;
+        };
+        /**
+         * BillReadFields
+         * @description The number an electricity bill is looked up with (11 digits); null:
+         *     not found. Under 0.80, or not starting with 600, a person checks it.
+         */
+        BillReadFields: {
+            contract_account?: components["schemas"]["ReadField"] | null;
+        };
+        /**
+         * BillState
+         * @enum {string}
+         */
+        BillState: "to_pay" | "paid" | "all";
         /** BillingDay */
         BillingDay: {
             /** Billed */
@@ -3131,6 +3266,7 @@ export interface components {
         };
         /** DocumentReadResult */
         DocumentReadResult: {
+            bill_fields?: components["schemas"]["BillReadFields"] | null;
             document_type: components["schemas"]["DocumentReadType"];
             /** Document Type Id */
             document_type_id?: number | null;
@@ -3156,14 +3292,15 @@ export interface components {
          *     vehicle document; ``rc``, ``insurance``, ``puc``, ``permit``,
          *     ``fitness``, ``tax_receipt`` and ``vehicle_status_screenshot`` fix it.
          *     ``auto`` recognises a vehicle's papers too (not the screenshot) and
-         *     gives their owner's name and address.
+         *     gives their owner's name and address. ``electricity_bill`` reads only
+         *     the contract account number of an electricity bill, to look it up.
          *
          *     In a result, ``document_type`` is the kind recognised (``other`` when
          *     none); while a recognising read is still pending (or failed) it is the
          *     type asked for (``auto`` or ``vehicle``).
          * @enum {string}
          */
-        DocumentReadType: "aadhaar" | "pan" | "auto" | "driving_licence" | "other" | "vehicle" | "rc" | "insurance" | "puc" | "permit" | "fitness" | "tax_receipt" | "vehicle_status_screenshot";
+        DocumentReadType: "aadhaar" | "pan" | "auto" | "driving_licence" | "other" | "vehicle" | "rc" | "insurance" | "puc" | "permit" | "fitness" | "tax_receipt" | "vehicle_status_screenshot" | "electricity_bill";
         /**
          * DocumentStatus
          * @enum {string}
@@ -3321,6 +3458,112 @@ export interface components {
             total_due: string;
             /** Total Pages */
             total_pages: number;
+        };
+        /** ElectricityBillList */
+        ElectricityBillList: {
+            /** Items */
+            items: components["schemas"]["ElectricityBillSummary"][];
+            /** Page */
+            page: number;
+            /** Page Size */
+            page_size: number;
+            /** Total */
+            total: number;
+            /** Total Pages */
+            total_pages: number;
+        };
+        /** ElectricityBillRead */
+        ElectricityBillRead: {
+            /** Amount */
+            amount: string | null;
+            /** Bill Date */
+            bill_date: string | null;
+            /** Bill No */
+            bill_no: string | null;
+            /** Can Remove */
+            can_remove: boolean;
+            /**
+             * Checked At
+             * Format: date-time
+             */
+            checked_at: string;
+            /** Contract Account */
+            contract_account: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Created By Name */
+            created_by_name: string;
+            /** Days Left */
+            days_left: number | null;
+            /** Details */
+            details: components["schemas"]["BillDetail"][];
+            /** Due Date */
+            due_date: string | null;
+            /** Id */
+            id: number;
+            /** Name */
+            name: string | null;
+            /** Paid At */
+            paid_at: string | null;
+            /** Paid By Name */
+            paid_by_name: string | null;
+        };
+        /** ElectricityBillSummary */
+        ElectricityBillSummary: {
+            /** Amount */
+            amount: string | null;
+            /** Bill Date */
+            bill_date: string | null;
+            /** Bill No */
+            bill_no: string | null;
+            /**
+             * Checked At
+             * Format: date-time
+             */
+            checked_at: string;
+            /** Contract Account */
+            contract_account: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Created By Name */
+            created_by_name: string;
+            /** Days Left */
+            days_left: number | null;
+            /** Due Date */
+            due_date: string | null;
+            /** Id */
+            id: number;
+            /** Name */
+            name: string | null;
+            /** Paid At */
+            paid_at: string | null;
+        };
+        /** ElectricityBillUpdate */
+        ElectricityBillUpdate: {
+            /** Paid */
+            paid: boolean;
+        };
+        /** ElectricityLookupCreate */
+        ElectricityLookupCreate: {
+            /** Contract Account */
+            contract_account: string;
+        };
+        /** ElectricityLookupRead */
+        ElectricityLookupRead: {
+            bill: components["schemas"]["ElectricityBillRead"] | null;
+            /** Contract Account */
+            contract_account: string;
+            /** Failure Reason */
+            failure_reason: string | null;
+            /** Id */
+            id: number;
+            status: components["schemas"]["LookupStatus"];
         };
         /**
          * EmployeeAdminDetails
@@ -4073,6 +4316,11 @@ export interface components {
             csrf_token: string;
             user: components["schemas"]["UserRead"];
         };
+        /**
+         * LookupStatus
+         * @enum {string}
+         */
+        LookupStatus: "pending" | "done" | "failed";
         /** MarkedResponse */
         MarkedResponse: {
             /** Marked */
@@ -4144,6 +4392,8 @@ export interface components {
             created_at: string;
             /** Document Id */
             document_id?: number | null;
+            /** Electricity Bill Id */
+            electricity_bill_id?: number | null;
             /** Id */
             id: number;
             /** Job Id */
@@ -5158,7 +5408,7 @@ export interface components {
          * TaskType
          * @enum {string}
          */
-        TaskType: "document_ocr" | "report_export" | "document_read_ocr" | "customer_photo";
+        TaskType: "document_ocr" | "report_export" | "document_read_ocr" | "customer_photo" | "electricity_lookup";
         /** TaskTypeCounts */
         TaskTypeCounts: {
             /** Due */
@@ -8131,6 +8381,353 @@ export interface operations {
             };
             /** @description Not allowed, or CSRF missing */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_bills_api_v1_electricity_bills_get: {
+        parameters: {
+            query?: {
+                state?: components["schemas"]["BillState"];
+                /** @description Name, contract account or bill number */
+                search?: string | null;
+                page?: number;
+                page_size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ElectricityBillList"];
+                };
+            };
+            /** @description Not signed in or session expired */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not allowed, or CSRF missing */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    search_bill_api_v1_electricity_bills_lookups_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ElectricityLookupCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ElectricityLookupRead"];
+                };
+            };
+            /** @description Not signed in or session expired */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not allowed, or CSRF missing */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Too many searches */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_search_api_v1_electricity_bills_lookups__lookup_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lookup_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ElectricityLookupRead"];
+                };
+            };
+            /** @description Not signed in or session expired */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not allowed, or CSRF missing */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_bill_api_v1_electricity_bills__bill_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                bill_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ElectricityBillRead"];
+                };
+            };
+            /** @description Not signed in or session expired */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not allowed, or CSRF missing */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    remove_bill_api_v1_electricity_bills__bill_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                bill_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not signed in or session expired */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not allowed, or CSRF missing */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_bill_api_v1_electricity_bills__bill_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                bill_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ElectricityBillUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ElectricityBillRead"];
+                };
+            };
+            /** @description Not signed in or session expired */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not allowed, or CSRF missing */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not found */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -11128,6 +11725,57 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CollectionsReport"];
+                };
+            };
+            /** @description Not signed in or session expired */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not allowed, or CSRF missing */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    electricity_bills_export_api_v1_reports_electricity_bills_xlsx_get: {
+        parameters: {
+            query?: {
+                state?: components["schemas"]["BillState"];
+                /** @description Name, contract account or bill number */
+                search?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The electricity bills spreadsheet */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": string;
                 };
             };
             /** @description Not signed in or session expired */

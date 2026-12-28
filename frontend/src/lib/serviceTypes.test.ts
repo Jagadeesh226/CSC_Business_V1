@@ -7,6 +7,7 @@ import {
   newJobPath,
   peopleNumber,
   serviceStartPath,
+  ELECTRICITY_BILL_CODE,
   typePicture,
   typesFromDrafts,
   typesProblem,
@@ -34,6 +35,7 @@ describe('service types', () => {
   it('a service with types starts at its types, any other at New Job', () => {
     expect(serviceStartPath(tenant)).toBe('/departments/2/services/4')
     expect(serviceStartPath({ ...tenant, types: [] })).toBe('/jobs/new?service_id=4')
+    expect(serviceStartPath({ ...tenant, types: [], code: ELECTRICITY_BILL_CODE })).toBe('/electricity-bills')
     expect(newJobPath(4, 'Company & Sons')).toBe('/jobs/new?service_id=4&service_type=Company+%26+Sons')
   })
 

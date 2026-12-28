@@ -159,8 +159,13 @@
       "code": "BILLS", "name": "Bills", "tab": "departments", "sort_order": 110,
       "description": "Water, electricity and other bills", "logo": "electricity.png",
       "services": [
-        {"code": "BILLS_PAY", "name": "Water/Electricity/Other Bills", "fee": null, "note": "Configurable", "logo": "srs/bills.png", "documents": [{"code": "BILL", "required": true, "note": "Or the consumer number"}]},
-        {"code": "BILLS_NEW_CONNECTION", "match": ["Electricity new connection"], "name": "Electricity new connection", "fee": null, "note": "Fee varies", "logo": "electricity.png", "documents": [{"code": "AADHAAR", "required": true}, {"code": "PROPERTY_PROOF", "required": true, "note": "Ownership or house tax receipt"}, {"code": "PHOTO", "required": true}, {"code": "RENT_AGREEMENT", "required": false, "note": "Tenant: with owner's NOC"}]}
+        {"code": "BILLS_ELECTRICITY", "name": "Electricity Bill", "fee": null, "note": "Configurable", "logo": "electricity.png", "documents": [{"code": "BILL", "required": true, "note": "Or the consumer number"}]},
+        {"code": "BILLS_WATER", "name": "Water Bill", "fee": null, "note": "Configurable", "logo": "srs/water-bill.png", "documents": [{"code": "BILL", "required": true, "note": "Or the consumer number"}]},
+        {"code": "BILLS_PAY", "name": "Other Bill", "fee": null, "note": "Configurable", "logo": "srs/other-bill.png", "replace_logo": true, "documents": [{"code": "BILL", "required": true, "note": "Or the consumer number"}]},
+        {"code": "BILLS_NEW_CONNECTION", "match": ["Electricity new connection"], "name": "Electricity new connection", "fee": null, "note": "Fee varies", "logo": "electricity.png", "documents": [{"code": "AADHAAR", "required": true}, {"code": "PROPERTY_PROOF", "required": true, "note": "Ownership or house tax receipt"}, {"code": "PHOTO", "required": true}, {"code": "RENT_AGREEMENT", "required": false, "note": "Tenant: with owner's NOC"}]},
+        {"code": "BILLS_CHANGE_NAME", "name": "Electricity Change of Name", "fee": null, "note": "Fee varies", "logo": "electricity.png", "documents": [{"code": "BILL", "required": true, "note": "Latest electricity bill"}, {"code": "AADHAAR", "required": true, "note": "New owner"}, {"code": "PROPERTY_PROOF", "required": true, "note": "Ownership or house tax receipt"}]},
+        {"code": "BILLS_CHANGE_CATEGORY", "name": "Electricity Category Change", "fee": null, "note": "Fee varies", "logo": "electricity.png", "documents": [{"code": "BILL", "required": true, "note": "Latest electricity bill"}, {"code": "AADHAAR", "required": true}]},
+        {"code": "BILLS_CHANGE_LOAD", "name": "Electricity Load Change", "fee": null, "note": "Fee varies", "logo": "electricity.png", "documents": [{"code": "BILL", "required": true, "note": "Latest electricity bill"}, {"code": "AADHAAR", "required": true}]}
       ]
     },
     {

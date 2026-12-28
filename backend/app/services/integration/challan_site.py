@@ -466,7 +466,9 @@ class RequestGuard:
         *,
         allow_file: bool = False,
         resolve: Callable[[str], list[str]] | None = None,
+        site: str = "e-Challan",
     ) -> None:
+        self.site = site  # named in the log
         self.allowed_hosts = tuple(h.strip().lower() for h in allowed_hosts if h)
         self.allow_file = allow_file
         self._resolve = resolve or self._dns
@@ -513,7 +515,7 @@ class RequestGuard:
             return
         host = urlsplit(url).hostname or urlsplit(url).scheme
         if host not in self.blocked:
-            log.info("e-Challan browser: blocked a request to %s.", host)
+            log.info("%s browser: blocked a request to %s.", self.site, host)
         self.blocked.add(host)
         route.abort()
 

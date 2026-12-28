@@ -4,6 +4,7 @@ from typing import Annotated
 from fastapi import APIRouter, Query, Response
 
 from app.core.dependencies import AUTH_RESPONSES, AdminUser, CurrentUser, DbSession
+from app.schemas.electricity import BillState
 from app.schemas.job import MAX_DB_INT
 from app.schemas.report import BillingReport, CollectionsReport
 from app.services import export_service, report_service
@@ -104,6 +105,43 @@ def vehicles_export(
         include_inactive=include_inactive,
         customer_id=customer_id,
         include_whatsapp=include_whatsapp,
+    )
+    return Response(
+        content=data,
+        media_type=export_service.XLSX,
+        headers={
+            "Content-Disposition": f'attachment; filename="{filename}"',
+            "Cache-Control": "no-store",
+            "X-Content-Type-Options": "nosniff",
+        },
+    )
+
+
+@router.get(
+    "/electricity-bills.xlsx",
+    response_class=Response,
+    responses={
+        200: {
+            "content": {
+                export_service.XLSX: {"schema": {"type": "string", "format": "binary"}}
+            },
+            "description": "The electricity bills spreadsheet",
+        },
+    },
+)
+def electricity_bills_export(
+    user: CurrentUser,
+    db: DbSession,
+    state: BillState = BillState.ALL,
+    search: Annotated[
+        str | None,
+        Query(max_length=100, description="Name, contract account or bill number"),
+    ] = None,
+) -> Response:
+    """Every detail of the electricity bills, one row per bill. Employees get
+    the bills they looked up. Audited."""
+    filename, data, _ = export_service.electricity_bills_xlsx(
+        db, user, state=state, search=search
     )
     return Response(
         content=data,

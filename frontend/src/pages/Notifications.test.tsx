@@ -141,6 +141,7 @@ describe('notifications page', () => {
     makeNotification({ id: 10, kind: 'bonus_given', job_id: null, title: 'Given note' }),
     makeNotification({ id: 11, kind: 'bonus_due', job_id: null, title: 'Due note' }),
     makeNotification({ id: 12, kind: 'paid', job_id: null, title: 'Paid note' }),
+    makeNotification({ id: 13, kind: 'electricity_bill_due', job_id: null, electricity_bill_id: 61, title: 'Bill note' }),
     makeNotification({ id: 7, kind: 'something_new', job_id: null, title: 'Mystery note', body: 'A future kind.' }),
   ]
   const base = {
@@ -157,6 +158,7 @@ describe('notifications page', () => {
     expect(within(await item('Follow-up note')).getByRole('link', { name: /Open job update/ }).getAttribute('href')).toBe('/jobs/14#update-heading')
     expect(within(await item('Document note')).getByRole('link', { name: /Open document/ }).getAttribute('href')).toBe('/documents/33')
     expect(within(await item('Expiry note')).getByRole('link', { name: /Open reminders/ }).getAttribute('href')).toBe('/reminders')
+    expect(within(await item('Bill note')).getByRole('link', { name: /Open the bill/ }).getAttribute('href')).toBe('/electricity-bills/61')
     expect(within(await item('Export note')).getByRole('link', { name: /Open exports/ }).getAttribute('href')).toBe('/reports')
     expect(within(await item('Task note')).getByRole('link', { name: /Open background work/ }).getAttribute('href')).toBe('/background')
     expect(within(await item('Target note')).getByRole('link', { name: /Open my jobs/ }).getAttribute('href')).toBe('/leaderboard/me')

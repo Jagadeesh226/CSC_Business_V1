@@ -19,6 +19,8 @@ class TaskType(StrEnum):
     DOCUMENT_READ_OCR = "document_read_ocr"
     # Finding the customer's profile picture on a document.
     CUSTOMER_PHOTO = "customer_photo"
+    # Searching the electricity payment site for a bill.
+    ELECTRICITY_LOOKUP = "electricity_lookup"
 
 
 class TaskRead(BaseModel):

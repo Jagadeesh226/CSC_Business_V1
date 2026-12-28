@@ -1,4 +1,4 @@
-"""Excel exports (Phase 4.3: vehicles).
+"""Excel exports (Phase 4.3: vehicles; electricity bills, 27 Dec 2026).
 
 Rules (AGENTS.md, decisions.md section 13, owner decisions):
 - Built from PostgreSQL; the spreadsheet is never a source of data.
@@ -31,12 +31,19 @@ from sqlalchemy.orm import Session
 from app.core.config import get_settings
 from app.core.whatsapp import link, renewal_message, whatsapp_number
 from app.models import Customer, User, Vehicle, VehicleExpiry
-from app.repositories import vehicle_repository
+from app.repositories import electricity_repository, vehicle_repository
 from app.repositories.document_repository import users_by_id
 from app.repositories.readiness_repository import BUSINESS_TIMEZONE, business_today
+from app.schemas.electricity import BillState
 from app.schemas.reminder import EXPIRY_LABELS
-from app.services import audit_service, job_service, vehicle_service
+from app.services import (
+    audit_service,
+    electricity_service,
+    job_service,
+    vehicle_service,
+)
 from app.services.errors import BusinessRuleError
+from app.services.integration.electricity import FIELDS
 
 MAX_ROWS = 20_000
 DUE_WINDOW_DAYS = 30
@@ -67,7 +74,9 @@ def _cell(ws, value) -> WriteOnlyCell:
     if isinstance(value, str):
         cell.data_type = "s"  # never a formula, whatever it starts with
     elif isinstance(value, date):
-        cell.number_format = "DD-MM-YYYY"
+        # Small letters: Apple Numbers reads DD as the day of the year and YYYY
+        # as the year of the week (15-12-2026 was shown as 349-12-2026).
+        cell.number_format = "dd-mm-yyyy"
     return cell
 
 
@@ -393,3 +402,76 @@ def build_jobs(
     out = io.BytesIO()
     wb.save(out)
     return f"jobs-{today.strftime('%Y%m%d')}.xlsx", out.getvalue(), count
+
+
+# ---------- electricity bills (27 Dec 2026) ----------
+
+
+def electricity_bills_xlsx(
+    db: Session, viewer: User, *, state: BillState, search: str | None
+) -> tuple[str, bytes, int]:
+    """Download now: every detail of the bills the viewer may see, one row
+    per bill. Audited and committed."""
+    where = electricity_repository.conditions(
+        viewer, job_service.is_admin(viewer), state=state.value, search=search
+    )
+    bills = electricity_repository.page(
+        db, where, state.value, offset=0, limit=MAX_ROWS + 1
+    )
+    if len(bills) > MAX_ROWS:
+        raise _too_many("electricity bills", MAX_ROWS)
+    today = business_today(db)
+    users = users_by_id(db, {i for b in bills for i in (b.created_by, b.paid_by)})
+    ist = ZoneInfo(BUSINESS_TIMEZONE)
+    wb = Workbook(write_only=True)
+    ws = wb.create_sheet("Electricity bills")
+    _header(
+        ws,
+        [f.label for f in FIELDS]
+        + ["Days left", "Paid", "Paid on", "Paid marked by", "Added by", "Added on"],
+    )
+    for bill in bills:
+        shown = {d.key: d for d in electricity_service.details_of(bill)}
+        cells = []
+        for f in FIELDS:
+            detail = shown.get(f.key)
+            value: object = detail.value if detail else None
+            if detail and detail.kind == "amount":
+                value = float(detail.value)
+            elif detail and detail.kind == "date":
+                value = date.fromisoformat(detail.value)
+            cells.append(_cell(ws, value))
+            if detail and detail.kind == "amount":
+                cells[-1].number_format = "#,##0.00"
+        paid = bill.paid_at is not None
+        for value in (
+            (bill.due_date - today).days if bill.due_date and not paid else None,
+            "Yes" if paid else "No",
+            bill.paid_at.astimezone(ist).date() if paid else None,
+            users[bill.paid_by].name if bill.paid_by else None,
+            users[bill.created_by].name,
+            bill.created_at.astimezone(ist).date(),
+        ):
+            cells.append(_cell(ws, value))
+        ws.append(cells)
+    labels = {"to_pay": "To pay", "paid": "Paid", "all": "All"}
+    _about(
+        wb, viewer, [("Electricity bills", len(bills)), ("Shown", labels[state.value])]
+    )
+    out = io.BytesIO()
+    wb.save(out)
+    audit_service.record(
+        db,
+        action="electricity_bills_exported",
+        entity_type="export",
+        entity_id=None,
+        user_id=viewer.id,
+        # Not what was searched for: it may be a person's name.
+        details={"rows": len(bills), "state": state.value, "search": bool(search)},
+    )
+    db.commit()
+    return (
+        f"electricity-bills-{today.strftime('%Y%m%d')}.xlsx",
+        out.getvalue(),
+        len(bills),
+    )

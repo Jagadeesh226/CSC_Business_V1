@@ -287,6 +287,66 @@
         "title": "BackgroundStatus",
         "type": "object"
       },
+      "BillDetail": {
+        "description": "One thing the site shows about the bill, with the site's label.\n``value`` is its text; an amount is a plain decimal and a date is\nYYYY-MM-DD when ``kind`` says so.",
+        "properties": {
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "text",
+              "amount",
+              "date"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "value": {
+            "title": "Value",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "label",
+          "kind",
+          "value"
+        ],
+        "title": "BillDetail",
+        "type": "object"
+      },
+      "BillReadFields": {
+        "description": "The number an electricity bill is looked up with (11 digits); null:\nnot found. Under 0.80, or not starting with 600, a person checks it.",
+        "properties": {
+          "contract_account": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReadField"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "title": "BillReadFields",
+        "type": "object"
+      },
+      "BillState": {
+        "enum": [
+          "to_pay",
+          "paid",
+          "all"
+        ],
+        "title": "BillState",
+        "type": "string"
+      },
       "BillingDay": {
         "properties": {
           "billed": {
@@ -3268,6 +3328,16 @@
       },
       "DocumentReadResult": {
         "properties": {
+          "bill_fields": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BillReadFields"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "document_type": {
             "$ref": "#/components/schemas/DocumentReadType"
           },
@@ -3322,7 +3392,7 @@
         "type": "string"
       },
       "DocumentReadType": {
-        "description": "What to read (upload) and what was read (result).\n\nCustomer forms: ``auto`` (the default) recognises the document and\nreads it; ``aadhaar`` and ``pan`` read that card exactly as before;\n``driving_licence`` and ``other`` fix the kind (``other``: any document,\nread with the generic reader). Vehicle forms: ``vehicle`` recognises a\nvehicle document; ``rc``, ``insurance``, ``puc``, ``permit``,\n``fitness``, ``tax_receipt`` and ``vehicle_status_screenshot`` fix it.\n``auto`` recognises a vehicle's papers too (not the screenshot) and\ngives their owner's name and address.\n\nIn a result, ``document_type`` is the kind recognised (``other`` when\nnone); while a recognising read is still pending (or failed) it is the\ntype asked for (``auto`` or ``vehicle``).",
+        "description": "What to read (upload) and what was read (result).\n\nCustomer forms: ``auto`` (the default) recognises the document and\nreads it; ``aadhaar`` and ``pan`` read that card exactly as before;\n``driving_licence`` and ``other`` fix the kind (``other``: any document,\nread with the generic reader). Vehicle forms: ``vehicle`` recognises a\nvehicle document; ``rc``, ``insurance``, ``puc``, ``permit``,\n``fitness``, ``tax_receipt`` and ``vehicle_status_screenshot`` fix it.\n``auto`` recognises a vehicle's papers too (not the screenshot) and\ngives their owner's name and address. ``electricity_bill`` reads only\nthe contract account number of an electricity bill, to look it up.\n\nIn a result, ``document_type`` is the kind recognised (``other`` when\nnone); while a recognising read is still pending (or failed) it is the\ntype asked for (``auto`` or ``vehicle``).",
         "enum": [
           "aadhaar",
           "pan",
@@ -3336,7 +3406,8 @@
           "permit",
           "fitness",
           "tax_receipt",
-          "vehicle_status_screenshot"
+          "vehicle_status_screenshot",
+          "electricity_bill"
         ],
         "title": "DocumentReadType",
         "type": "string"
@@ -3829,6 +3900,385 @@
           "total_due"
         ],
         "title": "DuesListResponse",
+        "type": "object"
+      },
+      "ElectricityBillList": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ElectricityBillSummary"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "page": {
+            "title": "Page",
+            "type": "integer"
+          },
+          "page_size": {
+            "title": "Page Size",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          },
+          "total_pages": {
+            "title": "Total Pages",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "page_size",
+          "total_pages"
+        ],
+        "title": "ElectricityBillList",
+        "type": "object"
+      },
+      "ElectricityBillRead": {
+        "properties": {
+          "amount": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Amount"
+          },
+          "bill_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bill Date"
+          },
+          "bill_no": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bill No"
+          },
+          "can_remove": {
+            "title": "Can Remove",
+            "type": "boolean"
+          },
+          "checked_at": {
+            "format": "date-time",
+            "title": "Checked At",
+            "type": "string"
+          },
+          "contract_account": {
+            "title": "Contract Account",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "created_by_name": {
+            "title": "Created By Name",
+            "type": "string"
+          },
+          "days_left": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Days Left"
+          },
+          "details": {
+            "items": {
+              "$ref": "#/components/schemas/BillDetail"
+            },
+            "title": "Details",
+            "type": "array"
+          },
+          "due_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Due Date"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "paid_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Paid At"
+          },
+          "paid_by_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Paid By Name"
+          }
+        },
+        "required": [
+          "id",
+          "contract_account",
+          "name",
+          "bill_no",
+          "amount",
+          "bill_date",
+          "due_date",
+          "days_left",
+          "paid_at",
+          "created_by_name",
+          "created_at",
+          "checked_at",
+          "details",
+          "paid_by_name",
+          "can_remove"
+        ],
+        "title": "ElectricityBillRead",
+        "type": "object"
+      },
+      "ElectricityBillSummary": {
+        "properties": {
+          "amount": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Amount"
+          },
+          "bill_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bill Date"
+          },
+          "bill_no": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bill No"
+          },
+          "checked_at": {
+            "format": "date-time",
+            "title": "Checked At",
+            "type": "string"
+          },
+          "contract_account": {
+            "title": "Contract Account",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "created_by_name": {
+            "title": "Created By Name",
+            "type": "string"
+          },
+          "days_left": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Days Left"
+          },
+          "due_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Due Date"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "paid_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Paid At"
+          }
+        },
+        "required": [
+          "id",
+          "contract_account",
+          "name",
+          "bill_no",
+          "amount",
+          "bill_date",
+          "due_date",
+          "days_left",
+          "paid_at",
+          "created_by_name",
+          "created_at",
+          "checked_at"
+        ],
+        "title": "ElectricityBillSummary",
+        "type": "object"
+      },
+      "ElectricityBillUpdate": {
+        "additionalProperties": false,
+        "properties": {
+          "paid": {
+            "title": "Paid",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "paid"
+        ],
+        "title": "ElectricityBillUpdate",
+        "type": "object"
+      },
+      "ElectricityLookupCreate": {
+        "additionalProperties": false,
+        "properties": {
+          "contract_account": {
+            "pattern": "^[0-9]{11}$",
+            "title": "Contract Account",
+            "type": "string"
+          }
+        },
+        "required": [
+          "contract_account"
+        ],
+        "title": "ElectricityLookupCreate",
+        "type": "object"
+      },
+      "ElectricityLookupRead": {
+        "properties": {
+          "bill": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ElectricityBillRead"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "contract_account": {
+            "title": "Contract Account",
+            "type": "string"
+          },
+          "failure_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Failure Reason"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "status": {
+            "$ref": "#/components/schemas/LookupStatus"
+          }
+        },
+        "required": [
+          "id",
+          "status",
+          "contract_account",
+          "failure_reason",
+          "bill"
+        ],
+        "title": "ElectricityLookupRead",
         "type": "object"
       },
       "EmployeeAdminDetails": {
@@ -6084,6 +6534,15 @@
         "title": "LoginResponse",
         "type": "object"
       },
+      "LookupStatus": {
+        "enum": [
+          "pending",
+          "done",
+          "failed"
+        ],
+        "title": "LookupStatus",
+        "type": "string"
+      },
       "MarkedResponse": {
         "properties": {
           "marked": {
@@ -6248,6 +6707,17 @@
               }
             ],
             "title": "Document Id"
+          },
+          "electricity_bill_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Electricity Bill Id"
           },
           "id": {
             "title": "Id",
@@ -9498,7 +9968,8 @@
           "document_ocr",
           "report_export",
           "document_read_ocr",
-          "customer_photo"
+          "customer_photo",
+          "electricity_lookup"
         ],
         "title": "TaskType",
         "type": "string"
@@ -14637,6 +15108,480 @@
         ]
       }
     },
+    "/api/v1/electricity-bills": {
+      "get": {
+        "operationId": "list_bills_api_v1_electricity_bills_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "state",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/BillState",
+              "default": "all"
+            }
+          },
+          {
+            "description": "Name, contract account or bill number",
+            "in": "query",
+            "name": "search",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 100,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Name, contract account or bill number",
+              "title": "Search"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "maximum": 1000000,
+              "minimum": 1,
+              "title": "Page",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page_size",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Page Size",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ElectricityBillList"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not signed in or session expired"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not allowed, or CSRF missing"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Bills",
+        "tags": [
+          "electricity bills"
+        ]
+      }
+    },
+    "/api/v1/electricity-bills/lookups": {
+      "post": {
+        "description": "Search the Goa electricity payment site for a contract account number.\nDone in the background: poll GET /electricity-bills/lookups/{id}. The bill\nfound is saved. Nothing is paid.",
+        "operationId": "search_bill_api_v1_electricity_bills_lookups_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ElectricityLookupCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ElectricityLookupRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not signed in or session expired"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not allowed, or CSRF missing"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Too many searches"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Search Bill",
+        "tags": [
+          "electricity bills"
+        ]
+      }
+    },
+    "/api/v1/electricity-bills/lookups/{lookup_id}": {
+      "get": {
+        "operationId": "get_search_api_v1_electricity_bills_lookups__lookup_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "lookup_id",
+            "required": true,
+            "schema": {
+              "exclusiveMinimum": 0,
+              "maximum": 2147483647,
+              "title": "Lookup Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ElectricityLookupRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not signed in or session expired"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not allowed, or CSRF missing"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Search",
+        "tags": [
+          "electricity bills"
+        ]
+      }
+    },
+    "/api/v1/electricity-bills/{bill_id}": {
+      "delete": {
+        "description": "Take a bill off the list (a wrong number was searched): the person who\nadded it, or an admin.",
+        "operationId": "remove_bill_api_v1_electricity_bills__bill_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "bill_id",
+            "required": true,
+            "schema": {
+              "exclusiveMinimum": 0,
+              "maximum": 2147483647,
+              "title": "Bill Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not signed in or session expired"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not allowed, or CSRF missing"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Remove Bill",
+        "tags": [
+          "electricity bills"
+        ]
+      },
+      "get": {
+        "operationId": "get_bill_api_v1_electricity_bills__bill_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "bill_id",
+            "required": true,
+            "schema": {
+              "exclusiveMinimum": 0,
+              "maximum": 2147483647,
+              "title": "Bill Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ElectricityBillRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not signed in or session expired"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not allowed, or CSRF missing"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Bill",
+        "tags": [
+          "electricity bills"
+        ]
+      },
+      "patch": {
+        "description": "Mark the bill as paid, or not paid. Its reminders stop, or start again.",
+        "operationId": "update_bill_api_v1_electricity_bills__bill_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "bill_id",
+            "required": true,
+            "schema": {
+              "exclusiveMinimum": 0,
+              "maximum": 2147483647,
+              "title": "Bill Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ElectricityBillUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ElectricityBillRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not signed in or session expired"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not allowed, or CSRF missing"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Update Bill",
+        "tags": [
+          "electricity bills"
+        ]
+      }
+    },
     "/api/v1/exports": {
       "get": {
         "description": "Your exports, newest first.",
@@ -19249,6 +20194,89 @@
           }
         },
         "summary": "Collections",
+        "tags": [
+          "reports"
+        ]
+      }
+    },
+    "/api/v1/reports/electricity-bills.xlsx": {
+      "get": {
+        "description": "Every detail of the electricity bills, one row per bill. Employees get\nthe bills they looked up. Audited.",
+        "operationId": "electricity_bills_export_api_v1_reports_electricity_bills_xlsx_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "state",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/BillState",
+              "default": "all"
+            }
+          },
+          {
+            "description": "Name, contract account or bill number",
+            "in": "query",
+            "name": "search",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 100,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Name, contract account or bill number",
+              "title": "Search"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "The electricity bills spreadsheet"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not signed in or session expired"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not allowed, or CSRF missing"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Electricity Bills Export",
         "tags": [
           "reports"
         ]

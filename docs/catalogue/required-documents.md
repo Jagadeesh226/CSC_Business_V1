@@ -135,8 +135,13 @@ Source of truth: `scripts/catalogue/srs_catalogue.json` (`documents` on each ser
 
 | Service | Required | Optional |
 |---|---|---|
-| Water/Electricity/Other Bills | Bill (or the consumer number) | — |
+| Electricity Bill | Bill (or the consumer number) | — |
+| Water Bill | Bill (or the consumer number) | — |
+| Other Bill | Bill (or the consumer number) | — |
 | Electricity new connection | Aadhaar; Property proof (house tax receipt, sale deed) — Ownership or house tax receipt; Passport-size photo | Rent / lease agreement (Tenant: with owner's NOC) |
+| Electricity Change of Name | Bill (latest electricity bill); Aadhaar (new owner); Property proof — Ownership or house tax receipt | — |
+| Electricity Category Change | Bill (latest electricity bill); Aadhaar | — |
+| Electricity Load Change | Bill (latest electricity bill); Aadhaar | — |
 
 ## Online Applications
 

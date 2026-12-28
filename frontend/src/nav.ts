@@ -70,6 +70,7 @@ const AREA_PREFIXES: [string, Area][] = [
   ['/jobs', 'jobs'],
   ['/departments', 'departments'],
   ['/services', 'departments'],
+  ['/electricity-bills', 'departments'],
   ['/documents', 'documents'],
   ['/vehicles', 'vehicles'],
   ['/reminders', 'vehicles'],

@@ -98,6 +98,8 @@ NOTIFICATION_KINDS = (
     "bonus_due",
     "bonus_given",
     "paid",
+    # Client change, 27 Dec 2026: an electricity bill is due in 10 or 5 days.
+    "electricity_bill_due",
 )
 
 
@@ -116,7 +118,8 @@ class Notification(Base):
             "kind IN ('vehicle_expiry', 'job_assigned', 'ocr_failed', "
             "'task_failed', 'export_ready', 'export_failed', "
             "'birthdays', 'follow_up_due', 'vehicle_reading_mismatch', "
-            "'target_reached', 'bonus_due', 'bonus_given', 'paid')",
+            "'target_reached', 'bonus_due', 'bonus_given', 'paid', "
+            "'electricity_bill_due')",
             name="ck_notifications_kind",
         ),
         CheckConstraint("occurrences >= 1", name="ck_notifications_occurrences"),
@@ -149,6 +152,10 @@ class Notification(Base):
             name="fk_notifications_report_export",
             ondelete="SET NULL",
         ),
+        index=True,
+    )
+    electricity_bill_id: Mapped[int | None] = mapped_column(
+        ForeignKey("electricity_bills.id", name="fk_notifications_electricity_bill"),
         index=True,
     )
     task_type: Mapped[str | None] = mapped_column(String(50))

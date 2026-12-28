@@ -48,6 +48,8 @@ export function notificationTarget(n: NotificationRead): NotificationTarget | nu
     case 'vehicle_reading_mismatch':
     case 'vehicle_reading_matched':
       return n.document_id ? { type: 'link', to: `/documents/${n.document_id}`, label: 'Open vehicle reading' } : null
+    case 'electricity_bill_due':
+      return n.electricity_bill_id ? { type: 'link', to: `/electricity-bills/${n.electricity_bill_id}`, label: 'Open the bill' } : null
     case 'birthdays':
       return { type: 'link', to: '/#birthdays', label: 'Open birthdays' }
     case 'target_reached':
