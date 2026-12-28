@@ -5,6 +5,10 @@ ever read back through the backend after a permission check. The database
 keeps the storage key, size and SHA-256 of the plain file; the storage key
 is an internal reference, never a way to access a file.
 
+Files are compressed before they are encrypted, without losing anything:
+``load`` always gives back exactly the bytes that were saved. A file that
+hardly gets smaller (most photos already are compressed) is kept as it is.
+
 Configuration (environment variables, never committed):
 - DOCUMENT_STORAGE_DIR: directory for encrypted files (outside the repo).
 - DOCUMENT_ENCRYPTION_KEY: base64 of 32 random bytes. Generate one with
@@ -17,6 +21,7 @@ The ``Storage`` interface allows a later move to private object storage.
 import base64
 import os
 import secrets
+import zlib
 from pathlib import Path
 from typing import Protocol
 
@@ -24,6 +29,8 @@ from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
 NONCE_BYTES = 12
 FORMAT_PREFIX = b"CSC1"  # identifies the file format/version on disk
+PACKED_PREFIX = b"CSC2"  # the same, compressed before it was encrypted
+WORTH_PACKING = 0.98  # of the original size, or the file is kept as it is
 
 
 class StorageNotConfigured(RuntimeError):
@@ -42,6 +49,22 @@ class Storage(Protocol):
 
 def generate_key() -> str:
     return base64.urlsafe_b64encode(AESGCM.generate_key(bit_length=256)).decode()
+
+
+def _packed(data: bytes) -> bytes | None:
+    """The data compressed, or None when that saves next to nothing."""
+    packed = zlib.compress(data, 9)
+    if len(packed) > len(data) * WORTH_PACKING:
+        return None
+    # The original is not kept anywhere else: be sure it comes back whole.
+    return packed if zlib.decompress(packed) == data else None
+
+
+def _bound_to(prefix: bytes, storage_key: str) -> bytes:
+    """What the encryption is tied to: the key and, for compressed files,
+    the format, so neither can be changed without detection."""
+    key = storage_key.encode()
+    return key if prefix == FORMAT_PREFIX else prefix + b":" + key
 
 
 class LocalEncryptedStorage:
@@ -65,10 +88,13 @@ class LocalEncryptedStorage:
         self._root.mkdir(parents=True, exist_ok=True, mode=0o700)
         path.parent.mkdir(exist_ok=True, mode=0o700)
         nonce = secrets.token_bytes(NONCE_BYTES)
+        packed = _packed(data)
+        prefix = FORMAT_PREFIX if packed is None else PACKED_PREFIX
+        body = data if packed is None else packed
         sealed = (
-            FORMAT_PREFIX
+            prefix
             + nonce
-            + self._aead.encrypt(nonce, data, storage_key.encode())
+            + self._aead.encrypt(nonce, body, _bound_to(prefix, storage_key))
         )
         tmp = path.with_suffix(".tmp")
         fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
@@ -95,13 +121,15 @@ class LocalEncryptedStorage:
 
     def load(self, storage_key: str) -> bytes:
         sealed = self._path(storage_key).read_bytes()
-        if not sealed.startswith(FORMAT_PREFIX):
+        prefix = sealed[: len(FORMAT_PREFIX)]
+        if prefix not in (FORMAT_PREFIX, PACKED_PREFIX):
             raise ValueError("Unknown stored file format.")
-        body = sealed[len(FORMAT_PREFIX) :]
+        body = sealed[len(prefix) :]
         nonce, ciphertext = body[:NONCE_BYTES], body[NONCE_BYTES:]
         # The storage key is bound as associated data, so files cannot be
         # swapped between keys without detection.
-        return self._aead.decrypt(nonce, ciphertext, storage_key.encode())
+        data = self._aead.decrypt(nonce, ciphertext, _bound_to(prefix, storage_key))
+        return zlib.decompress(data) if prefix == PACKED_PREFIX else data
 
 
 def _load_key() -> bytes:
