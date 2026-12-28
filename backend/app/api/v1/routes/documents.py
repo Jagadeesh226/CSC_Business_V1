@@ -1,3 +1,4 @@
+from pathlib import PurePath
 from typing import Annotated
 
 from fastapi import (
@@ -32,6 +33,7 @@ from app.schemas.ocr import OcrRead, OcrReviewRequest, OcrReviewResponse
 from app.services import document_service as svc
 from app.services import ocr_service
 from app.services.file_validation import MAX_BYTES, FileTooLargeError, check_upload
+from app.services.screen_copy import screen_copy
 
 router = APIRouter(tags=["documents"], responses=AUTH_RESPONSES)
 
@@ -112,9 +114,14 @@ def _file_response(document_id: int, user, db, version: int | None, inline: bool
     stored, data = svc.read_file(db, document_id, user, version, inline)
     disposition = "inline" if inline else "attachment"
     filename = stored.original_filename.replace('"', "")
+    media_type = stored.content_type
+    if inline:
+        data, media_type = screen_copy(data, stored.content_type)
+        if media_type != stored.content_type:
+            filename = f"{PurePath(filename).stem}.webp"
     return Response(
         content=data,
-        media_type=stored.content_type,
+        media_type=media_type,
         headers={
             "Content-Disposition": f'{disposition}; filename="{filename}"',
             "X-Content-Type-Options": "nosniff",
