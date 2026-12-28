@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { getBlob } from '../lib/api'
 import { downloadUrl, previewUrl } from '../lib/documents'
 import type { DocumentDetail } from '../lib/types'
+import { useSlow } from '../lib/useSlow'
 
 /**
  * The file itself. The address needs the signed-in session and is never
@@ -21,6 +22,17 @@ export function DocumentPreview({ doc }: { doc: DocumentDetail }) {
   const src = previewUrl(doc.id, asked)
   const name = `Preview of ${doc.filename}, version ${version}`
   const [failed, setFailed] = useState(false)
+  // Counts "Try again": each one asks for the file anew.
+  const [round, setRound] = useState(0)
+  // Which picture has arrived, by its address and try.
+  const [arrived, setArrived] = useState('')
+  const picture = `${src}#${round}`
+  const slow = useSlow(isImage && !failed && arrived !== picture)
+  const tryAgain = () => {
+    setFailed(false)
+    setPdf(null)
+    setRound((n) => n + 1)
+  }
 
   // Chromium will not draw a PDF whose own response says "sandbox". The same bytes,
   // fetched with the session and shown from a local blob address, display normally.
@@ -42,7 +54,7 @@ export function DocumentPreview({ doc }: { doc: DocumentDetail }) {
       cancelled = true
       if (url) URL.revokeObjectURL(url)
     }
-  }, [isPdf, doc.id, asked, src])
+  }, [isPdf, doc.id, asked, src, round])
   const pdfNow = pdf && pdf.src === src ? pdf : null
 
   return (
@@ -76,7 +88,10 @@ export function DocumentPreview({ doc }: { doc: DocumentDetail }) {
         </p>
       )}
       <div className="preview-frame">
-        {isImage && !failed && <img key={src} src={src} alt={name} onError={() => setFailed(true)} />}
+        {isImage && !failed && (
+          <img key={picture} src={src} alt={name} onLoad={() => setArrived(picture)} onError={() => setFailed(true)} />
+        )}
+        {slow && <p role="status">Slow internet. The picture is still loading.</p>}
         {isPdf && !pdfNow && <p role="status">Loading the preview...</p>}
         {isPdf && pdfNow?.url && (
           <object key={pdfNow.url} data={pdfNow.url} type="application/pdf" aria-label={name}>
@@ -86,6 +101,13 @@ export function DocumentPreview({ doc }: { doc: DocumentDetail }) {
         {isPdf && pdfNow?.failed && <p role="alert">The preview could not be loaded. Use Download to open the file.</p>}
         {(failed || (!isImage && !isPdf)) && (
           <p className="hint">The preview could not be shown. Use Download to open the file.</p>
+        )}
+        {(slow || failed || pdfNow?.failed) && (
+          <p>
+            <button type="button" className="btn" onClick={tryAgain}>
+              Try again
+            </button>
+          </p>
         )}
       </div>
       <p className="hint">

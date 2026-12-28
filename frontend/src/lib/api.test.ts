@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { ApiError, api, asDuplicateConflict, getFile, postBlob, setApiHandlers } from './api'
+import { ApiError, NO_ANSWER_MESSAGE, SLOW_MESSAGE, api, asDuplicateConflict, getBlob, getFile, patience, postBlob, setApiHandlers } from './api'
 import { jsonResponse } from '../test/utils'
 
 function lastCall(fn: ReturnType<typeof vi.fn>) {
@@ -259,5 +259,122 @@ describe('api headers and postBlob', () => {
     const none = await getFile('/api/v1/reports/vehicles.xlsx')
     expect(none.filename).toBeNull()
     expect(none.blob.size).toBe(2)
+  })
+})
+
+describe('slow internet', () => {
+  /** A request that got lost: it ends only when the app gives up on it. */
+  const lost = (_url: string, init: RequestInit) =>
+    new Promise<Response>((_, reject) => init.signal?.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError'))))
+  const asked = (answer: (url: string, init: RequestInit) => Promise<Response>) => {
+    const fn = vi.fn(answer)
+    vi.stubGlobal('fetch', fn)
+    return fn
+  }
+  /** What became of it, without waiting for it. */
+  function outcome(work: Promise<unknown>) {
+    const seen: { value?: unknown; error?: unknown; done: boolean } = { done: false }
+    work.then(
+      (value) => Object.assign(seen, { value, done: true }),
+      (error: unknown) => Object.assign(seen, { error, done: true }),
+    )
+    return seen
+  }
+  beforeEach(() => {
+    setApiHandlers({})
+    vi.useFakeTimers()
+  })
+  afterEach(() => {
+    expect(vi.getTimerCount()).toBe(0)
+    vi.useRealTimers()
+    vi.unstubAllGlobals()
+  })
+
+  it('asks again when no answer comes, and says so after the last try', async () => {
+    const fn = asked(lost)
+    const seen = outcome(api.get('/api/v1/dashboard'))
+    await vi.advanceTimersByTimeAsync(patience.quietMs * patience.tries - 1)
+    expect(fn).toHaveBeenCalledTimes(3)
+    expect(seen.done).toBe(false)
+    await vi.advanceTimersByTimeAsync(1)
+    expect(seen.error).toMatchObject({ kind: 'network', status: 0, message: SLOW_MESSAGE })
+    expect(fn).toHaveBeenCalledTimes(3)
+    expect(fn.mock.calls.every(([, init]) => init.signal?.aborted)).toBe(true)
+  })
+
+  it('shows the answer of the second try as if nothing had happened', async () => {
+    let n = 0
+    const fn = asked((url, init) => (++n === 1 ? lost(url, init) : Promise.resolve(jsonResponse(200, { items: [7] }))))
+    const seen = outcome(api.get('/api/v1/customers'))
+    await vi.advanceTimersByTimeAsync(patience.quietMs)
+    expect(seen.value).toEqual({ items: [7] })
+    expect(fn).toHaveBeenCalledTimes(2)
+  })
+
+  it('gives up even if the browser never ends the request', async () => {
+    asked(() => new Promise(() => {}))
+    const seen = outcome(api.get('/api/v1/dashboard'))
+    await vi.advanceTimersByTimeAsync(patience.quietMs * patience.tries)
+    expect(seen.error).toMatchObject({ message: SLOW_MESSAGE })
+  })
+
+  it('lets a large file take its time while it keeps arriving', async () => {
+    const parts = 9
+    const fn = asked(async () => {
+      let n = 0
+      const body = new ReadableStream({
+        async pull(c) {
+          await new Promise((next) => setTimeout(next, patience.quietMs * 0.8))
+          if (++n > parts) c.close()
+          else c.enqueue(new Uint8Array(1000))
+        },
+      })
+      return new Response(body, { headers: { 'Content-Type': 'application/pdf' } })
+    })
+    const seen = outcome(getBlob('/api/v1/documents/{document_id}/preview', { params: { document_id: 5 } }))
+    await vi.advanceTimersByTimeAsync(patience.quietMs * 0.8 * (parts + 1))
+    expect(seen.value).toMatchObject({ size: 9000, type: 'application/pdf' })
+    expect(fn).toHaveBeenCalledTimes(1)
+  })
+
+  it('asks again for a file that stops half way', async () => {
+    let n = 0
+    const fn = asked(async () => (++n === 1 ? new Response(new ReadableStream({ start: (c) => c.enqueue(new Uint8Array(10)) })) : new Response('whole')))
+    const seen = outcome(getBlob('/api/v1/documents/{document_id}/preview', { params: { document_id: 5 } }))
+    await vi.advanceTimersByTimeAsync(patience.quietMs)
+    expect(seen.value).toMatchObject({ size: 5 })
+    expect(fn).toHaveBeenCalledTimes(2)
+  })
+
+  it('never saves twice by itself, and says to check first', async () => {
+    const fn = asked(lost)
+    const seen = outcome(api.post('/api/v1/auth/logout'))
+    await vi.advanceTimersByTimeAsync(patience.saveMs - 1)
+    expect(seen.done).toBe(false)
+    await vi.advanceTimersByTimeAsync(1)
+    expect(seen.error).toMatchObject({ kind: 'network', message: NO_ANSWER_MESSAGE })
+    expect(fn).toHaveBeenCalledTimes(1)
+  })
+
+  it('gives sending a file longer than saving a form', async () => {
+    const fn = asked(lost)
+    const seen = outcome(api.postForm('/api/v1/customers/{customer_id}/documents', { params: { customer_id: 7 }, form: new FormData() }))
+    await vi.advanceTimersByTimeAsync(patience.uploadMs - 1)
+    expect(seen.done).toBe(false)
+    await vi.advanceTimersByTimeAsync(1)
+    expect(seen.error).toMatchObject({ message: NO_ANSWER_MESSAGE })
+    expect(fn).toHaveBeenCalledTimes(1)
+  })
+
+  it('stops at once, without another try, when the page no longer needs it', async () => {
+    const fn = asked(lost)
+    const ctl = new AbortController()
+    const seen = outcome(getFile('/api/v1/documents/{document_id}/download', { params: { document_id: 5 }, signal: ctl.signal }))
+    await vi.advanceTimersByTimeAsync(100)
+    ctl.abort()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(seen.error).toMatchObject({ name: 'AbortError' })
+    expect(seen.error).not.toBeInstanceOf(ApiError)
+    expect(fn).toHaveBeenCalledTimes(1)
   })
 })

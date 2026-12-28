@@ -4,7 +4,12 @@ import { AppRoutes } from './routes'
 import { Snow } from './components/Snow'
 
 const queryClient = new QueryClient({
-  defaultOptions: { queries: { retry: false, refetchOnWindowFocus: false } },
+  defaultOptions: {
+    // "always": without internet a request fails at once with a message. By default it would
+    // wait, unseen, for the connection to return: a page loading forever.
+    queries: { retry: false, refetchOnWindowFocus: false, networkMode: 'always' },
+    mutations: { networkMode: 'always' },
+  },
 })
 
 // A data router is needed so pages can warn before leaving with unsaved input.

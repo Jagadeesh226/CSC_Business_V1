@@ -38,6 +38,9 @@ kbd {
   box-shadow: var(--focus-ring);
 }
 
+/* Every new page moves the focus here for screen readers: a ring around the whole page says nothing. */
+#main:focus-visible { box-shadow: none; }
+
 ::selection { background: var(--color-mint-2); color: var(--color-mint-ink); }
 
 .visually-hidden {

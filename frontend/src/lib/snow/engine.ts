@@ -421,6 +421,12 @@ export function startSnow({ air, land }: SnowCanvases): SnowHandle {
     const deep = W < 768 ? 15 : clamp(H * 0.036, 20, 32)
     floor = place(null, false, 0, base, W, 0, 0, () => deep, 0.5)
     next.push(floor)
+    // A card that left the page takes its snow with it, at once: while the next page loads
+    // there may be no card to draw instead, and the old snow would lie over its words.
+    if (ledges.some((l) => l.onPage && !next.includes(l))) {
+      landDirty = true
+      landDrawnAt = 0
+    }
     ledges = next
     words = []
     for (const el of document.querySelectorAll(WORDS)) {

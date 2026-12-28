@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import { ApiError } from '../lib/api'
+import { useSlow } from '../lib/useSlow'
 
 /**
  * A shimmering placeholder while something loads. By default the label is
@@ -9,9 +10,11 @@ import { ApiError } from '../lib/api'
  * Spans only, so it fits anywhere text can go.
  */
 export function Loading({ label = 'Loading...', visible = false }: { label?: string; visible?: boolean }) {
+  const slow = useSlow()
   return (
     <span role="status" className="skeleton">
       <span className={visible ? 'hint skeleton-label' : 'visually-hidden'}>{label}</span>
+      {slow && !visible && <span className="hint skeleton-label">Slow internet. Still trying...</span>}
       <span className="skeleton-line" aria-hidden="true" />
       <span className="skeleton-line" aria-hidden="true" />
       <span className="skeleton-line skeleton-line-short" aria-hidden="true" />
