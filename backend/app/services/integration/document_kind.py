@@ -332,9 +332,34 @@ _VEHICLE_KEYS: dict[str | None, dict[str, str]] = {
     None: {"registration_number": "registration_number"},
 }
 _EMISSION = f.label_regex("Emission Norms", "Emission Norm", start=True)
+# Only what looks like a norm is one: on the newer RC card the address is
+# printed between "Emission Norms" and its value.
+_NORM = re.compile(
+    r"(?i)\b(?:BHARAT\s*(?:\(?TREM\)?\s*)?STAGE\s*-?\s*(?:[IVX]+|\d)(?:\s*\(?[AB]\)?)?|"
+    r"(?:BS|EURO|CEV\s*STAGE)\s*-?\s*(?:[IVX]+|\d)(?:\s*\(?[AB]\)?)?)(?![A-Za-z0-9])"
+)
+_NORM_LOOKAHEAD = 5
 _AUTHORITY = f.label_regex(
     "Registering Authority", "Registration Authority", "Regd. Authority", start=True
 )
+
+
+def _authority(text: str) -> bool:
+    """An office's name, not the card's own number printed before it."""
+    return any(len(w) >= 3 and w.isalpha() for w in re.split(r"[\s,()/.-]+", text))
+
+
+def _emission_norm(lines: list[Line]) -> Found:
+    found = f.after_label(
+        lines,
+        _EMISSION,
+        accept=lambda s: _NORM.search(s) is not None,
+        lookahead=_NORM_LOOKAHEAD,
+    )
+    if found is None:
+        return NOT_FOUND
+    norm = " ".join(_NORM.search(found[0]).group(0).upper().split())
+    return f.uncertain(norm, found[1])
 
 
 def _person_form(kind: str | None, lines, keys, qr) -> dict[str, Found]:
@@ -366,13 +391,11 @@ def _vehicle_form(kind: str | None, lines, keys, qr) -> dict[str, Found]:
         for key in keys
     }
     if kind == "RC":
-        for key, pattern in (
-            ("emission_norm", _EMISSION),
-            ("registering_authority", _AUTHORITY),
-        ):
-            if key in keys:
-                found = f.after_label(lines, pattern)
-                out[key] = f.uncertain(found[0], found[1]) if found else NOT_FOUND
+        if "emission_norm" in keys:
+            out["emission_norm"] = _emission_norm(lines)
+        if "registering_authority" in keys:
+            found = f.after_label(lines, _AUTHORITY, accept=_authority)
+            out["registering_authority"] = f.uncertain(*found) if found else NOT_FOUND
     return out
 
 

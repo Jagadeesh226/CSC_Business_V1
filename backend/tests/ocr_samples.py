@@ -176,6 +176,52 @@ def rc_card(ink=(20, 20, 20)) -> Image.Image:
     )
 
 
+def rc_smart_card() -> Image.Image:
+    """The newer RC card's front: small labels above their values, in
+    columns, so another column's label or value often comes between a label
+    and its own value. "Owner Serial" is printed over two lines beside the
+    chassis number, and the address beside the emission norm. Fake values."""
+    image = Image.new("RGB", (1400, 880), (244, 246, 240))
+    draw = ImageDraw.Draw(image)
+    small, big = font(24), font(32)
+    title = "Indian Union Vehicle Registration Certificate"
+    draw.text((330, 24), title, fill=(20, 20, 20), font=font(34))
+    draw.text((560, 74), "Issued by Karnataka", fill=(20, 20, 20), font=small)
+    for x, y, text, size in (
+        (40, 140, "Regn. Number", small),
+        (480, 140, "Date of Regn.", small),
+        (860, 140, "Regn. Validity", small),
+        (40, 176, FAKE_REG, big),
+        (480, 176, "10-01-2020", big),
+        (860, 176, "09-01-2035", big),
+        (40, 250, "Chassis Number", small),
+        (1240, 262, "Owner", small),
+        (40, 286, FAKE_CHASSIS, big),
+        (1240, 296, "Serial", small),
+        (1260, 332, "1", big),
+        (40, 366, "Engine / Motor Number", small),
+        (40, 402, FAKE_ENGINE, big),
+        (40, 476, "Owner Name", small),
+        (40, 512, "ASHA VERMA", big),
+        (
+            40,
+            574,
+            "Son / Wife / Daughter of (In case of Individual Owner)",
+            small,
+        ),
+        (1060, 590, "Fuel", small),
+        (40, 612, "RAVI VERMA", big),
+        (1060, 626, "PETROL", big),
+        (40, 690, "Address", small),
+        (1060, 704, "Emission Norms", small),
+        (40, 728, "H NO 123 MG ROAD, SAMPLE NAGAR,", big),
+        (1060, 744, "BHARAT STAGE VI", big),
+        (40, 782, "BENGALURU, KA, 560001", big),
+    ):
+        draw.text((x, y), text, fill=(20, 20, 20), font=size)
+    return image
+
+
 def pdf(images: list[Image.Image]) -> bytes:
     out = io.BytesIO()
     images[0].save(
