@@ -48,8 +48,23 @@ describe('requesting an export', () => {
     const status = await screen.findByText(/Your vehicles export is being made/)
     await waitFor(() => expect(document.activeElement).toBe(status))
     expect(calls(fn, 'POST', '/api/v1/exports')).toHaveLength(1)
-    expect(bodyOf(calls(fn, 'POST', '/api/v1/exports')[0])).toEqual({ kind: 'vehicles', due_within_days: 30, include_inactive: true, include_whatsapp: false })
+    expect(bodyOf(calls(fn, 'POST', '/api/v1/exports')[0])).toEqual({ kind: 'vehicles', category: null, due_within_days: 30, include_inactive: true, include_whatsapp: false })
     await waitFor(() => expect(calls(fn, 'GET', '/api/v1/exports').length).toBeGreaterThan(1)) // the list is refreshed
+  })
+
+  it('asks for the vehicles of one category, and only for vehicles', async () => {
+    const fn = stubFetch({ ...base, 'GET /api/v1/exports': page([]), 'POST /api/v1/exports': () => jsonResponse(202, makeExport()) })
+    renderApp('/reports')
+    await screen.findByText('You have not asked for any exports yet.')
+    const category = screen.getByLabelText('Category') as HTMLSelectElement
+    expect(category.value).toBe('') // every category until one is chosen
+    expect(within(category).getAllByRole('option').map((o) => o.textContent)).toEqual(['Any', 'Two-wheeler', 'Private four-wheeler', 'Commercial', 'Other'])
+    await user.selectOptions(category, 'commercial')
+    await user.click(screen.getByRole('button', { name: 'Request export' }))
+    await screen.findByText(/Your vehicles export is being made/)
+    expect(bodyOf(calls(fn, 'POST', '/api/v1/exports')[0])).toEqual({ kind: 'vehicles', category: 'commercial', due_within_days: null, include_inactive: false, include_whatsapp: false })
+    await user.selectOptions(screen.getByLabelText('Export'), 'jobs')
+    expect(screen.queryByLabelText('Category')).toBeNull()
   })
 
   it('sends the jobs filters', async () => {
@@ -118,6 +133,22 @@ describe('the list of exports', () => {
     expect(within(rows[2]).getByRole('button', { name: /^Request again/ })).toBeTruthy()
     expect(within(rows[3]).getByText('Being made')).toBeTruthy()
     expect(within(rows[3]).queryByRole('button')).toBeNull()
+  })
+
+  it('says which category an export has, and asks again for the same one', async () => {
+    const filters = { due_within_days: null, include_inactive: false, customer_id: null, include_whatsapp: false }
+    const fn = stubFetch({
+      ...base,
+      'GET /api/v1/exports': page([makeExport({ id: 9, status: 'expired', filters: { ...filters, category: 'two_wheeler' } }), makeExport({ id: 8, filters })]),
+      'POST /api/v1/exports': () => jsonResponse(202, makeExport({ id: 10, status: 'queued' })),
+    })
+    renderApp('/reports')
+    const rows = (await screen.findAllByRole('row')).slice(1)
+    expect(within(rows[0]).getByRole('rowheader').textContent).toBe('Vehicles Two-wheeler')
+    expect(within(rows[1]).getByRole('rowheader').textContent).toBe('Vehicles') // asked for before there were categories
+    await user.click(within(rows[0]).getByRole('button', { name: /^Request again: Vehicles export \(Two-wheeler\)/ }))
+    await screen.findByText(/Your vehicles export is being made/)
+    expect(bodyOf(calls(fn, 'POST', '/api/v1/exports')[0])).toEqual({ kind: 'vehicles', category: 'two_wheeler', ...filters })
   })
 
   it('treats a ready export whose time has passed as expired, with no Download', async () => {

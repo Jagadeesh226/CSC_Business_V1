@@ -2,8 +2,8 @@ import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ApiError, api, getFile, type PostBody } from '../lib/api'
 import { formatDateTime } from '../lib/format'
-import type { ExportRead } from '../lib/types'
-import { errorText, toMillis, useNow } from '../lib/vehicles'
+import type { ExportRead, VehicleCategory } from '../lib/types'
+import { CATEGORIES, categoryLabel, errorText, toMillis, useNow } from '../lib/vehicles'
 import { Field } from './Field'
 import { Pagination } from './Pagination'
 import { Empty, ErrorNotice, Loading } from './Status'
@@ -44,6 +44,9 @@ const PAYMENT = [
   ['paid', 'Paid'],
   ['overpaid', 'Overpaid'],
 ] as const
+
+/** The category a vehicles export was asked for, in words; nothing when it has every vehicle. */
+const categoryOf = (e: ExportRead) => (typeof e.filters.category === 'string' ? categoryLabel(e.filters.category) : '')
 
 /** Has the file's day passed (the server also checks; this only hides a button that cannot work)? */
 const pastExpiry = (e: ExportRead, now: number) => e.expires_at !== null && toMillis(e.expires_at) <= now
@@ -130,6 +133,7 @@ export function ExportsSection() {
 
 function RequestForm({ onRequested }: { onRequested: (e: ExportRead) => void }) {
   const [kind, setKind] = useState<'vehicles' | 'jobs'>('vehicles')
+  const [category, setCategory] = useState('')
   const [days, setDays] = useState('')
   const [inactive, setInactive] = useState(false)
   const [whatsapp, setWhatsapp] = useState(false)
@@ -142,9 +146,10 @@ function RequestForm({ onRequested }: { onRequested: (e: ExportRead) => void }) 
   const [touched, setTouched] = useState(false)
   // Phones fold the options away behind a button that counts the ones in use.
   const optionCount = (
-    kind === 'vehicles' ? [days.trim(), inactive, whatsapp] : [status, readiness, due, payment, unassigned, followUpDue]
+    kind === 'vehicles' ? [category, days.trim(), inactive, whatsapp] : [status, readiness, due, payment, unassigned, followUpDue]
   ).filter(Boolean).length
   const clearOptions = () => {
+    setCategory('')
     setDays('')
     setInactive(false)
     setWhatsapp(false)
@@ -176,7 +181,13 @@ function RequestForm({ onRequested }: { onRequested: (e: ExportRead) => void }) 
         window.setTimeout(() => form.querySelector<HTMLInputElement>('input[type="number"]')?.focus(), 0)
         return
       }
-      request.mutate({ kind: 'vehicles', due_within_days: daysNumber, include_inactive: inactive, include_whatsapp: whatsapp })
+      request.mutate({
+        kind: 'vehicles',
+        category: (category || null) as VehicleCategory | null,
+        due_within_days: daysNumber,
+        include_inactive: inactive,
+        include_whatsapp: whatsapp,
+      })
     } else {
       request.mutate({
         kind: 'jobs',
@@ -224,6 +235,7 @@ function RequestForm({ onRequested }: { onRequested: (e: ExportRead) => void }) 
       >
       {kind === 'vehicles' ? (
         <>
+          {select('Category', category, setCategory, CATEGORIES)}
           <Field label="Valid dates within (days)" hint="Leave empty for all vehicles." error={touched ? daysError : undefined}>
             {(p) => <input {...p} type="number" inputMode="numeric" min={0} max={366} value={days} onChange={(e) => setDays(e.target.value)} />}
           </Field>
@@ -325,10 +337,14 @@ function ExportRow({ item: e, now, onRequested }: { item: ExportRead; now: numbe
 
   const expired = e.status === 'expired' || (e.status === 'completed' && pastExpiry(e, now))
   const ready = e.status === 'completed' && !expired && !gone
-  const label = `${KIND_LABELS[e.kind]} export from ${formatDateTime(e.created_at)}`
+  const category = categoryOf(e)
+  const label = `${KIND_LABELS[e.kind]} export${category && ` (${category})`} from ${formatDateTime(e.created_at)}`
   return (
     <tr id={`export-${e.id}`}>
-      <th scope="row">{KIND_LABELS[e.kind]}</th>
+      <th scope="row">
+        {KIND_LABELS[e.kind]}
+        {category && <span className="hint"> {category}</span>}
+      </th>
       <td>
         <span className="status-text">{expired ? STATUS_LABELS.expired : STATUS_LABELS[e.status]}</span>
         {e.status === 'queued' && <span className="hint"> (this page updates by itself)</span>}
