@@ -5,6 +5,12 @@
 {
 	# No admin API on the server; restart the container to load changes.
 	admin off
+	# HTTP/2 only, no HTTP/3 (it runs over UDP). On the shop's internet line
+	# HTTP/3 got stuck after the first file and pages kept loading, while
+	# HTTP/2 took half a second for each (measured 28 Dec 2026).
+	servers {
+		protocols h1 h2
+	}
 }
 
 {$SITE_ADDRESS} {
@@ -20,6 +26,8 @@
 	# Nobody needs to know what serves the site.
 	header -Server
 	header -Via
+	# Browsers remember an offer of HTTP/3 for 30 days: tell them to forget it.
+	header Alt-Svc clear
 
 	@backend path /api/* /health/*
 	handle @backend {

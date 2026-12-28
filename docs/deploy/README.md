@@ -36,7 +36,7 @@ can be run again: it does not repeat or overwrite what is already done.
    address, and the script stops if it finds one.
 3. If the cloud company has its own firewall, allow only **TCP 80 and 443**,
    and **SSH (22)**, only from your own internet address if you have a fixed
-   one. (Optionally also UDP 443, for slightly faster HTTP/3.)
+   one. (UDP 443 is not used: HTTP/3 is off, see `infra/Caddyfile`.)
 
 ## 2. Prepare the server (one time)
 
