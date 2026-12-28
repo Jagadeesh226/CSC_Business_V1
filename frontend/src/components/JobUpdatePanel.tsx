@@ -9,6 +9,7 @@ import { PERFORMANCE_KEY, jobsText, useMyPerformance } from '../lib/performance'
 import { remarkSuggestions } from '../lib/suggestions'
 import type { Job } from '../lib/types'
 import { Field } from './Field'
+import { Hurray } from './Hurray'
 import { Empty, ErrorNotice, Loading } from './Status'
 import { SuggestBox } from './SuggestBox'
 
@@ -95,6 +96,8 @@ export function JobUpdatePanel({ job, canUpdate }: { job: Job; canUpdate: boolea
     },
   })
 
+  const finished = post.isSuccess && post.variables.outcome === 'end_service'
+
   const send = (outcome: 'follow_up' | 'end_service') => {
     post.reset()
     if (!remark.trim()) {
@@ -149,11 +152,12 @@ export function JobUpdatePanel({ job, canUpdate }: { job: Job; canUpdate: boolea
         </div>
       )}
       {post.isSuccess && (
-        <div role="status" className="notice">
-          Update saved.
-          {isEmployee && post.variables.outcome === 'end_service' && <DayProgress since={post.submittedAt} />}
+        <div role="status" className={finished ? 'notice notice-hurray' : 'notice'}>
+          {finished ? 'Hurray! This job is completed.' : 'Update saved.'}
+          {finished && isEmployee && <DayProgress since={post.submittedAt} />}
         </div>
       )}
+      {finished && <Hurray key={post.submittedAt}>Job completed</Hurray>}
       <Field label="Remark" required error={remarkError} hint="What happened, or what is still needed?">
         {(p) => (
           <SuggestBox inputId={p.id} options={remarkSuggestions(job)} value={remark} onPick={setRemark} maxLength={2000}>

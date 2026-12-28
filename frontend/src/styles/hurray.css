@@ -1,0 +1,37 @@
+/* "Hurray!" when a job is completed (28 Dec 2026): yellow letters on the page for a moment, never in the way of a click. */
+.hurray { position: fixed; inset: 0; z-index: 65; /* above dialogs (60), under the short messages (70) */ overflow: hidden; pointer-events: none; }
+.hurray > canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+/* The page is quieter behind the word, with yellow rays round it. */
+.hurray-rays {
+  position: absolute; left: 50%; top: 38%; width: min(46rem, 150vw); aspect-ratio: 1; margin: calc(min(46rem, 150vw) / -2) 0 0 calc(min(46rem, 150vw) / -2); border-radius: 50%;
+  background: repeating-conic-gradient(from 4deg, color-mix(in srgb, var(--color-sun) 62%, transparent) 0 10deg, color-mix(in srgb, var(--color-bg) 82%, transparent) 10deg 20deg);
+  -webkit-mask-image: radial-gradient(closest-side, #000 30%, transparent 92%); mask-image: radial-gradient(closest-side, #000 30%, transparent 92%);
+}
+.hurray-sign { position: absolute; left: 0; right: 0; top: 38%; display: grid; justify-items: center; gap: var(--space-4); transform: translateY(-55%); }
+.hurray-word {
+  display: flex; gap: 0.075em; margin: 0; font-family: ui-rounded, 'SF Pro Rounded', 'Segoe UI Black', 'Arial Black', var(--font-family);
+  font-size: clamp(3.75rem, 15vw, 8rem); font-weight: 900; line-height: 1;
+}
+/* The letters stand on a gentle arch. */
+.hurray-word > span { position: relative; display: block; rotate: calc(var(--from-middle) * 4deg); translate: 0 calc(var(--from-middle) * var(--from-middle) * 0.035em); }
+.hurray-word > span::before { content: attr(data-letter); position: absolute; inset: 0; color: var(--color-sun-ink); -webkit-text-stroke: 0.15em var(--color-sun-ink); }
+.hurray-word b { position: relative; font-weight: inherit; color: var(--color-sun); }
+.hurray-what {
+  display: inline-flex; align-items: center; gap: var(--space-2); margin: 0; padding: var(--space-2) var(--space-5) var(--space-2) var(--space-4);
+  border-radius: var(--radius-pill); background: var(--color-sun-ink); color: var(--color-sun); font-size: 1.25rem; font-weight: 700;
+}
+.hurray-what .icon { width: 1.375rem; height: 1.375rem; }
+/* The message that stays on the page. */
+.notice-hurray { background: var(--color-sun-bg); border-color: var(--color-sun); color: var(--color-sun-bg-ink); }
+
+@media (prefers-reduced-motion: no-preference) {
+  .hurray { animation: hurray-out 350ms ease-in 2400ms forwards; }
+  .hurray-rays { animation: hurray-rays 2800ms cubic-bezier(0.1, 0.8, 0.3, 1) both; }
+  .hurray-word > span { animation: hurray-letter 620ms cubic-bezier(0.2, 1.5, 0.4, 1) calc(var(--i) * 55ms) both, hurray-hop 460ms ease-in-out calc(900ms + var(--i) * 70ms); }
+  .hurray-what { animation: hurray-letter 460ms cubic-bezier(0.2, 1.4, 0.4, 1) 480ms both; }
+}
+@keyframes hurray-out { to { opacity: 0; } }
+@keyframes hurray-rays { from { transform: scale(0.2) rotate(0); opacity: 0; } 20% { opacity: 1; } to { transform: scale(1) rotate(28deg); } }
+@keyframes hurray-letter { from { transform: translateY(0.7em) scale(0.2); opacity: 0; } 60% { opacity: 1; } }
+@keyframes hurray-hop { 50% { transform: translateY(-0.2em); } }
+@media print { .hurray { display: none; } }

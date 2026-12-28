@@ -63,7 +63,7 @@ export function notificationTarget(n: NotificationRead): NotificationTarget | nu
       return { type: 'link', to: '/background', label: 'Open background work' }
     case 'export_ready':
     case 'export_failed':
-      return n.report_export_id ? { type: 'link', to: '/reports', label: 'Open exports' } : null
+      return n.report_export_id ? { type: 'link', to: '/reports?view=exports', label: 'Open exports' } : null
     default:
       return null
   }

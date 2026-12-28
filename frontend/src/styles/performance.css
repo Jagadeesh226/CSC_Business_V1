@@ -63,7 +63,7 @@
 .winner .lane-who { flex-direction: column; gap: 0; max-width: 100%; text-align: center; font-weight: 600; }
 .winner .lane-who .you { margin: 0; color: var(--color-forest); background: #fff; }
 .winner .gold-stars { color: inherit; }
-.race-head a:focus-visible { box-shadow: 0 0 0 2px #1d3c34, 0 0 0 4px #fff; border-radius: 4px; }
+.race-head a:focus-visible { box-shadow: 0 0 0 2px #0e4238, 0 0 0 4px #fff; border-radius: 4px; }
 
 
 .lanes ol { margin: 0; padding: 0; list-style: none; }

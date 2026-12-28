@@ -1,6 +1,7 @@
 from app.models.app_setting import AppSetting
 from app.models.audit_log import AuditLog
 from app.models.background_task import TASK_TYPES, BackgroundTask
+from app.models.business_cost import BusinessCost
 from app.models.catalogue_image import CatalogueImage
 from app.models.challan_check import (
     CHALLAN_CHECK_STATUSES,
@@ -66,6 +67,7 @@ __all__ = [
     "AppSetting",
     "AuditLog",
     "BackgroundTask",
+    "BusinessCost",
     "CatalogueImage",
     "ChallanCheck",
     "ChallanCheckItem",

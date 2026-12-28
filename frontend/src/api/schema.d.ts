@@ -216,6 +216,50 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/costs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Add Cost
+         * @description Add what the centre paid, once or for every month. Audited.
+         */
+        post: operations["add_cost_api_v1_costs_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/costs/{cost_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Change Cost
+         * @description Correct a cost, in every month it counts. Audited.
+         */
+        put: operations["change_cost_api_v1_costs__cost_id__put"];
+        post?: never;
+        /**
+         * Remove Cost
+         * @description Take a cost out of the profit, also of past days. Audited.
+         */
+        delete: operations["remove_cost_api_v1_costs__cost_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/customers": {
         parameters: {
             query?: never;
@@ -1595,6 +1639,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/reports/profit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Profit
+         * @description What is left of the money received after department fees, salaries,
+         *     incentives and other costs, for each day.
+         */
+        get: operations["profit_api_v1_reports_profit_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/reports/vehicles.xlsx": {
         parameters: {
             query?: never;
@@ -2880,6 +2945,57 @@ export interface components {
             /** Total */
             total: string;
         };
+        /** CostInPeriod */
+        CostInPeriod: {
+            /** Amount */
+            amount: string;
+            cost: components["schemas"]["CostRead"];
+        };
+        /**
+         * CostKind
+         * @enum {string}
+         */
+        CostKind: "once" | "monthly";
+        /** CostRead */
+        CostRead: {
+            /** Amount */
+            amount: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            created_by: components["schemas"]["AssigneeRef"];
+            /** Date */
+            date: string | null;
+            /** From Month */
+            from_month: string | null;
+            /** Id */
+            id: number;
+            kind: components["schemas"]["CostKind"];
+            /** Name */
+            name: string;
+            /** Until Month */
+            until_month: string | null;
+        };
+        /**
+         * CostWrite
+         * @description ``once`` needs ``date``. ``monthly`` needs ``from_month``, and goes on
+         *     until ``until_month`` (that month included), or until it is changed.
+         */
+        CostWrite: {
+            /** Amount */
+            amount: number | string;
+            /** Date */
+            date?: string | null;
+            /** From Month */
+            from_month?: string | null;
+            kind: components["schemas"]["CostKind"];
+            /** Name */
+            name: string;
+            /** Until Month */
+            until_month?: string | null;
+        };
         /** CountedJob */
         CountedJob: {
             /**
@@ -3593,6 +3709,16 @@ export interface components {
             jobs_without_fees: number;
             /** Repeated Jobs */
             repeated_jobs: number;
+        };
+        /** EmployeeCost */
+        EmployeeCost: {
+            /** Days */
+            days: number;
+            /** Incentives */
+            incentives: string;
+            /** Salary */
+            salary: string;
+            user: components["schemas"]["AssigneeRef"];
         };
         /** EmployeePerformance */
         EmployeePerformance: {
@@ -4798,6 +4924,67 @@ export interface components {
             voided_at: string | null;
             voided_by: components["schemas"]["AssigneeRef"] | null;
         };
+        /** ProfitDay */
+        ProfitDay: {
+            /** Collected */
+            collected: string;
+            /**
+             * Date
+             * Format: date
+             */
+            date: string;
+            /** Department Fees */
+            department_fees: string;
+            /** Gross Profit */
+            gross_profit: string;
+            /** Incentives */
+            incentives: string;
+            /** Other Costs */
+            other_costs: string;
+            /** Profit */
+            profit: string;
+            /** Salaries */
+            salaries: string;
+        };
+        /** ProfitReport */
+        ProfitReport: {
+            /** By Day */
+            by_day: components["schemas"]["ProfitDay"][];
+            /** By Employee */
+            by_employee: components["schemas"]["EmployeeCost"][];
+            /** Collected */
+            collected: string;
+            /** Costs */
+            costs: components["schemas"]["CostInPeriod"][];
+            /** Counted To */
+            counted_to: string | null;
+            /**
+             * Date From
+             * Format: date
+             */
+            date_from: string;
+            /**
+             * Date To
+             * Format: date
+             */
+            date_to: string;
+            /** Department Fees */
+            department_fees: string;
+            /** Gross Profit */
+            gross_profit: string;
+            /** Incentives */
+            incentives: string;
+            /** Other Costs */
+            other_costs: string;
+            /** Payment Count */
+            payment_count: number;
+            /** Profit */
+            profit: string;
+            /** Salaries */
+            salaries: string;
+            /** Salary Missing */
+            salary_missing: components["schemas"]["SalaryMissing"][];
+        };
         /**
          * ReadField
          * @description One value OCR read, with its confidence (0..1). Values under 0.80
@@ -5149,6 +5336,15 @@ export interface components {
             total: number;
             /** Total Pages */
             total_pages: number;
+        };
+        /**
+         * SalaryMissing
+         * @description An employee who worked here in the period without a salary set.
+         */
+        SalaryMissing: {
+            /** Months */
+            months: string[];
+            user: components["schemas"]["AssigneeRef"];
         };
         /** SalaryUpdate */
         SalaryUpdate: {
@@ -6516,6 +6712,175 @@ export interface operations {
             };
             /** @description No CAPTCHA is waiting */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    add_cost_api_v1_costs_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CostWrite"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CostRead"];
+                };
+            };
+            /** @description Not signed in or session expired */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not allowed, or CSRF missing */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation error, or a business rule (e.g. the job is closed) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"] | components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    change_cost_api_v1_costs__cost_id__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                cost_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CostWrite"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CostRead"];
+                };
+            };
+            /** @description Not signed in or session expired */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not allowed, or CSRF missing */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Cost not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation error, or a business rule (e.g. the job is closed) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"] | components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    remove_cost_api_v1_costs__cost_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                cost_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not signed in or session expired */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not allowed, or CSRF missing */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Cost not found */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -11827,6 +12192,58 @@ export interface operations {
                 };
                 content: {
                     "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": string;
+                };
+            };
+            /** @description Not signed in or session expired */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not allowed, or CSRF missing */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    profit_api_v1_reports_profit_get: {
+        parameters: {
+            query?: {
+                /** @description First day, inclusive (default: date_to) */
+                date_from?: string | null;
+                /** @description Last day, inclusive (default: today, centre's calendar) */
+                date_to?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProfitReport"];
                 };
             };
             /** @description Not signed in or session expired */

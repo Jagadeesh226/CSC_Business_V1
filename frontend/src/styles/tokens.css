@@ -1,7 +1,7 @@
 /*
  * Design tokens: the only place colours, spacing, radii and type sizes are defined.
- * Palette: warm alabaster and deep forest emerald, with terracotta for urgent work
- * (owner's choice, Dec 2026). Light is the default; [data-theme='dark'] on <html>
+ * Palette: fresh emerald on a soft green white, sunny yellow as the second colour and terracotta
+ * for urgent work (owner's choice, Dec 2026). Light is the default; [data-theme='dark'] on <html>
  * swaps the same roles for dark values (set by public/theme-init.js and lib/theme.ts).
  * Every text pair below meets WCAG AA (4.5:1 text, 3:1 control edges) in its mode;
  * the ratios are noted next to the pairs that matter.
@@ -10,41 +10,49 @@
   color-scheme: light;
 
   /* Surfaces */
-  --color-bg: #f6f5f1;              /* warm alabaster page */
+  --color-bg: #f3f7f3;              /* soft green white page */
   --color-surface: #ffffff;         /* cards */
-  --color-surface-muted: #f3f2ee;   /* quiet panels, table head */
-  --color-surface-sunk: #efede7;    /* inputs on hover, pressed rows */
-  --color-nav: #fafaf8;             /* the tab row under the top bar */
-  --color-border: #e4e1da;          /* hairlines and card edges (decorative) */
-  --color-border-soft: #ebe8e2;
-  --color-control: #8f8a80;         /* input and button edges: 3.4:1 on white */
+  --color-surface-muted: #eff4ef;   /* quiet panels, table head */
+  --color-surface-sunk: #e6ede7;    /* inputs on hover, pressed rows */
+  --color-nav: #fbfdfb;             /* the tab row under the top bar */
+  --color-border: #dbe5de;          /* hairlines and card edges (decorative) */
+  --color-border-soft: #e5ece7;
+  --color-control: #7d8f88;         /* input and button edges: 3.4:1 on white */
 
-  /* Text: 13.6:1 and 5.7:1 on the page */
-  --color-text: #1f2a26;
-  --color-text-muted: #5f625c;
+  /* Text: 13:1 and 5.6:1 on the page */
+  --color-text: #17302a;
+  --color-text-muted: #546660;
 
   /* Brand */
-  --color-forest: #1d3c34;          /* top bar; white on it 12:1 */
-  --color-forest-2: #2f5d53;        /* logo box */
-  --color-forest-tone: #2f5d53;     /* forest as a card edge or dot */
+  --color-forest: #0e4238;          /* top bar; white on it 11:1 */
+  --color-forest-2: #1d6052;        /* logo box */
+  --color-forest-tone: #1d6052;     /* forest as a card edge or dot */
   --color-on-forest: #ffffff;
-  --color-on-forest-muted: #b9cfc8; /* 7.3:1 on forest */
-  --color-primary: #2f746f;         /* emerald: buttons and links; white on it 5.5:1 */
-  --color-primary-hover: #245c58;
+  --color-on-forest-muted: #b6d8cd; /* 7.4:1 on forest */
+  --color-primary: #0f7a6a;         /* emerald: buttons and links; white on it 5.2:1 */
+  --color-primary-hover: #0b6153;
   --color-primary-text: #ffffff;
-  --color-link: #2f746f;            /* 5.0:1 on the page */
-  --color-mint: #e9f2ef;            /* active pill; forest on it 10.5:1 */
-  --color-mint-2: #e1ece8;
-  --color-mint-ink: #1d3c34;
+  --color-link: #0f7a6a;            /* 4.8:1 on the page */
+  --color-mint: #e0f3ec;            /* active pill; forest on it 9.8:1 */
+  --color-mint-2: #cfe9df;
+  --color-mint-ink: #0e4238;
+
+  /* Sunny yellow, the second colour: New Job, the logo, "Hurray!" and money taken off a sum. */
+  --color-sun: #ffc92b;               /* its ink on it 10:1 */
+  --color-sun-hover: #f7b90a;
+  --color-sun-ink: #2b2100;
+  --color-sun-bg: #fff4cc;            /* a quiet yellow box; its text on it 8.5:1 */
+  --color-sun-bg-ink: #5a4300;
+  --color-taken-off: #eeb021;         /* bars, always with the amount in words beside them */
 
   /* Status: text on its own tint */
-  --color-danger: #b14b25;      --color-danger-bg: #fff1e8;   /* terracotta 4.9:1 */
-  --color-warning: #9a5410;     --color-warning-bg: #fff4e5;  /* amber 5.3:1 */
-  --color-success: #256b45;     --color-success-bg: #e8f4ec;  /* green 5.7:1 */
-  --color-info: #1d3c34;        --color-info-bg: #e9f2ef;     /* forest on mint 10.5:1 */
+  --color-danger: #b84a20;      --color-danger-bg: #fff0e7;   /* terracotta 4.7:1 */
+  --color-warning: #8f5600;     --color-warning-bg: #fff3d6;  /* amber 5.4:1 */
+  --color-success: #1b6e42;     --color-success-bg: #e4f5ea;  /* green 5.5:1 */
+  --color-info: #0e4238;        --color-info-bg: #e0f3ec;     /* forest on mint 9.8:1 */
   --color-neutral: #4e5d6c;     --color-neutral-bg: #eef1f4;  /* slate 6.0:1 */
-  --color-accent: #b14b25;      /* the dot on the bell */
-  --color-motto: #1d3c34;       /* the line on Home: 11:1 on the page */
+  --color-accent: #b84a20;      /* the dot on the bell */
+  --color-motto: #0e4238;       /* the line on Home: 10:1 on the page */
   --color-overlay: rgba(20, 30, 26, 0.45);
   --color-whatsapp: #1f7a46;    --color-whatsapp-hover: #17603a; /* white on it 5.3:1 */
 
@@ -68,22 +76,22 @@
   --shadow-primary: 0 1px 2px rgba(29, 60, 52, 0.25);
 
   /* Panel headers (white on every stop 5.4:1 or more) */
-  --gradient-rto-vahan: linear-gradient(135deg, #1d3c34 0%, #2f746f 100%);
-  --gradient-rto-sarthi: linear-gradient(135deg, #8e3a1c 0%, #b14b25 100%);
-  --gradient-vehicle-insurance: linear-gradient(135deg, #2f5d53 0%, #2b6a86 100%);
+  --gradient-rto-vahan: linear-gradient(135deg, #0e4238 0%, #0f7a6a 100%);
+  --gradient-rto-sarthi: linear-gradient(135deg, #8e3a1c 0%, #b84a20 100%);
+  --gradient-vehicle-insurance: linear-gradient(135deg, #1d6052 0%, #2b6a86 100%);
 
-  --color-table-head: #f3f2ee;
+  --color-table-head: #eff4ef;
   --color-edge-fade: rgba(20, 30, 26, 0.16); /* the shadow at a table edge that scrolls */
-  --color-row-hover: #f7f6f2;
-  --color-skeleton: #ebe8e1;
-  --color-skeleton-shine: #f6f5f1;
+  --color-row-hover: #f3f8f4;
+  --color-skeleton: #e3ebe5;
+  --color-skeleton-shine: #f1f6f2;
 
   /*
    * Catalogue tile accents (departments by id): fill, light tint, edge tint.
    * Earth tones that sit with forest and terracotta; white on each fill is 5.0:1 or more.
    */
-  --accent-1: #2f746f; --accent-1-bg: #edf5f2; --accent-1-border: #cfe3dc;
-  --accent-2: #2f5d53; --accent-2-bg: #ecf2ef; --accent-2-border: #cddcd6;
+  --accent-1: #0f7a6a; --accent-1-bg: #edf5f2; --accent-1-border: #cfe3dc;
+  --accent-2: #1d6052; --accent-2-bg: #ecf2ef; --accent-2-border: #cddcd6;
   --accent-3: #b14b25; --accent-3-bg: #fdf1ea; --accent-3-border: #f1d3c4;
   --accent-4: #9a6212; --accent-4-bg: #fbf4e8; --accent-4-border: #ecdab9;
   --accent-5: #4a5d73; --accent-5-bg: #eff2f5; --accent-5-border: #d3dbe4;
@@ -130,43 +138,51 @@
 
 /*
  * Dark: deep forest-black surfaces; the same accents lifted for contrast.
- * Text 14:1 / 7.5:1 on the page; emerald fill takes dark text (7.9:1).
+ * Text 16:1 / 9:1 on the page; emerald fill takes dark text (8.7:1).
  */
 :root[data-theme='dark'] {
   color-scheme: dark;
 
-  --color-bg: #0f1714;
-  --color-surface: #16211d;
-  --color-surface-muted: #1c2924;
-  --color-surface-sunk: #22302a;
-  --color-nav: #131d19;
-  --color-border: #2a3a34;
-  --color-border-soft: #24332d;
-  --color-control: #6b7d76;         /* 3.6:1 on surface */
+  --color-bg: #0a1714;
+  --color-surface: #122420;
+  --color-surface-muted: #182d28;
+  --color-surface-sunk: #1f3731;
+  --color-nav: #0e1d19;
+  --color-border: #28443c;
+  --color-border-soft: #213a33;
+  --color-control: #6b8a80;         /* 4.3:1 on surface */
 
-  --color-text: #e8eeea;
-  --color-text-muted: #a7b5ae;
+  --color-text: #ebf4f0;
+  --color-text-muted: #a3bbb2;
 
-  --color-forest: #0c1f19;
-  --color-forest-2: #24493f;
-  --color-forest-tone: #5cc0b4;
+  --color-forest: #07261f;
+  --color-forest-2: #17493d;
+  --color-forest-tone: #3fcfb4;
   --color-on-forest: #f1f6f3;
-  --color-on-forest-muted: #a9c3ba;
-  --color-primary: #5cc0b4;
-  --color-primary-hover: #7dd0c5;
-  --color-primary-text: #0b1a16;
-  --color-link: #6fcabe;
-  --color-mint: #1d3a33;
-  --color-mint-2: #23453c;
-  --color-mint-ink: #bfe6dc;
+  --color-on-forest-muted: #a6ccc0;
+  --color-primary: #3fcfb4;
+  --color-primary-hover: #6adfc8;
+  --color-primary-text: #04211b;
+  --color-link: #5ad8c0;
+  --color-mint: #143d34;
+  --color-mint-2: #1b4d41;
+  --color-mint-ink: #b4f0e1;
 
-  --color-danger: #f29a72;      --color-danger-bg: #3a2119;
-  --color-warning: #f0b860;     --color-warning-bg: #352914;
-  --color-success: #84d3a3;     --color-success-bg: #17301f;
-  --color-info: #bfe6dc;        --color-info-bg: #1d3a33;
+  /* Sunny yellow, the second colour: New Job, the logo, "Hurray!" and money taken off a sum. */
+  --color-sun: #ffce3d;               /* its ink on it 11:1 */
+  --color-sun-hover: #ffdb70;
+  --color-sun-ink: #261d00;
+  --color-sun-bg: #352a0a;            /* a quiet yellow box; its text on it 11:1 */
+  --color-sun-bg-ink: #ffe08a;
+  --color-taken-off: #dcae38;         /* bars, always with the amount in words beside them */
+
+  --color-danger: #ff9a73;      --color-danger-bg: #3c2017;
+  --color-warning: #ffc861;     --color-warning-bg: #372a0f;
+  --color-success: #7fdca4;     --color-success-bg: #143321;
+  --color-info: #b4f0e1;        --color-info-bg: #143d34;
   --color-neutral: #b3c0cd;     --color-neutral-bg: #232d36;
-  --color-accent: #f29a72;
-  --color-motto: #5cc0b4;       /* 8:1 on the page */
+  --color-accent: #ff9a73;
+  --color-motto: #3fcfb4;       /* 9:1 on the page */
   --color-overlay: rgba(0, 0, 0, 0.6);
 
   --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.3);
@@ -176,11 +192,11 @@
 
   --color-person-bg: #1d3553;
   --color-person: #8bb8ec;
-  --color-table-head: #1a2722;
+  --color-table-head: #162a25;
   --color-edge-fade: rgba(0, 0, 0, 0.55);
-  --color-row-hover: #1b2823;
-  --color-skeleton: #22302a;
-  --color-skeleton-shine: #2b3b35;
+  --color-row-hover: #183029;
+  --color-skeleton: #1f3731;
+  --color-skeleton-shine: #2a463f;
 
   /* Tiles: dark tints; fills stay deep enough for white text. */
   --accent-1-bg: #17302b; --accent-1-border: #25463f;

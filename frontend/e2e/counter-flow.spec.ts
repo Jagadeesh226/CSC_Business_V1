@@ -214,10 +214,10 @@ test('employee takes a job from customer to paid receipt, admin audits it, emplo
     await page.goto(jobPath)
     await page.getByRole('textbox', { name: /^Remark/ }).fill('Customer collected the card.')
     await page.getByRole('button', { name: 'End service' }).click()
-    await expect(page.getByRole('status').filter({ hasText: 'Update saved.' })).toBeVisible()
+    await expect(page.getByRole('status').filter({ hasText: 'Hurray! This job is completed.' })).toBeVisible()
     await expect(page.locator('.job-head .badge-success')).toHaveText('Completed')
     await expect(page.getByText('Customer collected the card.').first()).toBeVisible()
-    await expect(page.getByRole('status').filter({ hasText: 'Update saved.' })).toContainText('1 of 20 jobs today, 19 to go.')
+    await expect(page.getByRole('status').filter({ hasText: 'Hurray! This job is completed.' })).toContainText('1 of 20 jobs today, 19 to go.')
   })
 
   await test.step('that job puts the employee on top of the leaderboard, with the gold star', async () => {

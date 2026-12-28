@@ -1,0 +1,97 @@
+/* Reports (28 Dec 2026): the period, the profit as a bill, other costs, profit each day. */
+
+/* ---------- Period ---------- */
+.period { margin-bottom: var(--space-4); }
+.period-choices { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.period-choices button {
+  min-height: var(--target-size); padding: 0 var(--space-4); border: 1px solid var(--color-border); border-radius: var(--radius-pill);
+  background: var(--color-surface); color: var(--color-text); font: inherit; font-size: var(--font-size-sm); font-weight: 600; cursor: pointer;
+  transition: background-color var(--dur-fast) var(--ease), border-color var(--dur-fast) var(--ease);
+}
+.period-choices button:hover { background: var(--color-surface-muted); }
+.period-choices button[aria-pressed='true'] { background: var(--color-mint); border-color: var(--color-primary); color: var(--color-mint-ink); }
+.period-choices button:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+.period-dates { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--space-3); margin-top: var(--space-4); }
+.period-dates .field { flex: 0 1 12rem; margin: 0; }
+/* Level with the date boxes, under their labels. */
+.period-dates .btn { margin-top: 1.75rem; }
+
+/* ---------- The sum, as on a bill ---------- */
+.profit-page { display: grid; gap: var(--space-4); }
+.profit-page > .notice { margin: 0; }
+.profit-page h2 { margin: 0; }
+.profit-statement .title-help { margin-bottom: var(--space-2); }
+.profit-statement > .hint { margin: 0 0 var(--space-2); }
+/* The rows share their columns, so the widest amount makes room for itself. */
+.profit-steps { display: grid; grid-template-columns: minmax(11rem, auto) minmax(0, 1fr) auto; column-gap: var(--space-5); margin: 0; }
+.profit-steps > div { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: center; min-height: 2.75rem; }
+.profit-steps dt { color: var(--color-text-muted); }
+.profit-steps dd { display: contents; }
+.profit-steps [data-kind='left'] :is(dt, .profit-amount) { color: var(--color-text); font-weight: 700; }
+.profit-amount { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.profit-bar { position: relative; height: 0.875rem; }
+.profit-bar > span { position: absolute; top: 0; bottom: 0; min-width: 2px; border-radius: 3px; background: var(--color-primary); }
+/* What goes off is yellow; the green bars are the money that stays, and a loss is terracotta. */
+.profit-steps [data-kind='off'] .profit-bar > span { background: var(--color-taken-off); }
+.profit-steps [data-loss] .profit-bar > span { background: var(--color-danger); }
+.profit-steps [data-answer] { margin-top: var(--space-2); padding-top: var(--space-3); border-top: 3px double var(--color-border); min-height: 4rem; }
+.profit-steps [data-answer] dt { font-size: 1.25rem; }
+.profit-steps [data-answer] .profit-amount { font-size: 1.75rem; font-weight: 800; letter-spacing: -0.02em; line-height: 1.1; }
+.profit-steps [data-answer][data-loss] :is(dt, .profit-amount), .each-numbers td[data-loss] { color: var(--color-danger); }
+
+/* ---------- Other costs and salaries ---------- */
+.profit-parts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr)); gap: var(--space-4); align-items: start; }
+.part-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); min-height: var(--target-size); margin-bottom: var(--space-2); }
+.part-head > a { font-weight: 600; }
+.profit-parts .card > .hint { margin: 0; }
+.part-list { margin: 0; padding: 0; list-style: none; }
+.part-list li { display: flex; align-items: center; gap: var(--space-3); min-height: 3.5rem; padding: var(--space-2) 0; border-top: 1px solid var(--color-border-soft); }
+.part-list li > span:first-child { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.part-list .hint { display: block; }
+.part-amount { font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.remove-cost p { margin: 0 0 var(--space-3); }
+
+/* ---------- Profit each day ---------- */
+.profitchart { position: relative; height: 13rem; margin: var(--space-6) 0 2rem 3.75rem; }
+.profitchart-tick { position: absolute; left: 0; right: 0; border-top: 1px solid var(--color-border-soft); }
+.profitchart-tick[data-zero] { border-color: var(--color-control); }
+.profitchart-tick > span { position: absolute; right: 100%; margin-right: var(--space-2); transform: translateY(-50%); white-space: nowrap; }
+.profitchart-tick, .profitchart-label { color: var(--color-text-muted); font-size: var(--font-size-xs); line-height: 1.2; font-variant-numeric: tabular-nums; }
+.profitchart-columns { position: absolute; inset: 0; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
+.profitchart-slot { position: relative; }
+.profitchart-slot button { position: absolute; inset: 0; padding: 0; border: 0; background: none; border-radius: 4px; }
+.profitchart-slot button:hover { background: color-mix(in srgb, var(--color-text) 5%, transparent); }
+.profitchart-slot button:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+.profitchart-bar { position: absolute; left: 50%; width: calc(100% - 2px); max-width: 2rem; transform: translateX(-50%); border-radius: 4px 4px 0 0; background: var(--color-primary); }
+.profitchart-bar[data-loss] { border-radius: 0 0 4px 4px; background: var(--color-danger); }
+.profitchart-label { position: absolute; top: calc(100% + 0.375rem); left: 50%; transform: translateX(-50%); white-space: nowrap; }
+.profitchart-tip {
+  position: absolute; z-index: 2; left: var(--at); transform: translate(calc(-1 * var(--at)), -0.375rem); pointer-events: none;
+  display: grid; gap: 0.125rem; min-width: 10rem; padding: var(--space-2) var(--space-3); white-space: nowrap; font-size: var(--font-size-sm); color: var(--color-text-muted);
+  background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--radius-md); box-shadow: var(--shadow-md);
+}
+.profitchart-tip strong, .profitchart-tip b { color: var(--color-text); }
+.profitchart-tip span { display: flex; justify-content: space-between; gap: var(--space-4); }
+.profitchart-tip b { font-variant-numeric: tabular-nums; }
+.each-numbers > summary { width: fit-content; padding: var(--space-2) 0; color: var(--color-link); font-weight: 600; cursor: pointer; }
+.each-numbers .table-wrap { margin: var(--space-2) 0 0; }
+
+/* ---------- Collections ---------- */
+.collected { margin: 0 0 var(--space-4); color: var(--color-text-muted); }
+.collected strong { display: block; color: var(--color-text); font-size: 1.75rem; font-weight: 800; letter-spacing: -0.02em; line-height: 1.2; font-variant-numeric: tabular-nums; }
+
+@media screen and (max-width: 767.98px) {
+  .period-choices button { flex: 1 1 auto; padding: 0 var(--space-3); }
+  .period-dates .field { flex: 1 1 9rem; }
+  .period-dates .btn { flex: 1 1 100%; margin-top: 0; }
+  /* The name and the amount on one line, the bar under them. */
+  .profit-steps { grid-template-columns: minmax(0, 1fr) auto; column-gap: var(--space-3); }
+  .profit-steps > div { row-gap: var(--space-1); padding: var(--space-2) 0; }
+  .profit-bar { grid-row: 2; grid-column: 1 / -1; height: 0.5rem; }
+  .profitchart { margin-left: 3.25rem; height: 11rem; }
+}
+
+@media print {
+  .period, .profit-page .btn { display: none; }
+  .profit-bar > span, .profitchart-bar { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+}

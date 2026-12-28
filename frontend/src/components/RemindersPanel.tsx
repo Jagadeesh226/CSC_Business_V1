@@ -215,7 +215,7 @@ function DoneDialog({
     if (!pending) onSubmit(note)
   }
   return (
-    <Dialog title={`Mark ${expiryLabel(reminder.expiry_type)} reminder done`} onClose={() => !pending && onClose()}>
+    <Dialog title={`Mark ${expiryLabel(reminder.expiry_type)} reminder done`} onClose={onClose} busy={pending}>
       <form onSubmit={submit} noValidate>
         <p>Mark this done only after you have contacted the customer for {reminder.vehicle.registration_number}. Opening WhatsApp does not do this.</p>
         <Field label="Note (optional)">
