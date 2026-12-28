@@ -4,6 +4,7 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
+from app.schemas.cost import CostRead
 from app.schemas.job import AssigneeRef
 from app.schemas.payment import PaymentMethod
 
@@ -99,3 +100,68 @@ class BillingReport(BaseModel):
     job_count: int
     jobs_with_balance: int
     by_day: list[BillingDay]
+
+
+class ProfitAmounts(BaseModel):
+    """Of a day or of the whole period:
+
+    gross_profit = collected - department_fees
+    profit = gross_profit - salaries - incentives - other_costs
+
+    A profit below zero is a loss."""
+
+    # Money received from customers, voided payments left out.
+    collected: Decimal
+    # The part of it that is the department's: money received on a job covers
+    # its department fee first.
+    department_fees: Decimal
+    gross_profit: Decimal
+    # A month's salary counts a little each day. Once a month is paid, what
+    # was paid counts.
+    salaries: Decimal
+    # Additional incentive and extra money, once paid; spread like the salary.
+    incentives: Decimal
+    other_costs: Decimal
+    profit: Decimal
+
+
+class ProfitDay(ProfitAmounts):
+    date: date
+
+
+class EmployeeCost(BaseModel):
+    user: AssigneeRef
+    # Days in the period that their salary counts for.
+    days: int
+    salary: Decimal
+    incentives: Decimal
+
+
+class SalaryMissing(BaseModel):
+    """An employee who worked here in the period without a salary set."""
+
+    user: AssigneeRef
+    # The months it is missing in, as "2026-12".
+    months: list[str]
+
+
+class CostInPeriod(BaseModel):
+    cost: CostRead
+    # What of it counts in the period.
+    amount: Decimal
+
+
+class ProfitReport(ProfitAmounts):
+    # Inclusive, in the centre's calendar (Asia/Kolkata).
+    date_from: date
+    date_to: date
+    # The last day that is counted: costs of days still to come are left out.
+    # Null when the whole period is still to come.
+    counted_to: date | None
+    # Payments in ``collected``.
+    payment_count: int
+    # Every day up to ``counted_to``.
+    by_day: list[ProfitDay]
+    by_employee: list[EmployeeCost]
+    salary_missing: list[SalaryMissing]
+    costs: list[CostInPeriod]

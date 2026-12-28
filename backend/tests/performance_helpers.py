@@ -12,10 +12,13 @@ from sqlalchemy import select, text
 
 from app.models import JobCredit, ServiceCategory, User
 from app.services import (
+    cost_service,
     credit_service,
     dashboard_service,
     pay_service,
     performance_service,
+    profit_service,
+    report_service,
     target_service,
 )
 
@@ -65,6 +68,9 @@ class Centre:
             pay_service,
             target_service,
             dashboard_service,
+            report_service,
+            profit_service,
+            cost_service,
         ):
             monkeypatch.setattr(module, "business_today", lambda _db: self.today)
 

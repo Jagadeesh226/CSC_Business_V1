@@ -11,6 +11,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from app.models import (
+    AuditLog,
     EmployeePay,
     EmployeeSalary,
     Job,
@@ -186,6 +187,29 @@ def employees(db: Session, joined_before: date, also: set[int]) -> list[User]:
             .order_by(func.lower(User.name), User.id)
         )
     )
+
+
+def everyone(db: Session) -> list[User]:
+    """Every account, also of people who left, by name."""
+    return list(db.scalars(select(User).order_by(func.lower(User.name), User.id)))
+
+
+def staff_changes(db: Session) -> list[tuple[int, datetime, str, str | None]]:
+    """(person, when, action, details) of everyone made inactive, active
+    again, or changed, oldest first."""
+    rows = db.execute(
+        select(
+            AuditLog.entity_id, AuditLog.created_at, AuditLog.action, AuditLog.details
+        )
+        .where(
+            AuditLog.entity_type == "user",
+            AuditLog.action.in_(
+                ("user_deactivated", "user_reactivated", "user_updated")
+            ),
+        )
+        .order_by(AuditLog.id)
+    )
+    return [tuple(r) for r in rows]
 
 
 def active_admin_ids(db: Session) -> list[int]:
@@ -432,6 +456,19 @@ def salary(db: Session, user_id: int, month: date) -> Decimal | None:
     )
 
 
+def salary_rows(db: Session, until: date) -> dict[int, list[tuple[date, Decimal]]]:
+    """Per person: (the month it counts from, the salary), oldest first."""
+    rows = db.execute(
+        select(EmployeeSalary.user_id, EmployeeSalary.month, EmployeeSalary.amount)
+        .where(EmployeeSalary.month <= until)
+        .order_by(EmployeeSalary.user_id, EmployeeSalary.month)
+    )
+    found: dict[int, list[tuple[date, Decimal]]] = {}
+    for user_id, month, amount in rows:
+        found.setdefault(user_id, []).append((month, amount))
+    return found
+
+
 def save_salary(
     db: Session, user_id: int, month: date, amount: Decimal, set_by: int
 ) -> None:
@@ -472,6 +509,21 @@ def standing_pays(db: Session, month: date) -> dict[int, EmployeePay]:
         for p in db.scalars(
             select(EmployeePay).where(
                 EmployeePay.month == month, EmployeePay.cancelled_at.is_(None)
+            )
+        )
+    }
+
+
+def standing_pays_between(
+    db: Session, first_month: date, last_month: date
+) -> dict[tuple[int, date], EmployeePay]:
+    """(Person, month) -> what was paid for it and not undone."""
+    return {
+        (p.user_id, p.month): p
+        for p in db.scalars(
+            select(EmployeePay).where(
+                EmployeePay.month.between(first_month, last_month),
+                EmployeePay.cancelled_at.is_(None),
             )
         )
     }

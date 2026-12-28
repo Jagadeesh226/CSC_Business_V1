@@ -1,5 +1,6 @@
 """Reports for admins. Collections are money received, never "profit";
-billing is what jobs opened in a period cost and how much of it is paid."""
+billing is what jobs opened in a period cost and how much of it is paid.
+The profit is worked out in ``profit_service``."""
 
 from collections import defaultdict
 from datetime import date
@@ -42,7 +43,7 @@ def _methods(totals: dict[str, list]) -> list[CollectionsMethodTotal]:
     ]
 
 
-def _period(
+def period(
     db: Session, date_from: date | None, date_to: date | None
 ) -> tuple[date, date]:
     """The inclusive period in the centre's calendar; date_to defaults to
@@ -64,7 +65,7 @@ def _period(
 def collections(
     db: Session, date_from: date | None, date_to: date | None
 ) -> CollectionsReport:
-    date_from, date_to = _period(db, date_from, date_to)
+    date_from, date_to = period(db, date_from, date_to)
 
     count, total = 0, ZERO
     methods: dict[str, list] = defaultdict(lambda: [0, ZERO])
@@ -132,7 +133,7 @@ def billing(db: Session, date_from: date | None, date_to: date | None) -> Billin
     """Jobs opened in the period (cancelled left out): their fees, what has
     been paid on them so far, and what is still owed (never below zero per
     job), and what was paid above the fees. Not audited, like the other report views."""
-    date_from, date_to = _period(db, date_from, date_to)
+    date_from, date_to = period(db, date_from, date_to)
     rows = report_repository.billing_by_day(db, date_from, date_to)
     days = [
         BillingDay(
