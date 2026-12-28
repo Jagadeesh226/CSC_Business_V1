@@ -84,6 +84,7 @@ from app.services.errors import (
     NotFoundError,
     PermissionDeniedError,
 )
+from app.services.integration.ocr_fields import is_masked
 from app.services.integration.ocr_validators import clean_date
 
 log = logging.getLogger("app.vehicle_intake")
@@ -1171,6 +1172,60 @@ def _resolve_screenshot(
 
 
 # ---------- a vehicle added from a document read ----------
+
+
+def fill_from_check(
+    db: Session, document: Document, confirmed: dict[str, str | None], actor: User
+) -> list[str]:
+    """A person checked an RC that already has its vehicle (the vehicle was
+    added from it, or its reading was finished): a chassis or engine number
+    they confirmed fills an empty one on that vehicle. A number already on
+    the vehicle is never replaced, and nothing is filled when the RC's
+    number is not the vehicle's or the person may not change these numbers.
+    Returns the fields filled. The caller commits."""
+    intake = db.scalar(
+        select(VehicleIntake).where(
+            VehicleIntake.document_id == document.id,
+            VehicleIntake.document_version == document.current_version,
+            VehicleIntake.kind == RC,
+            VehicleIntake.status.in_(
+                (IntakeStatus.RESOLVED.value, IntakeStatus.APPLIED.value)
+            ),
+        )
+    )
+    if intake is None or intake.vehicle_id is None:
+        return []
+    vehicle = db.scalar(
+        select(Vehicle)
+        .where(Vehicle.id == intake.vehicle_id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
+    number = confirmed.get("registration_number")
+    if (
+        vehicle is None
+        or vehicle.customer_id != document.customer_id
+        or not number
+        or normalize(number) != vehicle.registration_key
+        or not vehicles.can_reveal(vehicle, actor)
+    ):
+        return []
+    filled = []
+    for field in IDENTIFIERS:
+        value = confirmed.get(field)
+        if not value or not _empty(field, _current(vehicle, field)):
+            continue
+        try:
+            value = clean_identifier(value)
+        except ValueError:
+            continue  # not a usable number: it stays on the document only
+        if is_masked(field, value) or not any(c.isdigit() for c in value):
+            continue
+        _set(vehicle, field, value)
+        filled.append(field)
+    if filled:
+        _touch(db, vehicle, filled, actor.id, document)
+    return filled
 
 
 def record_from_form(

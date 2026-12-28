@@ -44,6 +44,7 @@ from app.services import (
     document_service,
     notification_service,
     task_queue,
+    vehicle_intake,
 )
 from app.services.errors import BusinessRuleError, ConflictError
 from app.services.integration.ocr_validators import clean_date
@@ -318,6 +319,7 @@ def review(
         }
         updated = _apply_to_customer(db, document, customer_changes, only_empty, actor)
         customer_photo_service.name_confirmed(document)
+        vehicle_intake.fill_from_check(db, document, confirmed, actor)
     else:
         document_service.apply_reject(db, document, jobs, request.reason, actor)
     db.commit()
