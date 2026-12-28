@@ -7,6 +7,7 @@ from app.core.dependencies import AUTH_RESPONSES, AdminUser, CurrentUser, DbSess
 from app.schemas.electricity import BillState
 from app.schemas.job import MAX_DB_INT
 from app.schemas.report import BillingReport, CollectionsReport, ProfitReport
+from app.schemas.vehicle import VehicleCategory
 from app.services import export_service, profit_service, report_service
 
 # Reports. Collections, billing and profit are admin-only; exports follow each
@@ -95,6 +96,7 @@ def profit(
 def vehicles_export(
     user: CurrentUser,
     db: DbSession,
+    category: VehicleCategory | None = None,
     due_within_days: Annotated[
         int | None,
         Query(
@@ -120,6 +122,7 @@ def vehicles_export(
     filename, data, _ = export_service.vehicles_xlsx(
         db,
         user,
+        category=category,
         due_within_days=due_within_days,
         include_inactive=include_inactive,
         customer_id=customer_id,

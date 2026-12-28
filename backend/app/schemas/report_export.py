@@ -7,6 +7,7 @@ from typing import Annotated, Any, Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.schemas.job import MAX_DB_INT, DueFilter, JobStatus, PaymentFilter, Readiness
+from app.schemas.vehicle import VehicleCategory
 
 Id = Annotated[int, Field(gt=0, le=MAX_DB_INT)]
 
@@ -29,6 +30,7 @@ class VehiclesExportRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     kind: Literal["vehicles"]
+    category: VehicleCategory | None = None
     due_within_days: Annotated[int | None, Field(ge=0, le=366)] = None
     include_inactive: bool = False
     customer_id: Id | None = None

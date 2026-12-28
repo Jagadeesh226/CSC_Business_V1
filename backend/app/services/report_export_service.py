@@ -218,6 +218,7 @@ def build(db: Session, export: ReportExport, user: User) -> tuple[str, bytes, in
         return export_service.build_vehicles(
             db,
             user,
+            category=request.category,
             due_within_days=request.due_within_days,
             include_inactive=request.include_inactive,
             customer_id=request.customer_id,

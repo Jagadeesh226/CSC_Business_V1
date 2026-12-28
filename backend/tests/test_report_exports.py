@@ -184,6 +184,8 @@ def test_requests_are_checked(desk):
     assert ask(desk.c, kind="jobs", search="Kavya").status_code == 422  # no search
     assert ask(desk.c, kind="jobs", status="lost").status_code == 422
     assert ask(desk.c, kind="vehicles", due_within_days=999).status_code == 422
+    assert ask(desk.c, kind="vehicles", category="tractor").status_code == 422
+    assert ask(desk.c, kind="jobs", category="other").status_code == 422
 
 
 # ---------- vehicles ----------
@@ -211,6 +213,42 @@ def test_vehicles_export_in_the_background(client, desk, db_session):
     assert row["Chassis no."].value == "ZZ9FAKEVIN0123456"  # in full now
     assert row["Owner name (RC)"].value == "'@SUM(A1)"
     assert "WhatsApp" not in row
+
+
+def test_vehicles_export_of_one_category(client, desk, db_session):
+    customer = desk.new_customer("Ravi Kumar", "9876543210")["customer"]
+    desk.open_job(customer["id"])
+    for registration, category in (
+        ("GA 07 AB 1234", "private_four_wheeler"),
+        ("GA 07 AB 5678", "two_wheeler"),
+    ):
+        body = {
+            "customer_id": customer["id"],
+            "registration_number": registration,
+            "category": category,
+        }
+        ok(desk.c.post(f"{API}/vehicles", json=body), 201)
+    asked = ok(ask(desk.c, kind="vehicles", category="two_wheeler"), 202)
+    assert asked["filters"]["category"] == "two_wheeler"
+    every = ok(ask(desk.c, kind="vehicles"), 202)
+    assert every["filters"]["category"] is None
+    run_worker(db_session, expect=2)
+    done = desk.c.get(f"{EXPORTS}/{asked['id']}").json()
+    assert done["row_count"] == 1
+    assert done["filename"].startswith("vehicles-two-wheeler-")
+    [row] = sheet(desk.c.get(f"{EXPORTS}/{asked['id']}/file"), "Vehicles")
+    assert row["Category"].value == "Two-wheeler"
+    assert len(sheet(desk.c.get(f"{EXPORTS}/{every['id']}/file"), "Vehicles")) == 2
+
+
+def test_an_export_asked_for_before_categories_is_still_built(desk, db_session):
+    asked = ok(ask(desk.c, kind="vehicles"), 202)
+    waiting = db_session.get(ReportExport, asked["id"])
+    waiting.filters = {k: v for k, v in waiting.filters.items() if k != "category"}
+    db_session.commit()
+    run_worker(db_session, expect=1)
+    done = desk.c.get(f"{EXPORTS}/{asked['id']}").json()
+    assert done["status"] == "completed", done
 
 
 # ---------- who may see it ----------
