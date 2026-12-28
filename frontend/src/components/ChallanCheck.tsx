@@ -278,8 +278,15 @@ function ChallanDialog({ vehicleId, registration, onClose }: { vehicleId: number
             ? 'Nothing is pending.'
             : ''
 
+  const running =
+    !startError && !stalled && (!check || !FINAL.includes(check.status))
+      ? 'The challans are still being looked up. Closing stops it.'
+      : viewing?.show === 'payment'
+        ? 'The payment steps are open here. Closing stops them.'
+        : undefined
+
   return (
-    <Dialog title={`Challans for ${registration}`} onClose={onClose} className="dialog-wide challan-dialog">
+    <Dialog title={`Challans for ${registration}`} onClose={onClose} running={running} className="dialog-wide challan-dialog">
       <p className="visually-hidden" role="status" aria-live="polite">
         {announce}
       </p>

@@ -26,7 +26,7 @@ export function ConfirmDialog({
 }) {
   const id = useId()
   return (
-    <Dialog title={title} onClose={() => !pending && onClose()} alert describedBy={`${id}-text`}>
+    <Dialog title={title} onClose={onClose} busy={pending} alert describedBy={`${id}-text`}>
       <div id={`${id}-text`} className={danger ? 'notice notice-warning' : 'notice'}>
         {children}
       </div>

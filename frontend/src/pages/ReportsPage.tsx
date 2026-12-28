@@ -1,199 +1,94 @@
-import { useEffect, useState, type FormEvent } from 'react'
-import { useQuery } from '@tanstack/react-query'
+import { useState } from 'react'
+import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { useMe } from '../auth/useAuth'
 import { api } from '../lib/api'
 import { formatDate, formatMoney, paymentMethodLabel, todayInIndia } from '../lib/format'
 import { hasBalance } from '../lib/dues'
+import { useUrlFilters } from '../lib/hooks'
+import { periodFrom, periodText, type Period, type PeriodKey } from '../lib/period'
 import { ExportsSection } from '../components/ExportsSection'
-import { Field } from '../components/Field'
+import { Help } from '../components/Help'
+import { PeriodPicker } from '../components/PeriodPicker'
+import { ProfitView } from '../components/ProfitView'
 import { Empty, ErrorNotice, Loading } from '../components/Status'
 import { TableWrap } from '../components/TableWrap'
+import { Tabs } from '../components/Tabs'
 
-const MAX_DAYS = 366
-const EARLIEST = '2000-01-01'
-const LATEST = '2099-12-31'
-const DATE = /^\d{4}-\d{2}-\d{2}$/
-
-const dayNumber = (iso: string) => Date.parse(`${iso}T00:00:00Z`) / 86_400_000
-
-function validateRange(from: string, to: string): { from?: string; to?: string } {
-  const errors: { from?: string; to?: string } = {}
-  if (!DATE.test(from)) errors.from = 'Choose the first day.'
-  else if (from < EARLIEST || from > LATEST) errors.from = 'Use a date between 2000 and 2099.'
-  if (!DATE.test(to)) errors.to = 'Choose the last day.'
-  else if (to < EARLIEST || to > LATEST) errors.to = 'Use a date between 2000 and 2099.'
-  if (!errors.from && !errors.to) {
-    if (from > to) errors.to = 'The last day must be on or after the first day.'
-    else if (dayNumber(to) - dayNumber(from) + 1 > MAX_DAYS) errors.to = `Choose a period of at most ${MAX_DAYS} days.`
-  }
-  return errors
-}
+const VIEWS = [
+  { key: 'profit', label: 'Profit' },
+  { key: 'collections', label: 'Collections' },
+  { key: 'exports', label: 'Exports' },
+] as const
 
 export function ReportsPage() {
   const me = useMe()
   if (me.isPending) return <Loading />
-  const isAdmin = me.data?.role === 'admin'
+  if (me.data?.role === 'admin') return <AdminReports />
   return (
     <div>
       <div className="page-head">
-        <h1>{isAdmin ? 'Reports & Exports' : 'Exports'}</h1>
+        <h1>Exports</h1>
       </div>
-      {isAdmin && <CollectionsSection />}
       <ExportsSection />
     </div>
   )
 }
 
-function CollectionsSection() {
-  const [applied, setApplied] = useState<{ from: string; to: string } | null>(null)
-  return (
-    <>
-      <CollectionsCard onApplied={setApplied} />
-      {applied && <BillingCard from={applied.from} to={applied.to} />}
-    </>
-  )
-}
-
-function BillingCard({ from, to }: { from: string; to: string }) {
-  const report = useQuery({
-    queryKey: ['reports', 'billing', { from, to }],
-    queryFn: () => api.get('/api/v1/reports/billing', { query: { date_from: from, date_to: to } }),
-  })
-  const r = report.data
-  const showOverpaid = Boolean(r?.by_day.some((d) => hasBalance(d.overpaid)))
-  return (
-    <section className="section card" aria-labelledby="billing-heading">
-      <h2 id="billing-heading">Billed vs received</h2>
-      <p className="notes">Jobs created in the period, using the same dates as Collections above.</p>
-      {report.isPending && <Loading label="Loading billed vs received..." />}
-      {report.isError && <ErrorNotice error={report.error} onRetry={() => void report.refetch()} />}
-      {r && (
-        <div>
-          <p>
-            <strong>Period:</strong> {formatDate(r.date_from)} to {formatDate(r.date_to)}
-          </p>
-          <p className="billing-summary">
-            Billed <strong>{formatMoney(r.billed)}</strong> · Received <strong>{formatMoney(r.received)}</strong> · Pending{' '}
-            <strong>{formatMoney(r.pending)}</strong>
-            {hasBalance(r.overpaid) && (
-              <>
-                {' '}
-                · Overpaid <strong>{formatMoney(r.overpaid)}</strong>
-              </>
-            )}
-          </p>
-          <p>
-            {r.job_count} {r.job_count === 1 ? 'job' : 'jobs'}, {r.jobs_with_balance} still with a balance.
-          </p>
-          {r.by_day.length === 0 ? (
-            <Empty>No jobs were created in this period.</Empty>
-          ) : (
-            <TableWrap layout="scroll">
-              <table>
-                <caption className="visually-hidden">Billed vs received by day</caption>
-                <thead>
-                  <tr>
-                    <th scope="col">Date</th>
-                    <th scope="col" className="num">
-                      Jobs
-                    </th>
-                    <th scope="col" className="num">
-                      Billed
-                    </th>
-                    <th scope="col" className="num">
-                      Received
-                    </th>
-                    <th scope="col" className="num">
-                      Pending
-                    </th>
-                    {showOverpaid && (
-                      <th scope="col" className="num">
-                        Overpaid
-                      </th>
-                    )}
-                  </tr>
-                </thead>
-                <tbody>
-                  {r.by_day.map((d) => (
-                    <tr key={d.date}>
-                      <td>{formatDate(d.date)}</td>
-                      <td className="num">{d.job_count}</td>
-                      <td className="num">{formatMoney(d.billed)}</td>
-                      <td className="num">{formatMoney(d.received)}</td>
-                      <td className="num">{formatMoney(d.pending)}</td>
-                      {showOverpaid && <td className="num">{formatMoney(d.overpaid)}</td>}
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </TableWrap>
-          )}
-          <p className="notes">
-            <small>{r.note}</small>
-          </p>
-        </div>
-      )}
-    </section>
-  )
-}
-
-function CollectionsCard({ onApplied }: { onApplied: (p: { from: string; to: string }) => void }) {
+/** Profit and Collections share the period, so going from one to the other keeps it. */
+function AdminReports() {
+  const { params, update } = useUrlFilters()
   const [today] = useState(() => todayInIndia())
-  const monthStart = `${today.slice(0, 8)}01`
-  const [from, setFrom] = useState(monthStart)
-  const [to, setTo] = useState(today)
-  const [applied, setApplied] = useState({ from: monthStart, to: today })
-  const [touched, setTouched] = useState(false)
-  useEffect(() => onApplied(applied), [applied, onApplied])
-  const errors = validateRange(from, to)
-  const invalid = Boolean(errors.from || errors.to)
+  const view = VIEWS.find((v) => v.key === params.get('view'))?.key ?? 'profit'
+  const { key, period } = periodFrom(params, today)
+  const choose = (chosen: PeriodKey, dates?: Period) => update({ period: chosen === 'month' ? '' : chosen, from: dates?.from ?? '', to: dates?.to ?? '' })
+  return (
+    <div>
+      <div className="page-head">
+        <h1>Reports &amp; Exports</h1>
+      </div>
+      <Tabs label="Reports" active={view} onSelect={(v) => update({ view: v === 'profit' ? '' : v })} tabs={[...VIEWS]} />
+      <div role="tabpanel" id={`panel-${view}`} aria-labelledby={`tab-${view}`} className="tabpanel">
+        {view !== 'exports' && <PeriodPicker active={key} period={period} onChange={choose} />}
+        {view === 'profit' && <ProfitView period={period} today={today} />}
+        {view === 'collections' && (
+          <>
+            <CollectionsCard period={period} />
+            <BillingCard period={period} />
+          </>
+        )}
+        {view === 'exports' && <ExportsSection />}
+      </div>
+    </div>
+  )
+}
 
+function CollectionsCard({ period }: { period: Period }) {
   const report = useQuery({
-    queryKey: ['reports', 'collections', applied],
-    queryFn: () => api.get('/api/v1/reports/collections', { query: { date_from: applied.from, date_to: applied.to } }),
+    queryKey: ['reports', 'collections', period],
+    queryFn: () => api.get('/api/v1/reports/collections', { query: { date_from: period.from, date_to: period.to } }),
+    placeholderData: keepPreviousData,
   })
-
-  const submit = (e: FormEvent) => {
-    e.preventDefault()
-    setTouched(true)
-    if (!invalid) setApplied({ from, to })
-  }
-
   const r = report.data
   return (
     <section className="section card" aria-labelledby="collections-heading">
-      <h2 id="collections-heading">Collections</h2>
-      <p className="notes">Money collected in the period (includes old dues paid).</p>
-      <form onSubmit={submit} noValidate aria-label="Collections period" className="filters">
-        <Field label="From" error={touched ? errors.from : undefined}>
-          {(p) => <input {...p} type="date" min={EARLIEST} max={LATEST} value={from} onChange={(e) => setFrom(e.target.value)} />}
-        </Field>
-        <Field label="To" error={touched ? errors.to : undefined}>
-          {(p) => <input {...p} type="date" min={EARLIEST} max={LATEST} value={to} onChange={(e) => setTo(e.target.value)} />}
-        </Field>
-        <div className="field">
-          <button type="submit" className="btn btn-primary">
-            Show collections
-          </button>
-        </div>
-      </form>
-
+      <div className="title-help">
+        <h2 id="collections-heading">Collections</h2>
+        <Help label="About collections">
+          <p>Money collected in the period (includes old dues paid).</p>
+          {r && <p>{r.note}</p>}
+        </Help>
+      </div>
       {report.isPending && <Loading label="Loading collections..." />}
       {report.isError && <ErrorNotice error={report.error} onRetry={() => void report.refetch()} />}
       {r && (
-        <div>
-          <p className="notes">{r.note}</p>
-          <p>
-            <strong>Period:</strong> {formatDate(r.date_from)} to {formatDate(r.date_to)}
+        <div data-stale={report.isPlaceholderData || undefined}>
+          <p className="collected">
+            <strong>{formatMoney(r.total)}</strong> {periodText({ from: r.date_from, to: r.date_to })}
           </p>
           <dl className="facts">
             <div>
               <dt>Payments received</dt>
               <dd>{r.count}</dd>
-            </div>
-            <div>
-              <dt>Total collected</dt>
-              <dd>{formatMoney(r.total)}</dd>
             </div>
             <div>
               <dt>Voided since (not in total)</dt>
@@ -303,6 +198,89 @@ function CollectionsCard({ onApplied }: { onApplied: (p: { from: string; to: str
                 </table>
               </TableWrap>
             </div>
+          )}
+        </div>
+      )}
+    </section>
+  )
+}
+
+function BillingCard({ period: { from, to } }: { period: Period }) {
+  const report = useQuery({
+    queryKey: ['reports', 'billing', { from, to }],
+    queryFn: () => api.get('/api/v1/reports/billing', { query: { date_from: from, date_to: to } }),
+    placeholderData: keepPreviousData,
+  })
+  const r = report.data
+  const showOverpaid = Boolean(r?.by_day.some((d) => hasBalance(d.overpaid)))
+  return (
+    <section className="section card" aria-labelledby="billing-heading">
+      <div className="title-help">
+        <h2 id="billing-heading">Billed vs received</h2>
+        <Help label="About billed vs received">
+          <p>Only jobs created in the period.</p>
+          {r && <p>{r.note}</p>}
+        </Help>
+      </div>
+      {report.isPending && <Loading label="Loading billed vs received..." />}
+      {report.isError && <ErrorNotice error={report.error} onRetry={() => void report.refetch()} />}
+      {r && (
+        <div data-stale={report.isPlaceholderData || undefined}>
+          <p className="billing-summary">
+            Billed <strong>{formatMoney(r.billed)}</strong> · Received <strong>{formatMoney(r.received)}</strong> · Pending{' '}
+            <strong>{formatMoney(r.pending)}</strong>
+            {hasBalance(r.overpaid) && (
+              <>
+                {' '}
+                · Overpaid <strong>{formatMoney(r.overpaid)}</strong>
+              </>
+            )}
+          </p>
+          <p>
+            {r.job_count} {r.job_count === 1 ? 'job' : 'jobs'}, {r.jobs_with_balance} still with a balance.
+          </p>
+          {r.by_day.length === 0 ? (
+            <Empty>No jobs were created in this period.</Empty>
+          ) : (
+            <TableWrap layout="scroll">
+              <table>
+                <caption className="visually-hidden">Billed vs received by day</caption>
+                <thead>
+                  <tr>
+                    <th scope="col">Date</th>
+                    <th scope="col" className="num">
+                      Jobs
+                    </th>
+                    <th scope="col" className="num">
+                      Billed
+                    </th>
+                    <th scope="col" className="num">
+                      Received
+                    </th>
+                    <th scope="col" className="num">
+                      Pending
+                    </th>
+                    {showOverpaid && (
+                      <th scope="col" className="num">
+                        Overpaid
+                      </th>
+                    )}
+                  </tr>
+                </thead>
+                <tbody>
+                  {r.by_day.map((d) => (
+                    <tr key={d.date}>
+                      <td>{formatDate(d.date)}</td>
+                      <td className="num">{d.job_count}</td>
+                      <td className="num">{formatMoney(d.billed)}</td>
+                      <td className="num">{formatMoney(d.received)}</td>
+                      <td className="num">{formatMoney(d.pending)}</td>
+                      {showOverpaid && <td className="num">{formatMoney(d.overpaid)}</td>}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </TableWrap>
           )}
         </div>
       )}

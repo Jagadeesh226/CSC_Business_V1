@@ -159,7 +159,7 @@ describe('notifications page', () => {
     expect(within(await item('Document note')).getByRole('link', { name: /Open document/ }).getAttribute('href')).toBe('/documents/33')
     expect(within(await item('Expiry note')).getByRole('link', { name: /Open reminders/ }).getAttribute('href')).toBe('/reminders')
     expect(within(await item('Bill note')).getByRole('link', { name: /Open the bill/ }).getAttribute('href')).toBe('/electricity-bills/61')
-    expect(within(await item('Export note')).getByRole('link', { name: /Open exports/ }).getAttribute('href')).toBe('/reports')
+    expect(within(await item('Export note')).getByRole('link', { name: /Open exports/ }).getAttribute('href')).toBe('/reports?view=exports')
     expect(within(await item('Task note')).getByRole('link', { name: /Open background work/ }).getAttribute('href')).toBe('/background')
     expect(within(await item('Target note')).getByRole('link', { name: /Open my jobs/ }).getAttribute('href')).toBe('/leaderboard/me')
     expect(within(await item('Given note')).getByRole('link', { name: /Open my pay/ }).getAttribute('href')).toBe('/leaderboard/me')

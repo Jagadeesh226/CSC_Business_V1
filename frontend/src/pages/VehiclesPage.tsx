@@ -71,7 +71,7 @@ function AddVehicle({ isAdmin, meId, onClose }: { isAdmin: boolean; meId: number
   const navigate = useNavigate()
   if (!customer) {
     return (
-      <Dialog title="Add vehicle: choose the customer" onClose={onClose}>
+      <Dialog title="Add vehicle: choose the customer" onClose={onClose} nothingToLose>
         <CustomerPicker value={null} onChange={setCustomer} mobile={mobile} onMobileChange={setMobile} />
         <div className="actions">
           <button type="button" className="btn" onClick={onClose}>

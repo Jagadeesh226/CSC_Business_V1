@@ -82,7 +82,6 @@ export function PhoneNav({ isAdmin }: { isAdmin: boolean }) {
           title="More"
           onClose={() => setOpenAt(null)}
           className="dialog-sheet"
-          dismissOnBackdrop
           shouldRestoreFocus={() => !leftByLink.current}
         >
           <ul className="sheet-links">

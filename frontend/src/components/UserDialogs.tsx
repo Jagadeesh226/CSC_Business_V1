@@ -120,7 +120,7 @@ export function UserFormDialog({
 
   const pwErrors = { password: errors.temporary_password ?? '', repeat: errors.repeat ?? '' }
   return (
-    <Dialog title={user ? `Edit ${user.name}` : 'Add a user'} onClose={() => !save.isPending && onClose()}>
+    <Dialog title={user ? `Edit ${user.name}` : 'Add a user'} onClose={onClose} busy={save.isPending}>
       <form onSubmit={submit} noValidate>
         <Field label="Name" error={errors.name}>
           {(p) => <input {...p} type="text" maxLength={150} autoComplete="off" value={name} data-autofocus onChange={(e) => setName(e.target.value)} />}
@@ -195,7 +195,7 @@ export function ResetPasswordDialog({ user, isSelf, onClose, onDone }: { user: U
     reset.mutate()
   }
   return (
-    <Dialog title={`Reset password for ${user.name}`} onClose={() => !reset.isPending && onClose()}>
+    <Dialog title={`Reset password for ${user.name}`} onClose={onClose} busy={reset.isPending}>
       <form onSubmit={submit} noValidate>
         <p className="notice">
           {isSelf

@@ -241,6 +241,34 @@ describe('add a vehicle from the customer page', () => {
     })
   })
 
+  it('closes with a click outside it, and asks first when something was typed', async () => {
+    const fn = stubFetch({
+      'GET /api/v1/auth/me': employeeUser,
+      'GET /api/v1/customers/7': customer,
+      'GET /api/v1/vehicles': page([]),
+    })
+    renderApp('/customers/7?tab=vehicles')
+    const outside = () => document.querySelector('.dialog-backdrop') as HTMLElement
+    const add = async () => {
+      await user.click(await screen.findByRole('button', { name: 'Add vehicle' }))
+      return within(await screen.findByRole('dialog', { name: /Add vehicle for Ravi Kumar/ }))
+    }
+    // The mobile number filled in by itself is not something the employee typed.
+    await add()
+    await user.click(outside())
+    expect(screen.queryByRole('dialog')).toBeNull()
+
+    const dialog = await add()
+    await user.type(dialog.getByLabelText('Registration number'), 'ka09')
+    await user.click(outside())
+    await user.click(screen.getByRole('button', { name: 'Keep editing' }))
+    expect((dialog.getByLabelText('Registration number') as HTMLInputElement).value).toBe('KA09')
+    await user.click(outside())
+    await user.click(screen.getByRole('button', { name: 'Close without saving' }))
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(urls(fn, 'POST', '/api/v1/vehicles')).toHaveLength(0)
+  })
+
   it('shows the server message when the registration number is already used', async () => {
     stubFetch({
       'GET /api/v1/auth/me': employeeUser,
