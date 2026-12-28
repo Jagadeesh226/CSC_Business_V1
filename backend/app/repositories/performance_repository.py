@@ -1,4 +1,4 @@
-"""Finished jobs per person, targets and bonuses (25 Dec 2026). Days and
+"""Finished jobs per person, targets and pay (25 Dec 2026). Days and
 months are the centre's calendar (India); a period is ``first <= day <
 after``. Who a finished job counts for is decided once, in
 ``credit_service``; everything here only counts those credits."""
@@ -17,7 +17,10 @@ from app.models import (
     JobAssignment,
     JobCredit,
     Payment,
+    PerformanceJobAmount,
     PerformanceTarget,
+    Service,
+    ServiceCategory,
     User,
 )
 from app.repositories.job_repository import (
@@ -86,6 +89,25 @@ def daily_counts(
         )
         .where(*conditions)
         .group_by(JobCredit.user_id, day)
+    )
+    return [tuple(r) for r in rows]
+
+
+def jobs_by_department(
+    db: Session, first: date, after: date, user_id: int | None = None
+) -> list[tuple[int, date, int | None, int]]:
+    """(employee, day, department, jobs): the same jobs as ``daily_counts``,
+    split by the department of their service (null: a job without one)."""
+    day = local_date(JobCredit.counted_at)
+    conditions = _employees_finished(first, after)
+    if user_id is not None:
+        conditions.append(JobCredit.user_id == user_id)
+    rows = db.execute(
+        select(JobCredit.user_id, day, Service.category_id, func.count())
+        .join(Job, Job.id == JobCredit.job_id)
+        .outerjoin(Service, Service.id == Job.service_id)
+        .where(*conditions)
+        .group_by(JobCredit.user_id, day, Service.category_id)
     )
     return [tuple(r) for r in rows]
 
@@ -349,7 +371,42 @@ def save_targets(db: Session, month: date, values: dict, user_id: int) -> None:
 
 
 def remove_targets(db: Session, month: date) -> None:
+    """With the amounts per job of that month (ON DELETE CASCADE)."""
     db.execute(delete(PerformanceTarget).where(PerformanceTarget.month == month))
+
+
+def job_amounts(db: Session, month: date) -> dict[int, Decimal]:
+    """Department -> amount per job, of the row of exactly this month."""
+    rows = db.execute(
+        select(PerformanceJobAmount.category_id, PerformanceJobAmount.amount).where(
+            PerformanceJobAmount.month == month
+        )
+    )
+    return {category_id: amount for category_id, amount in rows}
+
+
+def save_job_amounts(db: Session, month: date, amounts: dict[int, Decimal]) -> None:
+    """Replaces the list of a month that has a row of targets."""
+    db.execute(delete(PerformanceJobAmount).where(PerformanceJobAmount.month == month))
+    if amounts:
+        db.execute(
+            insert(PerformanceJobAmount),
+            [
+                {"month": month, "category_id": category_id, "amount": amount}
+                for category_id, amount in amounts.items()
+            ],
+        )
+
+
+def departments(db: Session) -> list[ServiceCategory]:
+    """Every department, in the order of the services page."""
+    return list(
+        db.scalars(
+            select(ServiceCategory).order_by(
+                ServiceCategory.sort_order, ServiceCategory.name, ServiceCategory.id
+            )
+        )
+    )
 
 
 # ---------- salaries ----------
@@ -403,7 +460,7 @@ def standing_pay(db: Session, user_id: int, month: date) -> EmployeePay | None:
 
 
 def paid_bonus(db: Session, user_id: int, month: date) -> EmployeePay | None:
-    """The month's pay, if a bonus for its finished jobs is in it."""
+    """The month's pay, if an incentive for its finished jobs is in it."""
     pay = standing_pay(db, user_id, month)
     return pay if pay is not None and pay.bonus > 0 else None
 
@@ -427,16 +484,6 @@ def last_pays(db: Session, user_id: int, limit: int) -> list[EmployeePay]:
             .where(EmployeePay.user_id == user_id, EmployeePay.cancelled_at.is_(None))
             .order_by(EmployeePay.month.desc())
             .limit(limit)
-        )
-    )
-
-
-def last_month_with_bonuses(db: Session) -> date | None:
-    """The latest month for which bonus or extra money was paid."""
-    return db.scalar(
-        select(func.max(EmployeePay.month)).where(
-            EmployeePay.cancelled_at.is_(None),
-            EmployeePay.bonus + EmployeePay.extra > 0,
         )
     )
 

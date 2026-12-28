@@ -1,21 +1,30 @@
-"""The targets and the bonus rule of a month (client change, 25 Dec 2026).
+"""The targets of a month and what a finished job earns (client changes, 25
+and 27 Dec 2026).
 
-Every employee should complete at least 20 jobs a day and 500 a month;
-reaching the month's target earns a bonus. An admin may change the numbers
-and sets the bonus amount: the app never invents one. A change applies from
-this month or from next month on, so a month that is over keeps its rule."""
+Every employee should complete at least 20 jobs a day and 500 a month. An
+admin may change the numbers, and sets an amount per job for each department:
+the app never invents one (how they are used is in ``performance_rules``). A
+change applies from this month or from next month on, so a month that is over
+keeps its rule. The amounts per job are shown to admins only."""
 
-from dataclasses import asdict, dataclass
+from dataclasses import dataclass, field
 from datetime import date, timedelta
 from decimal import Decimal
 
 from sqlalchemy.orm import Session
 
-from app.models import PerformanceTarget, User
+from app.models import PerformanceTarget, ServiceCategory, User
 from app.repositories import performance_repository as repo
 from app.repositories.readiness_repository import business_today
+from app.schemas.catalogue import CategoryRef
 from app.schemas.job import AssigneeRef
-from app.schemas.performance import Targets, TargetsFrom, TargetsRead, TargetsUpdate
+from app.schemas.performance import (
+    JobAmount,
+    Targets,
+    TargetsFrom,
+    TargetsRead,
+    TargetsUpdate,
+)
 from app.services import audit_service, notification_service
 from app.services.errors import BusinessRuleError
 
@@ -65,11 +74,28 @@ def month_name(month: date) -> str:
 class Rule:
     daily_target: int = DEFAULT_DAILY_TARGET
     monthly_target: int = DEFAULT_MONTHLY_TARGET
+    # The fixed amount of months before 27 Dec 2026.
     bonus_amount: Decimal | None = None
     extra_per_job: Decimal | None = None
+    # Department -> what a finished job of it earns.
+    job_amounts: dict[int, Decimal] = field(default_factory=dict)
+
+    @property
+    def has_incentive(self) -> bool:
+        return bool(self.job_amounts) or self.bonus_amount is not None
+
+    @property
+    def numbers(self) -> dict:
+        """Everything but the amounts per job."""
+        return {
+            "daily_target": self.daily_target,
+            "monthly_target": self.monthly_target,
+            "bonus_amount": self.bonus_amount,
+            "extra_per_job": self.extra_per_job,
+        }
 
 
-def _rule(row: PerformanceTarget | None) -> Rule:
+def _rule(db: Session, row: PerformanceTarget | None) -> Rule:
     if row is None:
         return Rule()
     return Rule(
@@ -77,27 +103,52 @@ def _rule(row: PerformanceTarget | None) -> Rule:
         monthly_target=row.monthly_target,
         bonus_amount=row.bonus_amount,
         extra_per_job=row.extra_per_job,
+        job_amounts=repo.job_amounts(db, row.month),
     )
 
 
 def rule_for(db: Session, month: date) -> Rule:
-    return _rule(repo.target_row(db, month))
+    return _rule(db, repo.target_row(db, month))
 
 
-def targets_read(month: date, rule: Rule) -> Targets:
-    return Targets(month=month_text(month), **asdict(rule))
+def targets_read(
+    month: date, rule: Rule, departments: list[ServiceCategory] | None = None
+) -> Targets:
+    """``departments``: all of them for an admin, None for an employee, who
+    is not shown the amounts per job."""
+    return Targets(
+        month=month_text(month),
+        **rule.numbers,
+        job_amounts=None
+        if departments is None
+        else [
+            JobAmount(
+                category=CategoryRef.model_validate(d), amount=rule.job_amounts[d.id]
+            )
+            for d in departments
+            if d.id in rule.job_amounts
+        ],
+    )
 
 
-def get_targets(db: Session) -> TargetsRead:
+def get_targets(db: Session, viewer: User) -> TargetsRead:
     this_month = month_of(business_today(db))
     row = repo.target_row(db, this_month)
-    rule = _rule(row)
+    rule = _rule(db, row)
     coming = next_month(this_month)
-    planned = _rule(repo.own_target_row(db, coming) or row)
+    planned = _rule(db, repo.own_target_row(db, coming) or row)
     editor = db.get(User, row.updated_by) if row and row.updated_by else None
+    departments = repo.departments(db) if viewer.role == "admin" else None
     return TargetsRead(
-        this_month=targets_read(this_month, rule),
-        next_month=targets_read(coming, planned) if planned != rule else None,
+        this_month=targets_read(this_month, rule, departments),
+        # For an employee only when the targets change, not the amounts.
+        next_month=targets_read(coming, planned, departments)
+        if (
+            planned != rule
+            if departments is not None
+            else planned.numbers != rule.numbers
+        )
+        else None,
         updated_by=AssigneeRef.model_validate(editor) if editor else None,
         updated_at=row.updated_at if row else None,
     )
@@ -112,12 +163,23 @@ def set_targets(db: Session, data: TargetsUpdate, actor: User) -> TargetsRead:
         else next_month(this_month)
     )
     before = rule_for(db, month)
-    after = Rule(**data.model_dump(exclude={"applies_from"}))
+    names = {d.id: d.name for d in repo.departments(db)}
+    if data.job_amounts is None:
+        # An older client does not know them: they stay.
+        amounts = before.job_amounts
+    else:
+        amounts = {a.category_id: a.amount for a in data.job_amounts}
+        if not amounts.keys() <= names.keys():
+            raise BusinessRuleError("Choose a department from the list.")
+    after = Rule(
+        **data.model_dump(exclude={"applies_from", "job_amounts"}), job_amounts=amounts
+    )
     if month != this_month and after == rule_for(db, this_month):
         # Nothing special from next month on: it follows this month again.
         repo.remove_targets(db, month)
     else:
-        repo.save_targets(db, month, asdict(after), actor.id)
+        repo.save_targets(db, month, after.numbers, actor.id)
+        repo.save_job_amounts(db, month, after.job_amounts)
     audit_service.record(
         db,
         action="targets_updated",
@@ -125,8 +187,8 @@ def set_targets(db: Session, data: TargetsUpdate, actor: User) -> TargetsRead:
         user_id=actor.id,
         details={
             "month": month_text(month),
-            "from": asdict(before),
-            "to": asdict(after),
+            "from": _for_audit(before, names),
+            "to": _for_audit(after, names),
         },
     )
     db.flush()
@@ -135,7 +197,20 @@ def set_targets(db: Session, data: TargetsUpdate, actor: User) -> TargetsRead:
         _announce(db, month, after)
     db.commit()
     db.expire_all()
-    return get_targets(db)
+    return get_targets(db, actor)
+
+
+def _for_audit(rule: Rule, names: dict[int, str]) -> dict:
+    """In words, as the audit log shows it."""
+    details = {
+        "daily_target": rule.daily_target,
+        "monthly_target": rule.monthly_target,
+        "incentive_per_job": {names[d]: n for d, n in rule.job_amounts.items()},
+    }
+    if rule.bonus_amount is not None:
+        details["fixed_incentive"] = rule.bonus_amount
+        details["extra_per_job"] = rule.extra_per_job
+    return details
 
 
 # ---------- reaching the month's target ----------
@@ -168,5 +243,6 @@ def _tell(db: Session, user_id: int, month: date, rule: Rule) -> None:
         month=month_text(month),
         month_name=month_name(month),
         target=rule.monthly_target,
+        with_incentive=rule.has_incentive,
         admin_ids=repo.active_admin_ids(db),
     )

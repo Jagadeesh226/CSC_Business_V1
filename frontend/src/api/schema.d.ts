@@ -1261,7 +1261,8 @@ export interface paths {
          * Give Bonus
          * @deprecated
          * @description Admins: use /pay instead. Records the month's pay (the salary, and
-         *     this amount as the bonus) for a month whose target was reached.
+         *     this amount as the additional incentive) for a month whose target was
+         *     reached.
          */
         post: operations["give_bonus_api_v1_performance_employees__user_id__bonus_post"];
         delete?: never;
@@ -1301,8 +1302,9 @@ export interface paths {
         put?: never;
         /**
          * Pay Employee
-         * @description Admins: record that an employee was paid for a month (salary, bonus
-         *     and extra money). It is a record only; no money is moved.
+         * @description Admins: record that an employee was paid for a month (salary,
+         *     additional incentive and extra money). It is a record only; no money is
+         *     moved.
          */
         post: operations["pay_employee_api_v1_performance_employees__user_id__pay_post"];
         delete?: never;
@@ -1401,7 +1403,8 @@ export interface paths {
         };
         /**
          * Get Targets
-         * @description The daily and monthly targets and the bonus, for all staff to see.
+         * @description The daily and monthly targets, for all staff to see. Admins also see
+         *     what a finished job of each department earns.
          */
         get: operations["get_targets_api_v1_performance_targets_get"];
         /**
@@ -2480,7 +2483,8 @@ export interface components {
         };
         /**
          * BonusRead
-         * @description A bonus an admin gave. A record only: the app moves no money.
+         * @description The additional incentive an admin paid. A record only: the app moves
+         *     no money.
          */
         BonusRead: {
             /** Amount */
@@ -3459,6 +3463,19 @@ export interface components {
             /** Total Pages */
             total_pages: number;
         };
+        /**
+         * EarnedAmount
+         * @description The finished jobs of one department that earn its amount.
+         */
+        EarnedAmount: {
+            /** Amount */
+            amount: string | null;
+            category: components["schemas"]["CategoryRef"];
+            /** Jobs */
+            jobs: number;
+            /** Total */
+            total: string;
+        };
         /** ElectricityBillList */
         ElectricityBillList: {
             /** Items */
@@ -4027,8 +4044,24 @@ export interface components {
             registration_number: string;
         };
         /**
+         * JobAmount
+         * @description What one finished job of a department earns.
+         */
+        JobAmount: {
+            /** Amount */
+            amount: string;
+            category: components["schemas"]["CategoryRef"];
+        };
+        /** JobAmountSet */
+        JobAmountSet: {
+            /** Amount */
+            amount: number | string;
+            /** Category Id */
+            category_id: number;
+        };
+        /**
          * JobCheck
-         * @description Counted jobs an admin may want to look at before giving a bonus.
+         * @description Counted jobs an admin may want to look at before paying.
          * @enum {string}
          */
         JobCheck: "repeated" | "no_fees";
@@ -4526,6 +4559,8 @@ export interface components {
         };
         /** PayCreate */
         PayCreate: {
+            /** Bonus */
+            bonus?: number | string | null;
             /** Compliment */
             compliment?: string | null;
             /**
@@ -4603,6 +4638,18 @@ export interface components {
         PayState: {
             /** Bonus */
             bonus: string;
+            /**
+             * Bonus Items
+             * @default []
+             */
+            bonus_items: components["schemas"]["EarnedAmount"][];
+            /**
+             * Bonus Missing
+             * @default false
+             */
+            bonus_missing: boolean;
+            /** Bonus When Paid */
+            bonus_when_paid?: string | null;
             paid: components["schemas"]["PayRead"] | null;
             /** Salary */
             salary: string | null;
@@ -5299,7 +5346,7 @@ export interface components {
         };
         /**
          * Targets
-         * @description The targets and the bonus of one month.
+         * @description The targets of one month.
          */
         Targets: {
             /** Bonus Amount */
@@ -5308,6 +5355,8 @@ export interface components {
             daily_target: number;
             /** Extra Per Job */
             extra_per_job: string | null;
+            /** Job Amounts */
+            job_amounts?: components["schemas"]["JobAmount"][] | null;
             /** Month */
             month: string;
             /** Monthly Target */
@@ -5339,6 +5388,8 @@ export interface components {
             daily_target: number;
             /** Extra Per Job */
             extra_per_job?: number | string | null;
+            /** Job Amounts */
+            job_amounts?: components["schemas"]["JobAmountSet"][] | null;
             /** Monthly Target */
             monthly_target: number;
         };
@@ -10639,7 +10690,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Bonus not found */
+            /** @description Additional incentive not found */
             404: {
                 headers: {
                     [name: string]: unknown;

@@ -13,19 +13,33 @@ import type {
   Targets,
 } from '../lib/types'
 
-/** Made-up staff and numbers for the leaderboard, targets and bonus tests. Today is Thursday 24 December 2026. */
+/** Made-up staff and numbers for the leaderboard, targets and pay tests. Today is Thursday 24 December 2026. */
 export const TODAY = '2026-12-24'
 /** 24 December 2026, 15:00 in India. */
 export const NOW = new Date('2026-12-24T09:30:00Z')
+
+const POLICE = { id: 4, name: 'Police', code: 'POLICE', tab: 'departments' as const }
+const HEALTH = { id: 5, name: 'Health', code: 'HEALTH', tab: 'departments' as const }
 
 export const makeTargets = (o: Partial<Targets> = {}): Targets => ({
   month: '2026-12',
   daily_target: 20,
   monthly_target: 500,
-  bonus_amount: '2000.00',
-  extra_per_job: '10.00',
+  bonus_amount: null,
+  extra_per_job: null,
+  job_amounts: [
+    { category: POLICE, amount: '5.00' },
+    { category: HEALTH, amount: '2.50' },
+  ],
   ...o,
 })
+
+/** ₹500: 80 jobs of the police at ₹5 and 40 of health at ₹2.50; 12 of a department without an amount. */
+export const EARNED = [
+  { category: POLICE, jobs: 80, amount: '5.00', total: '400.00' },
+  { category: HEALTH, jobs: 40, amount: '2.50', total: '100.00' },
+  { category: { id: 6, name: 'Transport', code: 'TRANSPORT', tab: 'departments' as const }, jobs: 12, amount: null, total: '0.00' },
+]
 
 export const makeBonusState = (o: Partial<BonusState> = {}): BonusState => ({
   status: 'not_reached',
@@ -72,20 +86,29 @@ export const makePay = (o: Partial<PayRead> = {}): PayRead => ({
   ...o,
 })
 
-export const makePayState = (o: Partial<PayState> = {}): PayState => ({ salary: '15000.00', bonus: '0.00', total: '15000.00', paid: null, ...o })
+export const makePayState = (o: Partial<PayState> = {}): PayState => ({
+  salary: '15000.00',
+  bonus: '0.00',
+  total: '15000.00',
+  paid: null,
+  bonus_items: [],
+  bonus_when_paid: null,
+  bonus_missing: false,
+  ...o,
+})
 
-/** [id, name, completed, place, gold stars, bonus paid] */
-type Row = [number, string, number, number | null, number?, string?]
+/** [id, name, completed, place, gold stars] */
+type Row = [number, string, number, number | null, number?]
 
 export function makeBoard(rows: Row[], period: LeaderboardPeriod = 'today', o: Partial<Leaderboard> = {}): Leaderboard {
   const target = period === 'today' ? 20 : 500
-  const items: LeaderboardEntry[] = rows.map(([id, name, completed, place, gold_stars = 0, bonus_paid]) => ({
+  const items: LeaderboardEntry[] = rows.map(([id, name, completed, place, gold_stars = 0]) => ({
     user: { id, name },
     completed,
     place,
     target_met: completed >= target,
     gold_stars,
-    bonus_paid: bonus_paid ?? null,
+    bonus_paid: null,
   }))
   const dates = {
     today: [TODAY, TODAY],

@@ -58,9 +58,14 @@ class JobCredit(Base):
 
 
 class PerformanceTarget(Base):
-    """The targets and the bonus from one month on. A month without a row
-    uses the latest earlier row (or the code's defaults), so changing the
-    targets never changes a month that is over."""
+    """The targets from one month on, with the amounts per job that go with
+    them (``PerformanceJobAmount``). A month without a row uses the latest
+    earlier row (or the code's defaults), so changing the targets never
+    changes a month that is over.
+
+    ``bonus_amount`` and ``extra_per_job`` are the one fixed amount for
+    reaching the month's target. Until 27 Dec 2026 that was the whole
+    incentive; months from before then keep theirs."""
 
     __tablename__ = "performance_targets"
     __table_args__ = (
@@ -95,6 +100,36 @@ class PerformanceTarget(Base):
     )
 
 
+class PerformanceJobAmount(Base):
+    """What a finished job of a department earns (owner, 27 Dec 2026). The
+    rows of one month are the whole list: a department without a row earns
+    nothing."""
+
+    __tablename__ = "performance_job_amounts"
+    __table_args__ = (
+        UniqueConstraint(
+            "month", "category_id", name="uq_performance_job_amounts_category"
+        ),
+        CheckConstraint("amount > 0", name="ck_performance_job_amounts_amount"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    month: Mapped[date] = mapped_column(
+        ForeignKey(
+            "performance_targets.month",
+            name="fk_performance_job_amounts_month",
+            ondelete="CASCADE",
+        ),
+        nullable=False,
+    )
+    category_id: Mapped[int] = mapped_column(
+        ForeignKey("service_categories.id", name="fk_performance_job_amounts_category"),
+        nullable=False,
+        index=True,
+    )
+    amount: Mapped[Decimal] = mapped_column(Numeric(12, 2), nullable=False)
+
+
 class EmployeeSalary(Base):
     """What an employee earns a month, from a month on. A month without a
     row uses the latest earlier row, like the targets."""
@@ -124,8 +159,9 @@ class EmployeeSalary(Base):
 
 
 class EmployeePay(Base):
-    """What an employee was paid for one month: salary, the bonus for the
-    month's target, and extra money. It is a record: the app moves no money.
+    """What an employee was paid for one month: salary, additional incentive
+    (the ``bonus`` columns) and extra money. It is a record: the app moves no
+    money.
     A mistake is undone with a reason and kept, never deleted; one pay per
     person and month can stand."""
 
@@ -144,11 +180,6 @@ class EmployeePay(Base):
             "AND total = salary + bonus + extra",
             name="ck_employee_pays_amounts",
         ),
-        # Only completed jobs earn the bonus.
-        CheckConstraint(
-            "bonus = 0 OR completed_jobs >= monthly_target",
-            name="ck_employee_pays_bonus",
-        ),
         CheckConstraint(
             "(cancelled_at IS NULL) = (cancelled_by IS NULL) AND "
             "(cancelled_at IS NULL) = (cancel_reason IS NULL)",
@@ -166,9 +197,10 @@ class EmployeePay(Base):
     completed_jobs: Mapped[int] = mapped_column(Integer, nullable=False)
     monthly_target: Mapped[int] = mapped_column(Integer, nullable=False)
     salary: Mapped[Decimal] = mapped_column(Numeric(16, 2), nullable=False)
-    # What the rule of the month worked out; null when it earned nothing.
+    # What the finished jobs earned by the rule of the month; null when
+    # nothing.
     calculated_bonus: Mapped[Decimal | None] = mapped_column(Numeric(16, 2))
-    # The bonus paid; 0 when the target was not reached.
+    # The additional incentive paid: that amount, or what the admin made it.
     bonus: Mapped[Decimal] = mapped_column(Numeric(16, 2), nullable=False)
     # Added by the admin; 0 when nothing was.
     extra: Mapped[Decimal] = mapped_column(Numeric(16, 2), nullable=False)
