@@ -5945,6 +5945,7 @@ export interface components {
          * @description The same filters as GET /reports/vehicles.xlsx.
          */
         VehiclesExportRequest: {
+            category?: components["schemas"]["VehicleCategory"] | null;
             /** Customer Id */
             customer_id?: number | null;
             /** Due Within Days */
@@ -12278,6 +12279,7 @@ export interface operations {
     vehicles_export_api_v1_reports_vehicles_xlsx_get: {
         parameters: {
             query?: {
+                category?: components["schemas"]["VehicleCategory"] | null;
                 /** @description Only vehicles with a date expiring within this many days (expired ones included) */
                 due_within_days?: number | null;
                 include_inactive?: boolean;
