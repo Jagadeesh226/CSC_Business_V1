@@ -303,7 +303,7 @@ describe('job detail', () => {
       await user.type(await screen.findByLabelText('Remark'), 'Certificate handed over')
       await user.click(screen.getByRole('button', { name: 'End service' }))
       await waitFor(() => expect(body).toEqual({ remark: 'Certificate handed over', outcome: 'end_service' }))
-      expect(await screen.findByText('Update saved.')).toBeTruthy()
+      expect(await screen.findByText('Hurray! This job is completed.')).toBeTruthy()
       expect((screen.getByLabelText('Remark') as HTMLTextAreaElement).value).toBe('')
     })
 
@@ -319,8 +319,8 @@ describe('job detail', () => {
       client.setQueryData(['performance', 'me'], makeMine({ completed_today: 18 }), { updatedAt: Date.now() - 5000 })
       await user.type(await screen.findByLabelText('Remark'), 'Certificate handed over')
       await user.click(screen.getByRole('button', { name: 'End service' }))
-      const saved = await screen.findByText('Update saved.')
-      expect(saved.textContent).toBe('Update saved.')
+      const saved = await screen.findByText('Hurray! This job is completed.')
+      expect(saved.textContent).toBe('Hurray! This job is completed.')
       answer(jsonResponse(200, makeMine({ completed_today: 19 })))
       expect(await screen.findByText('19 of 20 jobs today, 1 to go.')).toBeTruthy()
     })
@@ -333,7 +333,7 @@ describe('job detail', () => {
       const finish = async (button: string) => {
         await user.type(await screen.findByLabelText('Remark'), 'Done')
         await user.click(screen.getByRole('button', { name: button }))
-        await screen.findByText('Update saved.')
+        await screen.findByText(button === 'End service' ? 'Hurray! This job is completed.' : 'Update saved.')
       }
       stubFetch(routes(employeeUser))
       const first = renderApp('/jobs/21')
@@ -416,7 +416,7 @@ describe('job detail', () => {
       expect(screen.getByRole('alert').textContent).toContain('Your remark was not saved: Done')
     })
 
-    it('keeps "Update saved." and moves focus to the heading when the job comes back completed', async () => {
+    it('keeps the Hurray message and moves focus to the heading when the job comes back completed', async () => {
       let posted = false
       stubFetch(withUpdates(employeeUser, makeJob(), {
         'GET /api/v1/jobs/21': () => jsonResponse(200, makeJob({ status: posted ? 'completed' : 'pending' })),
@@ -426,7 +426,7 @@ describe('job detail', () => {
       await user.type(await screen.findByLabelText('Remark'), 'Done')
       await user.click(screen.getByRole('button', { name: 'End service' }))
       expect(await screen.findByRole('button', { name: 'Reopen' })).toBeTruthy()
-      expect(screen.getByText('Update saved.')).toBeTruthy()
+      expect(screen.getByText('Hurray! This job is completed.')).toBeTruthy()
       expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Update' }))
     })
 
@@ -485,7 +485,7 @@ describe('job detail', () => {
       const button = screen.getByRole('button', { name: 'End service' })
       fireEvent.click(button)
       fireEvent.click(button)
-      await screen.findByText('Update saved.')
+      await screen.findByText('Hurray! This job is completed.')
       expect(posts).toBe(1)
     })
 

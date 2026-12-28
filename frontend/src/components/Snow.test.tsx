@@ -68,8 +68,10 @@ describe('the snow switch', () => {
     localStorage.setItem(SNOW_KEY, 'on')
     const on = render(<Snow />)
     const canvases = [...on.container.querySelectorAll('canvas')]
-    expect(canvases).toHaveLength(2)
+    expect(canvases).toHaveLength(3)
     expect(canvases.every((c) => c.closest('[aria-hidden="true"]'))).toBe(true)
+    // The first one, for the falling snow, is the one that styles put behind the page.
+    expect(canvases[0].className).toBe('snow-sky')
     on.unmount()
     localStorage.setItem(SNOW_KEY, 'off')
     expect(render(<Snow />).container.querySelector('canvas')).toBeNull()

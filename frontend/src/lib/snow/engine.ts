@@ -1,10 +1,12 @@
 /**
  * The winter snow: flakes fall, settle on the cards and the bottom of the window,
- * and answer the pointer. Two canvases, neither of which takes a click:
- *  - air:  fixed to the window; flakes, loose snow, the snowball and the bottom drift.
- *  - land: scrolls with the page; snow lying on the cards, so it never slips off them.
+ * and answer the pointer. Three canvases, none of which takes a click:
+ *  - sky:  fixed to the window, behind the whole page; flakes, loose snow, drops and the bottom drift.
+ *          Every box hides them, and they keep clear of words that stand outside a box.
+ *  - land: scrolls with the page; snow lying on the top edges of the cards, so it never slips off them.
+ *  - air:  fixed to the window, in front; only the snowball in someone's hand and the snow on New Job.
  * A ball set down on a deep bank stays there, and a second one on top makes a snowman; a dropped ball
- * bursts, and a third one breaks the snowman. All of it melts: drops fall from every snowy edge.
+ * bursts, and a third one breaks the snowman. All of it melts: drops run down beside the cards.
  */
 import { finishedSizes, goesOnTop, isSetDown, nearestFree, tallOf } from './figure'
 import { SNOW_PLAY, type SnowPlay } from './handle'
@@ -12,6 +14,7 @@ import { age, deposit, heightAt, makeHeap, resized, scoop, settle, thaw, type He
 import { paintBall, paintDrop, paintFigure } from './paint'
 
 export interface SnowCanvases {
+  sky: HTMLCanvasElement
   air: HTMLCanvasElement
   land: HTMLCanvasElement
 }
@@ -20,13 +23,20 @@ export interface SnowCanvases {
 const LEDGES =
   '.card, .tile, .today-strip, .table-wrap, .facts, .dept-card, .notification-list > li, .apply-box, .preview-frame, .receipt-frame, .pick-row, .empty, tbody tr'
 const NEW_JOB = '.nav-new-job-link'
-/** Words outside the cards; flakes are drawn fainter over them too. */
-const WORDS = '.nav-tabs, .page h1, .page h2, .greeting, .today, .page-head p, .motto'
+/** Where to look for words that stand on the page itself, outside every box. */
+const PAGE = '#main, main'
+/** Looking through a very long page stops here; it is repeated a few times a second. */
+const MAX_LOOKS = 500
+/** Flakes are gone this close to a word, and whole again this far from it. */
+const WORD_GONE = 3
+const WORD_CLEAR = 20
 /** Snow under these stays put: they are used for work, not play. */
 const CONTROLS =
   'a, button, input, select, textarea, label, summary, option, tr, video, iframe, [role="button"], [role="tab"], [role="option"], [contenteditable="true"], [tabindex]:not([tabindex="-1"])'
 /** Open menus and lists: no snow is drawn over them. */
 const MENUS = '.menu-list, .nav-more-list, [role="listbox"], details[open] > .help-body'
+/** Santa and his like may have snow behind them. */
+const DECORATION = '[aria-hidden="true"]'
 /** While one of these is open the snow holds still behind it. */
 const COVERS = '.dialog-backdrop, .palette-backdrop'
 
@@ -54,8 +64,8 @@ const TOO_SOFT = 0.6
 const THAW_CARD = 0.15
 const THAW_YARD = 0.35
 const MAX_DROPS = 60
-/** Drops a second from a bank of 1000 pixels. */
-const DROPS = 3
+/** Drops a second from the two ends of a card. */
+const DROPS = 0.5
 
 interface Flake {
   x: number
@@ -137,7 +147,7 @@ interface Ledge {
   x: number
   y: number
   w: number
-  /** Height of the block under the edge: flakes in front of it are drawn fainter. */
+  /** Height of the block under the edge: it hides the snow behind it. */
   tall: number
   radius: number
   max: number
@@ -148,11 +158,16 @@ interface Ledge {
   round: number
 }
 
+interface Box {
+  x: number
+  y: number
+  r: number
+  b: number
+}
+
 interface Ink {
   flake: HTMLCanvasElement
   crystal: HTMLCanvasElement
-  flakeOnBar: HTMLCanvasElement
-  crystalOnBar: HTMLCanvasElement
   loose: string
   /** A larger piece of a broken ball. */
   piece: HTMLCanvasElement
@@ -222,17 +237,12 @@ const piece = () =>
     c.fill()
   })
 
-/** White on the dark theme and the forest bar; an icy blue on the light page, where white would vanish. */
+/** White on the dark theme; an icy blue on the light page, where white would vanish. */
 function makeInk(dark: boolean): Ink {
-  const white = '255, 255, 255'
-  const air = dark ? '226, 238, 244' : '139, 172, 199'
-  const flakeOnBar = softFlake(white)
-  const crystalOnBar = crystalFlake(white)
+  const colour = dark ? '255, 255, 255' : '139, 172, 199'
   return {
-    flake: dark ? flakeOnBar : softFlake(air),
-    crystal: dark ? crystalOnBar : crystalFlake(air),
-    flakeOnBar,
-    crystalOnBar,
+    flake: softFlake(colour),
+    crystal: crystalFlake(colour),
     loose: dark ? '#eaf2f6' : '#a9c3d8',
     piece: piece(),
     water: dark ? '#b9dcf0' : '#5f97bf',
@@ -240,6 +250,37 @@ function makeInk(dark: boolean): Ink {
     bottom: dark ? '#a9bfcb' : '#d0dfea',
     shade: dark ? 'rgba(0, 0, 0, 0.35)' : 'rgba(84, 122, 156, 0.5)',
   }
+}
+
+/** Nothing behind this can be seen. */
+const isSolid = (style: CSSStyleDeclaration) => {
+  const c = style.backgroundColor
+  return c !== '' && c !== 'transparent' && !/^rgba\(.*,\s*0?(\.\d+)?\)$/.test(c) && !/\/\s*0?(\.\d+)?\)$/.test(c)
+}
+
+/** The words, icons and pictures under an element that stand outside every box, in page coordinates. */
+function wordsIn(top: Element): Box[] {
+  const found: Box[] = []
+  const range = document.createRange()
+  let looks = 0
+  const add = (b: DOMRect) => {
+    if (b.width > 1 && b.height > 1) found.push({ x: b.left, r: b.right, y: b.top + window.scrollY, b: b.bottom + window.scrollY })
+  }
+  const look = (el: Element) => {
+    for (const node of el.childNodes) {
+      if (++looks > MAX_LOOKS) return
+      if (node instanceof Text) {
+        if (!node.data.trim()) continue
+        range.selectNodeContents(node)
+        // The words themselves: their block is often as wide as the page.
+        add(range.getBoundingClientRect())
+      } else if (node instanceof HTMLElement) {
+        if (!node.matches(DECORATION) && !isSolid(getComputedStyle(node))) look(node)
+      } else if (node instanceof Element) add(node.getBoundingClientRect())
+    }
+  }
+  look(top)
+  return found
 }
 
 /** Free space above a block, so snow never lies over the words before it. */
@@ -267,10 +308,11 @@ export interface SnowHandle {
   makeRoom: () => void
 }
 
-export function startSnow({ air, land }: SnowCanvases): SnowHandle {
+export function startSnow({ sky, air, land }: SnowCanvases): SnowHandle {
+  const skyCtx = sky.getContext('2d')
   const airCtx = air.getContext('2d')
   const landCtx = land.getContext('2d')
-  if (!airCtx || !landCtx) return { stop: () => {}, depth: () => 0, burst: () => {}, dust: () => {}, makeRoom: () => {} }
+  if (!skyCtx || !airCtx || !landCtx) return { stop: () => {}, depth: () => 0, burst: () => {}, dust: () => {}, makeRoom: () => {} }
   const root = document.documentElement
 
   let dark = root.dataset.theme === 'dark'
@@ -299,7 +341,7 @@ export function startSnow({ air, land }: SnowCanvases): SnowHandle {
   let ledges: Ledge[] = []
   const known = new WeakMap<Element, Ledge>()
   let floor: Ledge | null = null
-  let words: { x: number; y: number; r: number; b: number }[] = []
+  let words: Box[] = []
 
   const pointer = { x: -999, y: -999, vx: 0, vy: 0, at: 0, inside: false }
   let scrollY = window.scrollY
@@ -339,10 +381,12 @@ export function startSnow({ air, land }: SnowCanvases): SnowHandle {
     W = root.clientWidth
     H = window.innerHeight
     scale = Math.min(window.devicePixelRatio || 1, quality < 1 ? 1 : 2)
-    air.width = Math.round(W * scale)
-    air.height = Math.round(H * scale)
-    air.style.width = `${W}px`
-    air.style.height = `${H}px`
+    for (const el of [sky, air]) {
+      el.width = Math.round(W * scale)
+      el.height = Math.round(H * scale)
+      el.style.width = `${W}px`
+      el.style.height = `${H}px`
+    }
     landH = H + LAND_MARGIN * 2
     land.width = Math.round(W * scale)
     land.height = Math.round(landH * scale)
@@ -428,11 +472,8 @@ export function startSnow({ air, land }: SnowCanvases): SnowHandle {
       landDrawnAt = 0
     }
     ledges = next
-    words = []
-    for (const el of document.querySelectorAll(WORDS)) {
-      const b = el.getBoundingClientRect()
-      if (b.height > 1 && b.bottom > 0 && b.top < H) words.push({ x: b.left, y: b.top, r: b.right, b: b.bottom })
-    }
+    const page = document.querySelector(PAGE)
+    words = page ? wordsIn(page).filter((w) => w.b > scrollY - LAND_MARGIN && w.y < scrollY + H + LAND_MARGIN) : []
   }
 
   /** The window position of a ledge's top edge at x, following its rounded corners. */
@@ -482,13 +523,16 @@ export function startSnow({ air, land }: SnowCanvases): SnowHandle {
     for (let i = 0; i < count; i++) throwLoose(x + rand(-r, r) * 0.6, y + rand(-r, r) * 0.6, rand(-230, 230) + vx, rand(-330, -60), rand(r * 0.35, r * 0.7))
   }
 
-  /** Snow melts all the time: drops grow on the snowy edges and fall. */
+  /** Snow melts all the time: drops grow at the ends of the snowy edges and fall. */
   function moveDrops(dt: number, scrolled: number) {
     for (const l of ledges) {
-      if (!l.onPage || drops.length >= MAX_DROPS || Math.random() > (l.w / 1000) * DROPS * dt) continue
-      const x = l.x + rand(l.radius, l.w - l.radius)
-      const y = edgeY(l, x) + 1.5
-      if (depthAt(l, x) > 1.5 && y < H && !hidden(l, y)) drops.push({ x, y, vy: 0, size: rand(3.4, 5.4), hang: rand(0.8, 1.7), life: 0 })
+      if (!l.onPage || drops.length >= MAX_DROPS || Math.random() > DROPS * dt) continue
+      // Down the side of the card, never over it.
+      const left = Math.random() < 0.5
+      const x = left ? l.x - 3 : l.x + l.w + 3
+      const y = l.y - scrollY + l.radius * 0.7
+      const snow = depthAt(l, left ? l.x + l.radius + 12 : l.x + l.w - l.radius - 12)
+      if (snow > 1.5 && x > 3 && x < W - 3 && y < H && !hidden(l, y)) drops.push({ x, y, vy: 0, size: rand(3.4, 5.4), hang: rand(0.8, 1.7), life: 0 })
     }
     for (const f of figures) {
       if (!f.melted || !isShown(f) || drops.length >= MAX_DROPS || Math.random() > 7 * dt) continue
@@ -517,7 +561,7 @@ export function startSnow({ air, land }: SnowCanvases): SnowHandle {
     for (const l of ledges) {
       if (x < l.x - radius || x > l.x + l.w + radius) continue
       const edge = edgeY(l, clamp(x, l.x, l.x + l.w))
-      if (hidden(l, edge)) continue
+      if (hidden(l, edge) || (l === floor && boxed(x, y))) continue
       const snow = depthAt(l, x)
       const below = l === floor ? 200 : 9
       if (y < edge - snow - radius * 0.7 || y > edge + below) continue
@@ -615,7 +659,7 @@ export function startSnow({ air, land }: SnowCanvases): SnowHandle {
   /** The deep bank this ball is set down on. */
   function bankUnder(b: Ball): Ledge | undefined {
     if (b.r < 12) return undefined
-    return ledges.find((l) => canStand(l) && b.x > l.x && b.x < l.x + l.w && !hidden(l, edgeY(l, b.x)) && isSetDown(b.y, b.r, edgeY(l, b.x) - depthAt(l, b.x)))
+    return ledges.find((l) => canStand(l) && !(l === floor && boxed(b.x, b.y)) && b.x > l.x && b.x < l.x + l.w && !hidden(l, edgeY(l, b.x)) && isSetDown(b.y, b.r, edgeY(l, b.x) - depthAt(l, b.x)))
   }
 
   function figureAt(x: number, y: number): Figure | undefined {
@@ -834,7 +878,7 @@ export function startSnow({ air, land }: SnowCanvases): SnowHandle {
     return null
   }
 
-  /** Far flakes settle on the cards they reach; most near ones drift past in front, down to the bottom. */
+  /** Far flakes settle on the cards they reach; most near ones drift past behind, down to the bottom. */
   function land1(f: Flake, fromY: number): boolean {
     const l = hit(f.x, fromY, f.y)
     if (!l) return false
@@ -918,33 +962,38 @@ export function startSnow({ air, land }: SnowCanvases): SnowHandle {
     drawLedge(pileCtx, floor, pileH(), 6)
   }
 
-  function drawAir() {
-    const c = airCtx
+  /** Everything that falls, and what lies at the bottom of the window: behind the page. */
+  function drawSky() {
+    const c = skyCtx
     if (!c) return
     c.setTransform(scale, 0, 0, scale, 0, 0)
     c.clearRect(0, 0, W, H)
     c.imageSmoothingQuality = 'high'
     const arriving = Math.min(1, time / 0.9)
+    const from = stickyBottom()
     for (const f of flakes) {
-      if (f.y < -20 || f.y > H + 20) continue
-      const onBar = f.y < barBottom
-      const img = f.crystal ? (onBar ? ink.crystalOnBar : ink.crystal) : onBar ? ink.flakeOnBar : ink.flake
-      c.globalAlpha = (0.5 + f.near * 0.45) * (inFront(f.x, f.y) ? 0.42 : 1) * arriving
+      const half = f.size / 2
+      if (f.y < from - half || f.y > H + 20 || boxed(f.x, f.y, half)) continue
+      const clear = clearOfWords(f.x, f.y, half)
+      if (clear === 0) continue
+      c.globalAlpha = (0.5 + f.near * 0.45) * clear * arriving
       if (f.crystal) {
         c.setTransform(scale, 0, 0, scale, f.x * scale, f.y * scale)
         c.rotate(f.turn)
-        c.drawImage(img, -f.size / 2, -f.size / 2, f.size, f.size)
+        c.drawImage(ink.crystal, -half, -half, f.size, f.size)
         c.setTransform(scale, 0, 0, scale, 0, 0)
-      } else c.drawImage(img, f.x - f.size / 2, f.y - f.size / 2, f.size, f.size)
+      } else c.drawImage(ink.flake, f.x - half, f.y - half, f.size, f.size)
     }
     c.globalAlpha = 1
-    for (const l of ledges) if (!l.onPage && l !== floor) drawLedge(c, l, l.y)
     for (const f of figures) if (!f.l.onPage) drawFigure(c, f, 0)
-    if (floor && pile.width > 1 && pile.height > 1) c.drawImage(pile, 0, floor.y - pileH(), W, pileH())
+    if (floor && pile.width > 1 && pile.height > 1) {
+      c.drawImage(pile, 0, floor.y - pileH(), W, pileH())
+      meltRoundWords(c, floor.y - pileH(), floor.y)
+    }
     c.fillStyle = ink.loose
     c.beginPath()
     for (const p of loose) {
-      if (p.size > 6) continue
+      if (p.size > 6 || clearOfWords(p.x, p.y, p.size / 2) === 0) continue
       c.moveTo(p.x + p.size / 2, p.y)
       c.arc(p.x, p.y, p.size / 2, 0, 6.29)
     }
@@ -952,10 +1001,34 @@ export function startSnow({ air, land }: SnowCanvases): SnowHandle {
     for (const p of loose) if (p.size > 6) c.drawImage(ink.piece, p.x - p.size / 2, p.y - p.size / 2, p.size, p.size)
     c.fillStyle = ink.water
     for (const d of drops) {
-      c.globalAlpha = 0.75 * clamp(1.35 - d.life / 0.46, 0, 1)
+      const clear = clearOfWords(d.x, d.y, d.size / 2)
+      if (clear === 0) continue
+      c.globalAlpha = 0.75 * clear * clamp(1.35 - d.life / 0.46, 0, 1)
       paintDrop(c, d.x, d.y, d.size * clamp(1.15 - d.hang * 0.6, 0.35, 1))
     }
     c.globalAlpha = 1
+  }
+
+  /** The bottom drift is white: words standing in front of it get a clear patch, or nobody could read them in the dark. */
+  function meltRoundWords(c: CanvasRenderingContext2D, top: number, bottom: number) {
+    const near = words.filter((w) => w.b - scrollY > top && w.y - scrollY < bottom)
+    if (near.length === 0) return
+    c.save()
+    c.globalCompositeOperation = 'destination-out'
+    c.shadowColor = '#000'
+    c.shadowBlur = 10 * scale
+    c.fillStyle = '#000'
+    for (const w of near) c.fillRect(w.x - 8, w.y - scrollY - 4, w.r - w.x + 16, w.b - w.y + 8)
+    c.restore()
+  }
+
+  /** In front of the page: the ball someone plays with, and the snow on the New Job button. */
+  function drawAir() {
+    const c = airCtx
+    if (!c) return
+    c.setTransform(scale, 0, 0, scale, 0, 0)
+    c.clearRect(0, 0, W, H)
+    for (const l of ledges) if (!l.onPage && l !== floor) drawLedge(c, l, l.y)
     if (ball) paintBall(c, ball, scale)
     for (const menu of document.querySelectorAll(MENUS)) {
       const b = menu.getBoundingClientRect()
@@ -971,14 +1044,25 @@ export function startSnow({ air, land }: SnowCanvases): SnowHandle {
     paintFigure(c, { x: figureX(f), y: stands - r * 0.8 + down, r, turn, head, headX: f.drop.x, headY: -(r * 0.82 + head * 0.72) + f.drop.y, since: f.made ? time - f.made : 0, lean, melted }, scale, dark)
   }
 
-  /** Over a card or a heading, where people read. */
-  function inFront(x: number, y: number): boolean {
-    for (const l of ledges) {
-      if (l === floor || x < l.x || x > l.x + l.w) continue
+  /** Behind a card or the New Job button, with all of its size. */
+  function boxed(x: number, y: number, half = 0): boolean {
+    return ledges.some((l) => {
+      if (l === floor || x - half < l.x || x + half > l.x + l.w) return false
       const top = l.onPage ? l.y - scrollY : l.y
-      if (y > top && y < top + l.tall) return true
+      return y - half > top && y + half < top + l.tall
+    })
+  }
+
+  /** 0 at the words that stand on the page itself, 1 well away from them. */
+  function clearOfWords(x: number, y: number, half: number): number {
+    const py = y + scrollY
+    let clear = 1
+    for (const w of words) {
+      const away = Math.max(w.x - x, x - w.r, w.y - py, py - w.b) - half
+      if (away <= WORD_GONE) return 0
+      clear = Math.min(clear, (away - WORD_GONE) / (WORD_CLEAR - WORD_GONE))
     }
-    return words.some((w) => x > w.x && x < w.r && y > w.y && y < w.b)
+    return clear
   }
 
   // ---- pointer --------------------------------------------------------------
@@ -989,7 +1073,7 @@ export function startSnow({ air, land }: SnowCanvases): SnowHandle {
   /** The ledge whose snow is under the pointer, if it is deep enough to pick up. */
   function snowUnder(x: number, y: number): Ledge | null {
     for (const l of ledges) {
-      if (x < l.x || x > l.x + l.w) continue
+      if (x < l.x || x > l.x + l.w || (l === floor && boxed(x, y))) continue
       const snow = depthAt(l, x)
       const edge = edgeY(l, x)
       const reach = l.yard ? 14 : 5
@@ -1137,6 +1221,7 @@ export function startSnow({ air, land }: SnowCanvases): SnowHandle {
       resize()
     }
     step(Math.min(0.04, gap / 1000))
+    drawSky()
     drawLand(now)
     drawAir()
   }

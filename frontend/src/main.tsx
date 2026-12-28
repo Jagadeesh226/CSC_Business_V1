@@ -9,6 +9,7 @@ import './styles/pages.css'
 import './styles/responsive.css'
 import './styles/performance.css'
 import './styles/reports.css'
+import './styles/hurray.css'
 
 // theme-init.js has normally done this already; this covers a blocked or missing script.
 applyTheme(storedChoice())
