@@ -26,6 +26,7 @@ from app.models import (
     Document,
     DocumentRead,
     DocumentType,
+    JobDocument,
     OcrResult,
     Vehicle,
     VehicleExpiry,
@@ -1943,3 +1944,127 @@ def test_lines_from_plain_text_are_rows():
     assert [ln.text for ln in found] == ["a", "b"]
     assert found[0].y1 < found[1].y0
     assert isinstance(found[0], Line)
+
+
+# ---------- numbers typed while checking the RC (28 Dec 2026) ----------
+
+NUMBERS = {"chassis_number": "ma3fjeb1s00123456", "engine_number": "K12MN 1234567"}
+
+
+@pytest.fixture
+def rc_with_engine(db_session, types):
+    types["rc"].ocr_fields = [
+        *types["rc"].ocr_fields,
+        {"key": "engine_number", "label": "Engine no.", "sensitive": True},
+    ]
+    db_session.flush()
+
+
+def rc_vehicle(c, db_session, customer, **extra):
+    """A vehicle added from an RC whose two numbers could not be read."""
+    unread = [t for t in RC_TEXT if not t.startswith(("Chassis", "Engine"))]
+    read_id = read_done(c, db_session, fake_scan(unread), "vehicle")
+    response = new_vehicle(c, customer.id, read_id, **extra)
+    assert response.status_code == 201, response.text
+    document = db_session.scalar(
+        select(Document).where(Document.customer_id == customer.id)
+    )
+    return response.json()["id"], document.id
+
+
+def check_rc(c, db_session, document_id, decision="verify", **typed):
+    specs = db_session.scalar(
+        select(OcrResult.field_specs).where(OcrResult.document_id == document_id)
+    )
+    fields = {s["key"]: None for s in specs}
+    fields |= {"registration_number": "KA01AB1234", **NUMBERS, **typed}
+    body = {"fields": fields, "decision": decision}
+    if decision == "reject":
+        body["reason"] = "Blurred"
+    response = c.post(f"{API}/documents/{document_id}/ocr/review", json=body)
+    assert response.status_code == 200, response.text
+
+
+def numbers(c, vehicle_id):
+    body = c.get(f"{VEHICLES}/{vehicle_id}").json()
+    return body["chassis_number"], body["engine_number"]
+
+
+def test_numbers_typed_in_the_rc_check_reach_the_vehicle(
+    client, db_session, customer, rc_with_engine
+):
+    vehicle_id, document_id = rc_vehicle(client, db_session, customer)
+    assert numbers(client, vehicle_id) == (None, None)
+    check_rc(client, db_session, document_id)
+    assert numbers(client, vehicle_id) == ("MA3FJEB1S00123456", "K12MN1234567")
+    [details] = db_session.scalars(
+        select(AuditLog.details).where(AuditLog.action == "vehicle_updated")
+    ).all()
+    # Names of the fields only, never the numbers.
+    assert "chassis_number" in str(details) and "MA3FJEB" not in str(details).upper()
+
+
+def test_a_number_already_on_the_vehicle_is_never_replaced(
+    client, db_session, customer, rc_with_engine
+):
+    vehicle_id, document_id = rc_vehicle(
+        client, db_session, customer, chassis_number="MA3FJEB1S00999999"
+    )
+    check_rc(client, db_session, document_id)
+    assert numbers(client, vehicle_id) == ("MA3FJEB1S00999999", "K12MN1234567")
+
+
+@pytest.mark.parametrize(
+    "typed",
+    [
+        {"registration_number": "KA01AB9999"},  # another vehicle's RC
+        {"registration_number": None},
+        {"decision": "reject"},
+        {"chassis_number": None, "engine_number": None},
+        # Not numbers, too short, or masked: kept on the document only.
+        {"chassis_number": "OWNER SERIAL", "engine_number": "MOTOR"},
+        {"chassis_number": "MA3FJEB1S00XXXXX", "engine_number": "K12"},
+    ],
+)
+def test_what_never_reaches_the_vehicle(
+    typed, client, db_session, customer, rc_with_engine
+):
+    vehicle_id, document_id = rc_vehicle(client, db_session, customer)
+    check_rc(client, db_session, document_id, **typed)
+    assert numbers(client, vehicle_id) == (None, None)
+
+
+@pytest.mark.parametrize("responsible", [True, False])
+def test_only_someone_who_may_change_the_numbers_fills_them(
+    responsible,
+    client,
+    db_session,
+    customer,
+    rc_with_engine,
+    make_user,
+    make_client,
+    make_service,
+):
+    desk = make_client(make_user("employee", name="Counter Testcase"))
+    job = desk.post(
+        f"{API}/jobs",
+        json={
+            "customer_id": customer.id,
+            "service_id": make_service().id,
+            "title": "RC renewal",
+        },
+    )
+    assert job.status_code == 201, job.text
+    vehicle_id, document_id = rc_vehicle(desk, db_session, customer)
+    # Only a job's own employee may check its documents.
+    db_session.add(JobDocument(job_id=job.json()["id"], document_id=document_id))
+    db_session.commit()
+    if not responsible:
+        other = make_user("employee", name="Responsible Testcase")
+        moved = client.patch(f"{VEHICLES}/{vehicle_id}", json={"assigned_to": other.id})
+        assert moved.status_code == 200, moved.text
+    # The check itself always goes through; the vehicle may be left alone.
+    check_rc(desk, db_session, document_id)
+    assert numbers(client, vehicle_id) == (
+        ("MA3FJEB1S00123456", "K12MN1234567") if responsible else (None, None)
+    )

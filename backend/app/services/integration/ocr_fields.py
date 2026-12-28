@@ -444,14 +444,69 @@ def drop_masked(values: dict, confidences: dict) -> None:
                 confidences[key] = None
 
 
-def identifier_after(lines: list[Line], label: re.Pattern, vin: bool) -> Found:
+# Words printed on certificates near these numbers, never part of one: on
+# the newer RC card "Owner Serial" stands beside the chassis number.
+_PRINTED_WORD = re.compile(
+    r"^(?:OWNERS?|SERIAL|NAME|NUMBER|NUM|NOS?|DATE|REGN|REGD|REG|REGISTRATION|"
+    r"VALIDITY|VALID|UPTO|CHASS?IS|ENGINE|MOTOR|VEHICLE|FUEL|CLASS|MODEL|MAKERS?|"
+    r"ADDRESS|EMISSION|NORMS?|COLOU?R|SR|SL)$"
+)
+# How many boxes after its label a 17-character chassis number is looked
+# for: its format is a check, other columns' labels may come in between.
+VIN_LOOKAHEAD = 5
+IDENTIFIER_LOOKAHEAD = 3
+
+
+def _identifier(text: str, taken: frozenset[str]) -> str | None:
+    """The chassis or engine number in a box: it has a digit and is no
+    printed word, date or number that belongs to something else."""
+    words = [
+        w for w in v.DATE_PATTERN.sub(" ", text).split() if any(map(str.isalnum, w))
+    ]
+    words = [w for w in words if not _PRINTED_WORD.match(_alnum(w))]
+    if not words:
+        return None
+    whole = _alnum("".join(words))
+    if _VIN.match(whole) and whole not in taken:
+        return whole  # printed in groups
+    value = _alnum(words[0])
+    if len(value) < 5 or not any(c.isdigit() for c in value):
+        # Printed in groups ("G4FC DU123456"); a longer word means text.
+        if any(len(w) >= 4 and w.isalpha() for w in words):
+            return None
+        value = whole
+    if not 5 <= len(value) <= 25 or not any(c.isdigit() for c in value):
+        return None
+    return None if value in taken else value
+
+
+def identifier_after(
+    lines: list[Line],
+    label: re.Pattern,
+    vin: bool,
+    taken: frozenset[str] = frozenset(),
+) -> Found:
+    """``taken``: numbers of something else (the registration number, the
+    chassis number when looking for the engine's), never returned."""
+    if vin:
+        found = after_label(
+            lines,
+            label,
+            accept=lambda s: (
+                _VIN.match(_identifier(s, taken) or "") is not None
+                and not _MASK_RUN.search(s)
+            ),
+            lookahead=VIN_LOOKAHEAD,
+        )
+        if found is not None:
+            return formatted(_identifier(found[0], taken), found[1])
     found = after_label(
         lines,
         label,
         accept=lambda s: (
-            5 <= len(_alnum(s.split()[0] if s.split() else "")) <= 25
-            or 5 <= len(_alnum(s)) <= 25
+            _identifier(s, taken) is not None or _MASK_RUN.search(s) is not None
         ),
+        lookahead=IDENTIFIER_LOOKAHEAD,
     )
     if found is None:
         if not vin:
@@ -460,20 +515,29 @@ def identifier_after(lines: list[Line], label: re.Pattern, vin: bool) -> Found:
             for word in ln.text.upper().split():
                 if _MASK_RUN.search(word):
                     continue
-                if _VIN.match(_alnum(word)) and any(c.isalpha() for c in word):
+                if (
+                    _VIN.match(_alnum(word))
+                    and any(c.isalpha() for c in word)
+                    and _alnum(word) not in taken
+                ):
                     return uncertain(_alnum(word), ln.confidence)
         return NOT_FOUND
     text, conf = found
-    if _MASK_RUN.search(text.split()[0] if text.split() else text):
+    if _MASK_RUN.search(text):
         return NOT_FOUND  # a masked number is never offered
-    words = text.split()
-    value = _alnum(words[0]) if words and len(_alnum(words[0])) >= 5 else _alnum(text)
-    if not 5 <= len(value) <= 25 or not any(c.isdigit() for c in value):
-        return uncertain(value or None, conf)
-    if vin:
-        return formatted(value, conf) if _VIN.match(value) else uncertain(value, conf)
-    # An engine number has no fixed format: always checked by a person.
-    return uncertain(value, conf)
+    # An engine number has no fixed format, nor has an older chassis
+    # number: always checked by a person.
+    return uncertain(_identifier(text, taken), conf)
+
+
+def vehicle_identifier(lines: list[Line], key: str) -> Found:
+    """The chassis or engine number of a vehicle document."""
+    taken = {registration_number(lines)[0]}
+    chassis = identifier_after(lines, _CHASSIS, vin=True, taken=frozenset(taken))
+    if key == "chassis_number":
+        return chassis
+    taken.add(chassis[0])
+    return identifier_after(lines, _ENGINE, vin=False, taken=frozenset(taken))
 
 
 # --- generic --------------------------------------------------------------
@@ -730,7 +794,17 @@ _REGN = label_regex(
     "Vehicle No",
 )
 _CHASSIS = label_regex("Chassis No", "Chassis Number", "Chassis", "Ch No", "VIN")
-_ENGINE = label_regex("Engine No", "Engine Number", "Engine", "Motor No", "Eng No")
+_ENGINE = label_regex(
+    # One label on the newer card: "Engine / Motor Number".
+    "Engine / Motor Number",
+    "Engine / Motor No",
+    "Engine No",
+    "Engine Number",
+    "Engine",
+    "Motor No",
+    "Motor Number",
+    "Eng No",
+)
 _CLASS = label_regex("Vehicle Class", "Class of Vehicle", "Veh Class", "Body Type")
 _FUEL = label_regex("Fuel Type", "Fuel Used", "Type of Fuel", "Fuel")
 _REG_DATE = label_regex(
@@ -742,6 +816,7 @@ _REG_DATE = label_regex(
     "Date of Regn",
     "Reg. Date",
 )
+_REGN_VALIDITY = label_regex("Regn Validity", "Regn. Validity", "Reg. Validity")
 _FUEL_WORDS = re.compile(
     r"(?i)\b(PETROL/CNG|PETROL/LPG|PETROL/HYBRID|DIESEL/HYBRID|PETROL|DIESEL|"
     r"CNG|LPG|LNG|ELECTRIC\(BOV\)|ELECTRIC|EV|HYBRID|BATTERY|ETHANOL|HYDROGEN)"
@@ -753,19 +828,50 @@ def registration_number(lines: list[Line]) -> Found:
     return _token_search(lines, v.clean_registration, _REGN)
 
 
+def _rc_date_columns(lines: list[Line]) -> tuple[Found, Found] | None:
+    """The newer card's heading row: "Date of Regn." and "Regn. Validity"
+    side by side, their dates in the row below. The registration date is
+    the earlier of the two and the validity the later; a date alone is the
+    registration date (a transport vehicle's validity says "As per
+    Fitness"). None: the card is not laid out like this."""
+
+    def heading(pattern: re.Pattern) -> int | None:
+        return next(
+            (
+                i
+                for i, ln in enumerate(lines)
+                if pattern.search(ln.text) and not v.DATE_PATTERN.search(ln.text)
+            ),
+            None,
+        )
+
+    first, second = heading(_REG_DATE), heading(_REGN_VALIDITY)
+    if first is None or second is None or not 0 < abs(second - first) <= 2:
+        return None
+    below = max(first, second) + 1
+    found = _dates(lines[below : below + 4])[:2]
+    if not found:
+        return None
+    dates = sorted((iso, conf) for iso, conf, _ in found)
+    if len(dates) == 1:
+        return uncertain(*dates[0]), NOT_FOUND
+    if dates[0][0] == dates[1][0]:
+        return uncertain(*dates[0]), NOT_FOUND
+    return formatted(*dates[0]), formatted(*dates[1])
+
+
 def read_rc(lines, specs, qr) -> dict[str, Found]:
     from app.services.integration import person_reader
 
+    columns = _rc_date_columns(lines)
     out: dict[str, Found] = {}
     for key, label in specs:
         if key == "registration_number":
             out[key] = registration_number(lines)
         elif key == "owner_name":
             out[key] = person_reader.name(lines, "RC")
-        elif key == "chassis_number":
-            out[key] = identifier_after(lines, _CHASSIS, vin=True)
-        elif key == "engine_number":
-            out[key] = identifier_after(lines, _ENGINE, vin=False)
+        elif key in IDENTIFIER_KEYS:
+            out[key] = vehicle_identifier(lines, key)
         elif key == "vehicle_class":
             found = after_label(lines, _CLASS)
             out[key] = uncertain(found[0], found[1]) if found else NOT_FOUND
@@ -780,8 +886,11 @@ def read_rc(lines, specs, qr) -> dict[str, Found]:
                 else NOT_FOUND
             )
         elif key == "registration_date":
-            out[key] = date_after(lines, _REG_DATE)
+            out[key] = columns[0] if columns else date_after(lines, _REG_DATE)
         elif key in ("valid_until", "fitness_valid_until", "registration_valid_until"):
+            if columns:
+                out[key] = columns[1]
+                continue
             found = date_after(lines, _VALID, latest=True)
             out[key] = found if found != NOT_FOUND else generic(lines, key, label)
         else:
@@ -1219,10 +1328,8 @@ def _valid_until(lines: list[Line], *labels: re.Pattern) -> Found:
 def _vehicle_common(lines: list[Line], key: str, label: str) -> Found:
     if key == "registration_number":
         return registration_number(lines)
-    if key == "chassis_number":
-        return identifier_after(lines, _CHASSIS, vin=True)
-    if key == "engine_number":
-        return identifier_after(lines, _ENGINE, vin=False)
+    if key in IDENTIFIER_KEYS:
+        return vehicle_identifier(lines, key)
     return generic(lines, key, label)
 
 
