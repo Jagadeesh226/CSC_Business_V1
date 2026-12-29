@@ -42,51 +42,24 @@ from app.services.integration.ocr_fields import (
     strip_care_of,
     uncertain,
 )
-
-# ---------- where the value of a label stands ----------
-
-BELOW = 2.6  # a value starts at most this many label heights under it
-
-
-def _height(ln: Line) -> float:
-    return max(1.0, ln.y1 - ln.y0)
-
-
-def _middle(ln: Line) -> float:
-    return (ln.y0 + ln.y1) / 2
-
-
-def _same_row(a: Line, b: Line) -> bool:
-    return abs(_middle(a) - _middle(b)) <= 0.6 * min(_height(a), _height(b))
-
-
-def _right_of(lines: list[Line], ln: Line) -> Line | None:
-    row = [o for o in lines if o is not ln and _same_row(o, ln)]
-    right = [o for o in row if o.x0 >= ln.x1 - _height(ln)]
-    return min(right, key=lambda o: o.x0, default=None)
-
-
-def _under(lines: list[Line], ln: Line, reach: float = BELOW) -> Line | None:
-    """The nearest box under ``ln`` in the same column."""
-    height = _height(ln)
-    column = [
-        o
-        for o in lines
-        if o is not ln
-        and _middle(o) > _middle(ln) + 0.6 * height
-        and o.y0 - ln.y1 <= reach * height
-        and o.x0 < ln.x1
-        and o.x1 > ln.x0
-    ]
-    if not column:
-        return None
-    top = min(_middle(o) for o in column)
-    # Of boxes on the same row, the one that starts nearest to the label.
-    return min(
-        (o for o in column if _middle(o) - top <= 0.5 * height),
-        key=lambda o: abs(o.x0 - ln.x0),
-    )
-
+from app.services.integration.ocr_fields import (
+    box_height as _height,
+)
+from app.services.integration.ocr_fields import (
+    box_middle as _middle,
+)
+from app.services.integration.ocr_fields import (
+    right_of as _right_of,
+)
+from app.services.integration.ocr_fields import (
+    same_row as _same_row,
+)
+from app.services.integration.ocr_fields import (
+    under as _under,
+)
+from app.services.integration.ocr_fields import (
+    values_only as _values_only,
+)
 
 # ---------- labels ----------
 
@@ -414,12 +387,6 @@ _RENTED = re.compile(
     r"(?i)\brent(?:al|ed)?\b|\bleave\s*and\s*licen[cs]e\b|\btenan|\blessee\b|"
     r"\blandlord\b|\blicensor\b"
 )
-
-
-def _values_only(lines: list[Line]) -> list[Line]:
-    """Without the boxes that hold only a colon or a dash: they stand
-    between a label and its value."""
-    return [ln for ln in lines if ln.text.strip(SEPARATORS + "=")]
 
 
 def _find(lines: list[Line], kind: str | None) -> Spot | None:
