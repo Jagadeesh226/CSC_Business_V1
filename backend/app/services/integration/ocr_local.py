@@ -514,7 +514,10 @@ def find_secure_qr(images, deadline: float):
 
 class LocalOcrProvider:
     name = "local"
-    version = "rapidocr-3.10/pp-ocrv6-small/1"
+    # The last number: the field rules (``ocr_fields``, ``person_reader``).
+    # Raise it when they read better: documents still waiting for their
+    # check are then read again (``ocr_handler.renew_old_readings``).
+    version = "rapidocr-3.10/pp-ocrv6-small/2"
 
     def extract(
         self,
