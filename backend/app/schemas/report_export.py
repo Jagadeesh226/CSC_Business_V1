@@ -46,6 +46,8 @@ class JobsExportRequest(BaseModel):
 
     kind: Literal["jobs"]
     status: JobStatus | None = None
+    # The department: jobs for any of its services.
+    category_id: Id | None = None
     service_id: Id | None = None
     customer_id: Id | None = None
     assigned_to: Id | None = None
