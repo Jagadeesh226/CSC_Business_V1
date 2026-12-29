@@ -27,7 +27,7 @@ export function StatusHistory({ jobId }: { jobId: number }) {
         <tbody>
           {history.data.map((h) => (
             <tr key={h.id}>
-              <td>{formatDateTime(h.changed_at)}</td>
+              <td className="date">{formatDateTime(h.changed_at)}</td>
               <td>
                 {h.old_status ? `${statusLabel(h.old_status)} to ${statusLabel(h.new_status)}` : statusLabel(h.new_status)}
               </td>

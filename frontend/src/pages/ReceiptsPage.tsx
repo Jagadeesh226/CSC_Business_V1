@@ -6,6 +6,7 @@ import { api, type GetQuery } from '../lib/api'
 import { PAYMENT_METHODS, formatDate, formatMoney, paymentMethodLabel } from '../lib/format'
 import { KEEP_INPUT, debounceConfig, useDebounced, useTypedText } from '../lib/hooks'
 import { ClickableRow } from '../components/ClickableRow'
+import { DateInput } from '../components/DateInput'
 import { Field } from '../components/Field'
 import { Pagination } from '../components/Pagination'
 import { PersonFilter } from '../components/PersonFilter'
@@ -125,10 +126,10 @@ export function ReceiptsPage() {
         {select('method', method, 'Type', PAYMENT_METHODS.map((m) => [m, paymentMethodLabel(m)]))}
         {select('status', status, 'Status', STATUSES)}
         <Field label="Issued from">
-          {(p) => <input {...p} type="date" value={dateFrom} onChange={(e) => update({ date_from: e.target.value })} />}
+          {(p) => <DateInput {...p} value={dateFrom} onChange={(v) => update({ date_from: v })} />}
         </Field>
         <Field label="Issued to" error={rangeError || undefined}>
-          {(p) => <input {...p} type="date" value={dateTo} onChange={(e) => update({ date_to: e.target.value })} />}
+          {(p) => <DateInput {...p} value={dateTo} onChange={(v) => update({ date_to: v })} />}
         </Field>
         </MoreFilters>
       </form>

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ApiError, api, getFile, type PostBody } from '../lib/api'
+import { departmentOption, useDepartments } from '../lib/departments'
 import { formatDateTime } from '../lib/format'
 import type { ExportRead, VehicleCategory } from '../lib/types'
 import { CATEGORIES, categoryLabel, errorText, toMillis, useNow } from '../lib/vehicles'
@@ -42,20 +43,8 @@ const DUE = [
 const PAYMENT = [
   ['due', 'Balance due'],
   ['paid', 'Paid'],
-  ['overpaid', 'Overpaid'],
+  ['overpaid', 'To give back'],
 ] as const
-
-/** Every department, switched-off ones last: their old jobs can still be exported. */
-function useDepartments(enabled: boolean) {
-  return useQuery({
-    queryKey: ['service-categories', 'every'],
-    queryFn: async () => {
-      const all = await api.get('/api/v1/service-categories')
-      return [...all.filter((d) => d.is_active), ...all.filter((d) => !d.is_active)]
-    },
-    enabled,
-  })
-}
 
 /** What an export was limited to, in words (a vehicle category or a department); nothing when it has everything. */
 function limitOf(e: ExportRead, departments: { id: number; name: string }[] | undefined): string {
@@ -280,7 +269,7 @@ function RequestForm({ onRequested }: { onRequested: (e: ExportRead) => void }) 
             'Department',
             department,
             setDepartment,
-            (departments.data ?? []).map((d) => [String(d.id), d.is_active ? d.name : `${d.name} (inactive)`]),
+            (departments.data ?? []).map(departmentOption),
             departments.isError ? 'The departments could not be loaded. Refresh the page.' : undefined,
           )}
           {select('Status', status, setStatus, JOB_STATUSES)}
@@ -397,7 +386,7 @@ function ExportRow({ item: e, limit, now, onRequested }: { item: ExportRead; lim
         )}
       </td>
       <td className="num">{e.row_count ?? '-'}</td>
-      <td>{formatDateTime(e.created_at)}</td>
+      <td className="date">{formatDateTime(e.created_at)}</td>
       <td>{e.expires_at ? formatDateTime(e.expires_at) : '-'}</td>
       <td>
         {ready && (

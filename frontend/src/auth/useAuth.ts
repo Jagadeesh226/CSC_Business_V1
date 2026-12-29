@@ -2,6 +2,8 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from 'react-router-dom'
 import { ApiError, api, type PostBody } from '../lib/api'
 import { forgetTrail } from '../lib/backTrail'
+import { forgetDraft, keptDraft } from '../lib/jobDraft'
+import { tellOtherTabs } from './otherTabs'
 import type { components } from '../api/schema'
 
 export type User = components['schemas']['UserRead']
@@ -32,6 +34,8 @@ export function useLogin() {
     onSuccess: (data) => {
       qc.clear()
       qc.setQueryData(ME_KEY, data.user)
+      if (!keptDraft(data.user.id)) forgetDraft() // somebody else's
+      tellOtherTabs(data.user.id)
     },
   })
 }
@@ -79,6 +83,8 @@ export function useLogout() {
       qc.clear()
       qc.setQueryData(ME_KEY, null)
       forgetTrail()
+      forgetDraft()
+      tellOtherTabs(null)
       const state: LoginState = error ? { signOutFailed: true } : {}
       navigate('/login', { replace: true, state })
     },

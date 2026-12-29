@@ -1,7 +1,9 @@
 import { useState } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { ApiError, api } from '../lib/api'
+import { formatMoney } from '../lib/format'
 import { useOnce } from '../lib/hooks'
+import { hasReceivedPayment } from '../lib/jobs'
 import { cancelSuggestions } from '../lib/suggestions'
 import type { Job } from '../lib/types'
 import { Field } from './Field'
@@ -61,6 +63,11 @@ export function CancelJob({ job }: { job: Job }) {
       }}
     >
       <p>Cancelling is final. The job cannot be reopened.</p>
+      {hasReceivedPayment(job) && (
+        <div role="alert" className="notice notice-warning">
+          {formatMoney(job.payment_summary?.paid)} was received for this job. Give it back to the customer, then void the payment below.
+        </div>
+      )}
       {cancel.isError && (
         <div role="alert" className="notice notice-error">
           {message(cancel.error)}

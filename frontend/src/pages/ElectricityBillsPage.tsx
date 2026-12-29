@@ -113,7 +113,7 @@ export function ElectricityBillsPage() {
                         </td>
                         <td>{b.contract_account}</td>
                         <td className="num">{formatMoney(b.amount)}</td>
-                        <td>{formatDate(b.due_date)}</td>
+                        <td className="date">{formatDate(b.due_date)}</td>
                         <td>
                           <StatusBadge tone={due.tone}>{due.text}</StatusBadge>
                         </td>

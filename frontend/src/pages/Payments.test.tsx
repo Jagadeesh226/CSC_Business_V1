@@ -80,7 +80,7 @@ describe('record payment', () => {
     const [call] = postsTo(fn)
     expect(keyOf(call)).toMatch(/^[A-Za-z0-9._:-]{8,100}$/)
     expect((call[1].headers as Record<string, string>)['X-CSRF-Token']).toBe('tok')
-    expect(JSON.parse(String(call[1].body))).toEqual({ amount: '400.00', method: 'upi', reference_number: '123456789012', notes: null })
+    expect(JSON.parse(String(call[1].body))).toEqual({ amount: '400.00', method: 'upi', reference_number: '123456789012', notes: null, allow_used_reference: false })
     expect(screen.getByRole('button', { name: /Print receipt/ })).toBeTruthy()
     expect(screen.getByRole('link', { name: /Open receipt RCP-2026-000001/ }).getAttribute('href')).toBe('/receipts/61')
     // nothing was printed automatically

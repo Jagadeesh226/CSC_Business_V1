@@ -1,6 +1,7 @@
 import { Route, Routes } from 'react-router-dom'
 import { AppShell } from './components/AppShell'
 import { ApiEvents, RequireAdmin, RequireAuth } from './auth/Guards'
+import { PageTitle } from './lib/pageTitle'
 import { LoginPage } from './pages/LoginPage'
 import { ChangePasswordPage } from './pages/ChangePasswordPage'
 import { DashboardPage } from './pages/DashboardPage'
@@ -38,6 +39,7 @@ export function AppRoutes() {
   return (
     <>
       <ApiEvents />
+      <PageTitle />
       <Routes>
         <Route path="/login" element={<LoginPage />} />
         <Route element={<RequireAuth allowForcedChange />}>

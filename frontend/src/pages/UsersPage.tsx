@@ -186,7 +186,7 @@ export function UsersPage() {
                       {u.must_change_password && <span className="hint"> Must change password</span>}
                       {lockedUntil && <span className="status-text"> Sign-in locked until {formatTime(lockedUntil)}</span>}
                     </td>
-                    <td>{formatDate(u.created_at)}</td>
+                    <td className="date">{formatDate(u.created_at)}</td>
                     <td>
                       <button type="button" className="btn btn-quiet" onClick={() => setActing({ kind: 'edit', user: u })}>
                         Edit<span className="visually-hidden">: {u.name}</span>
@@ -252,7 +252,8 @@ export function UsersPage() {
         >
           <p style={{ margin: 0 }}>
             {acting.user.name} will be signed out and can no longer sign in. They will also be removed from all their open jobs, which are then left unassigned. You can
-            reactivate the account later, but the jobs stay unassigned.
+            reactivate the account later, but the jobs stay unassigned. Reminders for vehicles they are responsible for go to the admins until you choose
+            someone else.
           </p>
         </ConfirmDialog>
       )}

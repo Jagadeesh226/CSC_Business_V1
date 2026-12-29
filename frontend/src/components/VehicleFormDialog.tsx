@@ -3,12 +3,18 @@ import { useMutation, useQuery } from '@tanstack/react-query'
 import { ApiError, api } from '../lib/api'
 import type { ExpiryType, Vehicle, VehicleCategory } from '../lib/types'
 import { isLowConfidence, type ReadResult, type VehicleReadFields } from '../lib/documentRead'
+import { dateProblem } from '../lib/dates'
+import { todayInIndia } from '../lib/format'
 import { isRealDate } from '../lib/people'
 import { CATEGORIES, EXPIRY_TYPES, errorText, expiryLabel } from '../lib/vehicles'
 import { Dialog } from './Dialog'
+import { DateInput } from './DateInput'
 import { Field } from './Field'
 import { FillFromDocument } from './FillFromDocument'
 import { CAPITALS_BOX, capitals } from '../lib/capitals'
+
+/** Vehicles older than this are not registered here (the server's rule too). */
+const EARLIEST_REGISTRATION = '1950-01-01'
 
 type Create = NonNullable<Parameters<typeof api.post<'/api/v1/vehicles'>>[1]>['body']
 type Update = NonNullable<Parameters<typeof api.patch<'/api/v1/vehicles/{vehicle_id}'>>[1]>['body']
@@ -314,6 +320,15 @@ export function VehicleFormDialog({
     const local: Record<string, string> = {}
     if (!v.registration.trim()) local.registration_number = 'Enter the registration number.'
     if (!v.category) local.category = 'Choose the vehicle category.'
+    if (v.registrationDate !== '' && (v.registrationDate < EARLIEST_REGISTRATION || v.registrationDate > todayInIndia())) {
+      local.registration_date = 'Check the date: it must be from 1950 to today.'
+    }
+    if (mode.kind === 'create') {
+      for (const t of EXPIRY_TYPES) {
+        const wrong = dateProblem(expiries[t] ?? '')
+        if (wrong) local[`expiries.${t}`] = wrong
+      }
+    }
     setErrors(local)
     setFormError('')
     setDocProblem(null)
@@ -394,7 +409,7 @@ export function VehicleFormDialog({
         </Field>
         {flag('fuelType')}
         <Field label="Registration date (optional)" error={errors.registration_date}>
-          {(p) => <input {...describe(p, 'registrationDate')} type="date" value={v.registrationDate} onChange={(e) => set('registrationDate', e.target.value)} />}
+          {(p) => <DateInput {...describe(p, 'registrationDate')} min={EARLIEST_REGISTRATION} max={todayInIndia()} value={v.registrationDate} onChange={(date) => set('registrationDate', date)} />}
         </Field>
         {flag('registrationDate')}
         <Field label="Registering authority (optional)" error={errors.registering_authority}>
@@ -443,13 +458,12 @@ export function VehicleFormDialog({
               <div key={t}>
                 <Field label={`${expiryLabel(t)} valid until`} error={errors[`expiries.${t}`]}>
                   {(p) => (
-                    <input
+                    <DateInput
                       {...describe(p, `expiry_${t}`)}
-                      type="date"
                       value={expiries[t] ?? ''}
-                      onChange={(e) => {
+                      onChange={(date) => {
                         forget(`expiry_${t}`)
-                        setExpiries((prev) => ({ ...prev, [t]: e.target.value }))
+                        setExpiries((prev) => ({ ...prev, [t]: date }))
                       }}
                     />
                   )}

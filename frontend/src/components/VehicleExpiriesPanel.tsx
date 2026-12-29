@@ -1,16 +1,15 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from '../lib/api'
+import { dateProblem } from '../lib/dates'
 import { formatDate, formatDateTime } from '../lib/format'
 import type { ExpiryRead, ExpiryType, Vehicle } from '../lib/types'
 import { EXPIRY_TYPES, daysText, errorText, expiryLabel, sourceLabel } from '../lib/vehicles'
 import { Dialog } from './Dialog'
+import { DateInput } from './DateInput'
 import { Field } from './Field'
 import { Empty, ErrorNotice, Loading } from './Status'
 import { TableWrap } from './TableWrap'
-
-const EARLIEST = '2000-01-01'
-const LATEST = '2099-12-31'
 
 /** The five validity dates of one vehicle, each with its history. */
 export function VehicleExpiriesPanel({ vehicle }: { vehicle: Vehicle }) {
@@ -140,7 +139,7 @@ function History({ vehicleId, type }: { vehicleId: number; type: ExpiryType }) {
                   </td>
                   <td>{sourceLabel(h.source)}</td>
                   <td>{h.recorded_by?.name ?? 'System'}</td>
-                  <td>{formatDateTime(h.recorded_at)}</td>
+                  <td className="date">{formatDateTime(h.recorded_at)}</td>
                 </tr>
               ))}
             </tbody>
@@ -175,7 +174,8 @@ function SetDateDialog({
     e.preventDefault()
     if (save.isPending) return
     if (date === '' && !current?.valid_until) return setError('Choose a date.')
-    if (date !== '' && (date < EARLIEST || date > LATEST)) return setError('Use a date between 2000 and 2099.')
+    const wrong = dateProblem(date)
+    if (wrong) return setError(wrong)
     setError('')
     save.mutate(date === '' ? null : date)
   }
@@ -187,7 +187,7 @@ function SetDateDialog({
           hint={current?.valid_until ? 'Leave empty to clear the date. The old date stays in the history.' : 'The date the document stops being valid.'}
           error={error}
         >
-          {(p) => <input {...p} data-autofocus type="date" min={EARLIEST} max={LATEST} value={date} onChange={(e) => setDate(e.target.value)} />}
+          {(p) => <DateInput {...p} data-autofocus value={date} onChange={setDate} />}
         </Field>
         {save.isError && (
           <div role="alert" className="notice notice-error">

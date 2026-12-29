@@ -1,9 +1,11 @@
 import { useState, type FormEvent } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ApiError, api } from '../lib/api'
+import { dateProblem } from '../lib/dates'
 import { jobNoteSuggestions } from '../lib/suggestions'
 import type { Job } from '../lib/types'
 import { Dialog } from './Dialog'
+import { DateInput } from './DateInput'
 import { Field } from './Field'
 import { ErrorNotice, Loading } from './Status'
 import { SuggestBox } from './SuggestBox'
@@ -62,6 +64,8 @@ export function JobEditDialog({ job, onClose, onSaved }: { job: Job; onClose: ()
     const t = title.trim()
     if (!t) next.title = 'Enter a job title.'
     else if (t.length > 200) next.title = 'Use 200 characters or fewer.'
+    const wrongDate = dateProblem(dueDate)
+    if (wrongDate) next.due_date = wrongDate
     setErrors(next)
     if (Object.keys(next).length === 0) save.mutate()
   }
@@ -83,7 +87,7 @@ export function JobEditDialog({ job, onClose, onSaved }: { job: Job; onClose: ()
           {(p) => <input {...p} data-autofocus maxLength={200} autoComplete="off" value={title} onChange={(e) => setTitle(e.target.value)} />}
         </Field>
         <Field label="Due date (optional)" error={errors.due_date}>
-          {(p) => <input {...p} type="date" value={dueDate} onChange={(e) => setDueDate(e.target.value)} />}
+          {(p) => <DateInput {...p} value={dueDate} onChange={setDueDate} />}
         </Field>
         <Field label="Notes (optional)" error={errors.description}>
           {(p) => (

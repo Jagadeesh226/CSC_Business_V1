@@ -4,6 +4,8 @@ export const isClosed = (job: Job) => job.status === 'completed' || job.status =
 /** A cancelled job is read-only for everyone, admins included. */
 export const isCancelled = (job: Pick<Job, 'status'>) => job.status === 'cancelled'
 export const hasReceivedPayment = (job: Job) => Number(job.payment_summary?.paid ?? 0) > 0
+/** Whatever was received for a cancelled job is to be given back. */
+export const owesMoneyBack = (job: Job) => isCancelled(job) && hasReceivedPayment(job)
 
 export function documentProgressText(job: Job): string {
   const p = job.document_progress

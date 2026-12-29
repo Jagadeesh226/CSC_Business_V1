@@ -446,7 +446,7 @@ function Results({ check, onView }: { check: Check; onView: (item: Item, show: '
             {check.items.map((it) => (
               <tr key={it.id}>
                 <th scope="row">{it.challan_no}</th>
-                <td>{formatDate(it.challan_date)}</td>
+                <td className="date">{formatDate(it.challan_date)}</td>
                 <td>{formatMoney(it.amount)}</td>
                 <td>{it.status ?? '-'}</td>
                 <td>{it.department ?? '-'}</td>

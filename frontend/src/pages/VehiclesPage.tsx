@@ -4,6 +4,7 @@ import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-quer
 import { useMe } from '../auth/useAuth'
 import { api, getFile, type GetQuery } from '../lib/api'
 import { formatDate } from '../lib/format'
+import type { VehicleCategory } from '../lib/types'
 import { KEEP_INPUT, debounceConfig, useDebounced, useTypedText } from '../lib/hooks'
 import { BUCKETS, CATEGORIES, EXPIRY_TYPES, bucketLabel, categoryLabel, daysText, errorText, expiryLabel, documentNumberWarning } from '../lib/vehicles'
 import { CustomerPicker, type PickedCustomer } from '../components/CustomerPicker'
@@ -264,7 +265,7 @@ function VehiclesView() {
                         : v.expiries
                             .filter((e) => e.valid_until)
                             .map((e) => (
-                              <div key={e.expiry_type}>
+                              <div key={e.expiry_type} className="date">
                                 {expiryLabel(e.expiry_type)}: {formatDate(e.valid_until)}
                                 {e.days_left !== null && e.days_left < 0 && <span className="status-cancelled"> Expired</span>}
                               </div>
@@ -388,7 +389,7 @@ function ExpiriesView() {
                       <Link to={`/customers/${x.customer_id}`}>{x.customer_name}</Link>
                     </td>
                     <td>{expiryLabel(x.expiry_type)}</td>
-                    <td>{formatDate(x.valid_until)}</td>
+                    <td className="date">{formatDate(x.valid_until)}</td>
                     <td>
                       {x.bucket === 'expired' ? <span className="status-cancelled">Expired</span> : bucketLabel(x.bucket)}{' '}
                       <span className="hint">({daysText(x.days_left)})</span>
@@ -410,7 +411,10 @@ function ExpiriesView() {
 
 const FALLBACK_NAME = 'vehicles.xlsx'
 
+/** All vehicles, or only the category chosen in the list's filters. */
 function DownloadExcel() {
+  const { get } = useFilters()
+  const category = get('category') as VehicleCategory | ''
   const [whatsapp, setWhatsapp] = useState(false)
   const [busy, setBusy] = useState(false)
   const [done, setDone] = useState('')
@@ -424,7 +428,7 @@ function DownloadExcel() {
     setDone('')
     setError('')
     try {
-      const { blob, filename } = await getFile('/api/v1/reports/vehicles.xlsx', { query: { include_whatsapp: whatsapp } })
+      const { blob, filename } = await getFile('/api/v1/reports/vehicles.xlsx', { query: { include_whatsapp: whatsapp, category: category || undefined } })
       const name = filename ?? FALLBACK_NAME
       const url = URL.createObjectURL(blob)
       const a = document.createElement('a')
@@ -447,6 +451,7 @@ function DownloadExcel() {
   return (
     <section className="section card" aria-labelledby="xlsx-heading">
       <h2 id="xlsx-heading">Vehicles Excel</h2>
+      {category && <p>Only {categoryLabel(category)}, as chosen above.</p>}
       <div className="field">
         <label className="check">
           <input type="checkbox" checked={whatsapp} onChange={(e) => setWhatsapp(e.target.checked)} />
