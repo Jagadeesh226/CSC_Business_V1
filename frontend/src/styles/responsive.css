@@ -295,21 +295,22 @@
   html { scroll-padding-top: 4rem; scroll-padding-bottom: calc(var(--bottom-bar-h) + env(safe-area-inset-bottom) + 5rem); }
   /* While typing (keyboard up) the bottom bar is hidden (PhoneNav), so the Save bar drops to the bottom. */
   html.typing { scroll-padding-bottom: 5rem; }
-  html.typing form > .actions:last-child:not(.update-actions) { bottom: 0; }
+  html.typing :is(form > .actions:last-child, .form-actions):not(.update-actions) { bottom: 0; padding-bottom: var(--space-3); }
 
   /* Long forms: Save and Cancel stay at the bottom of the screen, above the bottom bar. */
-  form > .actions:last-child:not(.update-actions) {
+  :is(form > .actions:last-child, .form-actions):not(.update-actions) {
     position: sticky;
     bottom: calc(var(--bottom-bar-h) + env(safe-area-inset-bottom));
     z-index: 4;
     margin: var(--space-4) calc(-1 * var(--space-3)) 0;
-    padding: var(--space-3);
+    /* The round New Job button stands 14px above the bottom bar: the buttons end above it. */
+    padding: var(--space-3) var(--space-3) 1.25rem;
     background: var(--color-surface);
     border-top: 1px solid var(--color-border-soft);
     box-shadow: 0 -6px 12px -8px rgba(20, 30, 26, 0.22);
   }
   /* In a full-screen dialog there is no bottom bar. */
-  .dialog form > .actions:last-child:not(.update-actions) { bottom: 0; }
+  .dialog form > .actions:last-child:not(.update-actions) { bottom: 0; padding-bottom: var(--space-3); }
   /* The dialog's own padding is below the bar: covered, so the text does not show through it. */
   .dialog form:last-child > .actions:last-child:not(.update-actions)::after {
     content: '';
@@ -320,7 +321,7 @@
     height: calc(var(--space-4) + env(safe-area-inset-bottom));
     background: var(--color-surface);
   }
-  form > .actions:last-child:not(.update-actions) .btn { flex: 1 1 0; }
+  :is(form > .actions:last-child, .form-actions):not(.update-actions) .btn { flex: 1 1 0; }
 
   /* Grid-shaped tables stay tables and scroll sideways inside their card. */
   .table-wrap[data-layout='scroll'] > table { min-width: 36rem; }

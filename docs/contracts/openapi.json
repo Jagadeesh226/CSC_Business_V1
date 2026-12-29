@@ -6545,6 +6545,19 @@
             ],
             "title": "Assigned To"
           },
+          "category_id": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "maximum": 2147483647.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Category Id"
+          },
           "customer_id": {
             "anyOf": [
               {
@@ -7755,9 +7768,32 @@
         "title": "PayState",
         "type": "object"
       },
+      "PaymentConflict": {
+        "properties": {
+          "detail": {
+            "title": "Detail",
+            "type": "string"
+          },
+          "reference_used": {
+            "default": false,
+            "title": "Reference Used",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "detail"
+        ],
+        "title": "PaymentConflict",
+        "type": "object"
+      },
       "PaymentCreate": {
         "additionalProperties": false,
         "properties": {
+          "allow_used_reference": {
+            "default": false,
+            "title": "Allow Used Reference",
+            "type": "boolean"
+          },
           "amount": {
             "anyOf": [
               {
@@ -7806,7 +7842,7 @@
         "type": "object"
       },
       "PaymentFilter": {
-        "description": "Job list filter by money (received payments against active fees).\nCancelled jobs never match.",
+        "description": "Job list filter by money (received payments against active fees).\nCancelled jobs match only ``overpaid``: whatever was received for one is\nto be given back (audit, 29 Dec 2026).",
         "enum": [
           "due",
           "paid",
@@ -11663,6 +11699,16 @@
         "additionalProperties": false,
         "description": "The same filters as GET /reports/vehicles.xlsx.",
         "properties": {
+          "category": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/VehicleCategory"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "customer_id": {
             "anyOf": [
               {
@@ -16889,7 +16935,7 @@
             }
           },
           {
-            "description": "Money: due, fully paid or overpaid (not cancelled)",
+            "description": "Money: due, fully paid, or overpaid (more received than the fees, or anything received on a cancelled job)",
             "in": "query",
             "name": "payment",
             "required": false,
@@ -16902,7 +16948,7 @@
                   "type": "null"
                 }
               ],
-              "description": "Money: due, fully paid or overpaid (not cancelled)",
+              "description": "Money: due, fully paid, or overpaid (more received than the fees, or anything received on a cancelled job)",
               "title": "Payment"
             }
           },
@@ -16916,6 +16962,26 @@
               "description": "Pending jobs whose follow-up time has come",
               "title": "Follow Up Due",
               "type": "boolean"
+            }
+          },
+          {
+            "description": "Department (service category)",
+            "in": "query",
+            "name": "category_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "exclusiveMinimum": 0,
+                  "maximum": 2147483647,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Department (service category)",
+              "title": "Category Id"
             }
           }
         ],
@@ -18389,11 +18455,11 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
+                  "$ref": "#/components/schemas/PaymentConflict"
                 }
               }
             },
-            "description": "Idempotency-Key already used for a different payment"
+            "description": "Idempotency-Key already used for a different payment, or a UPI transaction ID that another payment has (reference_used)"
           },
           "422": {
             "content": {
@@ -21127,6 +21193,22 @@
         "description": "Vehicles with their expiry dates and a WhatsApp link per row\n(chassis, engine and mobile numbers in full). Employees get the vehicles they\nmay see. Audited.",
         "operationId": "vehicles_export_api_v1_reports_vehicles_xlsx_get",
         "parameters": [
+          {
+            "in": "query",
+            "name": "category",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/VehicleCategory"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Category"
+            }
+          },
           {
             "description": "Only vehicles with a date expiring within this many days (expired ones included)",
             "in": "query",

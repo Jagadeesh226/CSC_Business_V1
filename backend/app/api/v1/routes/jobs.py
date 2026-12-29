@@ -122,12 +122,21 @@ def list_jobs(
     sort: JobSort = JobSort.NEWEST,
     payment: Annotated[
         PaymentFilter | None,
-        Query(description="Money: due, fully paid or overpaid (not cancelled)"),
+        Query(
+            description=(
+                "Money: due, fully paid, or overpaid (more received than the "
+                "fees, or anything received on a cancelled job)"
+            )
+        ),
     ] = None,
     follow_up_due: Annotated[
         bool,
         Query(description="Pending jobs whose follow-up time has come"),
     ] = False,
+    category_id: Annotated[
+        int | None,
+        Query(gt=0, le=MAX_DB_INT, description="Department (service category)"),
+    ] = None,
 ) -> JobListResponse:
     assignee_id = _parse_assigned_to(assigned_to, user)
     return job_service.list_jobs(
@@ -139,6 +148,7 @@ def list_jobs(
         search=search,
         customer_id=customer_id,
         service_id=service_id,
+        category_id=category_id,
         status=status,
         due_date=due_date,
         readiness=readiness,

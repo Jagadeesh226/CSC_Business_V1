@@ -365,11 +365,53 @@ def test_daily_check_not_run_today_is_a_problem(
     # Not in the first minutes after midnight, whatever the time now.
     monkeypatch.setattr(ops_service, "DAILY_GRACE", timedelta(seconds=-1))
     body = client.get(OVERVIEW).json()
-    job, cleanup = body["daily_jobs"]
-    assert cleanup["label"] == "Data clean-up"
+    job, bills, birthdays, cleanup = body["daily_jobs"]
+    assert (bills["label"], birthdays["label"], cleanup["label"]) == (
+        "Electricity bill check",
+        "Birthday check",
+        "Data clean-up",
+    )
     assert (job["label"], job["ran_today"]) == ("Vehicle expiry check", False)
     assert job["last_business_date"] is not None
     assert body["problems"] == ["The vehicle expiry check has not run today."]
+
+
+@pytest.mark.parametrize("birthday_today", [True, False])
+def test_the_birthday_check_is_missed_only_with_a_birthday(
+    client, db_session, ran_today, make_customer, monkeypatch, birthday_today
+):
+    """It leaves no mark on a day without birthdays, which is no problem."""
+    today = db_session.scalar(
+        select(func.date(func.timezone("Asia/Kolkata", func.now())))
+    )
+    born = today - timedelta(days=0 if birthday_today else 40)
+    make_customer().date_of_birth = born.replace(year=1992)
+    db_session.execute(
+        text("DELETE FROM daily_runs WHERE name = 'birthday_notifications'")
+    )
+    db_session.flush()
+    add_worker(db_session, "w:1", seen=0.1, active=0.1)
+    monkeypatch.setattr(ops_service, "DAILY_GRACE", timedelta(seconds=-1))
+    body = client.get(OVERVIEW).json()
+    [check] = [j for j in body["daily_jobs"] if j["label"] == "Birthday check"]
+    assert check["ran_today"] is not birthday_today
+    assert body["problems"] == (
+        ["The birthday check has not run today."] if birthday_today else []
+    )
+
+
+def test_every_daily_task_is_watched():
+    """A task that claims its day (a DAILY_JOB) must be on this page."""
+    import importlib
+    import pkgutil
+
+    from app import services
+
+    names = {
+        getattr(importlib.import_module(f"app.services.{m.name}"), "DAILY_JOB", None)
+        for m in pkgutil.iter_modules(services.__path__)
+    }
+    assert names - {None} == set(ops_service.DAILY_JOBS)
 
 
 def test_the_business_date_is_indian_time(client, db_session, monkeypatch):

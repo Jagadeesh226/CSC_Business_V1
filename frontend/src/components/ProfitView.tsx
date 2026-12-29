@@ -206,7 +206,7 @@ function NumbersTable({ columns, by }: { columns: Column[]; by: 'day' | 'month' 
         <tbody>
           {columns.map((c) => (
             <tr key={c.key}>
-              <td>{by === 'day' ? formatDate(c.key) : c.label}</td>
+              <td className="date">{by === 'day' ? formatDate(c.key) : c.label}</td>
               <td className="num">{rupees(c.collected)}</td>
               <td className="num">{rupees(c.department_fees)}</td>
               <td className="num">{rupees(staffCost(c))}</td>

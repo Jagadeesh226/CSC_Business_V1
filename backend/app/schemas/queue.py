@@ -43,8 +43,8 @@ class WorkQueueSummary(BaseModel):
     jobs_with_balance_due: int
     # Admins only (GET /jobs?unassigned=true); null for employees.
     unassigned_jobs: int | None
-    # Admins only (GET /jobs?payment=overpaid): paid more than the fees,
-    # to settle with the customer; null for employees.
+    # Admins only (GET /jobs?payment=overpaid): paid more than the fees, or
+    # paid and then cancelled; to settle with the customer; null for employees.
     jobs_overpaid: int | None
 
 

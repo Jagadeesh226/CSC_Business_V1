@@ -110,6 +110,7 @@ export function PaymentsPanel({ job, isAdmin, canRecord }: { job: Job; isAdmin: 
   const cancelled = job.status === 'cancelled'
   const balance = summary?.balance ?? '0'
   const due = Number(balance) > 0
+  const toGiveBack = cancelled && Number(summary?.paid ?? '0') > 0
   const showForm = canRecord && !cancelled && due && !recorded
 
   return (
@@ -135,6 +136,13 @@ export function PaymentsPanel({ job, isAdmin, canRecord }: { job: Job; isAdmin: 
         </dl>
       ) : (
         <Empty>No payment information.</Empty>
+      )}
+
+      {toGiveBack && (
+        <div className="notice notice-warning">
+          This job was cancelled, but {formatMoney(summary?.paid)} was received.{' '}
+          {isAdmin ? 'Give it back, then void the payment.' : 'An admin gives it back and voids the payment.'}
+        </div>
       )}
 
       {recorded && (
@@ -203,7 +211,7 @@ export function PaymentsPanel({ job, isAdmin, canRecord }: { job: Job; isAdmin: 
                 <ClickableRow key={p.id} to={p.receipt ? `/receipts/${p.receipt.id}` : undefined}>
                   <td>
                     {p.receipt ? <Link to={`/receipts/${p.receipt.id}`}>{p.receipt.receipt_number}</Link> : '-'}
-                    <span className="hint"> {formatDateTime(p.received_at)}</span>
+                    <span className="hint date"> {formatDateTime(p.received_at)}</span>
                   </td>
                   <td>{job.service?.name ?? '-'}</td>
                   <td className="num">{formatMoney(p.amount)}</td>
@@ -241,7 +249,7 @@ export function PaymentsPanel({ job, isAdmin, canRecord }: { job: Job; isAdmin: 
         </TableWrap>
       )}
 
-      {cancelled && <p className="hint">This job is cancelled, so payments cannot be recorded.</p>}
+      {cancelled && !toGiveBack && <p className="hint">This job is cancelled, so payments cannot be recorded.</p>}
       {!cancelled && !due && summary && summary.state !== 'no_fees' && !recorded && (
         <p className="hint">Nothing is due on this job.</p>
       )}
@@ -296,6 +304,10 @@ const UNKNOWN_NOTICE =
   "We couldn't confirm this payment. Check the payments list below before trying again; trying again is safe and won't record it twice."
 const DUPLICATE_NOTICE = 'This payment was already recorded. Check the payments list below.'
 
+/** The UPI transaction ID is on another payment: nothing was recorded, and the person decides. */
+const referenceUsed = (err: unknown): boolean =>
+  err instanceof ApiError && err.status === 409 && (err.body as { reference_used?: unknown } | null)?.reference_used === true
+
 /** The server may or may not have recorded the payment (no answer, or a server fault). */
 function outcomeUnknown(err: unknown): boolean {
   if (!(err instanceof ApiError)) return true
@@ -336,7 +348,7 @@ function RecordPaymentForm({
   }, [focusOnMount])
 
   const mutation = useMutation({
-    mutationFn: (v: { key: string; amount: string; method: NewPaymentMethod; reference: string; notes: string }) =>
+    mutationFn: (v: { key: string; amount: string; method: NewPaymentMethod; reference: string; notes: string; allowUsed: boolean }) =>
       api.post('/api/v1/jobs/{job_id}/payments', {
         params: { job_id: jobId },
         headers: { 'Idempotency-Key': v.key },
@@ -345,6 +357,7 @@ function RecordPaymentForm({
           method: v.method,
           reference_number: v.reference || null,
           notes: v.notes || null,
+          allow_used_reference: v.allowUsed,
         },
       }),
     onSuccess: (result) => {
@@ -359,6 +372,9 @@ function RecordPaymentForm({
       if (outcomeUnknown(err)) {
         // Keep the key: the next submit is a retry of the same payment, even if details were edited.
         onOutcome(UNKNOWN_NOTICE)
+      } else if (referenceUsed(err)) {
+        attempt.clear()
+        onOutcome('')
       } else if (err instanceof ApiError && err.status === 409) {
         // The server already holds a payment under this key, so it was recorded.
         attempt.clear()
@@ -373,8 +389,7 @@ function RecordPaymentForm({
 
   const errors = validate({ amount, method, reference }, balance)
   const refRule = REFERENCE_RULES[method as keyof typeof REFERENCE_RULES]
-  const submit = (e: FormEvent) => {
-    e.preventDefault()
+  const record = (allowUsed: boolean) => {
     setTouched(true)
     setPasteProblem(undefined)
     if (errors.amount || errors.reference) return
@@ -385,8 +400,14 @@ function RecordPaymentForm({
       notes: notes.trim(),
     }
     const key = attempt.begin(values)
-    void once(() => mutation.mutateAsync({ key, ...values }))
+    void once(() => mutation.mutateAsync({ key, ...values, allowUsed }))
   }
+  const submit = (e: FormEvent) => {
+    e.preventDefault()
+    record(false)
+  }
+  // Until the ID is changed.
+  const usedAlready = referenceUsed(mutation.error) && normaliseReference(reference) === mutation.variables?.reference
 
   // The server's reference rule arrives as a whole-form 422: show it at the reference field.
   const refusal = mutation.error instanceof ApiError && mutation.error.kind === 'validation' ? mutation.error : null
@@ -465,6 +486,14 @@ function RecordPaymentForm({
       {showError && (
         <div role="alert" className="notice notice-error">
           {message(mutation.error)}
+        </div>
+      )}
+      {usedAlready && (
+        <div role="alert" className="notice notice-warning">
+          <p style={{ marginTop: 0 }}>{message(mutation.error)} Check the ID.</p>
+          <button type="button" className="btn" onClick={() => record(true)}>
+            It is right, record it
+          </button>
         </div>
       )}
       <div className="actions">

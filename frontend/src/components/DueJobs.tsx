@@ -46,7 +46,7 @@ export function DueJobsTable({ jobs, caption }: { jobs: DueJob[]; caption: strin
                 <Link to={`/jobs/${j.id}`}>{j.job_number}</Link>
               </td>
               <td>{j.service_name ?? j.title}</td>
-              <td>{formatDate(j.created_at)}</td>
+              <td className="date">{formatDate(j.created_at)}</td>
               <td className="num">{formatMoney(j.fees_total)}</td>
               <td className="num">{formatMoney(j.paid)}</td>
               <td className="num">{formatMoney(j.balance)}</td>

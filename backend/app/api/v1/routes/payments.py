@@ -6,6 +6,7 @@ from app.core.dependencies import AUTH_RESPONSES, AdminUser, CurrentUser, DbSess
 from app.schemas.error import ErrorResponse
 from app.schemas.job import MAX_DB_INT
 from app.schemas.payment import (
+    PaymentConflict,
     PaymentCreate,
     PaymentListResponse,
     PaymentRecorded,
@@ -36,8 +37,11 @@ IdempotencyKey = Annotated[
 WRITE = {
     404: {"model": ErrorResponse, "description": "Job not found"},
     409: {
-        "model": ErrorResponse,
-        "description": "Idempotency-Key already used for a different payment",
+        "model": PaymentConflict,
+        "description": (
+            "Idempotency-Key already used for a different payment, or a UPI "
+            "transaction ID that another payment has (reference_used)"
+        ),
     },
 }
 

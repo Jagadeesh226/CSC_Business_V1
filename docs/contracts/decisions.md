@@ -166,6 +166,10 @@ Initial task types:
 - Exports must respect user permissions.
 - Spreadsheet formula injection must be prevented.
 - Sensitive fields must be masked or excluded where appropriate.
+- The vehicles export can be limited to one vehicle category, and the jobs export
+  to one department (owner requests, 28 and 29 Dec 2026), by employees too, who
+  still get only the jobs given to them. None chosen means all of them. The file
+  name and its About sheet say which one, and the choice is audited.
 
 ## 14. Audit Logging
 
@@ -382,3 +386,31 @@ Other costs (electricity, internet, rent and so on):
 - Adding, correcting and removing are audited.
 
 The collections report stays as it was: it is never called profit.
+
+## 27. Fixes After the Audit of 29 December 2026
+
+The owner had the whole application checked on the trial site and asked for every problem found to be fixed. These rules are new or changed:
+
+Money of a cancelled job:
+- The person who cancels a paid job is told how much was received, and to give it back.
+- Such a job stays in the admins' list of money to give back (`GET /jobs?payment=overpaid`, `jobs_overpaid`) until the payment is voided. The list of balances due and the list of paid jobs never contain cancelled jobs, as before.
+- There is still no refund record: voiding the payment is how an admin says that the money was returned.
+
+A UPI transaction ID that is already on another payment:
+- It is refused once, with the receipt and the job it is on (`409`, `reference_used`). A person who may not open that job is told only that it is used.
+- The person can record it all the same (`allow_used_reference`), because one transfer can pay for two jobs. The ID of a voided payment can be used again.
+- Card codes are not compared: they are short and can repeat.
+
+Who is told when nobody is responsible:
+- Reminders of vehicle dates and of jobs go to every active admin when nobody is responsible, or when that person is no longer active. Before, nobody was told.
+- An overdue job that never got a remark notifies the person working on it once for each due date. Before, only a follow-up time did.
+
+Dates and pictures:
+- A due date must be from 2000 to 2099. A registration date must be from 1950 to today, and a validity date from 1950 to 2099. A year typed with two digits used to be saved as the year 26.
+- A picture that stops half way (a broken copy) is refused as a document.
+
+Sizes and rushes:
+- Every request has a limit, also before signing in: 10 MB for a file, 2 MB for a logo, 1 MB for everything else.
+- At most 12 requests are worked on at the same time in one process, fewer than it has database connections. The others wait their turn, normally for some thousandths of a second. After 30 seconds the answer is `503` with `Retry-After`.
+
+Also: the Jobs list can be limited to a department (`category_id`), and the Background work page shows all four daily tasks.

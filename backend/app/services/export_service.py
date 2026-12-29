@@ -17,6 +17,7 @@ Rules (AGENTS.md, decisions.md section 13, owner decisions):
 """
 
 import io
+import re
 from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
@@ -30,12 +31,13 @@ from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
 from app.core.whatsapp import link, renewal_message, whatsapp_number
-from app.models import Customer, User, Vehicle, VehicleExpiry
+from app.models import Customer, ServiceCategory, User, Vehicle, VehicleExpiry
 from app.repositories import electricity_repository, vehicle_repository
 from app.repositories.document_repository import users_by_id
 from app.repositories.readiness_repository import BUSINESS_TIMEZONE, business_today
 from app.schemas.electricity import BillState
 from app.schemas.reminder import EXPIRY_LABELS
+from app.schemas.vehicle import VehicleCategory
 from app.services import (
     audit_service,
     electricity_service,
@@ -114,6 +116,7 @@ def vehicles_xlsx(
     db: Session,
     viewer: User,
     *,
+    category: VehicleCategory | None = None,
     due_within_days: int | None = None,
     include_inactive: bool = False,
     customer_id: int | None = None,
@@ -123,6 +126,7 @@ def vehicles_xlsx(
     filename, data, count = build_vehicles(
         db,
         viewer,
+        category=category,
         due_within_days=due_within_days,
         include_inactive=include_inactive,
         customer_id=customer_id,
@@ -136,6 +140,7 @@ def vehicles_xlsx(
         user_id=viewer.id,
         details={
             "rows": count,
+            "category": category.value if category else None,
             "due_within_days": due_within_days,
             "include_inactive": include_inactive,
             "customer_id": customer_id,
@@ -185,6 +190,7 @@ def build_vehicles(
     db: Session,
     viewer: User,
     *,
+    category: VehicleCategory | None = None,
     due_within_days: int | None = None,
     include_inactive: bool = False,
     customer_id: int | None = None,
@@ -200,6 +206,8 @@ def build_vehicles(
         conditions.append(vehicle_repository.visible_to(viewer.id))
     if not include_inactive:
         conditions.append(Vehicle.is_active.is_(True))
+    if category is not None:
+        conditions.append(Vehicle.category == category.value)
     if customer_id is not None:
         conditions.append(Vehicle.customer_id == customer_id)
     if due_within_days is not None:
@@ -285,6 +293,7 @@ def build_vehicles(
         viewer,
         [
             ("Vehicles", len(rows)),
+            ("Category", CATEGORY_LABELS[category.value] if category else "All"),
             (
                 "Due within days",
                 due_within_days if due_within_days is not None else "All",
@@ -294,7 +303,9 @@ def build_vehicles(
     )
     out = io.BytesIO()
     wb.save(out)
-    return f"vehicles-{today.strftime('%Y%m%d')}.xlsx", out.getvalue(), len(rows)
+    # The name says which vehicles are inside, so two files are not mixed up.
+    what = f"vehicles-{category.value.replace('_', '-')}" if category else "vehicles"
+    return f"{what}-{today.strftime('%Y%m%d')}.xlsx", out.getvalue(), len(rows)
 
 
 # ---------- jobs (Phase 5.2) ----------
@@ -316,8 +327,18 @@ PAYMENT_LABELS = {
 EXPORT_CHUNK = 500
 
 
+def _in_a_filename(name: str) -> str:
+    """A name typed by staff as part of a file name: plain letters and digits."""
+    return re.sub(r"[^a-z0-9]+", "-", name.lower())[:40].strip("-")
+
+
 def build_jobs(
-    db: Session, viewer: User, *, max_rows: int, **filters
+    db: Session,
+    viewer: User,
+    *,
+    max_rows: int,
+    category_id: int | None = None,
+    **filters,
 ) -> tuple[str, bytes, int]:
     """(filename, file bytes, rows) for the jobs the viewer may see, with
     the same filters as the jobs list. Builds only: no audit, no commit.
@@ -325,10 +346,14 @@ def build_jobs(
     The matching ids are taken in one query, so the file is one consistent
     list (no job twice or missing while others change); the rows are then
     read in chunks, and the session is cleared after each one."""
-    job_ids = job_service.export_job_ids(db, viewer, limit=max_rows + 1, **filters)
+    job_ids = job_service.export_job_ids(
+        db, viewer, limit=max_rows + 1, category_id=category_id, **filters
+    )
     if len(job_ids) > max_rows:
         raise _too_many("jobs", max_rows)
     viewer_name = viewer.name
+    category = db.get(ServiceCategory, category_id) if category_id else None
+    department = category.name if category else None
     today = business_today(db)
     wb = Workbook(write_only=True)
     ws = wb.create_sheet("Jobs")
@@ -392,7 +417,7 @@ def build_jobs(
     _about_named(
         wb,
         viewer_name,
-        [("Jobs", count)]
+        [("Jobs", count), ("Department", department or "All")]
         + [
             (name.replace("_", " ").capitalize(), str(getattr(value, "value", value)))
             for name, value in sorted(filters.items())
@@ -401,7 +426,9 @@ def build_jobs(
     )
     out = io.BytesIO()
     wb.save(out)
-    return f"jobs-{today.strftime('%Y%m%d')}.xlsx", out.getvalue(), count
+    # The name says which jobs are inside, so two files are not mixed up.
+    parts = ["jobs", _in_a_filename(department or ""), today.strftime("%Y%m%d")]
+    return "-".join(p for p in parts if p) + ".xlsx", out.getvalue(), count
 
 
 # ---------- electricity bills (27 Dec 2026) ----------

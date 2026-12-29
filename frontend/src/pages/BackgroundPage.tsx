@@ -73,7 +73,7 @@ export function BackgroundPage() {
           <>
             <p role="status" className={o.healthy ? 'notice' : 'notice notice-error'}>
               {o.healthy ? 'Background work is healthy.' : 'Background work needs attention.'}{' '}
-              <span className="hint">Checked {formatDateTime(o.checked_at)}. Refreshes by itself while this page is open.</span>
+              <span className="hint">Checked <span className="date">{formatDateTime(o.checked_at)}</span>. Refreshes by itself while this page is open.</span>
             </p>
             {o.problems.length > 0 && (
               <ul className="notice notice-error plain-list" aria-label="Problems">
@@ -113,8 +113,8 @@ export function BackgroundPage() {
                         <td>
                           <span className="status-text">{workerStateLabel(w.state)}</span>
                         </td>
-                        <td>{formatDateTime(w.last_seen_at)}</td>
-                        <td>{formatDateTime(w.last_active_at)}</td>
+                        <td className="date">{formatDateTime(w.last_seen_at)}</td>
+                        <td className="date">{formatDateTime(w.last_active_at)}</td>
                         <td>{w.tasks_done}</td>
                       </tr>
                     ))}
@@ -171,8 +171,8 @@ export function BackgroundPage() {
                     <tr key={d.name}>
                       <td>{d.label}</td>
                       <td>{d.ran_today ? 'Yes' : 'No'}</td>
-                      <td>{formatDate(d.last_business_date)}</td>
-                      <td>{formatDateTime(d.last_ran_at)}</td>
+                      <td className="date">{formatDate(d.last_business_date)}</td>
+                      <td className="date">{formatDateTime(d.last_ran_at)}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -251,7 +251,7 @@ export function BackgroundPage() {
                       {t.attempts} of {t.max_attempts}
                     </td>
                     <td className="task-error">{t.last_error ?? '-'}</td>
-                    <td>{formatDateTime(t.created_at)}</td>
+                    <td className="date">{formatDateTime(t.created_at)}</td>
                     <td>
                       <button type="button" className="btn" onClick={() => setOpenTask(t.id)}>
                         Details<span className="visually-hidden">: task {t.id}</span>

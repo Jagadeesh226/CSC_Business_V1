@@ -1,6 +1,7 @@
 from datetime import date, datetime
 from enum import StrEnum
 from typing import Annotated
+from zoneinfo import ZoneInfo
 
 from pydantic import (
     AfterValidator,
@@ -79,12 +80,36 @@ ShortText = Annotated[
 ]
 
 
+# A year typed with two digits arrives as 0026 (audit, 29 Dec 2026).
+EARLIEST_REGISTRATION = date(1950, 1, 1)
+EARLIEST_EXPIRY = date(1950, 1, 1)
+LATEST_EXPIRY = date(2099, 12, 31)
+
+
+def _check_registration_date(value: date) -> date:
+    if value > datetime.now(ZoneInfo("Asia/Kolkata")).date():
+        raise ValueError("The registration date cannot be in the future.")
+    if value < EARLIEST_REGISTRATION:
+        raise ValueError("Check the year of the registration date.")
+    return value
+
+
+def _check_expiry_date(value: date) -> date:
+    if not EARLIEST_EXPIRY <= value <= LATEST_EXPIRY:
+        raise ValueError("Check the year of the date.")
+    return value
+
+
+RegistrationDate = Annotated[date, AfterValidator(_check_registration_date)]
+ExpiryDate = Annotated[date, AfterValidator(_check_expiry_date)]
+
+
 class VehicleDetails(BaseModel):
     """Registration details (all optional; null clears one on update)."""
 
     vehicle_class: VehicleClass | None = None
     fuel_type: ShortText | None = None
-    registration_date: date | None = None
+    registration_date: RegistrationDate | None = None
     registering_authority: Authority | None = None
     emission_norm: ShortText | None = None
     hypothecated: bool | None = None
@@ -111,7 +136,7 @@ class VehicleCreate(VehicleDetails):
     # document it was filled from), by type. Recorded exactly as a date set
     # by hand: history, reminders, audit. Source 'document' when it is the
     # date read from ``document_read_id``'s document, else 'manual'.
-    expiries: dict[ExpiryType, date] | None = None
+    expiries: dict[ExpiryType, ExpiryDate] | None = None
     # Optional: a vehicle document read with POST /document-reads
     # (document_type 'vehicle' or a vehicle kind). It becomes the
     # customer's document, linked to the vehicle. Sending the same request
@@ -149,7 +174,7 @@ class ExpirySet(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    valid_until: date | None
+    valid_until: ExpiryDate | None
     # A customer document this date was read from (e.g. the policy).
     document_id: ResourceId | None = None
 

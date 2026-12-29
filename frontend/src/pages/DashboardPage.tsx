@@ -187,7 +187,7 @@ function WorkToDo() {
         // Readings to check open in the documents list (the Vehicle readings tab).
         { label: 'Vehicle readings to check', value: q.vehicle_readings_to_check, icon: 'gauge', to: '/documents?view=readings' },
         ...(q.unassigned_jobs != null ? [{ label: 'Unassigned jobs', value: q.unassigned_jobs, icon: 'user-x' as const, to: '/jobs?unassigned=1' }] : []),
-        ...(q.jobs_overpaid != null ? [{ label: 'Overpaid jobs', value: q.jobs_overpaid, icon: 'receipts' as const, to: '/jobs?payment=overpaid' }] : []),
+        ...(q.jobs_overpaid != null ? [{ label: 'Money to give back', value: q.jobs_overpaid, icon: 'receipts' as const, to: '/jobs?payment=overpaid' }] : []),
       ]
     : []
   const shown = hideZeros ? rows.filter((r) => r.value > 0) : rows

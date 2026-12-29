@@ -31,6 +31,12 @@
 
 	@backend path /api/* /health/*
 	handle @backend {
+		# Files are at most 10 MB. The API counts for itself, with smaller
+		# limits for everything else (app/core/body_limit.py); this stops
+		# anything larger at the door.
+		request_body {
+			max_size 11MB
+		}
 		# The API sets its own security headers (stricter for documents).
 		# Caddy replaces any client-sent X-Forwarded-For with the address it
 		# saw, which the sign-in lockout counts.

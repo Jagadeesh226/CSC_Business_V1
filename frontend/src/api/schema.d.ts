@@ -4383,6 +4383,8 @@ export interface components {
         JobsExportRequest: {
             /** Assigned To */
             assigned_to?: number | null;
+            /** Category Id */
+            category_id?: number | null;
             /** Customer Id */
             customer_id?: number | null;
             due?: components["schemas"]["DueFilter"] | null;
@@ -4782,8 +4784,23 @@ export interface components {
             /** Total */
             total: string;
         };
+        /** PaymentConflict */
+        PaymentConflict: {
+            /** Detail */
+            detail: string;
+            /**
+             * Reference Used
+             * @default false
+             */
+            reference_used: boolean;
+        };
         /** PaymentCreate */
         PaymentCreate: {
+            /**
+             * Allow Used Reference
+             * @default false
+             */
+            allow_used_reference: boolean;
             /** Amount */
             amount: number | string;
             method: components["schemas"]["NewPaymentMethod"];
@@ -4795,7 +4812,8 @@ export interface components {
         /**
          * PaymentFilter
          * @description Job list filter by money (received payments against active fees).
-         *     Cancelled jobs never match.
+         *     Cancelled jobs match only ``overpaid``: whatever was received for one is
+         *     to be given back (audit, 29 Dec 2026).
          * @enum {string}
          */
         PaymentFilter: "due" | "paid" | "overpaid";
@@ -5945,6 +5963,7 @@ export interface components {
          * @description The same filters as GET /reports/vehicles.xlsx.
          */
         VehiclesExportRequest: {
+            category?: components["schemas"]["VehicleCategory"] | null;
             /** Customer Id */
             customer_id?: number | null;
             /** Due Within Days */
@@ -9475,10 +9494,12 @@ export interface operations {
                 /** @description Open jobs nobody is assigned to (admins) */
                 unassigned?: boolean;
                 sort?: components["schemas"]["JobSort"];
-                /** @description Money: due, fully paid or overpaid (not cancelled) */
+                /** @description Money: due, fully paid, or overpaid (more received than the fees, or anything received on a cancelled job) */
                 payment?: components["schemas"]["PaymentFilter"] | null;
                 /** @description Pending jobs whose follow-up time has come */
                 follow_up_due?: boolean;
+                /** @description Department (service category) */
+                category_id?: number | null;
             };
             header?: never;
             path?: never;
@@ -10526,13 +10547,13 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Idempotency-Key already used for a different payment */
+            /** @description Idempotency-Key already used for a different payment, or a UPI transaction ID that another payment has (reference_used) */
             409: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
+                    "application/json": components["schemas"]["PaymentConflict"];
                 };
             };
             /** @description Validation Error */
@@ -12278,6 +12299,7 @@ export interface operations {
     vehicles_export_api_v1_reports_vehicles_xlsx_get: {
         parameters: {
             query?: {
+                category?: components["schemas"]["VehicleCategory"] | null;
                 /** @description Only vehicles with a date expiring within this many days (expired ones included) */
                 due_within_days?: number | null;
                 include_inactive?: boolean;

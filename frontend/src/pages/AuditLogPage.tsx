@@ -5,6 +5,7 @@ import { api, type GetQuery } from '../lib/api'
 import { codeParam, isIsoDate, pageParam, positiveId } from '../lib/admin'
 import { formatDateTime } from '../lib/format'
 import { useUrlFilters } from '../lib/hooks'
+import { DateInput } from '../components/DateInput'
 import { Field } from '../components/Field'
 import { JsonDetails } from '../components/JsonDetails'
 import { Pagination } from '../components/Pagination'
@@ -128,10 +129,10 @@ export function AuditLogPage() {
           {(p) => <AppliedInput {...p} value={entityId ? String(entityId) : ''} maxLength={10} numeric normalize={(v) => (positiveId(v.trim()) ? v.trim() : '')} onApply={(v) => update({ entity_id: v })} />}
         </Field>
         <Field label="From date" error={problem}>
-          {(p) => <input {...p} type="date" value={from} max={to || undefined} onChange={(e) => update({ from: e.target.value })} />}
+          {(p) => <DateInput {...p} value={from} max={to || undefined} onChange={(v) => update({ from: v })} />}
         </Field>
         <Field label="To date">
-          {(p) => <input {...p} type="date" value={to} min={from || undefined} onChange={(e) => update({ to: e.target.value })} />}
+          {(p) => <DateInput {...p} value={to} min={from || undefined} onChange={(v) => update({ to: v })} />}
         </Field>
         </MoreFilters>
       </form>
@@ -155,7 +156,7 @@ export function AuditLogPage() {
             <tbody>
               {items.map((e) => (
                 <ClickableRow key={e.id} to={e.entity_id !== null ? recordPath(e.entity_type, e.entity_id) : undefined}>
-                  <td>{formatDateTime(e.created_at)}</td>
+                  <td className="date">{formatDateTime(e.created_at)}</td>
                   <td>{e.user ? e.user.name : <span className="hint">System</span>}</td>
                   <td>{e.action}</td>
                   <td>

@@ -190,6 +190,44 @@ def test_filters(client, customer, make_customer, today):
     assert client.get(URL, params={"due_within_days": 400}).status_code == 422
 
 
+def test_one_category(client, customer, today, db_session):
+    for registration, category in (
+        ("GA01A0001", "two_wheeler"),
+        ("GA01A0002", "commercial"),
+        ("GA01A0003", "two_wheeler"),
+        ("GA01A0004", "other"),
+        ("GA01A0005", "private_four_wheeler"),
+    ):
+        v = add_vehicle(client, customer.id, registration, category=category)
+        if registration != "GA01A0003":
+            set_date(client, v["id"], "tax", today + timedelta(days=10))
+
+    def regs(**params):
+        _, rows, _ = sheet(client.get(URL, params=params))
+        return [r["Registration no."].value for r in rows]
+
+    assert len(regs()) == 5  # none chosen: every category
+    assert regs(category="two_wheeler") == ["GA01A0001", "GA01A0003"]
+    assert regs(category="private_four_wheeler") == ["GA01A0005"]
+    assert regs(category="commercial") == ["GA01A0002"]
+    assert regs(category="other") == ["GA01A0004"]
+    # Together with the other filters, not instead of them.
+    assert regs(category="two_wheeler", due_within_days=30) == ["GA01A0001"]
+    assert client.get(URL, params={"category": "tractor"}).status_code == 422
+
+    response = client.get(URL, params={"category": "two_wheeler"})
+    assert "vehicles-two-wheeler-" in response.headers["content-disposition"]
+    wb = load_workbook(io.BytesIO(response.content))
+    about = {r[0].value: r[1].value for r in wb["About"].iter_rows()}
+    assert about["Category"] == "Two-wheeler"
+    entry = db_session.scalars(
+        select(AuditLog)
+        .where(AuditLog.action == "vehicles_exported")
+        .order_by(AuditLog.id.desc())
+    ).first()
+    assert json.loads(entry.details)["category"] == "two_wheeler"
+
+
 def test_export_is_audited(client, admin_user, customer, db_session):
     add_vehicle(client, customer.id)
     client.get(URL, params={"due_within_days": 30})
@@ -199,6 +237,7 @@ def test_export_is_audited(client, admin_user, customer, db_session):
     assert entry.user_id == admin_user.id
     assert json.loads(entry.details) == {
         "rows": 0,
+        "category": None,
         "due_within_days": 30,
         "include_inactive": False,
         "customer_id": None,
@@ -252,6 +291,7 @@ def test_export_details_sheet(client, admin_user, customer):
     about = {r[0].value: r[1].value for r in wb["About"].iter_rows()}
     assert about["Exported by"] == "Admin Test"
     assert about["Vehicles"] == 0
+    assert about["Category"] == "All"
     assert about["Due within days"] == 7
 
 

@@ -1,15 +1,18 @@
 import { documentNumberWarning } from '../lib/vehicles'
-import { useCallback, useRef, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useMe } from '../auth/useAuth'
 import { ApiError, api } from '../lib/api'
 import { positiveId } from '../lib/admin'
+import { dateProblem } from '../lib/dates'
+import { draftIs, forgetDraft, keptDraft } from '../lib/jobDraft'
 import { formatDate, statusLabel } from '../lib/format'
 import type { Job, Service } from '../lib/types'
 import { AssigneesPanel } from '../components/AssigneesPanel'
 import { ChecklistPanel } from '../components/ChecklistPanel'
 import { CustomerPicker, type PickedCustomer } from '../components/CustomerPicker'
+import { DateInput } from '../components/DateInput'
 import { Field } from '../components/Field'
 import { FeesPanel } from '../components/FeesPanel'
 import { hasReceivedPayment, isCancelled, isClosed } from '../lib/jobs'
@@ -70,16 +73,19 @@ function Wizard({
   const urlCustomerId = Number(params.get('customer_id')) || 0
 
   const urlServiceId = positiveId(params.get('service_id')) ?? 0
-  const [pickedService, setPickedService] = useState<Service | null | undefined>(undefined)
-  const [pickedType, setPickedType] = useState<string | null | undefined>(undefined)
-  const [pickedOption, setPickedOption] = useState<string | null>(null)
-  const [peopleText, setPeopleText] = useState('')
-  const [mobile, setMobile] = useState('')
-  const [picked, setPicked] = useState<PickedCustomer | null | undefined>(undefined)
-  const [titleText, setTitleText] = useState<string | null>(null) // null: follow the service name
-  const [dueDate, setDueDate] = useState('')
-  const [description, setDescription] = useState('')
-  const [vehicleId, setVehicleId] = useState('')
+  // The session ended while this person was typing: they go on where they were.
+  const [draft] = useState(() => (createdId === null ? keptDraft(me.data?.id) : null))
+  useEffect(forgetDraft, [])
+  const [pickedService, setPickedService] = useState<Service | null | undefined>(draft?.service)
+  const [pickedType, setPickedType] = useState<string | null | undefined>(draft?.type)
+  const [pickedOption, setPickedOption] = useState<string | null>(draft?.option ?? null)
+  const [peopleText, setPeopleText] = useState(draft?.people ?? '')
+  const [mobile, setMobile] = useState(draft?.mobile ?? '')
+  const [picked, setPicked] = useState<PickedCustomer | null | undefined>(draft?.customer)
+  const [titleText, setTitleText] = useState<string | null>(draft?.title ?? null) // null: follow the service name
+  const [dueDate, setDueDate] = useState(draft?.dueDate ?? '')
+  const [description, setDescription] = useState(draft?.description ?? '')
+  const [vehicleId, setVehicleId] = useState(draft?.vehicleId ?? '')
   const [uploading, setUploading] = useState(false)
   const [feeDraft, setFeeDraft] = useState(false)
   const [touched, setTouched] = useState(false)
@@ -181,6 +187,7 @@ function Wizard({
     people: type?.per_person && people === null ? `Enter how many people, from 1 to ${MAX_PEOPLE}.` : undefined,
     customer: customer ? undefined : 'Choose or create a customer.',
     title: title.trim() ? (title.trim().length > 200 ? 'Use 200 characters or fewer.' : undefined) : 'Enter a job title.',
+    dueDate: dateProblem(dueDate),
   }
   const submit = (e: FormEvent) => {
     e.preventDefault()
@@ -204,6 +211,14 @@ function Wizard({
     description.trim() !== '' ||
     (customer !== null && customer.id !== urlCustomer?.id)
   const dirty = created ? uploading || feeDraft : beforeDirty
+  useEffect(() => {
+    draftIs(
+      !created && beforeDirty
+        ? { service: pickedService, type: pickedType, option: pickedOption, people: peopleText, mobile, customer: picked, title: titleText, dueDate, description, vehicleId }
+        : null,
+    )
+  })
+  useEffect(() => () => draftIs(null), [])
 
   const j = job.data
   return (
@@ -217,6 +232,11 @@ function Wizard({
         }
       />
       <h1>New job</h1>
+      {draft && !created && (
+        <div role="status" className="notice">
+          What you had entered is still here.
+        </div>
+      )}
 
       {!created && (
         <>
@@ -259,14 +279,14 @@ function Wizard({
             {urlCustomerId > 0 && fromUrl.isError && <ErrorNotice error={fromUrl.error} onRetry={() => void fromUrl.refetch()} />}
           </section>
 
-          <form onSubmit={submit} noValidate aria-label="New job">
+          <form id="new-job" onSubmit={submit} noValidate aria-label="New job">
           <section className="card section" aria-labelledby="step-details">
             <h2 id="step-details">3. Job details</h2>
             <Field label="Job title" error={touched ? errors.title : undefined}>
               {(p) => <input {...p} value={title} onChange={(e) => setTitleText(e.target.value)} autoComplete="off" />}
             </Field>
-            <Field label="Due date (optional)">
-              {(p) => <input {...p} type="date" value={dueDate} onChange={(e) => setDueDate(e.target.value)} />}
+            <Field label="Due date (optional)" error={touched ? errors.dueDate : undefined}>
+              {(p) => <DateInput {...p} value={dueDate} onChange={setDueDate} />}
             </Field>
             <Field label="Notes (optional)">
               {(p) => (
@@ -327,12 +347,13 @@ function Wizard({
               {create.error instanceof ApiError ? create.error.message : 'Something went wrong. Please try again.'}
             </div>
           )}
-          <div className="actions">
-            <button type="submit" className="btn btn-primary" disabled={create.isPending}>
+          </form>
+          {/* Outside the form, which starts far down the page: on phones this stays at the bottom of the screen from the top of the page on. */}
+          <div className="actions form-actions">
+            <button type="submit" form="new-job" className="btn btn-primary" disabled={create.isPending}>
               {create.isPending ? 'Creating job...' : 'Create job'}
             </button>
           </div>
-          </form>
         {addingVehicle && customer && (
         <VehicleFormDialog
           mode={{ kind: 'create', customer }}

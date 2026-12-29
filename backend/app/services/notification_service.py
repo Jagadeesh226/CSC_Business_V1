@@ -5,7 +5,8 @@ needs them.
 - ``ocr_failed``: OCR could not read a document: told to the uploader if
   they can still check it, otherwise to the people on its open jobs.
 - ``follow_up_due``: a pending job of yours has reached its follow-up time
-  (client Phase 4); one per job and follow-up time.
+  (client Phase 4); one per job and follow-up time. Also when its due date
+  has passed and nobody wrote a remark on it; one per job and due date.
 - ``task_failed`` (admins): background tasks of a type failed for good for
   a system reason (retries used up, timeouts, no handler; not expected
   outcomes such as an unreadable scan); one notification per type per
@@ -123,10 +124,14 @@ def follow_up_answered(db: Session, job_id: int) -> None:
     settle(db, kinds=("follow_up_due",), job_id=job_id)
 
 
-def follow_up_due(
-    db: Session, job: Job, user_id: int, event_key: str, customer_name: str
+def _ask_for_status(
+    db: Session,
+    job: Job,
+    user_id: int,
+    event_key: str,
+    customer_name: str,
+    title: str,
 ) -> bool:
-    """Ask the job's person for its status. Returns whether it is new."""
     inserted = db.scalar(
         insert(Notification)
         .values(
@@ -134,7 +139,7 @@ def follow_up_due(
             kind="follow_up_due",
             event_key=event_key,
             job_id=job.id,
-            title=f"Follow-up due: what is the status of job {job.job_number}?",
+            title=title,
             body=(
                 f"{job.title} for {customer_name}. Add a remark: follow up "
                 "again later, or end the service."
@@ -146,9 +151,43 @@ def follow_up_due(
     return inserted is not None
 
 
+def follow_up_due(
+    db: Session, job: Job, user_id: int, event_key: str, customer_name: str
+) -> bool:
+    """Ask the job's person for its status. Returns whether it is new."""
+    title = f"Follow-up due: what is the status of job {job.job_number}?"
+    return _ask_for_status(db, job, user_id, event_key, customer_name, title)
+
+
+def job_overdue(
+    db: Session, job: Job, user_id: int, event_key: str, customer_name: str
+) -> bool:
+    """The due date has passed and nobody wrote anything about the job."""
+    title = f"Overdue: job {job.job_number} was due on {job.due_date:%d-%m-%Y}"
+    return _ask_for_status(db, job, user_id, event_key, customer_name, title)
+
+
+def overdue_key(job_id: int | None) -> str:
+    """How the event key of ``job_overdue`` starts (the due date follows)."""
+    return "job_overdue:" if job_id is None else f"job_overdue:{job_id}:"
+
+
+def due_date_changed(db: Session, job_id: int) -> None:
+    """The job has another due date: it is not overdue for the old one."""
+    db.execute(
+        update(Notification)
+        .where(
+            Notification.job_id == job_id,
+            Notification.event_key.startswith(overdue_key(job_id), autoescape=True),
+            Notification.read_at.is_(None),
+        )
+        .values(read_at=func.now())
+    )
+
+
 def user_deactivated(db: Session, user_id: int) -> None:
-    """They cannot act on anything now; vehicle expiries move with the
-    vehicle's responsible employee instead."""
+    """They cannot act on anything now. Their vehicles' expiries go to the
+    admins (``reminder_service.responsible_left``)."""
     settle(db, kinds=WORK_KINDS, user_id=user_id)
 
 

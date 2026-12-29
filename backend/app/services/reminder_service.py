@@ -7,6 +7,8 @@ Owner decisions:
   fewer (up to the expiry day). Each stage is its own reminder with its own
   WhatsApp link and one notification for the responsible employee, even
   when the earlier stage was marked done: the renewal is still not done.
+  With no responsible employee, or one who has left, the admins are
+  notified (audit, 29 Dec 2026).
 - The daily check creates only the stage that applies today: a vehicle
   added with 7 days left, or days the check missed, get the latest stage
   only, never the older ones. A new stage supersedes the open reminders of
@@ -28,9 +30,9 @@ import math
 from collections import defaultdict
 from datetime import date, datetime, timedelta
 
-from sqlalchemy import and_, exists, func, select, update
+from sqlalchemy import and_, exists, func, or_, select, update
 from sqlalchemy.dialects.postgresql import insert
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, aliased
 
 from app.core.config import get_settings
 from app.core.whatsapp import describe, link, renewal_message, whatsapp_number
@@ -45,6 +47,7 @@ from app.models import (
 )
 from app.repositories import vehicle_repository
 from app.repositories.document_repository import users_by_id
+from app.repositories.performance_repository import active_admin_ids
 from app.repositories.readiness_repository import business_today
 from app.schemas.job import AssigneeRef
 from app.schemas.reminder import (
@@ -92,6 +95,20 @@ def stage_for(days_left: int) -> int | None:
     return applicable[-1] if applicable else None
 
 
+def _responsible(db: Session, vehicle: Vehicle) -> User | None:
+    """The responsible person, while they work here."""
+    user = db.get(User, vehicle.assigned_to) if vehicle.assigned_to else None
+    return user if user is not None and user.is_active else None
+
+
+def _told(db: Session, vehicle: Vehicle) -> list[int]:
+    """Who is notified about the vehicle: its responsible person, or the
+    admins when there is none or they have left (audit, 29 Dec 2026: before,
+    nobody was)."""
+    user = _responsible(db, vehicle)
+    return [user.id] if user is not None else active_admin_ids(db)
+
+
 def _notify(
     db: Session,
     reminder_id: int,
@@ -101,25 +118,29 @@ def _notify(
     valid_until: date,
     today: date,
 ) -> None:
-    user = db.get(User, vehicle.assigned_to) if vehicle.assigned_to else None
-    if user is None or not user.is_active:
-        return
     days = (valid_until - today).days
     label = _label(expiry_type)
-    db.execute(
-        insert(Notification)
-        .values(
-            user_id=user.id,
-            kind="vehicle_expiry",
-            reminder_id=reminder_id,
-            title=f"{vehicle.registration_number}: {describe(label, valid_until, days)}",
-            body=(
-                f"{label} for {vehicle.registration_number} ({customer.name}) "
-                f"expires on {valid_until.strftime('%d-%m-%Y')}."
-            ),
-        )
-        .on_conflict_do_nothing(constraint="uq_notifications_reminder")
+    body = (
+        f"{label} for {vehicle.registration_number} ({customer.name}) "
+        f"expires on {valid_until.strftime('%d-%m-%Y')}."
     )
+    if _responsible(db, vehicle) is None:
+        body += " Nobody is responsible for this vehicle: choose someone."
+    for user_id in _told(db, vehicle):
+        db.execute(
+            insert(Notification)
+            .values(
+                user_id=user_id,
+                kind="vehicle_expiry",
+                reminder_id=reminder_id,
+                title=(
+                    f"{vehicle.registration_number}: "
+                    f"{describe(label, valid_until, days)}"
+                ),
+                body=body,
+            )
+            .on_conflict_do_nothing(constraint="uq_notifications_reminder")
+        )
 
 
 def _ensure(
@@ -196,7 +217,7 @@ def _ensure(
             update(Notification)
             .where(
                 Notification.reminder_id == reopened,
-                Notification.user_id == vehicle.assigned_to,
+                Notification.user_id.in_(_told(db, vehicle)),
             )
             .values(read_at=None)
         )
@@ -205,31 +226,49 @@ def _ensure(
     return True
 
 
-def notify_responsible(
-    db: Session, vehicle: Vehicle, previous: int | None = None
-) -> None:
-    """The vehicle's responsible employee gets a notification for each of
-    its open reminders (once each). Called when the responsible person
-    changes; the previous one's notifications for them are settled."""
+def notify_responsible(db: Session, vehicle: Vehicle) -> None:
+    """Whoever is told about the vehicle now gets a notification for each of
+    its open reminders (once each); those of people who no longer are, are
+    settled. Called when the responsible person changes."""
     today = business_today(db)
     open_reminders = db.scalars(
         select(VehicleReminder).where(
             VehicleReminder.vehicle_id == vehicle.id, VehicleReminder.status == "open"
         )
     ).all()
-    if previous is not None and previous != vehicle.assigned_to:
-        db.execute(
-            update(Notification)
-            .where(
-                Notification.user_id == previous,
-                Notification.reminder_id.in_([r.id for r in open_reminders]),
-                Notification.read_at.is_(None),
-            )
-            .values(read_at=func.now())
+    if not open_reminders:
+        return
+    db.execute(
+        update(Notification)
+        .where(
+            Notification.user_id.not_in(_told(db, vehicle)),
+            Notification.reminder_id.in_([r.id for r in open_reminders]),
+            Notification.read_at.is_(None),
         )
+        .values(read_at=func.now())
+    )
     customer = db.get(Customer, vehicle.customer_id)
     for r in open_reminders:
         _notify(db, r.id, vehicle, customer, r.expiry_type, r.valid_until, today)
+
+
+def responsible_left(db: Session, user_id: int) -> None:
+    """The person can no longer sign in: the open reminders of their vehicles
+    go to the admins. The vehicles stay in their name until someone else is
+    chosen."""
+    vehicles = db.scalars(
+        select(Vehicle)
+        .where(
+            Vehicle.assigned_to == user_id,
+            exists().where(
+                VehicleReminder.vehicle_id == Vehicle.id,
+                VehicleReminder.status == "open",
+            ),
+        )
+        .order_by(Vehicle.id)
+    ).all()
+    for vehicle in vehicles:
+        notify_responsible(db, vehicle)
 
 
 def _supersede(db: Session, condition, reason: str) -> int:
@@ -324,17 +363,35 @@ def run_daily(db: Session) -> int:
         .order_by(Vehicle.id, VehicleExpiry.expiry_type)
     ).all()
     created = sum(_ensure(db, v, kind, until, today) for v, kind, until in due)
-    # Open reminders whose responsible employee has no notification yet
-    # (e.g. the vehicle was assigned after the reminder was made).
+    # Open reminders that someone who should be told has no notification for
+    # yet (e.g. the vehicle was assigned after the reminder was made).
+    responsible, person = aliased(User), aliased(User)
     missing = db.execute(
         select(VehicleReminder, Vehicle)
         .join(Vehicle, Vehicle.id == VehicleReminder.vehicle_id)
+        .outerjoin(
+            responsible,
+            and_(
+                responsible.id == Vehicle.assigned_to, responsible.is_active.is_(True)
+            ),
+        )
         .where(
             VehicleReminder.status == "open",
-            Vehicle.assigned_to.is_not(None),
-            ~exists().where(
-                Notification.reminder_id == VehicleReminder.id,
-                Notification.user_id == Vehicle.assigned_to,
+            exists().where(
+                or_(
+                    person.id == responsible.id,
+                    and_(
+                        responsible.id.is_(None),
+                        person.role == "admin",
+                        person.is_active.is_(True),
+                    ),
+                ),
+                ~exists()
+                .where(
+                    Notification.reminder_id == VehicleReminder.id,
+                    Notification.user_id == person.id,
+                )
+                .correlate(VehicleReminder, person),
             ),
         )
     ).all()

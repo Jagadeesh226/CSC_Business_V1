@@ -179,11 +179,73 @@ def test_jobs_filters(client, desk, db_session):
     )
 
 
+def add_department(client, name, code):
+    """A department with one service of its own, without documents or a fee."""
+    body = {"name": name, "code": code}
+    department = ok(client.post(f"{API}/service-categories", json=body), 201)
+    body = {
+        "category_id": department["id"],
+        "name": f"{name} service",
+        "code": f"{code}_ONE",
+        "fee_type": "variable",
+    }
+    return department, ok(client.post(f"{API}/services", json=body), 201)
+
+
+def test_jobs_export_of_one_department(client, desk, colleague, db_session):
+    police, checks = add_department(client, "Police / Verification", "POLICE")
+    empty, _ = add_department(client, "ಆರೋಗ್ಯ", "HEALTH")
+    jobs_for(desk, "Not Police")
+    [done, _] = [
+        jobs_for(Counter(c, checks), title)[0]
+        for c, title in ((desk.c, "Hers"), (colleague.c, "A colleague's"))
+    ]
+    ok(desk.move(done["id"], "completed"))
+
+    def export(c, **filters):
+        asked = ok(ask(c, kind="jobs", **filters), 202)
+        run_worker(db_session, expect=1)
+        made = ok(c.get(f"{EXPORTS}/{asked['id']}"))
+        file = c.get(f"{EXPORTS}/{asked['id']}/file")
+        about = load_workbook(io.BytesIO(file.content))["About"]
+        return (
+            made,
+            sorted(r["Title"].value for r in sheet(file)),
+            {r[0].value: r[1].value for r in about.iter_rows()},
+        )
+
+    made, titles, about = export(client, category_id=police["id"])
+    assert titles == ["A colleague's", "Hers"]
+    assert made["filters"]["category_id"] == police["id"]
+    assert made["filename"].startswith("jobs-police-verification-20")
+    assert (about["Department"], about["Jobs"]) == ("Police / Verification", 2)
+
+    # An employee may ask too, and still gets only the jobs given to them.
+    assert export(desk.c, category_id=police["id"])[1] == ["Hers"]
+    # Together with the other filters, not instead of them.
+    pending = export(client, category_id=police["id"], status="pending")
+    assert pending[1] == ["A colleague's"]
+
+    made, titles, about = export(client)  # none chosen: every department
+    assert titles == ["A colleague's", "Hers", "Not Police"]
+    assert made["filename"].startswith("jobs-20") and about["Department"] == "All"
+
+    # Nothing to export is an empty list; a name without a plain letter is fine.
+    made, titles, about = export(client, category_id=empty["id"])
+    assert (made["row_count"], titles) == (0, [])
+    assert made["filename"].startswith("jobs-20")
+    assert about["Department"] == "ಆರೋಗ್ಯ"
+
+
 def test_requests_are_checked(desk):
     assert ask(desk.c, kind="customers").status_code == 422
     assert ask(desk.c, kind="jobs", search="Kavya").status_code == 422  # no search
     assert ask(desk.c, kind="jobs", status="lost").status_code == 422
     assert ask(desk.c, kind="vehicles", due_within_days=999).status_code == 422
+    assert ask(desk.c, kind="vehicles", category="tractor").status_code == 422
+    assert ask(desk.c, kind="jobs", category="other").status_code == 422
+    assert ask(desk.c, kind="jobs", category_id=0).status_code == 422
+    assert ask(desk.c, kind="vehicles", category_id=1).status_code == 422
 
 
 # ---------- vehicles ----------
@@ -211,6 +273,42 @@ def test_vehicles_export_in_the_background(client, desk, db_session):
     assert row["Chassis no."].value == "ZZ9FAKEVIN0123456"  # in full now
     assert row["Owner name (RC)"].value == "'@SUM(A1)"
     assert "WhatsApp" not in row
+
+
+def test_vehicles_export_of_one_category(client, desk, db_session):
+    customer = desk.new_customer("Ravi Kumar", "9876543210")["customer"]
+    desk.open_job(customer["id"])
+    for registration, category in (
+        ("GA 07 AB 1234", "private_four_wheeler"),
+        ("GA 07 AB 5678", "two_wheeler"),
+    ):
+        body = {
+            "customer_id": customer["id"],
+            "registration_number": registration,
+            "category": category,
+        }
+        ok(desk.c.post(f"{API}/vehicles", json=body), 201)
+    asked = ok(ask(desk.c, kind="vehicles", category="two_wheeler"), 202)
+    assert asked["filters"]["category"] == "two_wheeler"
+    every = ok(ask(desk.c, kind="vehicles"), 202)
+    assert every["filters"]["category"] is None
+    run_worker(db_session, expect=2)
+    done = desk.c.get(f"{EXPORTS}/{asked['id']}").json()
+    assert done["row_count"] == 1
+    assert done["filename"].startswith("vehicles-two-wheeler-")
+    [row] = sheet(desk.c.get(f"{EXPORTS}/{asked['id']}/file"), "Vehicles")
+    assert row["Category"].value == "Two-wheeler"
+    assert len(sheet(desk.c.get(f"{EXPORTS}/{every['id']}/file"), "Vehicles")) == 2
+
+
+def test_an_export_asked_for_before_categories_is_still_built(desk, db_session):
+    asked = ok(ask(desk.c, kind="vehicles"), 202)
+    waiting = db_session.get(ReportExport, asked["id"])
+    waiting.filters = {k: v for k, v in waiting.filters.items() if k != "category"}
+    db_session.commit()
+    run_worker(db_session, expect=1)
+    done = desk.c.get(f"{EXPORTS}/{asked['id']}").json()
+    assert done["status"] == "completed", done
 
 
 # ---------- who may see it ----------

@@ -11,6 +11,8 @@ import { Pagination } from '../components/Pagination'
 import { Empty, ErrorNotice, Loading } from '../components/Status'
 import { MoreFilters } from '../components/MoreFilters'
 import { countActive } from '../lib/filters'
+import { positiveId } from '../lib/admin'
+import { departmentOption, useDepartments } from '../lib/departments'
 
 type JobQuery = NonNullable<GetQuery<'/api/v1/jobs'>>
 
@@ -28,7 +30,7 @@ const DUE: [string, string][] = [
 const PAYMENT: [string, string][] = [
   ['due', 'Balance due'],
   ['paid', 'Fully paid'],
-  ['overpaid', 'Overpaid'],
+  ['overpaid', 'To give back'],
 ]
 const SORT: [string, string][] = [
   ['newest', 'Newest first'],
@@ -66,10 +68,15 @@ export function JobsPage() {
     enabled: isAdmin,
   })
 
+  // Anything else in the address means "no filter".
+  const department = positiveId(get('category_id'))
+  const departments = useDepartments()
+
   const query: JobQuery = {
     page,
     page_size: PAGE_SIZE,
     search: urlSearch || undefined,
+    category_id: department,
     status: (get('status') || undefined) as JobQuery['status'],
     due: (get('due') || undefined) as JobQuery['due'],
     readiness: (get('readiness') || undefined) as JobQuery['readiness'],
@@ -87,7 +94,7 @@ export function JobsPage() {
     enabled: me.isSuccess,
   })
 
-  const filtered = urlSearch !== '' || ['status', 'due', 'readiness', 'payment', 'assigned_to', 'unassigned', 'follow_up_due'].some((k) => get(k))
+  const filtered = urlSearch !== '' || department !== undefined || ['status', 'due', 'readiness', 'payment', 'assigned_to', 'unassigned', 'follow_up_due'].some((k) => get(k))
   const select = (key: string, label: string, options: [string, string][]) => (
     <Field label={label}>
       {(p) => (
@@ -118,7 +125,7 @@ export function JobsPage() {
             }} autoComplete="off" />}
         </Field>
         <MoreFilters
-          activeCount={countActive([query.status, query.due, query.readiness, query.payment, query.follow_up_due, query.assigned_to, query.unassigned])}
+          activeCount={countActive([query.category_id, query.status, query.due, query.readiness, query.payment, query.follow_up_due, query.assigned_to, query.unassigned])}
           onClear={
             filtered
               ? () => {
@@ -128,6 +135,7 @@ export function JobsPage() {
               : undefined
           }
         >
+        {select('category_id', 'Department', (departments.data ?? []).map(departmentOption))}
         {select('status', 'Status', STATUSES.map((s) => [s, statusLabel(s)]))}
         {select('due', 'Due date', DUE)}
         {select('readiness', 'Documents', READINESS)}

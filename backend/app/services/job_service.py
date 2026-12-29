@@ -346,6 +346,7 @@ def list_jobs(
     search: str | None = None,
     customer_id: int | None = None,
     service_id: int | None = None,
+    category_id: int | None = None,
     status: JobStatus | None = None,
     due_date: date | None = None,
     assigned_to: int | None = None,
@@ -367,6 +368,7 @@ def list_jobs(
             search=search,
             customer_id=customer_id,
             service_id=service_id,
+            category_id=category_id,
             status=status,
             due_date=due_date,
             assigned_to=assigned_to,
@@ -393,6 +395,7 @@ def _repo_filters(
     search: str | None = None,
     customer_id: int | None = None,
     service_id: int | None = None,
+    category_id: int | None = None,
     status: JobStatus | None = None,
     due_date: date | None = None,
     assigned_to: int | None = None,
@@ -407,6 +410,7 @@ def _repo_filters(
         "search": search or None,
         "customer_id": customer_id,
         "service_id": service_id,
+        "category_id": category_id,
         "status": status.value if status is not None else None,
         "due_date": due_date,
         "assigned_to": assigned_to,
@@ -476,6 +480,8 @@ def update_job(
         _check_vehicle(db, changed["vehicle_id"], job.customer_id)
     for field, value in changed.items():
         setattr(job, field, value)
+    if "due_date" in changed:
+        notification_service.due_date_changed(db, job.id)
     if changed:
         audit_service.record(
             db,

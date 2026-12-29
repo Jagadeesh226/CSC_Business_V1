@@ -27,7 +27,12 @@ from app.schemas.ops import (
     WorkerStatus,
 )
 from app.schemas.task import TaskType
-from app.services import cleanup_service, reminder_service
+from app.services import (
+    birthday_service,
+    cleanup_service,
+    electricity_service,
+    reminder_service,
+)
 from app.workers import notifier
 
 log = logging.getLogger(__name__)
@@ -51,6 +56,8 @@ _READINESS_DB_TIMEOUT_MS = 2000
 
 DAILY_JOBS = {
     reminder_service.DAILY_JOB: "Vehicle expiry check",
+    electricity_service.DAILY_JOB: "Electricity bill check",
+    birthday_service.DAILY_JOB: "Birthday check",
     cleanup_service.DAILY_JOB: "Data clean-up",
 }
 
@@ -200,13 +207,17 @@ def _daily_jobs(db: Session, today, local_now) -> list[DailyJobStatus]:
     result = []
     for name, label in DAILY_JOBS.items():
         r = rows.get(name)
+        ran_today = bool(r and r.last_date == today)
+        if name == birthday_service.DAILY_JOB and not ran_today:
+            # It leaves no mark on a day without birthdays: nothing is missing.
+            ran_today = not birthday_service.birthday_customers(db, today)
         result.append(
             DailyJobStatus(
                 name=name,
                 label=label,
                 last_business_date=r.last_date if r else None,
                 last_ran_at=r.last_ran_at if r else None,
-                ran_today=bool(r and r.last_date == today),
+                ran_today=ran_today,
             )
         )
     return result
