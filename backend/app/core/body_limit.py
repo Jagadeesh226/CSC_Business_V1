@@ -13,8 +13,9 @@ Accepted bodies are replayed to the app unchanged.
   the file routes were covered, and no JSON). A new route that takes files
   must be added here; a test checks that none is forgotten.
 
-Bodies wait in memory, so only a few files are received at the same time,
-and a sender that goes quiet is let go.
+Bodies wait in memory, so only a few files are received from one address at
+the same time, and a sender that goes quiet is let go. The count is for each
+address: a stranger who sends slowly on purpose never holds up the shop.
 
 The web server has a limit too (infra/Caddyfile), for requests that never
 get this far.
@@ -22,10 +23,11 @@ get this far.
 
 import asyncio
 import re
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+from weakref import WeakKeyDictionary
 
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
-
-from app.core.turns import Places
 
 UPLOAD_PATHS = re.compile(
     r"^/api/v1/(customers/\d+/documents|documents/\d+/(versions|pages)"
@@ -53,6 +55,30 @@ QUIET_SECONDS = 60.0
 WENT_QUIET = b'{"detail":"The connection was too slow. Please try again."}'
 
 
+class PlacesByAddress:
+    """A number of places for each address, kept only while in use. One set
+    for each event loop, as an asyncio semaphore belongs to its loop."""
+
+    def __init__(self, count: int) -> None:
+        self.count = count
+        self._by_loop: WeakKeyDictionary[
+            asyncio.AbstractEventLoop, dict[str, tuple[asyncio.Semaphore, list]]
+        ] = WeakKeyDictionary()
+
+    @asynccontextmanager
+    async def take(self, address: str) -> AsyncIterator[None]:
+        here = self._by_loop.setdefault(asyncio.get_running_loop(), {})
+        places, people = here.setdefault(address, (asyncio.Semaphore(self.count), []))
+        people.append(None)
+        try:
+            async with places:
+                yield
+        finally:
+            people.pop()
+            if not people:
+                del here[address]
+
+
 async def _refuse(send: Send, body: bytes, status: int = 413) -> None:
     await send(
         {
@@ -78,7 +104,7 @@ class UploadBodyLimit:
         self.app = app
         self.max_body = max_body
         self.quiet = quiet
-        self.files = Places(FILES_AT_ONCE)
+        self.files = PlacesByAddress(FILES_AT_ONCE)
 
     def _limit(self, scope: Scope) -> tuple[int, bytes] | None:
         if scope["type"] != "http" or scope["method"] not in WITH_A_BODY:
@@ -108,7 +134,9 @@ class UploadBodyLimit:
                     pass
 
         if max_body > MAX_BODY:
-            async with self.files.here():
+            # The proxy's word for who is asking (see app/serve.py).
+            client = scope.get("client")
+            async with self.files.take(client[0] if client else ""):
                 body = await self._read(receive, send, max_body, too_large)
         else:
             body = await self._read(receive, send, max_body, too_large)
