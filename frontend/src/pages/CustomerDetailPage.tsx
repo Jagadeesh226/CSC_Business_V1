@@ -118,7 +118,7 @@ export function CustomerDetailPage() {
             <dt>Visits</dt>
             <dd>
               {c.visit_count}
-              {c.last_visit_at && <span className="hint"> (last visit {formatDate(c.last_visit_at)})</span>}
+              {c.last_visit_at && <span className="hint date"> (last visit {formatDate(c.last_visit_at)})</span>}
             </dd>
           </div>
         </dl>

@@ -166,7 +166,7 @@ export function ReceiptsPage() {
                       <strong>{r.service_name ?? '-'}</strong>
                       <br />
                       <small className="hint">
-                        <Link to={`/receipts/${r.id}`}>{r.receipt_number}</Link> · {formatDate(r.issued_at)} · Job {r.job_number}
+                        <Link to={`/receipts/${r.id}`}>{r.receipt_number}</Link> · <span className="date">{formatDate(r.issued_at)}</span> · Job {r.job_number}
                       </small>
                     </td>
                     <td>{r.customer_name}</td>

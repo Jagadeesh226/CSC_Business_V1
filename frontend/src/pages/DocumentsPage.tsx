@@ -141,7 +141,7 @@ export function DocumentsPage() {
                     </td>
                     <td>
                       {formatRelative(d.waiting_since)}
-                      <div className="hint">{formatDate(d.waiting_since)}</div>
+                      <div className="hint date">{formatDate(d.waiting_since)}</div>
                     </td>
                     <td>
                       {d.status === 'verified' && <VerifiedTick />}

@@ -73,7 +73,7 @@ export function BackgroundPage() {
           <>
             <p role="status" className={o.healthy ? 'notice' : 'notice notice-error'}>
               {o.healthy ? 'Background work is healthy.' : 'Background work needs attention.'}{' '}
-              <span className="hint">Checked {formatDateTime(o.checked_at)}. Refreshes by itself while this page is open.</span>
+              <span className="hint">Checked <span className="date">{formatDateTime(o.checked_at)}</span>. Refreshes by itself while this page is open.</span>
             </p>
             {o.problems.length > 0 && (
               <ul className="notice notice-error plain-list" aria-label="Problems">
