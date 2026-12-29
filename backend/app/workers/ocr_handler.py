@@ -10,21 +10,27 @@ A document never stays in ``processing`` once its task has failed for good:
 the failure hook sends it to manual review, and a maintenance sweep run by
 every worker catches any case the hook missed (worker crash, lock clash).
 
+When the reader's rules improve (a new ``provider_version``), a document
+that still waits for its check is read again in the background
+(``renew_old_readings``); what a person confirmed is never touched.
+
 Idempotent: a stale task (newer version uploaded, document archived or
 already reviewed) does nothing. The provider is called before any lock is
 taken, so a slow OCR service never holds up people working on the document.
 """
 
 import json
+from dataclasses import dataclass
 
 from sqlalchemy import select, text
 from sqlalchemy.orm import Session
 
-from app.core.storage import get_storage, seal
+from app.core.storage import get_storage, seal, unseal
 from app.models import BackgroundTask, Document, DocumentType, OcrResult
 from app.repositories import document_repository
 from app.schemas.job import JobStatus
-from app.services import audit_service, notification_service
+from app.services import audit_service, notification_service, task_queue
+from app.services.integration import document_kind
 from app.services.integration import ocr as ocr_provider
 from app.services.integration.ocr_fields import (
     drop_masked,
@@ -125,10 +131,12 @@ def _is_current(document: Document | None, version: int) -> bool:
 
 def _existing(db: Session, document_id: int, version: int) -> OcrResult | None:
     return db.scalar(
-        select(OcrResult).where(
+        select(OcrResult)
+        .where(
             OcrResult.document_id == document_id,
             OcrResult.document_version == version,
         )
+        .execution_options(populate_existing=True)
     )
 
 
@@ -136,17 +144,56 @@ def _spec_rows(specs: list[ocr_provider.FieldSpec]) -> list[dict]:
     return [{"key": s.key, "label": s.label, "sensitive": s.sensitive} for s in specs]
 
 
-def run_document_ocr(db: Session, info: TaskInfo) -> dict:
-    document_id = int(info.payload["document_id"])
-    version = int(info.payload["version"])
+@dataclass(frozen=True)
+class _Reading:
+    """What the reader found, before anything is stored."""
 
-    document = db.get(Document, document_id)
-    if document is None:
-        raise PermanentTaskError("The document no longer exists.")
-    if not _is_current(document, version):
-        return {"skipped": "stale"}
+    output: ocr_provider.OcrOutput
+    specs: list[ocr_provider.FieldSpec]  # the document type's own fields
+    asked: list[ocr_provider.FieldSpec]  # ... and the vehicle reading's
+    doc_type: DocumentType | None
+    intake_kind: str | None
+    uploaded_by: int | None
 
-    stored = document_repository.get_version(db, document_id, version)
+    def _fields(self, specs) -> tuple[dict, dict]:
+        """(values, confidences). Masked (starred) values are never stored
+        (owner decision, 14 Dec 2026), whatever the document."""
+        read = self.output.fields
+        values = {s.key: read[s.key].value for s in specs if s.key in read}
+        confidences = {
+            s.key: (read[s.key].confidence if s.key in read else None) for s in specs
+        }
+        drop_masked(values, confidences)
+        return values, confidences
+
+    @property
+    def fields(self) -> tuple[dict, dict]:
+        return self._fields(self.specs)
+
+    @property
+    def vehicle_fields(self) -> tuple[dict, dict]:
+        return self._fields(self.asked)
+
+    @property
+    def raw_text(self) -> str:
+        raw_text = redact_masked(self.output.raw_text)
+        if (
+            self.doc_type is not None
+            and self.doc_type.vehicle_role == "vehicle_status_screenshot"
+        ):
+            # The starred owner name is never stored, not even in the raw
+            # text (review N-2).
+            from app.services.integration.vehicle_status_reader import redact_raw_text
+
+            return redact_raw_text(raw_text or "")
+        return raw_text
+
+
+def _read_file(
+    db: Session, document: Document, version: int, info: TaskInfo
+) -> _Reading:
+    """Load the stored file and ask the provider; no lock is held."""
+    stored = document_repository.get_version(db, document.id, version)
     if stored is None:
         raise PermanentTaskError("The document version no longer exists.")
     specs = field_specs(db, document)
@@ -175,83 +222,37 @@ def run_document_ocr(db: Session, info: TaskInfo) -> dict:
         raise TaskError(TEMPORARY_FAILURE) from None
     except ocr_provider.OcrUnsupportedError:
         raise PermanentTaskError(UNREADABLE) from None
-    del data
+    return _Reading(
+        output=output,
+        specs=specs,
+        asked=read_specs,
+        doc_type=doc_type,
+        intake_kind=intake_kind,
+        uploaded_by=stored.uploaded_by,
+    )
 
-    # Only now take the locks, and re-check nothing changed meanwhile. Same
-    # lock order as every other write: the document's jobs (id order), then
-    # the document, so a job cancelled meanwhile is seen here.
+
+def _lock(db: Session, document_id: int) -> tuple[list[int], list, Document | None]:
+    """The document's jobs (id order), then the document: the order every
+    other write uses, so a job cancelled meanwhile is seen here."""
     job_ids = document_repository.linked_job_ids(db, document_id)
     jobs = document_repository.lock_jobs(db, job_ids)
-    document = document_repository.lock_document(db, document_id)
-    if not _is_current(document, version):
-        return {"skipped": "stale"}
+    return job_ids, jobs, document_repository.lock_document(db, document_id)
+
+
+def _still_linked(db: Session, document_id: int, job_ids: list[int]) -> None:
     if document_repository.linked_job_ids(db, document_id) != job_ids:
         raise TaskError("The document changed while saving. Retrying.")
-    # Owner rule (6 Dec 2026): a cancelled job is read-only. The reading is
-    # still stored for the record, but it does not create or fill a vehicle
-    # when every job using the document is cancelled.
-    only_cancelled = bool(jobs) and all(
-        j.status == JobStatus.CANCELLED.value for j in jobs
-    )
 
-    values = {
-        s.key: output.fields[s.key].value for s in specs if s.key in output.fields
-    }
-    confidences = {
-        s.key: (output.fields[s.key].confidence if s.key in output.fields else None)
-        for s in specs
-    }
-    # Masked (starred) values are never stored (owner decision, 14 Dec
-    # 2026), whatever the document.
-    drop_masked(values, confidences)
-    result = _existing(db, document_id, version) or OcrResult(
-        document_id=document_id, document_version=version
-    )
-    result.task_id = info.id
-    result.status = "completed"
-    result.provider = output.provider
-    result.provider_version = output.provider_version
-    result.field_specs = _spec_rows(specs)
-    result.confidences = confidences
-    raw_text = redact_masked(output.raw_text)
-    if doc_type is not None and doc_type.vehicle_role == "vehicle_status_screenshot":
-        # The starred owner name is never stored, not even in the raw text
-        # (review N-2).
-        from app.services.integration.vehicle_status_reader import redact_raw_text
 
-        raw_text = redact_raw_text(raw_text or "")
-    result.extraction_sealed = seal(
-        json.dumps({"fields": values, "raw_text": raw_text}).encode(),
-        sealed_context(document_id, version, "extraction"),
-    )
-    result.failure_reason = None
-    db.add(result)
-    document.status = _read_status(db, document)
+def _only_cancelled(jobs: list) -> bool:
+    """Owner rule (6 Dec 2026): a cancelled job is read-only. The reading is
+    still stored for the record, but it does not create or fill a vehicle
+    when every job using the document is cancelled."""
+    return bool(jobs) and all(j.status == JobStatus.CANCELLED.value for j in jobs)
 
-    if intake_kind is not None and not only_cancelled:
-        # Phase 4.1: create or fill the customer's vehicle from this RC; a
-        # vehicle status screenshot (client Phase 5) or another vehicle
-        # document with a validity date only proposes.
-        read_values = {
-            s.key: output.fields[s.key].value
-            for s in read_specs
-            if s.key in output.fields
-        }
-        read_confidences = {
-            s.key: (output.fields[s.key].confidence if s.key in output.fields else None)
-            for s in read_specs
-        }
-        drop_masked(read_values, read_confidences)
-        vehicle_intake.process(
-            db,
-            document,
-            version,
-            read_values,
-            read_confidences,
-            stored.uploaded_by,
-            kind=intake_kind,
-        )
 
+def _record(db: Session, document_id: int, version: int, confidences, **more) -> dict:
     missing = sorted(k for k, c in confidences.items() if c is None)
     low = sorted(
         k for k, c in confidences.items() if c is not None and c < LOW_CONFIDENCE
@@ -261,7 +262,7 @@ def run_document_ocr(db: Session, info: TaskInfo) -> dict:
         action="document_ocr_completed",
         entity_type="document",
         entity_id=document_id,
-        details={"version": version, "missing": missing, "low_confidence": low},
+        details={"version": version, "missing": missing, "low_confidence": low, **more},
     )
     return {
         "document_id": document_id,
@@ -269,7 +270,159 @@ def run_document_ocr(db: Session, info: TaskInfo) -> dict:
         "fields": len(confidences),
         "missing": len(missing),
         "low_confidence": len(low),
+        **more,
     }
+
+
+def _fill(result: OcrResult, info: TaskInfo, reading: _Reading, specs, fields) -> None:
+    """Put a reading into the document's result row."""
+    values, confidences = fields
+    result.task_id = info.id
+    result.status = "completed"
+    result.provider = reading.output.provider
+    result.provider_version = reading.output.provider_version
+    result.field_specs = specs
+    result.confidences = confidences
+    result.extraction_sealed = seal(
+        json.dumps({"fields": values, "raw_text": reading.raw_text}).encode(),
+        sealed_context(result.document_id, result.document_version, "extraction"),
+    )
+    result.failure_reason = None
+
+
+def run_document_ocr(db: Session, info: TaskInfo) -> dict:
+    document_id = int(info.payload["document_id"])
+    version = int(info.payload["version"])
+
+    document = db.get(Document, document_id)
+    if document is None:
+        raise PermanentTaskError("The document no longer exists.")
+    if info.payload.get("again"):
+        return _renew_reading(db, info, document, version)
+    if not _is_current(document, version):
+        return {"skipped": "stale"}
+    reading = _read_file(db, document, version, info)
+
+    # Only now take the locks, and re-check nothing changed meanwhile.
+    job_ids, jobs, document = _lock(db, document_id)
+    if not _is_current(document, version):
+        return {"skipped": "stale"}
+    _still_linked(db, document_id, job_ids)
+
+    result = _existing(db, document_id, version) or OcrResult(
+        document_id=document_id, document_version=version
+    )
+    values, confidences = reading.fields
+    _fill(result, info, reading, _spec_rows(reading.specs), (values, confidences))
+    db.add(result)
+    document.status = _read_status(db, document)
+
+    if reading.intake_kind is not None and not _only_cancelled(jobs):
+        # Phase 4.1: create or fill the customer's vehicle from this RC; a
+        # vehicle status screenshot (client Phase 5) or another vehicle
+        # document with a validity date only proposes.
+        from app.services import vehicle_intake
+
+        vehicle_intake.process(
+            db,
+            document,
+            version,
+            *reading.vehicle_fields,
+            reading.uploaded_by,
+            kind=reading.intake_kind,
+        )
+    return _record(db, document_id, version, confidences)
+
+
+# ---------- reading again with better rules ----------
+
+
+def renewal_key(document_id: int, version: int, reader: str) -> str:
+    """Once per document version and reader version."""
+    return f"{idempotency_key(document_id, version)}:again:{reader}"
+
+
+def _renewable(
+    db: Session, document: Document | None, version: int
+) -> OcrResult | None:
+    """The document's old reading, if it may be replaced: the document waits
+    for its check, nobody has confirmed anything, and another version of
+    the same reader made it."""
+    if (
+        document is None
+        or document.archived_at is not None
+        or document.current_version != version
+        or document.status != "needs_review"
+        or not wants_ocr(db, document)
+    ):
+        return None
+    result = _existing(db, document.id, version)
+    provider = ocr_provider.get_provider()
+    if (
+        result is None
+        or result.status != "completed"
+        or result.reviewed_at is not None
+        or result.provider != provider.name
+        or result.provider_version == provider.version
+    ):
+        return None
+    return result
+
+
+# Read by a person's form (POST /customers with a document read), not by the
+# document's own reader: kept as they were.
+_FORM_KEYS = frozenset(key for key, _ in document_kind.PERSON_FIELDS)
+
+
+def _renew_reading(
+    db: Session, info: TaskInfo, document: Document, version: int
+) -> dict:
+    """Read a waiting document again and replace its unconfirmed values.
+    The document keeps waiting for its check the whole time, with its old
+    values if this fails; no vehicle is created or changed."""
+    if _renewable(db, document, version) is None:
+        return {"skipped": "stale"}
+    try:
+        reading = _read_file(db, document, version, info)
+    except PermanentTaskError:
+        return {"skipped": "unreadable"}
+
+    job_ids, jobs, document = _lock(db, info.payload["document_id"])
+    result = _renewable(db, document, version)
+    if result is None:
+        return {"skipped": "stale"}
+    _still_linked(db, document.id, job_ids)
+    if _only_cancelled(jobs):
+        return {"skipped": "cancelled"}  # read-only (owner rule, 6 Dec 2026)
+
+    values, confidences = reading.fields
+    specs = _spec_rows(reading.specs)
+    old = json.loads(
+        unseal(
+            result.extraction_sealed,
+            sealed_context(document.id, version, "extraction"),
+        )
+    ).get("fields", {})
+    for spec in result.field_specs:
+        key = spec["key"]
+        if key in _FORM_KEYS and key not in {s["key"] for s in specs}:
+            specs.append(spec)
+            values[key] = old.get(key)
+            confidences[key] = result.confidences.get(key)
+    _fill(result, info, reading, specs, (values, confidences))
+
+    if reading.intake_kind is not None:
+        from app.services import vehicle_intake
+
+        vehicle_intake.renew(
+            db,
+            document,
+            version,
+            *reading.vehicle_fields,
+            reading.uploaded_by,
+            kind=reading.intake_kind,
+        )
+    return _record(db, document.id, version, confidences, again=True)
 
 
 def send_to_manual_review(
@@ -354,5 +507,50 @@ def recover_stuck_documents(db: Session) -> int:
     )
 
 
+def renew_old_readings(db: Session) -> int:
+    """Maintenance: queue one document whose unconfirmed reading an older
+    version of the reader made. One at a time and only while nothing else
+    waits to be read, so a new upload never queues behind old ones."""
+    if not ocr_provider.configured():
+        return 0
+    provider = ocr_provider.get_provider()
+    row = db.execute(
+        text(
+            """
+            SELECT d.id, d.current_version
+            FROM documents d
+            JOIN ocr_results r
+              ON r.document_id = d.id AND r.document_version = d.current_version
+            WHERE d.status = 'needs_review' AND d.archived_at IS NULL
+              AND r.status = 'completed' AND r.reviewed_at IS NULL
+              AND r.provider = :provider AND r.provider_version <> :reader
+              AND NOT EXISTS (
+                SELECT 1 FROM background_tasks t
+                WHERE t.idempotency_key = 'document_ocr\\:' || d.id || '\\:v'
+                  || d.current_version || '\\:again\\:' || :reader
+              )
+              AND NOT EXISTS (
+                SELECT 1 FROM background_tasks t
+                WHERE t.task_type IN ('document_ocr', 'document_read_ocr')
+                  AND t.status IN ('queued', 'running')
+              )
+            ORDER BY d.id
+            LIMIT 1
+            """
+        ),
+        {"provider": provider.name, "reader": provider.version},
+    ).first()
+    if row is None:
+        return 0
+    _, created = task_queue.enqueue(
+        db,
+        TASK_TYPE,
+        renewal_key(row.id, row.current_version, provider.version),
+        {"document_id": row.id, "version": row.current_version, "again": True},
+    )
+    return int(created)
+
+
 registry.register(TASK_TYPE, run_document_ocr, on_final_failure=on_ocr_failed)
 registry.register_maintenance(recover_stuck_documents)
+registry.register_maintenance(renew_old_readings)

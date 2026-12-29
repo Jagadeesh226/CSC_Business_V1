@@ -548,6 +548,55 @@ def process(
     return _save(db, document, version, intake)
 
 
+def renew(
+    db: Session,
+    document: Document,
+    version: int,
+    values: dict,
+    confidences: dict,
+    uploaded_by: int | None,
+    kind: str,
+) -> VehicleIntake | None:
+    """The document was read again with better rules: what still waits for a
+    person shows the new values. Nothing is created or changed by this: a
+    reading that already filled a vehicle, or that a person finished, stays
+    as it is, and an RC's number is left for a person to confirm."""
+    intake = db.scalar(
+        select(VehicleIntake)
+        .where(
+            VehicleIntake.document_id == document.id,
+            VehicleIntake.document_version == version,
+        )
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
+    if intake is None or intake.kind != kind or intake.resolved_at is not None:
+        return None
+    if kind in PROPOSAL_FIELDS:
+        db.delete(intake)
+        db.flush()
+        intake = _process_screenshot(
+            db, document, version, values, confidences, uploaded_by, kind
+        )
+        if intake.status != IntakeStatus.MISMATCH:
+            notification_service.vehicle_reading_matched(db, document.id)
+        return intake
+    if intake.status != IntakeStatus.NEEDS_CHECK or intake.vehicle_id is not None:
+        return None
+    clean, checks = assess(values, confidences)
+    if clean.pop("registration_number", None) is not None:
+        checks.insert(0, {"key": "registration_number", "reason": "low_confidence"})
+    proposal = {
+        "read": {k: " ".join(str(values[k]).split()) for k in FIELDS if values.get(k)},
+        "clean": clean,
+    }
+    intake.check_fields = checks
+    intake.proposal_sealed = seal(
+        json.dumps(proposal).encode(), _context(document.id, version)
+    )
+    return _save(db, document, version, intake)
+
+
 def _save(
     db: Session, document: Document, version: int, intake: VehicleIntake
 ) -> VehicleIntake:
