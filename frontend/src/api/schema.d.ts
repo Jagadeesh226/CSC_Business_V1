@@ -4383,6 +4383,8 @@ export interface components {
         JobsExportRequest: {
             /** Assigned To */
             assigned_to?: number | null;
+            /** Category Id */
+            category_id?: number | null;
             /** Customer Id */
             customer_id?: number | null;
             due?: components["schemas"]["DueFilter"] | null;
