@@ -58,6 +58,7 @@ from app.services.integration.ocr import (
     OcrUnsupportedError,
 )
 from app.services.integration.ocr_fields import (
+    FAILED_CHECK,
     MISMATCH,
     UNCERTAIN,
     Line,
@@ -405,11 +406,17 @@ def pale_share(image) -> float:
     return sum(histogram[PALE:246]) / max(1, sum(histogram))
 
 
+def is_no_pan(key: str, confidence: float | None) -> bool:
+    """A number at the PAN's place that is not in a PAN's form: shown to
+    staff, but any PAN found in the second pass is better."""
+    return key == "pan_number" and (confidence or 0) <= FAILED_CHECK
+
+
 def needs_second_pass(found: dict, readings: list[PageReading], images) -> bool:
-    """A field is missing, a page reads poorly, or a page has pale ink that
-    may hide text."""
+    """A field is missing (or a PAN is none), a page reads poorly, or a page
+    has pale ink that may hide text."""
     return (
-        any(value is None for value, _ in found.values())
+        any(v is None or is_no_pan(key, conf) for key, (v, conf) in found.items())
         or any(not r.lines or r.confidence < GOOD_CONFIDENCE for r in readings)
         or any(pale_share(image) > PALE_SHARE for image in images)
     )
@@ -431,6 +438,8 @@ def merge_readings(plain: dict, lifted: dict) -> dict:
         other, other_conf = lifted.get(key, (None, None))
         if value is None:
             merged[key] = (other, other_conf)
+        elif is_no_pan(key, confidence) and not is_no_pan(key, other_conf):
+            merged[key] = (other, round(min(other_conf, UNCERTAIN), 3))
         elif (
             other is not None
             and _norm(value) != _norm(other)
@@ -514,7 +523,10 @@ def find_secure_qr(images, deadline: float):
 
 class LocalOcrProvider:
     name = "local"
-    version = "rapidocr-3.10/pp-ocrv6-small/1"
+    # The last number: the field rules (``ocr_fields``, ``person_reader``).
+    # Raise it when they read better: documents still waiting for their
+    # check are then read again (``ocr_handler.renew_old_readings``).
+    version = "rapidocr-3.10/pp-ocrv6-small/2"
 
     def extract(
         self,

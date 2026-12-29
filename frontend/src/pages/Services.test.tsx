@@ -273,6 +273,18 @@ describe('document types', () => {
     expect(calls(fn, 'POST', '/api/v1/document-types')).toHaveLength(0)
   })
 
+  it('adds no second box for a date the type already asks for', async () => {
+    setup({ 'POST /api/v1/document-types': jsonResponse(201, docTypes[0]) })
+    renderApp('/services?tab=document-types')
+    await user.click(await screen.findByRole('button', { name: 'Add document type' }))
+    const dialog = screen.getByRole('dialog')
+    await user.click(within(dialog).getByRole('button', { name: 'Add field' }))
+    await user.type(within(dialog).getByLabelText('Field 1 key'), 'valid_until')
+    await user.selectOptions(within(dialog).getByLabelText('Vehicle role'), 'insurance')
+    expect((within(dialog).getByLabelText('Field 2 key') as HTMLInputElement).value).toBe('registration_number')
+    expect(within(dialog).queryByLabelText('Field 3 key')).toBeNull()
+  })
+
   it('checks OCR fields and the registration certificate rule before sending', async () => {
     const fn = setup({ 'POST /api/v1/document-types': jsonResponse(201, docTypes[0]) })
     renderApp('/services?tab=document-types')

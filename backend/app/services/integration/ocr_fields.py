@@ -31,7 +31,7 @@ the return value.
 
 import re
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from app.services.integration import ocr_validators as v
 
@@ -102,6 +102,84 @@ def reading_order(lines: list[Line]) -> list[Line]:
                 continue
         rows.append([ln])
     return [ln for row in rows for ln in sorted(row, key=lambda ln: ln.x0)]
+
+
+# --- where a value stands -------------------------------------------------
+
+BELOW = 2.6  # a value starts at most this many label heights under it
+
+
+def box_height(ln: Line) -> float:
+    return max(1.0, ln.y1 - ln.y0)
+
+
+def box_middle(ln: Line) -> float:
+    return (ln.y0 + ln.y1) / 2
+
+
+def same_row(a: Line, b: Line) -> bool:
+    return abs(box_middle(a) - box_middle(b)) <= 0.6 * min(box_height(a), box_height(b))
+
+
+def right_of(lines: list[Line], ln: Line) -> Line | None:
+    row = [o for o in lines if o is not ln and same_row(o, ln)]
+    right = [o for o in row if o.x0 >= ln.x1 - box_height(ln)]
+    return min(right, key=lambda o: o.x0, default=None)
+
+
+def left_of(lines: list[Line], ln: Line) -> Line | None:
+    row = [o for o in lines if o is not ln and same_row(o, ln)]
+    left = [o for o in row if o.x1 <= ln.x0 + box_height(ln)]
+    return max(left, key=lambda o: o.x1, default=None)
+
+
+def under(lines: list[Line], ln: Line, reach: float = BELOW) -> Line | None:
+    """The nearest box under ``ln`` in the same column."""
+    height = box_height(ln)
+    column = [
+        o
+        for o in lines
+        if o is not ln
+        and box_middle(o) > box_middle(ln) + 0.6 * height
+        and o.y0 - ln.y1 <= reach * height
+        and o.x0 < ln.x1
+        and o.x1 > ln.x0
+    ]
+    if not column:
+        return None
+    top = min(box_middle(o) for o in column)
+    # Of boxes on the same row, the one that starts nearest to the label.
+    return min(
+        (o for o in column if box_middle(o) - top <= 0.5 * height),
+        key=lambda o: abs(o.x0 - ln.x0),
+    )
+
+
+def over(lines: list[Line], ln: Line, reach: float = BELOW) -> Line | None:
+    """The nearest box above ``ln`` in the same column."""
+    height = box_height(ln)
+    column = [
+        o
+        for o in lines
+        if o is not ln
+        and box_middle(o) < box_middle(ln) - 0.6 * height
+        and ln.y0 - o.y1 <= reach * height
+        and o.x0 < ln.x1
+        and o.x1 > ln.x0
+    ]
+    if not column:
+        return None
+    low = max(box_middle(o) for o in column)
+    return min(
+        (o for o in column if low - box_middle(o) <= 0.5 * height),
+        key=lambda o: abs(o.x0 - ln.x0),
+    )
+
+
+def values_only(lines: list[Line]) -> list[Line]:
+    """Without the boxes that hold only a colon or a dash: they stand
+    between a label and its value."""
+    return [ln for ln in lines if ln.text.strip(SEPARATORS + "=")]
 
 
 # --- label helpers --------------------------------------------------------
@@ -187,38 +265,266 @@ def _dates(lines: list[Line]) -> list[tuple[str, float, int]]:
     return found
 
 
-def date_after(lines: list[Line], pattern: re.Pattern, latest: bool = False) -> Found:
-    """A date on the label's line or the next one or two lines."""
+# What a date is, by the words before it. A paper prints several (issued,
+# from, tested on, to): an expiry date is never taken from a start or from
+# another date's label.
+_ROLE = re.compile(
+    r"(?i)(?<![A-Za-z])(?:"
+    r"(?P<start>from|start(?:s|ing|ed)?|commenc\w*|incept\w*|beg[iu]n\w*|"
+    r"effective|w\.?\s?e\.?\s?f)"
+    r"|(?P<end>valid(?:ity)?|up\s*to|to|till|until|expir\w*|end(?:s|ing)?|"
+    r"midnight|thru|through)"
+    r"|(?P<other>issu(?:e|ed|ance|ing)|birth|d\.?\s?o\.?\s?[bi]|"
+    r"test(?:ed|ing)?|regn?|regd|registration|bill|due|print(?:ed)?|paid|"
+    r"pay(?:ment|able)?|receipt|invoice|proposal|purchased?|mfg|mfd|"
+    r"manufactur\w*|sign(?:ed)?|previous|prev|reading|application|"
+    r"generated|download(?:ed)?)"
+    r")(?![A-Za-z])"
+)
+_DATE_WORD = re.compile(r"(?i)(?<![A-Za-z])(?:dated?|dt)(?![A-Za-z])")
+
+
+def date_role(text: str) -> str | None:
+    """'start', 'end' or 'other' by the last such word in the text before a
+    date ("Valid From" is a start); a bare "Date" is another date."""
+    found = [m.lastgroup for m in _ROLE.finditer(text)]
+    if found:
+        return found[-1]
+    return "other" if _DATE_WORD.search(text) else None
+
+
+_FILLER = re.compile(
+    r"(?i)(?<![A-Za-z])(?:of|the|on|in|at|for|first|last|next|this|policy|"
+    r"insurance|certificate|licen[cs]e|permit|vehicle|cover|hrs?|hours|time|nt|tr)"
+    r"(?![A-Za-z])"
+)
+
+
+def label_role(text: str) -> str | None:
+    """``date_role`` of a box that is nothing but a date's label ("Date of
+    Testing"), not of a value that has such a word in it ("12 Test Road")."""
+    rest = _FILLER.sub(" ", _DATE_WORD.sub(" ", _ROLE.sub(" ", text)))
+    return None if re.search(r"[A-Za-z0-9]", rest) else date_role(text)
+
+
+def _dates_in(text: str) -> list[tuple[str, str]]:
+    """(date, the words before it) for every real date in a box."""
+    found, last = [], 0
+    for m in v.DATE_PATTERN.finditer(text):
+        iso = v.clean_date(m.group(0))
+        if iso:
+            found.append((iso, text[last : m.start()]))
+        last = m.end()
+    return found
+
+
+def _tail(text: str) -> str:
+    """What follows the last date in a box: a label for the next box."""
+    last = 0
+    for m in v.DATE_PATTERN.finditer(text):
+        last = m.end()
+    return text[last:]
+
+
+def _own_dates(text: str, pattern: re.Pattern, end: bool) -> list[str]:
+    """The dates in ``text`` that may belong to the label: not one with
+    another date's words before it."""
+    allowed = (None, "end") if end else (None,)
+    return [
+        iso
+        for iso, before in _dates_in(text)
+        if date_role(before) in allowed or pattern.search(before)
+    ]
+
+
+def _elsewhere(lines: list[Line], box: Line, label: Line, end: bool) -> bool:
+    """The box is the value of another date's label, to its left."""
+    left = left_of(lines, box)
+    if left is None or left is label:
+        return False
+    role = label_role(_tail(left.text))
+    return role is not None and not (end and role == "end")
+
+
+def _value_boxes(lines: list[Line], i: int):
+    """(box, sure): where the value of the label in box ``i`` may stand:
+    to its right, under it; else (unsure) one of the next two boxes in
+    reading order. Lines without positions: the next two."""
+    label = lines[i]
+    after = lines[i + 1 : i + 3]
+    if label.x1 <= label.x0:
+        yield from ((box, True) for box in after)
+        return
+    placed = [b for b in (right_of(lines, label), under(lines, label)) if b]
+    yield from ((box, True) for box in placed)
+    yield from ((box, False) for box in after if box not in placed)
+
+
+# A value of its own after the label ("Valid Upto: As per Fitness"): a date
+# in another box is then hardly this label's.
+_OTHER_VALUE = re.compile(r":\s*[A-Za-z]{2,}")
+
+
+def labelled_dates(lines: list[Line], pattern: re.Pattern, end: bool = False):
+    """(date, confidence, sure) for every label found, in reading order:
+    the date in the label's own box, else in the box to its right or under
+    it. ``end``: an expiry date is wanted (the latest one in a box)."""
+    lines = values_only(lines)
     for i, ln in enumerate(lines):
-        if not pattern.search(ln.text):
+        m = pattern.search(ln.text)
+        if not m:
             continue
-        rest = ln.text[pattern.search(ln.text).end() :]
-        candidates = [
-            (v.clean_date(m.group(0)), ln.confidence)
-            for m in v.DATE_PATTERN.finditer(rest)
-        ]
-        if not candidates:
-            for nxt in lines[i + 1 : i + 3]:
-                candidates = [
-                    (v.clean_date(m.group(0)), nxt.confidence)
-                    for m in v.DATE_PATTERN.finditer(nxt.text)
-                ]
-                if candidates:
-                    break
-        candidates = [c for c in candidates if c[0]]
-        if candidates:
-            iso, conf = max(candidates) if latest else candidates[0]
-            return formatted(iso, conf)
+        rest = ln.text[m.end() :]
+        found = _own_dates(rest, pattern, end)
+        if found:
+            yield (max(found) if end else found[0]), ln.confidence, True
+            continue
+        for box, sure in _value_boxes(lines, i):
+            found = _own_dates(box.text, pattern, end)
+            if found and not _elsewhere(lines, box, ln, end):
+                sure = sure and not _OTHER_VALUE.search(rest)
+                yield (max(found) if end else found[0]), box.confidence, sure
+                break
+
+
+def date_after(lines: list[Line], pattern: re.Pattern, latest: bool = False) -> Found:
+    """The date of the first label that has one (see ``labelled_dates``);
+    ``latest``: an expiry date. Flagged when only the reading order says it
+    belongs to the label."""
+    for iso, conf, sure in labelled_dates(lines, pattern, end=latest):
+        return formatted(iso, conf) if sure else uncertain(iso, conf)
     return NOT_FOUND
 
 
+_PERIOD = re.compile(
+    r"(?i)period\s*of\s*(?:insurance|cover|validity)|policy\s*period|"
+    r"cover(?:age)?\s*period|period\s*from\b|\bvalid\s*from\b|"
+    r"\beffective\s*from\b|\bvalidity\s*period\b"
+)
+PERIOD_BOXES = 6  # how many boxes after its label a period may run on
+PERIOD_REACH = 5.0  # ... and how many label heights below it
+
+
+def _placed_role(lines: list[Line], box: Line) -> str | None:
+    """What a date alone in its box is: by the label to its left, else by
+    its column's heading (over the dates of the rows between)."""
+    left = left_of(lines, box)
+    role = label_role(_tail(left.text)) if left is not None else None
+    if role:
+        return role
+    head = over(lines, box)
+    for _ in range(3):
+        if head is None or not v.DATE_PATTERN.search(head.text):
+            break
+        head = over(lines, head)
+    return date_role(_tail(head.text)) if head is not None else None
+
+
+def period_end(lines: list[Line]) -> Found:
+    """The end of a printed period, in one box ("02/01/2026 To
+    01/01/2027") or over the next ones ("From: ..." / "To: ...", or
+    columns). A start date alone is never the answer; an end that nothing
+    names as such is flagged."""
+    lines = values_only(lines)
+    for i, ln in enumerate(lines):
+        m = _PERIOD.search(ln.text)
+        if not m:
+            continue
+        found: list[tuple[str, float, str | None]] = []
+        for box in lines[i : i + 1 + PERIOD_BOXES]:
+            text = box.text[m.start() :] if box is ln else box.text
+            if box is not ln:
+                if box.y0 - ln.y1 > PERIOD_REACH * box_height(ln):
+                    break
+                if found and _PERIOD.search(text):
+                    break  # the next period (third party cover)
+            here = [d for d in _dates_in(text) if date_role(d[1]) != "other"]
+            if len(here) > 1 and here[-1][0] > here[0][0]:
+                return formatted(max(iso for iso, _ in here), box.confidence)
+            for iso, before in here:
+                role = date_role(before)
+                if role is None and box is not ln:
+                    role = _placed_role(lines, box)
+                if role != "other":
+                    found.append((iso, box.confidence, role))
+            if len({iso for iso, _, _ in found}) > 1:
+                break
+        ends = [(iso, conf) for iso, conf, role in found if role == "end"]
+        if ends and max(ends)[0] == max(found)[0]:
+            return formatted(*max(ends))
+        if len({iso for iso, _, _ in found}) > 1:
+            return uncertain(*max(found)[:2])
+        if found and found[0][2] is None:
+            return uncertain(*found[0][:2])
+    return NOT_FOUND
+
+
+_START_LABEL = label_regex(
+    "Issue Date",
+    "Date of Issue",
+    "Issued on",
+    "DOI",
+    "D.O.I",
+    "Date of Testing",
+    "Testing Date",
+    "Test Date",
+    "Valid From",
+    "Effective From",
+    "Start Date",
+    "Commencement Date",
+    "Date of Commencement",
+    "Inception Date",
+)
+
+
+# Other dates such papers print, with their own label.
+_NOT_AN_END = label_regex(
+    "Registration Date",
+    "Date of Registration",
+    "Regn Date",
+    "Regn. Date",
+    "Date of Regn",
+    "Date of First Registration",
+    "Date of First Issue",
+    "Receipt Date",
+    "Proposal Date",
+    "Invoice Date",
+    "Application Date",
+    "Bill Date",
+    "Date of Inspection",
+    "Inspection Date",
+    "DOB",
+    "D.O.B",
+    "Date of Birth",
+    "Birth Date",
+)
+
+
 def latest_date(lines: list[Line]) -> Found:
-    """No label found: the latest date on the page, flagged for checking."""
-    dates = _dates(lines)
+    """No label found: the latest date on the page, flagged for checking. A
+    date that its own label names as the start, the issue, a birth or the
+    like is not offered."""
+    known = {
+        iso
+        for label in (_START_LABEL, _NOT_AN_END)
+        for iso, _, sure in labelled_dates(lines, label)
+        if sure
+    }
+    dates = [d for d in _dates(lines) if d[0] not in known]
     if not dates:
         return NOT_FOUND
     iso, conf, _ = max(dates)
     return uncertain(iso, conf)
+
+
+def after_start(lines: list[Line], found: Found) -> Found:
+    """An expiry date that is not after the date the paper was issued,
+    started or tested cannot be right: flagged, whatever its label says."""
+    value, conf = found
+    if value is None:
+        return NOT_FOUND
+    starts = (iso for iso, _, sure in labelled_dates(lines, _START_LABEL) if sure)
+    return uncertain(value, conf) if any(d >= value for d in starts) else found
 
 
 def multi_line_after(
@@ -345,7 +651,38 @@ def pan_number(lines: list[Line]) -> Found:
         return uncertain(*max(exact.items(), key=lambda kv: kv[1]))
     if fixed:
         return uncertain(*max(fixed.items(), key=lambda kv: kv[1]))
-    return NOT_FOUND
+    return _failing_pan(lines)
+
+
+_PAN_LABEL = label_regex(
+    "Permanent Account Number Card", "Permanent Account Number", "PAN No", "PAN"
+)
+_PAN_CARD = re.compile(r"(?i)permanent\s*account|income\s*tax\s*dep")
+
+
+def _pan_like(text: str) -> str | None:
+    """Ten letters and digits printed as one number, that are no PAN."""
+    for token in _PAN_TOKEN.findall(text.upper()):
+        digits = sum(c.isdigit() for c in token)
+        if 3 <= digits <= 8 and v.clean_registration(token) is None:
+            return token
+    return None
+
+
+def _failing_pan(lines: list[Line]) -> Found:
+    """Read but not a PAN's format (as with an Aadhaar number that fails its
+    check): returned clearly flagged, so staff correct it instead of typing
+    it all. Only the number at the PAN's own label, or the only such number
+    on a PAN card."""
+    found = after_label(lines, _PAN_LABEL, accept=lambda s: _pan_like(s) is not None)
+    if found is None:
+        if not any(_PAN_CARD.search(ln.text) for ln in lines):
+            return NOT_FOUND
+        tokens = {token: ln.confidence for ln in lines if (token := _pan_like(ln.text))}
+        if len(tokens) != 1:
+            return NOT_FOUND
+        found = next(iter(tokens.items()))
+    return _pan_like(found[0]), round(min(FAILED_CHECK, found[1]), 3)
 
 
 def _token_search(
@@ -530,8 +867,15 @@ def identifier_after(
     return uncertain(_identifier(text, taken), conf)
 
 
+# "CH.NOMA3FJEB1S00123456": the space after the label was lost.
+_GLUED = re.compile(
+    r"(?i)^(\W*(?:chass?is|ch|engine|eng|e)\.?\s*n[o0])[.:]*(?=[A-Z0-9]*\d)(?=[A-Z])"
+)
+
+
 def vehicle_identifier(lines: list[Line], key: str) -> Found:
     """The chassis or engine number of a vehicle document."""
+    lines = [replace(ln, text=_GLUED.sub(r"\1: ", ln.text)) for ln in lines]
     taken = {registration_number(lines)[0]}
     chassis = identifier_after(lines, _CHASSIS, vin=True, taken=frozenset(taken))
     if key == "chassis_number":
@@ -549,8 +893,8 @@ def _label_words(label: str, key: str) -> list[str]:
 
 
 def by_key_shape(key: str) -> Callable[[str], str | None] | None:
-    if key in ("date_of_birth", "valid_until", "valid_from", "expiry_date") or (
-        key.endswith("_date") or key.startswith("date_")
+    if key in ("date_of_birth", "valid_from") or (
+        key.endswith(("_date", "valid_until")) or key.startswith("date_")
     ):
         return v.clean_date
     if key == "amount" or key.endswith("_amount"):
@@ -766,6 +1110,36 @@ _DL_NO = label_regex(
 )
 
 
+# A licence prints the validity for private vehicles (NT) and, for a driver
+# of transport vehicles, a shorter one (TR) beside it.
+_KIND = r"\s*[(\[-]?\s*(?:{})(?![A-Za-z])\s*[)\]]?"
+_NT, _TR = _KIND.format(r"NT|non[\s-]*transport"), _KIND.format(r"TR|transport")
+_VALID_NT = re.compile(rf"{_VALID.pattern}{_NT}")
+_VALID_TR = re.compile(rf"{_VALID.pattern}{_TR}")
+_VALID_PLAIN = re.compile(rf"{_VALID.pattern}(?!{_TR})")
+_DATE_TR = re.compile(rf"(?i)(?:{v.DATE_PATTERN.pattern}){_TR}")
+
+
+def licence_valid_until(lines: list[Line]) -> Found:
+    """The validity for private vehicles; without that mark, the one that is
+    not the transport validity (flagged when two differ); else that one."""
+    private = [
+        replace(ln, text=_DATE_TR.sub(" ", ln.text))
+        for ln in lines
+        if not (_VALID_TR.search(ln.text) and _dates_in(ln.text))
+    ]
+    found = date_after(private, _VALID_NT, latest=True)
+    if found == NOT_FOUND:
+        dates = list(labelled_dates(private, _VALID_PLAIN, end=True))
+        if dates:
+            iso, conf, sure = max(dates)
+            sure = sure and len({d[0] for d in dates}) == 1
+            found = formatted(iso, conf) if sure else uncertain(iso, conf)
+    if found == NOT_FOUND:
+        found = date_after(lines, _VALID, latest=True)
+    return after_start(lines, found) if found != NOT_FOUND else latest_date(lines)
+
+
 def read_dl(lines, specs, qr) -> dict[str, Found]:
     out: dict[str, Found] = {}
     for key, label in specs:
@@ -774,8 +1148,7 @@ def read_dl(lines, specs, qr) -> dict[str, Found]:
         elif key == "name":
             out[key] = _name_labelled(lines)
         elif key == "valid_until":
-            found = date_after(lines, _VALID, latest=True)
-            out[key] = found if found != NOT_FOUND else latest_date(lines)
+            out[key] = licence_valid_until(lines)
         elif key == "date_of_birth":
             out[key] = date_after(lines, DOB)
         else:
@@ -793,7 +1166,16 @@ _REGN = label_regex(
     "Registration Mark",
     "Vehicle No",
 )
-_CHASSIS = label_regex("Chassis No", "Chassis Number", "Chassis", "Ch No", "VIN")
+_CHASSIS = label_regex(
+    "Chassis No",
+    "Chassis Number",
+    "Chassis",
+    "Chasis",
+    # Goa's older card: "CH. NO." and "E. NO.".
+    "Ch No",
+    "Ch. No",
+    "VIN",
+)
 _ENGINE = label_regex(
     # One label on the newer card: "Engine / Motor Number".
     "Engine / Motor Number",
@@ -804,8 +1186,15 @@ _ENGINE = label_regex(
     "Motor No",
     "Motor Number",
     "Eng No",
+    "Eng. No",
+    "E No",
+    "E. No",
 )
-_CLASS = label_regex("Vehicle Class", "Class of Vehicle", "Veh Class", "Body Type")
+_CLASSES = (
+    label_regex("Vehicle Class", "Class of Vehicle", "Veh Class", "Veh. Class"),
+    label_regex("Class", start=True),
+    label_regex("Body Type"),
+)
 _FUEL = label_regex("Fuel Type", "Fuel Used", "Type of Fuel", "Fuel")
 _REG_DATE = label_regex(
     "Date of Registration",
@@ -822,6 +1211,14 @@ _FUEL_WORDS = re.compile(
     r"CNG|LPG|LNG|ELECTRIC\(BOV\)|ELECTRIC|EV|HYBRID|BATTERY|ETHANOL|HYDROGEN)"
     r"(?![A-Za-z])"
 )
+
+
+def vehicle_class(lines: list[Line]) -> Found:
+    for label in _CLASSES:
+        found = after_label(lines, label)
+        if found:
+            return uncertain(*found)
+    return NOT_FOUND
 
 
 def registration_number(lines: list[Line]) -> Found:
@@ -873,8 +1270,7 @@ def read_rc(lines, specs, qr) -> dict[str, Found]:
         elif key in IDENTIFIER_KEYS:
             out[key] = vehicle_identifier(lines, key)
         elif key == "vehicle_class":
-            found = after_label(lines, _CLASS)
-            out[key] = uncertain(found[0], found[1]) if found else NOT_FOUND
+            out[key] = vehicle_class(lines)
         elif key == "fuel_type":
             # A fuel word after the label; never checked, so always flagged.
             found = after_label(
@@ -924,7 +1320,7 @@ def read_insurance(lines, specs, qr) -> dict[str, Found]:
                 out[key] = uncertain(word.strip(SEPARATORS + ","), found[1])
             else:
                 out[key] = NOT_FOUND
-        elif key == "valid_until":
+        elif key in ("valid_until", "insurance_valid_until"):
             out[key] = insurance_valid_until(lines)
         else:
             # The vehicle's numbers by their own labels and formats.
@@ -933,46 +1329,51 @@ def read_insurance(lines, specs, qr) -> dict[str, Found]:
 
 
 _PREVIOUS = re.compile(r"(?i)\b(previous|prev|old|last|expired|earlier)\b")
-_PERIOD = re.compile(
-    r"(?i)period\s*of\s*(insurance|cover)|policy\s*period|cover\s*period|"
-    r"\bvalid\s*from\b|\beffective\s*from\b"
-)
 _STRICT_VALID = label_regex(
-    "Valid Till", "Valid Upto", "Valid Up to", "Valid until", "Valid To", "To midnight"
+    "Valid Till",
+    "Valid Upto",
+    "Valid Up to",
+    "Valid until",
+    "Valid To",
+    "To midnight",
+    "Policy End Date",
+    "Policy Expiry Date",
+    "Insurance Expiry Date",
+    "End Date",
 )
 
 
 def insurance_valid_until(lines: list[Line]) -> Found:
-    """A policy's end date: the latest date of its period line ("Period of
-    Insurance 02/01/2026 To 01/01/2027"), else after a "valid till" label,
-    else after a bare "Expiry" label or the latest date (flagged). Dates on
-    lines about the previous policy are never taken."""
-    current = [ln for ln in lines if not _PREVIOUS.search(ln.text)]
-    for i, ln in enumerate(current):
-        if not _PERIOD.search(ln.text):
-            continue
-        for row in current[i : i + 2]:
-            dates = [
-                v.clean_date(m.group(0)) for m in v.DATE_PATTERN.finditer(row.text)
-            ]
-            dates = [d for d in dates if d]
-            if dates:
-                return formatted(max(dates), row.confidence)
-    found = date_after(current, _STRICT_VALID, latest=True)
-    if found != NOT_FOUND:
-        return found
-    found = date_after(current, _VALID, latest=True)
-    if found != NOT_FOUND:
-        return uncertain(*found)
-    return latest_date(current)
+    """A policy's end date: the end of its printed period ("Period of
+    Insurance 02/01/2026 To 01/01/2027", over several lines too), else
+    after a "valid till" label, else after a bare "Expiry" label or the
+    latest date (flagged). Dates of the previous policy are never taken."""
+
+    def previous(ln: Line) -> bool:
+        left = left_of(lines, ln) if ln.x1 > ln.x0 else None
+        return bool(
+            _PREVIOUS.search(ln.text)
+            or left is not None
+            and _PREVIOUS.search(left.text)
+            and _dates_in(ln.text)
+        )
+
+    current = [ln for ln in lines if not previous(ln)]
+    found = period_end(current)
+    if found == NOT_FOUND:
+        found = date_after(current, _STRICT_VALID, latest=True)
+    if found == NOT_FOUND:
+        found = uncertain(*date_after(current, _VALID, latest=True))
+    if found == NOT_FOUND:
+        found = latest_date(current)
+    return after_start(current, found)
 
 
 def read_puc(lines, specs, qr) -> dict[str, Found]:
     out: dict[str, Found] = {}
     for key, label in specs:
-        if key == "valid_until":
-            found = date_after(lines, _VALID, latest=True)
-            out[key] = found if found != NOT_FOUND else latest_date(lines)
+        if key in ("valid_until", "pucc_valid_until"):
+            out[key] = _valid_until(lines)
         elif key == "registration_number":
             out[key] = registration_number(lines)
         else:
@@ -980,27 +1381,17 @@ def read_puc(lines, specs, qr) -> dict[str, Found]:
     return out
 
 
-_HOLDER = label_regex(
-    "Consumer Name",
-    "Customer Name",
-    "Name of Consumer",
-    "Card Holder",
-    "Head of Family",
-    "Name",
-    start=True,
-)
-
-
 def read_address_proof(lines, specs, qr) -> dict[str, Found]:
+    """A bill, ration card, voter ID, passbook or certificate: the same
+    name and address as the new-customer form reads from it."""
+    from app.services.integration import person_reader
+
     out: dict[str, Found] = {}
     for key, label in specs:
         if key == "name":
-            found = after_label(
-                lines, _HOLDER, accept=lambda s: clean_name(s) is not None
-            )
-            out[key] = uncertain(clean_name(found[0]), found[1]) if found else NOT_FOUND
+            out[key] = person_reader.name(lines)
         elif key == "address":
-            out[key] = multi_line_after(lines, _ADDRESS)
+            out[key] = person_reader.address(lines)
         else:
             out[key] = generic(lines, key, label)
     return out
@@ -1317,12 +1708,14 @@ _TAX_VALID = label_regex(
 
 def _valid_until(lines: list[Line], *labels: re.Pattern) -> Found:
     """The validity date after the first label found, else after a
-    general "Valid Upto"-style label, else the latest date (flagged)."""
+    general "Valid Upto"-style label, else the end of a printed period,
+    else the latest date (flagged)."""
     for label in (*labels, _VALID):
         found = date_after(lines, label, latest=True)
         if found != NOT_FOUND:
-            return found
-    return latest_date(lines)
+            return after_start(lines, found)
+    found = period_end(lines)
+    return after_start(lines, found) if found != NOT_FOUND else latest_date(lines)
 
 
 def _vehicle_common(lines: list[Line], key: str, label: str) -> Found:
@@ -1358,8 +1751,7 @@ def read_fitness(lines, specs, qr) -> dict[str, Found]:
         if key in ("valid_until", "fitness_valid_until"):
             out[key] = _valid_until(lines, _FITNESS_VALID)
         elif key == "vehicle_class":
-            found = after_label(lines, _CLASS)
-            out[key] = uncertain(found[0], found[1]) if found else NOT_FOUND
+            out[key] = vehicle_class(lines)
         else:
             out[key] = _vehicle_common(lines, key, label)
     return out

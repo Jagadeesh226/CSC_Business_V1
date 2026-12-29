@@ -414,3 +414,24 @@ Sizes and rushes:
 - At most 12 requests are worked on at the same time in one process, fewer than it has database connections. The others wait their turn, normally for some thousandths of a second. After 30 seconds the answer is `503` with `Retry-After`.
 
 Also: the Jobs list can be limited to a department (`category_id`), and the Background work page shows all four daily tasks.
+
+## 28. Reading Papers Better (29 December 2026)
+
+The owner asked for a check of what the app reads from papers, and for every problem found to be fixed. These rules are new or changed:
+
+Dates:
+- An expiry date is taken from beside or under its own label, or from the end of the printed period, also when the period runs over two lines or stands in columns. A start, issue or test date is never taken for it.
+- An expiry date that only the order on the page points to, or that is not after the paper's own issue, start or test date, is marked for checking.
+- A paper that prints no expiry date leaves the box empty. Its start, issue or birth date is not offered instead.
+- A driving licence gives the validity for private vehicles (NT) when a transport validity (TR) is printed too.
+- A policy and a PUC certificate have one box for their one date. A document type that asked for both keeps the one named after its paper.
+
+Other fields:
+- The older Goa RC card and book: "E. NO." and "CH. NO." are the engine and chassis number.
+- An address proof on a job gives the same name and address as the new-customer form reads from that paper. They always wait for a person.
+- A number on a PAN card that is not in the form of a PAN is shown and marked, as an Aadhaar number that fails its check is. Before, the box was empty.
+
+Reading again:
+- When the reader gets better, papers that still wait for their check are read again by themselves, one at a time, while nothing else waits to be read.
+- Never read again: what a person confirmed or rejected, archived papers, and papers used only by cancelled jobs.
+- Reading again never creates or changes a vehicle. What is offered for a vehicle, and has not been accepted, shows the new values. If the paper cannot be read again, the old reading stays.

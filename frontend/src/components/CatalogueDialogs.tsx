@@ -558,7 +558,8 @@ export function DocumentTypeDialog({ docType, onClose, onSaved }: { docType?: Do
     const wanted = ROLE_OCR_FIELDS[role as UploadKind]
     if (!wanted) return
     const have = new Set(fields.map((f) => f.key.trim()))
-    const missing = wanted.filter(([key]) => !have.has(key))
+    // A type that already asks for "valid_until" has the box for the paper's date.
+    const missing = wanted.filter(([key]) => !have.has(key) && !(have.has('valid_until') && key.endsWith('_valid_until')))
     if (missing.length === 0) return
     setFields((prev) => [...prev, ...missing.map(([key, label], i) => ({ row: nextRow + i, key, label, sensitive: false }))])
     setNextRow(nextRow + missing.length)
