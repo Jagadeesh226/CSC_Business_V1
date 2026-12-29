@@ -293,6 +293,20 @@ def date_role(text: str) -> str | None:
     return "other" if _DATE_WORD.search(text) else None
 
 
+_FILLER = re.compile(
+    r"(?i)(?<![A-Za-z])(?:of|the|on|in|at|for|first|last|next|this|policy|"
+    r"insurance|certificate|licen[cs]e|permit|vehicle|cover|hrs?|hours|time|nt|tr)"
+    r"(?![A-Za-z])"
+)
+
+
+def label_role(text: str) -> str | None:
+    """``date_role`` of a box that is nothing but a date's label ("Date of
+    Testing"), not of a value that has such a word in it ("12 Test Road")."""
+    rest = _FILLER.sub(" ", _DATE_WORD.sub(" ", _ROLE.sub(" ", text)))
+    return None if re.search(r"[A-Za-z0-9]", rest) else date_role(text)
+
+
 def _dates_in(text: str) -> list[tuple[str, str]]:
     """(date, the words before it) for every real date in a box."""
     found, last = [], 0
@@ -328,7 +342,7 @@ def _elsewhere(lines: list[Line], box: Line, label: Line, end: bool) -> bool:
     left = left_of(lines, box)
     if left is None or left is label:
         return False
-    role = date_role(_tail(left.text))
+    role = label_role(_tail(left.text))
     return role is not None and not (end and role == "end")
 
 
@@ -395,7 +409,7 @@ def _placed_role(lines: list[Line], box: Line) -> str | None:
     """What a date alone in its box is: by the label to its left, else by
     its column's heading (over the dates of the rows between)."""
     left = left_of(lines, box)
-    role = date_role(_tail(left.text)) if left is not None else None
+    role = label_role(_tail(left.text)) if left is not None else None
     if role:
         return role
     head = over(lines, box)
@@ -445,15 +459,6 @@ def period_end(lines: list[Line]) -> Found:
     return NOT_FOUND
 
 
-def latest_date(lines: list[Line]) -> Found:
-    """No label found: the latest date on the page, flagged for checking."""
-    dates = _dates(lines)
-    if not dates:
-        return NOT_FOUND
-    iso, conf, _ = max(dates)
-    return uncertain(iso, conf)
-
-
 _START_LABEL = label_regex(
     "Issue Date",
     "Date of Issue",
@@ -470,6 +475,46 @@ _START_LABEL = label_regex(
     "Date of Commencement",
     "Inception Date",
 )
+
+
+# Other dates such papers print, with their own label.
+_NOT_AN_END = label_regex(
+    "Registration Date",
+    "Date of Registration",
+    "Regn Date",
+    "Regn. Date",
+    "Date of Regn",
+    "Date of First Registration",
+    "Date of First Issue",
+    "Receipt Date",
+    "Proposal Date",
+    "Invoice Date",
+    "Application Date",
+    "Bill Date",
+    "Date of Inspection",
+    "Inspection Date",
+    "DOB",
+    "D.O.B",
+    "Date of Birth",
+    "Birth Date",
+)
+
+
+def latest_date(lines: list[Line]) -> Found:
+    """No label found: the latest date on the page, flagged for checking. A
+    date that its own label names as the start, the issue, a birth or the
+    like is not offered."""
+    known = {
+        iso
+        for label in (_START_LABEL, _NOT_AN_END)
+        for iso, _, sure in labelled_dates(lines, label)
+        if sure
+    }
+    dates = [d for d in _dates(lines) if d[0] not in known]
+    if not dates:
+        return NOT_FOUND
+    iso, conf, _ = max(dates)
+    return uncertain(iso, conf)
 
 
 def after_start(lines: list[Line], found: Found) -> Found:
@@ -1065,20 +1110,34 @@ _DL_NO = label_regex(
 )
 
 
-# The licence for a private vehicle; a transport one (TR) is renewed every
-# few years and printed beside it.
-_VALID_NT = re.compile(
-    r"(?i)(?<![A-Za-z])valid(?:ity)?\s*(?:till|upto|up\s*to|until)?\s*"
-    r"[(\[-]?\s*(?:NT|non[\s-]*transport)(?![A-Za-z])\s*[)\]]?"
-)
+# A licence prints the validity for private vehicles (NT) and, for a driver
+# of transport vehicles, a shorter one (TR) beside it.
+_KIND = r"\s*[(\[-]?\s*(?:{})(?![A-Za-z])\s*[)\]]?"
+_NT, _TR = _KIND.format(r"NT|non[\s-]*transport"), _KIND.format(r"TR|transport")
+_VALID_NT = re.compile(rf"{_VALID.pattern}{_NT}")
+_VALID_TR = re.compile(rf"{_VALID.pattern}{_TR}")
+_VALID_PLAIN = re.compile(rf"{_VALID.pattern}(?!{_TR})")
+_DATE_TR = re.compile(rf"(?i)(?:{v.DATE_PATTERN.pattern}){_TR}")
 
 
 def licence_valid_until(lines: list[Line]) -> Found:
-    for label in (_VALID_NT, _VALID):
-        found = date_after(lines, label, latest=True)
-        if found != NOT_FOUND:
-            return after_start(lines, found)
-    return latest_date(lines)
+    """The validity for private vehicles; without that mark, the one that is
+    not the transport validity (flagged when two differ); else that one."""
+    private = [
+        replace(ln, text=_DATE_TR.sub(" ", ln.text))
+        for ln in lines
+        if not (_VALID_TR.search(ln.text) and _dates_in(ln.text))
+    ]
+    found = date_after(private, _VALID_NT, latest=True)
+    if found == NOT_FOUND:
+        dates = list(labelled_dates(private, _VALID_PLAIN, end=True))
+        if dates:
+            iso, conf, sure = max(dates)
+            sure = sure and len({d[0] for d in dates}) == 1
+            found = formatted(iso, conf) if sure else uncertain(iso, conf)
+    if found == NOT_FOUND:
+        found = date_after(lines, _VALID, latest=True)
+    return after_start(lines, found) if found != NOT_FOUND else latest_date(lines)
 
 
 def read_dl(lines, specs, qr) -> dict[str, Found]:

@@ -134,6 +134,31 @@ def test_a_start_or_issue_date_alone_never_looks_sure(texts):
     assert value is None or confidence <= MARKED
 
 
+@pytest.mark.parametrize(
+    "code, texts",
+    [
+        ("INSURANCE_POLICY", ("Start Date: 02/01/2026", "Receipt Date: 28/12/2025")),
+        ("DRIVING_LICENCE", ("DOI : 05-03-2019", "DOB : 14-08-1991")),
+        ("PUC", ("Date of Testing: 06/07/2026", "Date of Registration: 12/03/2019")),
+    ],
+)
+def test_a_paper_without_an_expiry_date_gives_none(code, texts):
+    """Not even marked: a start date in the box is easily confirmed."""
+    assert read(code, rows(*texts), "valid_until") == NOT_FOUND
+
+
+def test_a_neighbours_value_is_no_label():
+    items = [
+        (40, 100, "Name"),
+        (400, 100, "Address"),
+        (760, 100, "Validity Upto"),
+        (40, 130, "A TESTCASE"),
+        (400, 130, "12 TEST ROAD TO MAPUSA"),
+        (760, 130, "05/01/2027"),
+    ]
+    assert read("PUC", items, "valid_until") == ("2027-01-05", SURE)
+
+
 def test_an_expiry_before_the_issue_date_is_marked():
     items = rows("Issue Date: 05/03/2026", "Valid Till: 04/03/2025")
     for code in ("INSURANCE_POLICY", "DRIVING_LICENCE", "PUC"):
@@ -161,6 +186,9 @@ TRANSPORT = ("Validity (TR)", "04-03-2029")
         licence(ISSUED, PRIVATE, TRANSPORT),
         licence(ISSUED, TRANSPORT, PRIVATE),
         licence(PRIVATE, ISSUED),
+        licence(ISSUED, TRANSPORT, ("Valid Upto", "04-03-2039")),
+        rows("Validity (TR): 04-03-2029", "Name: A TESTCASE", "Valid Upto: 04-03-2039"),
+        rows("Valid Till: 04-03-2029 (TR)", "Valid Till: 04-03-2039 (NT)"),
         licence(ISSUED, ("Validity(NT)", "04-03-2039")),
         rows("DOI : 05-03-2019", "Valid Till : 04-03-2039 (NT)"),
         [
@@ -178,6 +206,12 @@ TRANSPORT = ("Validity (TR)", "04-03-2029")
 )
 def test_a_licence_is_valid_until_its_validity_date(items):
     assert read("DRIVING_LICENCE", items, "valid_until") == ("2039-03-04", SURE)
+
+
+def test_two_validity_dates_that_nothing_tells_apart_are_marked():
+    items = licence(ISSUED, ("Valid Upto", "04-03-2039"), ("Validity", "04-03-2029"))
+    found = read("DRIVING_LICENCE", items, "valid_until")
+    assert found == ("2039-03-04", MARKED)
 
 
 def test_a_transport_only_licence_gives_that_date():
