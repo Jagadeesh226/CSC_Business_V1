@@ -222,6 +222,11 @@ class CatalogueData(unittest.TestCase):
         unchecked = [c for c, t in main.items() if not t["needs_verification"]]
         self.assertEqual(unchecked, ["PHOTO"])
 
+    def test_each_paper_asks_for_its_expiry_date_once(self):
+        for t in CATALOGUE["main_document_types"]:
+            dates = [f["key"] for f in t["ocr_fields"] if f["key"].endswith("valid_until")]
+            self.assertLessEqual(len(dates), 1, t["code"])
+
     def test_rto_codes_and_names_are_used_once(self):
         services = [s for c in CATALOGUE["categories"] for s in c["services"]]
         services += CATALOGUE["rto_services"]
