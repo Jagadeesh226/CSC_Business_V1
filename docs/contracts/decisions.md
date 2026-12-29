@@ -422,7 +422,8 @@ The owner asked for a check of what the app reads from papers, and for every pro
 Dates:
 - An expiry date is taken from beside or under its own label, or from the end of the printed period, also when the period runs over two lines or stands in columns. A start, issue or test date is never taken for it.
 - An expiry date that only the order on the page points to, or that is not after the paper's own issue, start or test date, is marked for checking.
-- A driving licence gives the validity for private vehicles (NT) when both are printed.
+- A paper that prints no expiry date leaves the box empty. Its start, issue or birth date is not offered instead.
+- A driving licence gives the validity for private vehicles (NT) when a transport validity (TR) is printed too.
 - A policy and a PUC certificate have one box for their one date. A document type that asked for both keeps the one named after its paper.
 
 Other fields:
