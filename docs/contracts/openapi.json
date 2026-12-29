@@ -6545,6 +6545,19 @@
             ],
             "title": "Assigned To"
           },
+          "category_id": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "maximum": 2147483647.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Category Id"
+          },
           "customer_id": {
             "anyOf": [
               {

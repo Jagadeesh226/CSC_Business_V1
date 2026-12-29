@@ -166,9 +166,10 @@ Initial task types:
 - Exports must respect user permissions.
 - Spreadsheet formula injection must be prevented.
 - Sensitive fields must be masked or excluded where appropriate.
-- The vehicles export can be limited to one vehicle category (owner request,
-  28 Dec 2026); none chosen means every category. The file name, its About sheet
-  and the audit entry say which one.
+- The vehicles export can be limited to one vehicle category, and the jobs export
+  to one department (owner requests, 28 and 29 Dec 2026), by employees too, who
+  still get only the jobs given to them. None chosen means all of them. The file
+  name and its About sheet say which one, and the choice is audited.
 
 ## 14. Audit Logging
 
