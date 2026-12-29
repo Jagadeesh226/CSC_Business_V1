@@ -8,6 +8,7 @@ from sqlalchemy import (
     Select,
     Subquery,
     and_,
+    case,
     cast,
     exists,
     func,
@@ -252,8 +253,8 @@ def money_columns() -> tuple[ColumnElement, ColumnElement]:
 
 
 def payment_condition(payment: str) -> ColumnElement[bool]:
-    """Jobs (not cancelled) by how much of their fees is paid; see
-    ``app.schemas.job.PaymentFilter``."""
+    """Jobs by how much of their fees is paid (cancelled ones only when
+    there is money to give back); see ``app.schemas.job.PaymentFilter``."""
     fees, paid = _fees_total(), _paid_total()
     match payment:
         case "due":
@@ -261,7 +262,7 @@ def payment_condition(payment: str) -> ColumnElement[bool]:
         case "paid":
             cond = and_(fees > 0, paid == fees)
         case "overpaid":
-            cond = paid > fees
+            return case((Job.status == "cancelled", paid > 0), else_=paid > fees)
         case _:
             raise ValueError(f"Unknown payment filter {payment!r}")
     return and_(Job.status != "cancelled", cond)

@@ -22,6 +22,20 @@ def get(db: Session, payment_id: int) -> Payment | None:
     return db.get(Payment, payment_id)
 
 
+def with_reference(db: Session, method: str, reference: str) -> Payment | None:
+    """The latest payment that has this reference (not a voided one)."""
+    return db.scalar(
+        select(Payment)
+        .where(
+            Payment.payment_method == method,
+            Payment.reference_number == reference,
+            Payment.status == "received",
+        )
+        .order_by(Payment.id.desc())
+        .limit(1)
+    )
+
+
 def lock(db: Session, payment_id: int) -> Payment | None:
     """Row-lock a payment (after its job: jobs are always locked first)."""
     return db.scalar(

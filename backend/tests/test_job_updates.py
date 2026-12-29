@@ -443,12 +443,100 @@ def test_first_active_assignee_is_told_and_inactive_people_are_skipped(
     assert [n.user_id for n in follow_up_notes(db_session, job["id"])] == [second.id]
 
 
-def test_nobody_to_tell_means_no_reminder(client, make_user, job, db_session):
-    post_update(client, job["id"])
+def nobody_responsible(db_session, job_id):
     db_session.expire_all()
-    db_session.get(Job, job["id"]).created_by = None
+    db_session.get(Job, job_id).created_by = None
+    db_session.flush()
+
+
+def test_without_anyone_responsible_the_admins_are_reminded(
+    client, admin_user, make_user, job, db_session
+):
+    """Audit, 29 Dec 2026: nobody was told before."""
+    other_admin = make_user("admin", name="Second Admin")
+    make_user("employee", name="Someone else")
+    post_update(client, job["id"])
+    nobody_responsible(db_session, job["id"])
+    assert follow_up_service.run(db_session, now=later(25)) == 2
+    assert {n.user_id for n in follow_up_notes(db_session, job["id"])} == {
+        admin_user.id,
+        other_admin.id,
+    }
+
+
+def test_nobody_to_tell_means_no_reminder(client, admin_user, job, db_session):
+    post_update(client, job["id"])
+    nobody_responsible(db_session, job["id"])
+    admin_user.is_active = False
     db_session.flush()
     assert follow_up_service.run(db_session, now=later(25)) == 0
+
+
+# ---------- overdue jobs nobody was asked about (audit, 29 Dec 2026) ----------
+
+
+def yesterday(db_session):
+    return business_today(db_session) - timedelta(days=1)
+
+
+def test_an_overdue_job_without_a_remark_tells_someone_once(
+    client, employee_user, new_job, db_session
+):
+    due = yesterday(db_session)
+    late = new_job(due_date=due.isoformat())
+    new_job(due_date=business_today(db_session).isoformat())  # not over yet
+    new_job()  # no due date
+    client.post(f"{JOBS}/{late['id']}/assignments", json={"user_id": employee_user.id})
+
+    now = datetime.now(UTC)
+    assert follow_up_service.run(db_session, now=now) == 1
+    [note] = follow_up_notes(db_session)
+    assert (note.job_id, note.user_id) == (late["id"], employee_user.id)
+    assert note.title == (
+        f"Overdue: job {late['job_number']} was due on {due:%d-%m-%Y}"
+    )
+    assert follow_up_service.run(db_session, now=now) == 0
+
+
+@pytest.mark.parametrize("what", ["remark", "complete", "cancel", "new date"])
+def test_the_overdue_notice_is_settled(client, new_job, db_session, what):
+    late = new_job(due_date=yesterday(db_session).isoformat())
+    now = datetime.now(UTC)
+    assert follow_up_service.run(db_session, now=now) == 1
+    url = f"{JOBS}/{late['id']}"
+    match what:
+        case "remark":
+            post_update(client, late["id"])
+        case "complete":
+            client.post(f"{url}/status", json={"status": "completed"})
+        case "cancel":
+            client.post(f"{url}/cancel", json={"reason": "Withdrawn"})
+        case "new date":
+            tomorrow = business_today(db_session) + timedelta(days=1)
+            client.patch(url, json={"due_date": tomorrow.isoformat()})
+    [note] = follow_up_notes(db_session, late["id"])
+    db_session.refresh(note)
+    assert note.read_at is not None
+    assert follow_up_service.run(db_session, now=now) == 0
+
+
+def test_a_new_due_date_that_passes_is_a_new_notice(client, new_job, db_session):
+    late = new_job(due_date=yesterday(db_session).isoformat())
+    now = datetime.now(UTC)
+    follow_up_service.run(db_session, now=now)
+    today = business_today(db_session)
+    client.patch(f"{JOBS}/{late['id']}", json={"due_date": today.isoformat()})
+    assert follow_up_service.run(db_session, now=now) == 0
+    assert follow_up_service.run(db_session, now=now + timedelta(days=1)) == 1
+
+
+def test_overdue_uses_the_date_in_india(client, new_job, db_session):
+    today = business_today(db_session)
+    new_job(due_date=today.isoformat())
+    midnight = datetime(today.year, today.month, today.day, tzinfo=IST) + timedelta(1)
+    before, after = midnight - timedelta(minutes=1), midnight + timedelta(minutes=1)
+    assert follow_up_service.run(db_session, now=before.astimezone(UTC)) == 0
+    assert follow_up_service.run(db_session, now=after.astimezone(UTC)) == 1
 
 
 @pytest.mark.parametrize("close", ["complete", "cancel"])

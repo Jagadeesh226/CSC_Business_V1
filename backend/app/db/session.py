@@ -14,6 +14,12 @@ load_dotenv(BACKEND_DIR / ".env")
 # (and the OpenAPI export) can be imported without a configured database.
 SessionLocal = sessionmaker(autoflush=False)
 
+# Database connections of one process. app/core/turns.py lets in fewer
+# requests than this at a time, so none ever waits for a connection.
+POOL_SIZE = 10
+MAX_OVERFLOW = 5
+CONNECTIONS = POOL_SIZE + MAX_OVERFLOW
+
 
 @lru_cache(maxsize=1)
 def get_engine() -> Engine:
@@ -24,6 +30,8 @@ def get_engine() -> Engine:
     # and notice a dead connection within about a minute.
     return create_engine(
         database_url,
+        pool_size=POOL_SIZE,
+        max_overflow=MAX_OVERFLOW,
         pool_pre_ping=True,
         # Error messages must not carry the values sent (an Aadhaar number,
         # a password hash): they end up in logs.

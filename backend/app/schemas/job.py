@@ -3,6 +3,7 @@ from enum import StrEnum
 from typing import Annotated
 
 from pydantic import (
+    AfterValidator,
     AwareDatetime,
     BaseModel,
     ConfigDict,
@@ -71,6 +72,20 @@ Reason = Annotated[
 MAX_PEOPLE = 500
 
 
+# A year typed with two digits arrives as 0026 (audit, 29 Dec 2026).
+EARLIEST_DUE_DATE = date(2000, 1, 1)
+LATEST_DUE_DATE = date(2099, 12, 31)
+
+
+def _check_due_date(value: date) -> date:
+    if not EARLIEST_DUE_DATE <= value <= LATEST_DUE_DATE:
+        raise ValueError("Check the year of the due date.")
+    return value
+
+
+DueDate = Annotated[date, AfterValidator(_check_due_date)]
+
+
 class JobCreate(BaseModel):
     # Unknown fields (job_number, status, created_by, ...) are rejected with 422.
     model_config = ConfigDict(extra="forbid")
@@ -79,7 +94,7 @@ class JobCreate(BaseModel):
     service_id: ResourceId
     title: JobTitle
     description: JobDescription | None = None
-    due_date: date | None = None
+    due_date: DueDate | None = None
     # One of this customer's vehicles (e.g. for RTO or insurance services).
     vehicle_id: ResourceId | None = None
     # For a service with types: the name of the chosen one (required then).
@@ -108,7 +123,7 @@ class JobUpdate(BaseModel):
 
     title: JobTitle | None = None
     description: JobDescription | None = None
-    due_date: date | None = None
+    due_date: DueDate | None = None
     vehicle_id: ResourceId | None = None
 
     @model_validator(mode="after")
@@ -143,11 +158,15 @@ class DueFilter(StrEnum):
 
 class PaymentFilter(StrEnum):
     """Job list filter by money (received payments against active fees).
-    Cancelled jobs never match."""
+    Cancelled jobs match only ``overpaid``: whatever was received for one is
+    to be given back (audit, 29 Dec 2026)."""
 
     DUE = "due"  # something is still to be paid (completed jobs included)
     PAID = "paid"  # fees fully paid
-    OVERPAID = "overpaid"  # paid more than the fees (fees lowered later)
+    # Money to give back: paid more than the fees (fees lowered later), or
+    # anything received on a job that was cancelled. An admin voids the
+    # payment once the money is returned.
+    OVERPAID = "overpaid"
 
 
 class JobSort(StrEnum):
