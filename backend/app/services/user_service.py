@@ -14,7 +14,13 @@ from app.schemas.user import (
     UserRole,
     UserUpdate,
 )
-from app.services import audit_service, job_service, login_guard, notification_service
+from app.services import (
+    audit_service,
+    job_service,
+    login_guard,
+    notification_service,
+    reminder_service,
+)
 from app.services.errors import BusinessRuleError, ConflictError, NotFoundError
 
 EMAIL_TAKEN = "A user with this email already exists."
@@ -216,6 +222,7 @@ def deactivate_user(db: Session, actor: User, user_id: int) -> UserRead:
     # Open jobs should not sit with someone who can no longer sign in.
     job_service.unassign_from_jobs(db, user.id, open_job_ids, actor)
     notification_service.user_deactivated(db, user.id)
+    reminder_service.responsible_left(db, user.id)
     db.commit()
     return _read(db, user)
 

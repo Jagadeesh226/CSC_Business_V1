@@ -477,9 +477,7 @@ def update_vehicle(
         changed.append("contact_phone")
     if "assigned_to" in changed:
         db.flush()
-        reminder_service.notify_responsible(
-            db, vehicle, previous=moves["assigned_to"]["from"]
-        )
+        reminder_service.notify_responsible(db, vehicle)
     if "is_active" in changed:
         # Inactive vehicles have no open reminders; reactivating brings
         # back the ones now due.

@@ -11,6 +11,9 @@ Rules (owner decisions, Phase 3):
   is recorded); the same key with a different payment is refused (409).
   The database enforces the key as unique, so even racing requests cannot
   record twice.
+- A UPI transaction ID that another payment has already is refused once, and
+  recorded when the person says it is right (audit, 29 Dec 2026): it is
+  mostly a mistake, but one transfer can pay for two jobs.
 - Only an admin voids a payment, with a reason; its receipt is marked
   cancelled and keeps its number. Nothing is ever deleted.
 
@@ -36,6 +39,7 @@ from app.repositories.document_repository import users_by_id
 from app.schemas.fee import FEE_TYPE_LABELS
 from app.schemas.job import AssigneeRef, JobStatus
 from app.schemas.payment import (
+    NewPaymentMethod,
     PaymentCreate,
     PaymentListResponse,
     PaymentRead,
@@ -57,6 +61,11 @@ KEY_REUSED = (
     "This Idempotency-Key was already used for a different payment request. "
     "Use a new key for each new payment."
 )
+
+
+class ReferenceUsed(ConflictError):
+    def body(self) -> dict:
+        return {"detail": self.detail, "reference_used": True}
 
 
 def format_receipt_number(year: int, value: int) -> str:
@@ -284,6 +293,8 @@ def _record(
             f"The amount is more than the balance due (Rs {_money(balance)})."
         )
 
+    _check_reference(db, data, actor)
+
     payment = repo.add(
         db,
         Payment(
@@ -328,6 +339,23 @@ def _record(
     )
     db.commit()
     return _recorded(db, payment, replayed=False)
+
+
+def _check_reference(db: Session, data: PaymentCreate, actor: User) -> None:
+    if data.method != NewPaymentMethod.UPI or data.allow_used_reference:
+        return
+    other = repo.with_reference(db, data.method.value, data.reference_number)
+    if other is None:
+        return
+    message = "This UPI transaction ID is already on another payment"
+    if job_service.is_admin(actor) or job_repository.is_actively_assigned(
+        db, other.job_id, actor.id
+    ):
+        receipt = repo.receipt_for(db, other.id)
+        job = job_repository.get_job(db, other.job_id)
+        message += f" (receipt {receipt.receipt_number}" if receipt else " ("
+        message += f"{', ' if receipt else ''}job {job.job_number})"
+    raise ReferenceUsed(f"{message}.")
 
 
 # ---------- voiding ----------

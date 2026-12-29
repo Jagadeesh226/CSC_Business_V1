@@ -277,11 +277,30 @@ def test_inactive_vehicles_have_no_open_reminders(
     assert reminders(client, status="open")["total"] == 1
 
 
-def test_unassigned_vehicles_notify_no_one(client, customer, today, db_session):
+def told(db_session) -> list[int]:
+    """Who has an unread notification."""
+    return sorted(
+        db_session.scalars(
+            select(Notification.user_id).where(Notification.read_at.is_(None))
+        )
+    )
+
+
+def test_unassigned_vehicles_notify_the_admins(
+    client, admin_user, make_user, desk, customer, today, db_session
+):
+    """Audit, 29 Dec 2026: nobody was told about these before."""
+    other_admin = make_user("admin", name="Second Admin")
+    make_user("admin", name="Admin who left", is_active=False)
     v = add_vehicle(client, customer.id)  # an admin's vehicle: unassigned
     set_date(client, v["id"], "insurance", today + timedelta(days=5))
     assert reminders(client)["total"] == 1
-    assert db_session.scalars(select(Notification)).all() == []
+    assert told(db_session) == sorted([admin_user.id, other_admin.id])
+    [note] = client.get(f"{API}/notifications").json()["items"]
+    assert note["body"].endswith(
+        "Nobody is responsible for this vehicle: choose someone."
+    )
+    assert desk.get(f"{API}/notifications").json()["items"] == []
 
 
 # ---------- the daily check ----------
@@ -454,14 +473,36 @@ def test_second_run_on_the_same_day_does_nothing(
     assert reminder_service.run_daily(db_session) == 1  # tomorrow's run picks it up
 
 
-def test_inactive_employees_are_not_notified(
-    client, desk, priya, customer, today, db_session
+def test_inactive_employees_are_not_notified_the_admins_are(
+    client, admin_user, desk, priya, customer, today, db_session
 ):
     v = add_vehicle(desk, customer.id)
     client.post(f"{API}/users/{priya.id}/deactivate")
     set_date(client, v["id"], "insurance", today + timedelta(days=5))
     assert reminders(client)["total"] == 1
-    assert db_session.scalars(select(Notification)).all() == []
+    assert told(db_session) == [admin_user.id]
+
+
+def test_reminders_of_someone_who_leaves_go_to_the_admins(
+    client, admin_user, desk, priya, customer, today, db_session
+):
+    v = add_vehicle(desk, customer.id)
+    set_date(desk, v["id"], "insurance", today + timedelta(days=5))
+    assert told(db_session) == [priya.id]
+    client.post(f"{API}/users/{priya.id}/deactivate")
+    db_session.expire_all()
+    assert told(db_session) == [admin_user.id]
+
+
+def test_daily_check_tells_the_admins_about_unassigned_vehicles(
+    client, admin_user, customer, today, db_session
+):
+    """Reminders made before the admins were told catch up once."""
+    v = add_vehicle(client, customer.id)
+    set_date(client, v["id"], "insurance", today + timedelta(days=5))
+    db_session.execute(Notification.__table__.delete())
+    assert reminder_service.run_daily(db_session) == 0  # no new reminder,
+    assert told(db_session) == [admin_user.id]  # but now somebody knows
 
 
 @pytest.mark.parametrize(
@@ -491,13 +532,14 @@ def test_bucket_edges(desk, customer, today, offset, bucket):
 
 
 def test_assigning_a_vehicle_later_notifies_the_new_person(
-    client, priya, desk, customer, make_user, make_client, today, db_session
+    client, admin_user, priya, desk, customer, make_user, make_client, today, db_session
 ):
     v = add_vehicle(client, customer.id)  # an admin's vehicle: nobody yet
     set_date(client, v["id"], "insurance", today + timedelta(days=5))
-    assert db_session.scalars(select(Notification)).all() == []
+    assert told(db_session) == [admin_user.id]
 
     client.patch(f"{API}/vehicles/{v['id']}", json={"assigned_to": priya.id})
+    assert told(db_session) == [priya.id]  # the admins need not chase it now
     [n] = desk.get(f"{API}/notifications").json()["items"]
     assert n["title"].startswith("GA 07 AB 1234: Insurance expires on")
 

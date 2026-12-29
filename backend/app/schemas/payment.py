@@ -80,6 +80,10 @@ class PaymentCreate(BaseModel):
     # UPI transaction ID or card approval code; required unless paid in cash.
     reference_number: Reference | None = None
     notes: Notes | None = None
+    # A UPI transaction ID that another payment has already is refused (409,
+    # reference_used) unless the person says it is right: one transfer can
+    # pay for two jobs.
+    allow_used_reference: bool = False
 
     @model_validator(mode="after")
     def reference_unless_cash(self) -> "PaymentCreate":
@@ -94,6 +98,14 @@ class PaymentCreate(BaseModel):
         if not self.notes:
             self.notes = None
         return self
+
+
+class PaymentConflict(BaseModel):
+    detail: str
+    # True: the UPI transaction ID is on another payment. Nothing was
+    # recorded; send allow_used_reference (and the same Idempotency-Key) to
+    # record it all the same.
+    reference_used: bool = False
 
 
 class VoidRequest(BaseModel):

@@ -16,6 +16,7 @@ from app.core.request_context import RequestContext
 from app.core.security_headers import SecurityHeaders
 from app.core.startup_checks import check_production
 from app.core.storage import StorageNotConfigured
+from app.core.turns import RequestTurns
 from app.schemas.ops import HealthReadiness, HealthStatus
 from app.services import ops_service
 from app.services.errors import ServiceError
@@ -41,7 +42,10 @@ app = FastAPI(
     openapi_url=None if _settings.is_production else "/openapi.json",
 )
 
-# Outermost after CORS: oversized uploads are refused before any parsing.
+# Innermost: a request waits its turn only once it has arrived in full, so a
+# slow sender never holds a place.
+app.add_middleware(RequestTurns)
+# Oversized requests are refused before any parsing.
 app.add_middleware(UploadBodyLimit)
 # Request ids, the request log and the safe 500 answer; inside CORS so the
 # 500 gets the CORS headers too.
