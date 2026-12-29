@@ -63,7 +63,7 @@ export function VehicleExpiriesPanel({ vehicle }: { vehicle: Vehicle }) {
                   <td>
                     {has ? (
                       <>
-                        {formatDate(cur.valid_until)} <span className="hint">({daysText(cur.days_left)})</span>
+                        <span className="date">{formatDate(cur.valid_until)}</span> <span className="hint">({daysText(cur.days_left)})</span>
                         {cur.days_left !== null && cur.days_left < 0 && <span className="status-cancelled"> Expired</span>}
                       </>
                     ) : (
@@ -71,7 +71,7 @@ export function VehicleExpiriesPanel({ vehicle }: { vehicle: Vehicle }) {
                     )}
                   </td>
                   <td>{cur ? sourceLabel(cur.source) : '-'}</td>
-                  <td>{cur ? `${cur.recorded_by?.name ?? 'System'}, ${formatDateTime(cur.recorded_at)}` : '-'}</td>
+                  <td>{cur ? <>{cur.recorded_by?.name ?? 'System'}, <span className="date">{formatDateTime(cur.recorded_at)}</span></> : '-'}</td>
                   <td>
                     <button type="button" className="btn" onClick={() => setEditing(type)}>
                       {has ? 'Change date' : 'Set date'}

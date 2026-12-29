@@ -121,7 +121,7 @@ export function RemindersPanel({
                     {expiryLabel(r.expiry_type)} <ReminderStage stage={r.stage} />
                   </td>
                   <td>
-                    {formatDate(r.valid_until)} <span className="hint">({daysText(r.days_left)})</span>
+                    <span className="date">{formatDate(r.valid_until)}</span> <span className="hint">({daysText(r.days_left)})</span>
                   </td>
                   <td>
                     <span className="status-text">{reminderStatusLabel(r.status)}</span>

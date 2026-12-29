@@ -211,7 +211,7 @@ export function PaymentsPanel({ job, isAdmin, canRecord }: { job: Job; isAdmin: 
                 <ClickableRow key={p.id} to={p.receipt ? `/receipts/${p.receipt.id}` : undefined}>
                   <td>
                     {p.receipt ? <Link to={`/receipts/${p.receipt.id}`}>{p.receipt.receipt_number}</Link> : '-'}
-                    <span className="hint"> {formatDateTime(p.received_at)}</span>
+                    <span className="hint date"> {formatDateTime(p.received_at)}</span>
                   </td>
                   <td>{job.service?.name ?? '-'}</td>
                   <td className="num">{formatMoney(p.amount)}</td>
