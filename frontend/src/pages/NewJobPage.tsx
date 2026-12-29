@@ -279,7 +279,7 @@ function Wizard({
             {urlCustomerId > 0 && fromUrl.isError && <ErrorNotice error={fromUrl.error} onRetry={() => void fromUrl.refetch()} />}
           </section>
 
-          <form onSubmit={submit} noValidate aria-label="New job">
+          <form id="new-job" onSubmit={submit} noValidate aria-label="New job">
           <section className="card section" aria-labelledby="step-details">
             <h2 id="step-details">3. Job details</h2>
             <Field label="Job title" error={touched ? errors.title : undefined}>
@@ -347,12 +347,13 @@ function Wizard({
               {create.error instanceof ApiError ? create.error.message : 'Something went wrong. Please try again.'}
             </div>
           )}
-          <div className="actions">
-            <button type="submit" className="btn btn-primary" disabled={create.isPending}>
+          </form>
+          {/* Outside the form, which starts far down the page: on phones this stays at the bottom of the screen from the top of the page on. */}
+          <div className="actions form-actions">
+            <button type="submit" form="new-job" className="btn btn-primary" disabled={create.isPending}>
               {create.isPending ? 'Creating job...' : 'Create job'}
             </button>
           </div>
-          </form>
         {addingVehicle && customer && (
         <VehicleFormDialog
           mode={{ kind: 'create', customer }}
