@@ -20,7 +20,11 @@ const calls = (fn: ReturnType<typeof stubFetch>, method: string, path: string) =
 const bodyOf = (call: unknown[]) => JSON.parse(String((call[1] as RequestInit).body))
 const spies: { mockRestore: () => void }[] = []
 afterEach(() => spies.splice(0).forEach((s) => s.mockRestore()))
-const base = { 'GET /api/v1/auth/me': employeeUser }
+const department = (id: number, name: string, is_active = true) => ({ id, name, code: `D${id}`, description: null, is_active, sort_order: id, tab: 'departments', logo_version: null, recent_job_count: 0 })
+const base = {
+  'GET /api/v1/auth/me': employeeUser,
+  'GET /api/v1/service-categories': [department(3, 'Old schemes', false), department(4, 'Police'), department(6, 'RTO Vahan')],
+}
 
 describe('requesting an export', () => {
   it('shows the limits (nothing is masked), and employees can use it', async () => {
@@ -80,7 +84,35 @@ describe('requesting an export', () => {
     expect(screen.queryByRole('option', { name: 'In progress' })).toBeNull()
     await user.click(screen.getByRole('button', { name: 'Request export' }))
     await screen.findByText(/Your jobs export is being made/)
-    expect(bodyOf(calls(fn, 'POST', '/api/v1/exports')[0])).toEqual({ kind: 'jobs', status: 'completed', readiness: null, due: null, payment: 'due', unassigned: true, follow_up_due: true })
+    expect(bodyOf(calls(fn, 'POST', '/api/v1/exports')[0])).toEqual({ kind: 'jobs', category_id: null, status: 'completed', readiness: null, due: null, payment: 'due', unassigned: true, follow_up_due: true })
+  })
+
+  it('asks for the jobs of one department, and employees may too', async () => {
+    const fn = stubFetch({ ...base, 'GET /api/v1/exports': page([]), 'POST /api/v1/exports': () => jsonResponse(202, makeExport({ kind: 'jobs' })) })
+    renderApp('/reports')
+    await screen.findByText('You have not asked for any exports yet.')
+    expect(screen.queryByLabelText('Department')).toBeNull() // vehicles have none
+    expect(calls(fn, 'GET', '/api/v1/service-categories')).toHaveLength(0)
+    await user.selectOptions(screen.getByLabelText('Export'), 'jobs')
+    await screen.findByRole('option', { name: 'Police' })
+    const select = screen.getByLabelText('Department') as HTMLSelectElement
+    expect(select.value).toBe('') // every department until one is chosen
+    expect(within(select).getAllByRole('option').map((o) => o.textContent)).toEqual(['Any', 'Police', 'RTO Vahan', 'Old schemes (inactive)'])
+    await user.selectOptions(select, 'RTO Vahan')
+    await user.click(screen.getByRole('button', { name: 'Request export' }))
+    await screen.findByText(/Your jobs export is being made/)
+    expect(bodyOf(calls(fn, 'POST', '/api/v1/exports')[0])).toEqual({ kind: 'jobs', category_id: 6, status: null, readiness: null, due: null, payment: null, unassigned: false, follow_up_due: false })
+  })
+
+  it('says so when the departments cannot be loaded, and still exports every job', async () => {
+    const fn = stubFetch({ ...base, 'GET /api/v1/service-categories': () => jsonResponse(500, { detail: 'x' }), 'GET /api/v1/exports': page([]), 'POST /api/v1/exports': () => jsonResponse(202, makeExport({ kind: 'jobs' })) })
+    renderApp('/reports')
+    await screen.findByText('You have not asked for any exports yet.')
+    await user.selectOptions(screen.getByLabelText('Export'), 'jobs')
+    expect(await screen.findByText('The departments could not be loaded. Refresh the page.')).toBeTruthy()
+    await user.click(screen.getByRole('button', { name: 'Request export' }))
+    await screen.findByText(/Your jobs export is being made/)
+    expect(bodyOf(calls(fn, 'POST', '/api/v1/exports')[0]).category_id).toBeNull()
   })
 
   it('rejects a bad number of days before asking', async () => {
@@ -149,6 +181,26 @@ describe('the list of exports', () => {
     await user.click(within(rows[0]).getByRole('button', { name: /^Request again: Vehicles export \(Two-wheeler\)/ }))
     await screen.findByText(/Your vehicles export is being made/)
     expect(bodyOf(calls(fn, 'POST', '/api/v1/exports')[0])).toEqual({ kind: 'vehicles', category: 'two_wheeler', ...filters })
+  })
+
+  it('says which department a jobs export has, and asks again for the same one', async () => {
+    const filters = { status: null, readiness: null, due: null, payment: null, unassigned: false, follow_up_due: false }
+    const fn = stubFetch({
+      ...base,
+      'GET /api/v1/exports': page([
+        makeExport({ id: 9, kind: 'jobs', status: 'expired', filters: { ...filters, category_id: 3 } }),
+        makeExport({ id: 8, kind: 'jobs', filters: { ...filters, category_id: null } }),
+      ]),
+      'POST /api/v1/exports': () => jsonResponse(202, makeExport({ id: 10, kind: 'jobs', status: 'queued' })),
+    })
+    renderApp('/reports')
+    await screen.findByText('Old schemes')
+    const rows = screen.getAllByRole('row').slice(1)
+    expect(within(rows[0]).getByRole('rowheader').textContent).toBe('Jobs Old schemes')
+    expect(within(rows[1]).getByRole('rowheader').textContent).toBe('Jobs')
+    await user.click(within(rows[0]).getByRole('button', { name: /^Request again: Jobs export \(Old schemes\)/ }))
+    await screen.findByText(/Your jobs export is being made/)
+    expect(bodyOf(calls(fn, 'POST', '/api/v1/exports')[0])).toEqual({ kind: 'jobs', category_id: 3, ...filters })
   })
 
   it('treats a ready export whose time has passed as expired, with no Download', async () => {

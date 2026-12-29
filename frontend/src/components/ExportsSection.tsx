@@ -45,8 +45,25 @@ const PAYMENT = [
   ['overpaid', 'Overpaid'],
 ] as const
 
-/** The category a vehicles export was asked for, in words; nothing when it has every vehicle. */
-const categoryOf = (e: ExportRead) => (typeof e.filters.category === 'string' ? categoryLabel(e.filters.category) : '')
+/** Every department, switched-off ones last: their old jobs can still be exported. */
+function useDepartments(enabled: boolean) {
+  return useQuery({
+    queryKey: ['service-categories', 'every'],
+    queryFn: async () => {
+      const all = await api.get('/api/v1/service-categories')
+      return [...all.filter((d) => d.is_active), ...all.filter((d) => !d.is_active)]
+    },
+    enabled,
+  })
+}
+
+/** What an export was limited to, in words (a vehicle category or a department); nothing when it has everything. */
+function limitOf(e: ExportRead, departments: { id: number; name: string }[] | undefined): string {
+  const { category, category_id } = e.filters
+  if (typeof category === 'string') return categoryLabel(category)
+  if (typeof category_id === 'number') return departments?.find((d) => d.id === category_id)?.name ?? 'One department'
+  return ''
+}
 
 /** Has the file's day passed (the server also checks; this only hides a button that cannot work)? */
 const pastExpiry = (e: ExportRead, now: number) => e.expires_at !== null && toMillis(e.expires_at) <= now
@@ -80,6 +97,7 @@ export function ExportsSection() {
   }
 
   const items = list.data?.items ?? []
+  const departments = useDepartments(items.some((e) => typeof e.filters.category_id === 'number'))
   return (
     <section className="section card" aria-labelledby="exports-heading">
       <div className="title-help">
@@ -120,7 +138,7 @@ export function ExportsSection() {
             </thead>
             <tbody>
               {items.map((e) => (
-                <ExportRow key={e.id} item={e} now={now} onRequested={requested} />
+                <ExportRow key={e.id} item={e} limit={limitOf(e, departments.data)} now={now} onRequested={requested} />
               ))}
             </tbody>
           </table>
@@ -137,6 +155,7 @@ function RequestForm({ onRequested }: { onRequested: (e: ExportRead) => void }) 
   const [days, setDays] = useState('')
   const [inactive, setInactive] = useState(false)
   const [whatsapp, setWhatsapp] = useState(false)
+  const [department, setDepartment] = useState('')
   const [status, setStatus] = useState('')
   const [readiness, setReadiness] = useState('')
   const [due, setDue] = useState('')
@@ -146,13 +165,14 @@ function RequestForm({ onRequested }: { onRequested: (e: ExportRead) => void }) 
   const [touched, setTouched] = useState(false)
   // Phones fold the options away behind a button that counts the ones in use.
   const optionCount = (
-    kind === 'vehicles' ? [category, days.trim(), inactive, whatsapp] : [status, readiness, due, payment, unassigned, followUpDue]
+    kind === 'vehicles' ? [category, days.trim(), inactive, whatsapp] : [department, status, readiness, due, payment, unassigned, followUpDue]
   ).filter(Boolean).length
   const clearOptions = () => {
     setCategory('')
     setDays('')
     setInactive(false)
     setWhatsapp(false)
+    setDepartment('')
     setStatus('')
     setReadiness('')
     setDue('')
@@ -160,6 +180,8 @@ function RequestForm({ onRequested }: { onRequested: (e: ExportRead) => void }) 
     setUnassigned(false)
     setFollowUpDue(false)
   }
+
+  const departments = useDepartments(kind === 'jobs')
 
   const daysNumber = days.trim() === '' ? null : Number(days)
   const daysError =
@@ -191,6 +213,7 @@ function RequestForm({ onRequested }: { onRequested: (e: ExportRead) => void }) 
     } else {
       request.mutate({
         kind: 'jobs',
+        category_id: department ? Number(department) : null,
         status: (status || null) as (typeof JOB_STATUSES)[number][0] | null,
         readiness: (readiness || null) as (typeof READINESS)[number][0] | null,
         due: (due || null) as (typeof DUE)[number][0] | null,
@@ -201,8 +224,8 @@ function RequestForm({ onRequested }: { onRequested: (e: ExportRead) => void }) 
     }
   }
 
-  const select = (label: string, value: string, set: (v: string) => void, options: readonly (readonly [string, string])[]) => (
-    <Field label={label}>
+  const select = (label: string, value: string, set: (v: string) => void, options: readonly (readonly [string, string])[], error?: string) => (
+    <Field label={label} error={error}>
       {(p) => (
         <select {...p} value={value} onChange={(e) => set(e.target.value)}>
           <option value="">Any</option>
@@ -253,6 +276,13 @@ function RequestForm({ onRequested }: { onRequested: (e: ExportRead) => void }) 
         </>
       ) : (
         <>
+          {select(
+            'Department',
+            department,
+            setDepartment,
+            (departments.data ?? []).map((d) => [String(d.id), d.is_active ? d.name : `${d.name} (inactive)`]),
+            departments.isError ? 'The departments could not be loaded. Refresh the page.' : undefined,
+          )}
           {select('Status', status, setStatus, JOB_STATUSES)}
           {select('Documents', readiness, setReadiness, READINESS)}
           {select('Due', due, setDue, DUE)}
@@ -288,7 +318,7 @@ function RequestForm({ onRequested }: { onRequested: (e: ExportRead) => void }) 
 
 const FALLBACK_NAME = (e: ExportRead) => `${e.kind}.xlsx`
 
-function ExportRow({ item: e, now, onRequested }: { item: ExportRead; now: number; onRequested: (e: ExportRead) => void }) {
+function ExportRow({ item: e, limit, now, onRequested }: { item: ExportRead; limit: string; now: number; onRequested: (e: ExportRead) => void }) {
   const qc = useQueryClient()
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState('')
@@ -337,13 +367,12 @@ function ExportRow({ item: e, now, onRequested }: { item: ExportRead; now: numbe
 
   const expired = e.status === 'expired' || (e.status === 'completed' && pastExpiry(e, now))
   const ready = e.status === 'completed' && !expired && !gone
-  const category = categoryOf(e)
-  const label = `${KIND_LABELS[e.kind]} export${category && ` (${category})`} from ${formatDateTime(e.created_at)}`
+  const label = `${KIND_LABELS[e.kind]} export${limit && ` (${limit})`} from ${formatDateTime(e.created_at)}`
   return (
     <tr id={`export-${e.id}`}>
       <th scope="row">
         {KIND_LABELS[e.kind]}
-        {category && <span className="hint"> {category}</span>}
+        {limit && <span className="hint"> {limit}</span>}
       </th>
       <td>
         <span className="status-text">{expired ? STATUS_LABELS.expired : STATUS_LABELS[e.status]}</span>
