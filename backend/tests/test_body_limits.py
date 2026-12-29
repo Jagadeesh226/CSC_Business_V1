@@ -78,6 +78,52 @@ def test_a_sender_that_goes_quiet_is_let_go():
     assert ask(*FILES[0], half, quiet=0.05) == (None, 408)
 
 
+def test_a_slow_stranger_never_holds_up_the_others():
+    async def story():
+        reached = []
+
+        async def inner(scope, receive, send):
+            reached.append(scope["client"][0])
+
+        async def send(message):
+            raise AssertionError(message)
+
+        async def drip():
+            await asyncio.sleep(60)
+
+        async def whole():
+            return {"type": "http.request", "body": b"scan", "more_body": False}
+
+        limit = body_limit.UploadBodyLimit(inner)
+
+        def upload(address, receive):
+            method, path = FILES[0]
+            scope = {"type": "http", "method": method, "path": path, "headers": []}
+            return limit({**scope, "client": (address, 1)}, receive, send)
+
+        slow = [
+            asyncio.create_task(upload("203.0.113.9", drip))
+            for _ in range(body_limit.FILES_AT_ONCE)
+        ]
+        await asyncio.sleep(0)
+        # Everybody else sends as if nothing was going on.
+        await asyncio.wait_for(upload("198.51.100.7", whole), 1)
+        # One more from the slow address waits, and gets its turn.
+        waiting = asyncio.create_task(upload("203.0.113.9", whole))
+        await asyncio.sleep(0.01)
+        assert reached == ["198.51.100.7"]
+        slow[0].cancel()
+        await asyncio.wait_for(waiting, 1)
+        assert reached == ["198.51.100.7", "203.0.113.9"]
+        for task in slow:
+            task.cancel()
+        await asyncio.gather(*slow, return_exceptions=True)
+        # Nothing is remembered about anyone who has left.
+        assert list(limit.files._by_loop.values()) == [{}]
+
+    asyncio.run(story())
+
+
 def test_a_sender_who_leaves_reaches_nothing():
     sent = []
 
