@@ -424,7 +424,10 @@ export function startSnow({ sky, air, land }: SnowCanvases): SnowHandle {
       for (const f of figures) if (f.l === l) f.x = f.goX = f.x * (w / l.w)
       landDirty = true
     }
-    if (l.onPage && (Math.abs(l.x - x) > 0.5 || Math.abs(l.y - y) > 0.5)) landDirty = true
+    if (l.onPage && (Math.abs(l.x - x) > 0.5 || Math.abs(l.y - y) > 0.5)) {
+      landDirty = true
+      landDrawnAt = 0 // at once: the snow of a card that moved would lie over its words
+    }
     l.x = x
     l.y = y
     l.w = w
@@ -1199,6 +1202,8 @@ export function startSnow({ sky, air, land }: SnowCanvases): SnowHandle {
   let raf = 0
   let last = performance.now()
   let lastScan = 0
+  /** Something came to or left the page (another tab, an answer that arrived): look again at once. */
+  let changed = false
   let slow = 0
 
   function frame(now: number) {
@@ -1206,8 +1211,9 @@ export function startSnow({ sky, air, land }: SnowCanvases): SnowHandle {
     const gap = now - last
     if (gap < 12) return // 60 pictures a second are plenty on faster screens
     last = now
-    if (now - lastScan > 160) {
+    if (now - lastScan > (changed ? 30 : 160)) {
       lastScan = now
+      changed = false
       paused = document.querySelector(COVERS) !== null
       if (paused) letGo()
       else scan()
@@ -1233,6 +1239,11 @@ export function startSnow({ sky, air, land }: SnowCanvases): SnowHandle {
   })
   themeWatch.observe(root, { attributes: true, attributeFilter: ['data-theme'] })
 
+  const pageWatch = new MutationObserver(() => {
+    changed = true
+  })
+  pageWatch.observe(document.body, { childList: true, subtree: true })
+
   const passive = { passive: true } as const
   const early = { capture: true } as const
   window.addEventListener('resize', resize)
@@ -1253,6 +1264,7 @@ export function startSnow({ sky, air, land }: SnowCanvases): SnowHandle {
     window.removeEventListener('click', onTap)
     cancelAnimationFrame(raf)
     themeWatch.disconnect()
+    pageWatch.disconnect()
     window.removeEventListener('resize', resize)
     window.removeEventListener('pointermove', onPointerMove)
     window.removeEventListener('pointerdown', onPointerDown, early)

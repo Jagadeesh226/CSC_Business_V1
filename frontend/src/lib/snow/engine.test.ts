@@ -182,6 +182,27 @@ describe('building a snowman', () => {
     }
   })
 
+  it('moves with a card at once when the page changes, so it never lies over the card’s words', async () => {
+    const bank = document.querySelector('[data-snow-yard]') as HTMLElement
+    let wiped = 0
+    const watched = nothingDrawn as { clearRect?: unknown }
+    watched.clearRect = (_x: number, _y: number, _w: number, h: number) => h > 700 && wiped++
+    try {
+      // Whenever it happens between two looks at the page.
+      for (const [i, moment] of [0, 45, 90, 135].entries()) {
+        wait(500 + moment)
+        bank.getBoundingClientRect = rect(100, BANK - 40 * (i + 1), 800, 200)
+        bank.append(document.createElement('p'))
+        await Promise.resolve()
+        wiped = 0
+        wait(50)
+        expect(wiped, `a change after ${moment} ms`).toBeGreaterThan(0)
+      }
+    } finally {
+      delete watched.clearRect
+    }
+  })
+
   it('stops for good: nothing answers the pointer afterwards', () => {
     snow.stop()
     carry([600, BANK - 8], [550, DOWN])
