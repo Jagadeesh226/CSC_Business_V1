@@ -161,6 +161,7 @@ def _job_filters(
     search: str | None = None,
     customer_id: int | None = None,
     service_id: int | None = None,
+    category_id: int | None = None,
     status: str | None = None,
     due_date: date | None = None,
     assigned_to: int | None = None,
@@ -185,6 +186,12 @@ def _job_filters(
         conditions.append(Job.customer_id == customer_id)
     if service_id is not None:
         conditions.append(Job.service_id == service_id)
+    if category_id is not None:
+        conditions.append(
+            Job.service_id.in_(
+                select(Service.id).where(Service.category_id == category_id)
+            )
+        )
     if status is not None:
         conditions.append(Job.status == status)
     if due_date is not None:

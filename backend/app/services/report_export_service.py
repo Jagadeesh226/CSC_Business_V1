@@ -230,6 +230,7 @@ def build(db: Session, export: ReportExport, user: User) -> tuple[str, bytes, in
         user,
         max_rows=MAX_ROWS,
         status=request.status,
+        category_id=request.category_id,
         service_id=request.service_id,
         customer_id=request.customer_id,
         assigned_to=request.assigned_to,
