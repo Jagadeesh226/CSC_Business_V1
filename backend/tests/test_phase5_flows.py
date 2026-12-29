@@ -33,7 +33,9 @@ from app.models import (
 from app.repositories import heartbeat_repository
 from app.repositories.readiness_repository import business_today
 from app.services import (
+    birthday_service,
     cleanup_service,
+    electricity_service,
     ops_service,
     reminder_service,
     report_export_service,
@@ -50,7 +52,14 @@ def production_worker():
     from app.workers import registry
 
     saved = (dict(registry._REGISTRY), list(registry._MAINTENANCE))
-    from app.workers import export_handler, ocr_handler, ops_jobs, reminder_jobs
+    from app.workers import (
+        birthday_jobs,
+        electricity_jobs,
+        export_handler,
+        ocr_handler,
+        ops_jobs,
+        reminder_jobs,
+    )
 
     registry.register(
         ocr_handler.TASK_TYPE,
@@ -68,10 +77,14 @@ def production_worker():
     registry.register_maintenance(report_export_service.recover_stuck)
     # These modules only register: reloading them uses their real lines.
     importlib.reload(reminder_jobs)
+    importlib.reload(birthday_jobs)
+    importlib.reload(electricity_jobs)
     importlib.reload(ops_jobs)
     jobs = registry.maintenance_jobs()
     for job in (
         reminder_service.run_daily,
+        birthday_service.run_daily,
+        electricity_service.run_daily,
         cleanup_service.run_daily,
         heartbeat_repository.prune,
     ):
@@ -278,6 +291,8 @@ def test_an_outage_reaches_the_admins_once_and_shows_on_their_overview(
     assert [w["state"] for w in first_look["workers"]] == ["running"]
     assert {j["name"]: j["ran_today"] for j in first_look["daily_jobs"]} == {
         "vehicle_expiry_check": True,
+        "electricity_bills": True,
+        "birthday_notifications": True,
         "data_cleanup": True,
     }
 
