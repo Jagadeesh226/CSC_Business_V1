@@ -429,6 +429,26 @@ def test_merge_never_loses_or_replaces_a_plain_value():
     }
 
 
+def test_a_pan_in_the_second_pass_beats_a_number_that_is_none():
+    from app.services.integration.ocr_local import merge_readings, needs_second_pass
+
+    no_pan = {"pan_number": ("ABC1234567", 0.4), "name": ("A", 0.79)}
+    pan = {"pan_number": ("ABCPV1234K", 0.95), "name": ("B", 0.79)}
+    missing = {"pan_number": (None, None), "name": (None, None)}
+    # The second pass still looks for the PAN; what it finds is flagged.
+    assert needs_second_pass(no_pan, [], [])
+    assert not needs_second_pass(pan, [], [])
+    assert merge_readings(no_pan, pan) == {
+        "pan_number": ("ABCPV1234K", 0.79),
+        "name": ("A", 0.79),
+    }
+    assert merge_readings(no_pan, missing) == no_pan
+    assert merge_readings(no_pan, {**no_pan, "pan_number": ("XYZ7654321", 0.4)}) == (
+        no_pan
+    )
+    assert merge_readings(pan, no_pan) == pan
+
+
 def _qr_and_other_number():
     from app.services.integration import aadhaar_qr
     from app.services.integration.ocr_validators import verhoeff_digit
