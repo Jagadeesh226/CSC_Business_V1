@@ -7,6 +7,7 @@ import { amountInput, amountProblem, cleanAmount, monthLabel, shiftMonth } from 
 import { COST_IDEAS } from '../lib/profit'
 import type { CostRead } from '../lib/types'
 import { Dialog } from './Dialog'
+import { DateInput } from './DateInput'
 import { Field } from './Field'
 import { SuggestBox } from './SuggestBox'
 
@@ -104,7 +105,7 @@ export function CostDialog({
           </Field>
           {kind === 'once' && (
             <Field label="Date" required error={shown.date}>
-              {(p) => <input {...p} type="date" min="2000-01-01" max={today} value={date} onChange={(e) => setDate(e.target.value)} />}
+              {(p) => <DateInput {...p} max={today} value={date} onChange={setDate} />}
             </Field>
           )}
         </div>

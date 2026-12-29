@@ -1,6 +1,6 @@
 import { Link } from 'react-router-dom'
 import { formatDate, formatMoney, paymentStateLabel, statusLabel } from '../lib/format'
-import { documentProgressText } from '../lib/jobs'
+import { documentProgressText, isCancelled, owesMoneyBack } from '../lib/jobs'
 import { jobStatusTone } from '../lib/statusTone'
 import { ClickableRow } from './ClickableRow'
 import { StatusBadge } from './StatusBadge'
@@ -40,10 +40,12 @@ export function JobsTable({ jobs, showCustomer = true }: { jobs: Job[]; showCust
                 <StatusBadge tone={jobStatusTone(j.status)}>{statusLabel(j.status)}</StatusBadge>
                 {j.follow_up_due && j.status === 'pending' && <span className="chip chip-amber"> Follow-up due</span>}
               </td>
-              <td>{formatDate(j.due_date)}</td>
+              <td className="date">{formatDate(j.due_date)}</td>
               <td>{documentProgressText(j)}</td>
               <td>
-                {j.payment_summary ? (
+                {owesMoneyBack(j) ? (
+                  <strong>{formatMoney(j.payment_summary?.paid)} to give back</strong>
+                ) : j.payment_summary && !isCancelled(j) ? (
                   <>
                     {paymentStateLabel(j.payment_summary.state)}
                     {j.payment_summary.state !== 'no_fees' && j.payment_summary.state !== 'paid' && (

@@ -289,7 +289,7 @@ function CustomerDocuments({ customerId }: { customerId: number }) {
                 <ClickableRow key={d.id} to={reviewPath(d.id)}>
                   <td>{d.document_type?.name ?? 'Not set'}</td>
                   <td>{d.filename}</td>
-                  <td>{formatDate(d.created_at)}</td>
+                  <td className="date">{formatDate(d.created_at)}</td>
                   <td>
                     {d.job_ids.length === 0
                       ? '-'
@@ -533,7 +533,7 @@ function CustomerReceipts({ customerId }: { customerId: number }) {
                 <td>
                   <Link to={`/receipts/${r.id}`}>{r.receipt_number}</Link>
                 </td>
-                <td>{formatDate(r.issued_at)}</td>
+                <td className="date">{formatDate(r.issued_at)}</td>
                 <td>
                   <Link to={`/jobs/${r.job_id}`}>{r.job_number}</Link>
                 </td>
@@ -586,7 +586,7 @@ function CustomerActivity({ customerId }: { customerId: number }) {
               const docId = typeof e.details?.document_id === 'number' ? e.details.document_id : undefined
               return (
                 <ClickableRow key={e.id} to={docId !== undefined ? reviewPath(docId) : undefined}>
-                  <td>{formatDateTime(e.created_at)}</td>
+                  <td className="date">{formatDateTime(e.created_at)}</td>
                   <td>{e.action.replace(/_/g, ' ')}</td>
                   <td>{e.user?.name ?? 'System'}</td>
                   <td>

@@ -25,7 +25,7 @@ describe('dashboard links', () => {
     expect(tileLink('Jobs with all documents ready')).toBe('/jobs?readiness=ready_to_submit')
     expect(tileLink('Follow-ups due')).toBe('/jobs?follow_up_due=true')
     expect(tileLink('Jobs with balance due')).toBe('/jobs?payment=due')
-    expect(tileLink('Overpaid jobs')).toBe('/jobs?payment=overpaid')
+    expect(tileLink('Money to give back')).toBe('/jobs?payment=overpaid')
     expect(tileLink('Unassigned jobs')).toBe('/jobs?unassigned=1')
     expect(tileLink('Unassigned open jobs')).toBe('/jobs?unassigned=1')
     expect(tileLink('Unread notifications')).toBe('/notifications')

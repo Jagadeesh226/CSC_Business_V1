@@ -201,7 +201,7 @@ function EmployeesTable({ o, onPay, onSalary }: { o: EmployeesOverview; onPay: O
                   <td>{e.follow_ups_due}</td>
                 </>
               )}
-              <td>{lastFinished(e.last_finished_at, o.as_of)}</td>
+              <td className="date">{lastFinished(e.last_finished_at, o.as_of)}</td>
               <td>
                 <button type="button" className="link-button salary-button" onClick={() => onSalary(e)}>
                   {e.pay?.salary ? rupees(e.pay.salary) : 'Set salary'} <span className="visually-hidden">{e.pay?.salary ? `(change the salary of ${e.user.name})` : `of ${e.user.name}`}</span>

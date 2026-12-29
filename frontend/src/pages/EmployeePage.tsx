@@ -263,7 +263,7 @@ function CountedJobs({
                     </span>
                   </td>
                   <td>{job.customer.name}</td>
-                  <td>{formatDateTime(counted_at)}</td>
+                  <td className="date">{formatDateTime(counted_at)}</td>
                   <td>{job.payment_summary ? paymentStateLabel(job.payment_summary.state) : '-'}</td>
                 </ClickableRow>
               ))}

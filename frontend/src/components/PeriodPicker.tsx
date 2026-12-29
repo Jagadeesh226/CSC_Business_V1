@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react'
-import { EARLIEST, LATEST, PERIODS, periodProblems, type Period, type PeriodKey } from '../lib/period'
+import { PERIODS, periodProblems, type Period, type PeriodKey } from '../lib/period'
+import { DateInput } from './DateInput'
 import { Field } from './Field'
 
 /** Which days a report is about: one click for the usual ones, or any two dates. */
@@ -41,10 +42,10 @@ function Dates({ start, onShow }: { start: Period; onShow: (period: Period) => v
   return (
     <form onSubmit={submit} noValidate aria-label="Dates of the period" className="period-dates">
       <Field label="From" error={touched ? errors.from : undefined}>
-        {(p) => <input {...p} type="date" min={EARLIEST} max={LATEST} value={from} onChange={(e) => setFrom(e.target.value)} />}
+        {(p) => <DateInput {...p} value={from} onChange={setFrom} />}
       </Field>
       <Field label="To" error={touched ? errors.to : undefined}>
-        {(p) => <input {...p} type="date" min={EARLIEST} max={LATEST} value={to} onChange={(e) => setTo(e.target.value)} />}
+        {(p) => <DateInput {...p} value={to} onChange={setTo} />}
       </Field>
       <button type="submit" className="btn btn-primary">
         Show

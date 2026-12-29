@@ -188,7 +188,7 @@ function CollectionsCard({ period }: { period: Period }) {
                   <tbody>
                     {r.by_day.map((d) => (
                       <tr key={d.date}>
-                        <td>{formatDate(d.date)}</td>
+                        <td className="date">{formatDate(d.date)}</td>
                         <td className="num">{d.count}</td>
                         <td className="num">{formatMoney(d.total)}</td>
                         <td>{d.by_method.map((m) => `${paymentMethodLabel(m.method)} ${formatMoney(m.total)}`).join(', ')}</td>
@@ -270,7 +270,7 @@ function BillingCard({ period: { from, to } }: { period: Period }) {
                 <tbody>
                   {r.by_day.map((d) => (
                     <tr key={d.date}>
-                      <td>{formatDate(d.date)}</td>
+                      <td className="date">{formatDate(d.date)}</td>
                       <td className="num">{d.job_count}</td>
                       <td className="num">{formatMoney(d.billed)}</td>
                       <td className="num">{formatMoney(d.received)}</td>

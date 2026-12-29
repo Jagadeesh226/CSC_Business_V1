@@ -85,7 +85,10 @@ describe('cancelled job is read-only', () => {
       // Money
       expect(screen.queryByRole('button', { name: 'Record payment' })).toBeNull()
       expect(screen.queryByRole('form', { name: 'Record a payment' })).toBeNull()
-      expect(screen.getByText(/This job is cancelled, so payments cannot be recorded/)).toBeTruthy()
+      // The ₹400 received before the cancel is to be given back.
+      expect(screen.getByText(/This job was cancelled, but ₹400\.00 was received\./).textContent).toMatch(
+        who === 'admin' ? /Give it back, then void the payment\.$/ : /An admin gives it back and voids the payment\.$/,
+      )
       // Status and assignment
       expect(screen.queryByRole('button', { name: 'Cancel job' })).toBeNull()
       expect(screen.queryByRole('group', { name: 'Change status' })).toBeNull()
@@ -96,6 +99,14 @@ describe('cancelled job is read-only', () => {
       expect(screen.queryByRole('button', { name: /^Unassign/ })).toBeNull()
     })
   }
+
+  it('says that payments cannot be recorded when nothing was received', async () => {
+    const nothing = { fees_total: '1000.00', paid: '0.00', balance: '1000.00', state: 'unpaid' as const }
+    stubFetch(routes(adminUser, cancelledJob({ payment_summary: nothing }), { 'GET /api/v1/jobs/21/payments': { items: [], summary: nothing } }))
+    renderApp('/jobs/21')
+    expect(await screen.findByText(/This job is cancelled, so payments cannot be recorded/)).toBeTruthy()
+    expect(screen.queryByText(/was received\./)).toBeNull()
+  })
 
   it('does not show the banner on an open job', async () => {
     stubFetch(routes(adminUser, makeJob({ payment_summary: summary })))
