@@ -45,7 +45,12 @@ export function DocumentReviewPage() {
   const [seenVersion, setSeenVersion] = useState<number | null>(null)
   const outcomeRef = useRef<HTMLParagraphElement>(null)
   useEffect(() => {
-    if (outcome) outcomeRef.current?.focus()
+    const message = outcomeRef.current
+    if (!outcome || !message) return
+    message.focus({ preventScroll: true })
+    // To the top, where the message is and the link back is above it.
+    document.documentElement.scrollTop = 0
+    if (message.getBoundingClientRect().bottom > window.innerHeight) message.scrollIntoView?.({ block: 'nearest' })
   }, [outcome])
 
   // The version the person is looking at; the server refuses actions on any other.
