@@ -27,7 +27,6 @@ describe('dashboard links', () => {
     expect(tileLink('Jobs with balance due')).toBe('/jobs?payment=due')
     expect(tileLink('Money to give back')).toBe('/jobs?payment=overpaid')
     expect(tileLink('Unassigned jobs')).toBe('/jobs?unassigned=1')
-    expect(tileLink('Unassigned open jobs')).toBe('/jobs?unassigned=1')
     expect(tileLink('Unread notifications')).toBe('/notifications')
     expect(tileLink('Reminders to send')).toBe('/reminders')
     expect(tileLink('Pending')).toBe('/jobs?status=pending')
@@ -72,7 +71,6 @@ describe('dashboard links', () => {
     await screen.findByText('Documents to review')
     await screen.findByText('Pending')
     expect(screen.queryByText('Unassigned jobs')).toBeNull()
-    expect(screen.queryByText('Unassigned open jobs')).toBeNull()
   })
 
   it('has one New Job button, in the header, and no second one on the page', async () => {

@@ -82,7 +82,8 @@ describe('record payment', () => {
     expect((call[1].headers as Record<string, string>)['X-CSRF-Token']).toBe('tok')
     expect(JSON.parse(String(call[1].body))).toEqual({ amount: '400.00', method: 'upi', reference_number: '123456789012', notes: null, allow_used_reference: false })
     expect(screen.getByRole('button', { name: /Print receipt/ })).toBeTruthy()
-    expect(screen.getByRole('link', { name: /Open receipt RCP-2026-000001/ }).getAttribute('href')).toBe('/receipts/61')
+    // The receipt itself opens from its row in the table.
+    expect(screen.queryByRole('link', { name: /Open receipt/ })).toBeNull()
     // nothing was printed automatically
     expect(fn.mock.calls.some(([u]) => String(u).includes('/print'))).toBe(false)
   })

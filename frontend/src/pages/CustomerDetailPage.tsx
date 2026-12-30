@@ -133,9 +133,6 @@ export function CustomerDetailPage() {
           <Link className="btn btn-primary" to={`/jobs/new?customer_id=${c.id}`}>
             New job for this customer
           </Link>
-          <Link className="btn" to={`/customers/${c.id}?tab=documents`}>
-            Upload document
-          </Link>
         </div>
       </header>
 
@@ -310,9 +307,6 @@ function CustomerDocuments({ customerId }: { customerId: number }) {
                     </Link>
                   </td>
                   <td>
-                    <Link to={reviewPath(d.id)} className="btn">
-                      Preview<span className="visually-hidden"> {d.filename}</span>
-                    </Link>{' '}
                     <CustomerDocActions doc={d} isAdmin={isAdmin} />
                   </td>
                 </ClickableRow>

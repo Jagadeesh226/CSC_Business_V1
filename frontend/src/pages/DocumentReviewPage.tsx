@@ -10,7 +10,7 @@ import { useJobsCancelled } from '../lib/useJobsCancelled'
 import type { CustomerField, DocumentDetail, OcrRead } from '../lib/types'
 import { takesMorePages } from '../lib/pages'
 import { AddPage } from '../components/AddPage'
-import { BackButton, BackLink } from '../components/BackButton'
+import { BackLink } from '../components/BackLink'
 import { DetailsToSave } from '../components/DetailsToSave'
 import { DocumentActions } from '../components/DocumentActions'
 import { DocumentPreview } from '../components/DocumentPreview'
@@ -220,12 +220,6 @@ export function DocumentReviewPage() {
       <p role="status" ref={outcomeRef} tabIndex={-1} className={outcome ? 'notice' : undefined}>
         {outcome}
       </p>
-      {/* The work here is done: straight back to the job (or wherever the person came from). */}
-      {outcome && (
-        <div className="actions">
-          <BackButton className="btn btn-primary" />
-        </div>
-      )}
       {d.rejection_reason && d.status === 'rejected' && (
         <div className="notice notice-warning">
           <strong>Rejected:</strong> {d.rejection_reason}

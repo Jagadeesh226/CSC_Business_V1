@@ -387,7 +387,7 @@ function Wizard({
           </section>
 
           <section className="card section" aria-labelledby="step-docs">
-            <h2 id="step-docs" tabIndex={-1}>4. Documents</h2>
+            <h2 id="step-docs">4. Documents</h2>
             <ChecklistPanel jobId={j.id} customerId={j.customer.id} canChange={!isCancelled(j) && (!isClosed(j) || isAdmin)} onBusyChange={onBusy} />
           </section>
 
@@ -417,17 +417,6 @@ function Wizard({
               <Link className="btn" to={`/customers/${j.customer.id}`}>
                 Open customer
               </Link>
-              <button
-                type="button"
-                className="btn"
-                onClick={() => {
-                  const el = document.getElementById('step-docs')
-                  el?.scrollIntoView?.()
-                  el?.focus()
-                }}
-              >
-                Add document
-              </button>
               <Link className="btn" to={`/jobs/${j.id}`}>
                 Open job
               </Link>
