@@ -5,9 +5,8 @@ import { CENTRE_NAME } from '../config'
 import { MORE_ITEMS, NEW_JOB_ITEM, PRIMARY_TABS, areaFor, isWithin, itemsFor, type NavItem } from '../nav'
 import { BackContext, useBackTrail } from '../lib/backTrail'
 import { useScrollMemory } from '../lib/scrollMemory'
-import { useIsHandheld, useIsPhone } from '../lib/useMediaQuery'
+import { useIsPhone } from '../lib/useMediaQuery'
 import { useOverflowHint } from '../lib/useOverflowHint'
-import { BackButton } from './BackButton'
 import { Icon } from './Icon'
 import { CommandPalette } from './CommandPalette'
 import { NotificationBell } from './NotificationBell'
@@ -22,7 +21,6 @@ export function AppShell() {
   const logout = useLogout()
   const location = useLocation()
   const isPhone = useIsPhone()
-  const isHandheld = useIsHandheld()
   const back = useBackTrail()
   useScrollMemory()
   // Menus are tied to the page they were opened on, so they close on navigation.
@@ -193,7 +191,6 @@ export function AppShell() {
       </header>
       {!isPhone && (
         <nav id="main-nav" className="nav" aria-label="Main">
-          {!isHandheld && <BackButton className="nav-back" />}
           {/* The tabs scroll sideways when they do not fit (tablets); a fade shows there are more. */}
           <div
             className="nav-scroll"
