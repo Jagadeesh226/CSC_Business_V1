@@ -14,6 +14,13 @@ const nothingDrawn = new Proxy({} as Record<string, unknown>, {
 })
 
 let snow: SnowHandle
+let land: HTMLElement
+/** The pictures of lying snow, wherever they are fastened. */
+const caps = () => [...document.querySelectorAll<HTMLCanvasElement>('.snow-cap')]
+/** Room above a deep bank and beside it in its picture (CAP_YARD), and in that of any other block (CAP_EDGE). */
+const YARD_UP = 200
+const YARD_SIDE = 44
+const EDGE = 6
 let played: string[]
 let pretend: { mockRestore: () => void }[]
 const onPlay = (e: Event) => played.push((e as CustomEvent<string>).detail)
@@ -70,7 +77,9 @@ beforeEach(() => {
   block('data-snow-clear', 700, 200, 190, 100)
   played = []
   document.documentElement.addEventListener(SNOW_PLAY, onPlay)
-  snow = startSnow({ sky: document.createElement('canvas'), air: document.createElement('canvas'), land: document.createElement('canvas') })
+  land = document.createElement('div')
+  document.body.append(land)
+  snow = startSnow({ sky: document.createElement('canvas'), air: document.createElement('canvas'), land })
   wait(2500) // the first snow has gathered
 })
 afterEach(() => {
@@ -160,47 +169,11 @@ describe('building a snowman', () => {
     expect(played).toEqual(['ball', 'snowman'])
   })
 
-  it('takes the snow of a card away with the card, before the next page has any', () => {
-    // The lying snow is drawn on the taller canvas, always after wiping it.
-    let lying = false
-    let shapes = 0
-    const watched = nothingDrawn as { clearRect?: unknown; fill?: unknown }
-    watched.clearRect = (_x: number, _y: number, _w: number, h: number) => {
-      lying = h > 700
-      if (lying) shapes = 0
-    }
-    watched.fill = () => lying && shapes++
-    try {
-      wait(400)
-      expect(shapes).toBeGreaterThan(0)
-      document.querySelector('[data-snow-yard]')?.remove()
-      wait(220)
-      expect(shapes).toBe(0)
-    } finally {
-      delete watched.clearRect
-      delete watched.fill
-    }
-  })
-
-  it('moves with a card at once when the page changes, so it never lies over the card’s words', async () => {
-    const bank = document.querySelector('[data-snow-yard]') as HTMLElement
-    let wiped = 0
-    const watched = nothingDrawn as { clearRect?: unknown }
-    watched.clearRect = (_x: number, _y: number, _w: number, h: number) => h > 700 && wiped++
-    try {
-      // Whenever it happens between two looks at the page.
-      for (const [i, moment] of [0, 45, 90, 135].entries()) {
-        wait(500 + moment)
-        bank.getBoundingClientRect = rect(100, BANK - 40 * (i + 1), 800, 200)
-        bank.append(document.createElement('p'))
-        await Promise.resolve()
-        wiped = 0
-        wait(50)
-        expect(wiped, `a change after ${moment} ms`).toBeGreaterThan(0)
-      }
-    } finally {
-      delete watched.clearRect
-    }
+  it('takes the snow of a card away with the card, before anything else is shown', async () => {
+    expect(caps()).toHaveLength(1)
+    document.querySelector('[data-snow-yard]')?.remove()
+    await Promise.resolve() // no picture of the page is made before this
+    expect(caps()).toHaveLength(0)
   })
 
   it('stops for good: nothing answers the pointer afterwards', () => {
@@ -209,6 +182,123 @@ describe('building a snowman', () => {
     tap(550, BANK - 30)
     expect(played).toEqual([])
     expect(document.documentElement.hasAttribute('data-snow-grab')).toBe(false)
+    expect(caps()).toHaveLength(0)
+  })
+})
+
+describe('snow lying on a block', () => {
+  const bank = () => document.querySelector('[data-snow-yard]') as HTMLElement
+  const at = (cap: HTMLCanvasElement) => [parseFloat(cap.style.left), parseFloat(cap.style.top)]
+  /** Everything on the page moves up, as the browser does it; the snow is not told. */
+  function scrollBy(px: number, ...blocks: Element[]) {
+    vi.stubGlobal('scrollY', window.scrollY + px)
+    for (const el of [land, ...blocks]) {
+      const b = el.getBoundingClientRect()
+      el.getBoundingClientRect = rect(b.left, b.top - px, b.width, b.height)
+    }
+  }
+  /** What the engine does to the pictures from now on. */
+  function watch(el: Node) {
+    const seen: MutationRecord[] = []
+    const watcher = new MutationObserver((r) => seen.push(...r))
+    watcher.observe(el, { attributes: true, childList: true, subtree: true })
+    return () => (seen.push(...watcher.takeRecords()), watcher.disconnect(), seen.length)
+  }
+
+  it('is fastened to the page exactly at the top edge of its card', () => {
+    const [cap] = caps()
+    expect(cap.parentElement).toBe(land)
+    expect(at(cap)).toEqual([100 - YARD_SIDE, BANK - YARD_UP])
+    expect(parseFloat(cap.style.width)).toBeGreaterThanOrEqual(800 + YARD_SIDE * 2)
+  })
+
+  it('is not moved, replaced or made anew while the page scrolls: it moves with the page by itself', () => {
+    const [cap] = caps()
+    const place = at(cap)
+    const changes = watch(land)
+    for (let i = 0; i < 40; i++) {
+      scrollBy(i < 25 ? 9 : -12, bank())
+      wait(17)
+      expect(at(cap)).toEqual(place)
+    }
+    wait(400)
+    expect(changes()).toBe(0)
+    expect(caps()).toEqual([cap])
+  })
+
+  it('follows a card that is moved by what is above it', async () => {
+    // Whenever it happens between two looks at the page.
+    for (const [i, moment] of [0, 45, 90, 135].entries()) {
+      wait(500 + moment)
+      bank().getBoundingClientRect = rect(100, BANK - 40 * (i + 1), 800, 200)
+      bank().append(document.createElement('p'))
+      await Promise.resolve()
+      wait(50)
+      expect(at(caps()[0]), `a change after ${moment} ms`).toEqual([100 - YARD_SIDE, BANK - 40 * (i + 1) - YARD_UP])
+    }
+  })
+
+  it('on New Job is fastened to the tab row, which stays put, and not to the page', () => {
+    const row = block('data-row', 0, 60, 1000, 48)
+    const button = document.createElement('a')
+    button.className = 'nav-new-job-link'
+    button.getBoundingClientRect = rect(880, 64, 100, 40)
+    const hold = document.createElement('div')
+    hold.className = 'snow-hold'
+    hold.getBoundingClientRect = rect(0, 60, 0, 0)
+    row.append(button, hold)
+    wait(400)
+    expect(hold.querySelectorAll('.snow-cap')).toHaveLength(1)
+    expect(land.querySelectorAll('.snow-cap')).toHaveLength(1)
+    const cap = hold.querySelector('.snow-cap') as HTMLCanvasElement
+    const place = at(cap)
+    expect(place[0]).toBe(880 - EDGE)
+    // The page scrolls 45: the row goes up with it, until it reaches the top and stays there.
+    const changes = watch(hold)
+    for (let i = 0; i < 40; i++) {
+      scrollBy(5, bank(), ...(i < 12 ? [row, button, hold] : []))
+      wait(17)
+      expect(at(cap)).toEqual(place)
+    }
+    expect(changes()).toBe(0)
+  })
+
+  it('on a picture that stays beside its form is fastened to the picture’s holder', () => {
+    const side = block('data-side', 100, 400, 400, 250)
+    const frame = document.createElement('div')
+    frame.className = 'preview-frame'
+    frame.style.backgroundColor = 'rgb(240, 240, 240)'
+    frame.getBoundingClientRect = rect(100, 400, 400, 250)
+    const hold = document.createElement('div')
+    hold.className = 'snow-hold'
+    hold.getBoundingClientRect = rect(100, 400, 0, 0)
+    side.append(frame, hold)
+    bank().remove()
+    wait(1500)
+    const cap = hold.querySelector('.snow-cap') as HTMLCanvasElement
+    const place = at(cap)
+    expect(place[0]).toBe(-EDGE)
+    // The page scrolls away under it and the picture stays where it is.
+    for (let i = 0; i < 40; i++) {
+      scrollBy(8)
+      wait(17)
+      expect(at(cap)).toEqual(place)
+    }
+    expect(caps()).toEqual([cap])
+  })
+
+  it('is ready on cards a little outside the window, and gone from those far away', () => {
+    const next = block('data-next', 100, 1000, 800, 100)
+    next.className = 'card'
+    next.style.backgroundColor = 'rgb(255, 255, 255)'
+    wait(400)
+    expect(caps()).toHaveLength(2)
+    scrollBy(-900, bank(), next)
+    wait(400)
+    expect(caps()).toHaveLength(0)
+    scrollBy(900, bank(), next)
+    wait(400)
+    expect(caps()).toHaveLength(2)
   })
 })
 
@@ -227,7 +317,7 @@ describe('falling snow', () => {
     watched.setTransform = (_a: number, _b: number, _c: number, _d: number, x: number, y: number) => (at = [x, y])
     watched.drawImage = (_img: unknown, x: number, y: number, w: number, h: number) => w === h && w < 40 && drawn.push({ x: at[0] + x + w / 2, y: at[1] + y + h / 2 })
     try {
-      snow = startSnow({ sky: document.createElement('canvas'), air: document.createElement('canvas'), land: document.createElement('canvas') })
+      snow = startSnow({ sky: document.createElement('canvas'), air: document.createElement('canvas'), land })
       wait(14_000)
       const inside = (l: number, t: number, r: number, b: number) => drawn.filter((f) => f.x > l && f.x < r && f.y > t && f.y < b).length
       expect(inside(0, 0, 1000, 700)).toBeGreaterThan(5000)

@@ -17,6 +17,7 @@ import { DocumentPreview } from '../components/DocumentPreview'
 import { OcrReviewForm, type ReviewOutcome } from '../components/OcrReviewForm'
 import { ReasonDialog } from '../components/ReasonDialog'
 import { REJECT_REASONS } from '../lib/suggestions'
+import { SnowHold } from '../components/Snow'
 import { ErrorNotice, Loading } from '../components/Status'
 import { VehicleIntakePanel } from '../components/VehicleIntakePanel'
 
@@ -248,6 +249,7 @@ export function DocumentReviewPage() {
           {!stale && !jobsLoading && !allJobsCancelled && !d.archived_at && takesMorePages(d.document_type?.code) && (
             <AddPage key={`add-${d.id}`} doc={d} onAdded={onNewVersion} />
           )}
+          <SnowHold />
         </div>
         <div className="review-side">
           {stale && (
