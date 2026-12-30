@@ -444,4 +444,6 @@ The preview of documents did not appear on the live site. These rules are new or
 - A PDF is shown as it is when it is small already, locked with a password, broken, longer than 8 pages, or when the picture would not be lighter.
 - A PDF is opened for the preview in a process of its own, without settings or secrets, with limits for memory and time.
 - Leaving a document stops its download.
-- The live server sends with BBR (`infra/server/setup.sh`), which keeps its speed when a line loses packets.
+- The live server sends with BBR (`infra/server/setup.sh`). It is as fast as before on good connections and did not cure the bad ones.
+- The real cause was found after the update: some connections between the shop and the server lose about a third of their data for as long as they live, on the part of the way that belongs to the internet provider. The site therefore offers HTTP/1.1 only, so that a browser uses several connections and leaves a bad one when it gives up on a request.
+- A preview, photo or PDF, that sends nothing for 5 seconds is asked for again by itself, three times in all. Then the page says that it did not come and offers "Try again".

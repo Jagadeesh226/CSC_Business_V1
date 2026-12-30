@@ -3,7 +3,7 @@ import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { customer, makeChecklist, makeJob, noFees, page } from '../test/fixtures'
 import { fileOf, stubPictureDecoding } from '../test/pictures'
-import { employeeUser, jsonResponse, renderApp, stubFetch } from '../test/utils'
+import { employeeUser, jsonResponse, previewPicture, renderApp, stubFetch } from '../test/utils'
 
 // The back of a card forgotten at first, and the details it brings to the customer.
 const user = userEvent.setup({ applyAccept: false })
@@ -40,6 +40,7 @@ function setup({ doc = makeDoc(), ocr = makeOcr([]), who = bare, extra = {} }: {
   let shown: object = who
   let current: object = doc
   stubFetch({
+    'GET /api/v1/documents/90/preview': previewPicture,
     'GET /api/v1/auth/me': employeeUser,
     'GET /api/v1/documents/90': () => jsonResponse(200, current),
     'GET /api/v1/documents/90/ocr': () => jsonResponse(200, pages.length ? { ...ocr, document_version: 2, document_status: 'processing', ocr_status: 'queued', fields: [] } : ocr),

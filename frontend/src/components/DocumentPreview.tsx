@@ -1,18 +1,9 @@
 import { useEffect, useState } from 'react'
-import { getBlob } from '../lib/api'
-import { downloadUrl, previewUrl } from '../lib/documents'
+import { getBlob, patience } from '../lib/api'
+import { downloadUrl } from '../lib/documents'
 import type { DocumentDetail } from '../lib/types'
 import { Icon } from './Icon'
 import { useSlow } from '../lib/useSlow'
-
-/**
- * A picture that is left before it arrived stops loading, so that it does not slow down the next one.
- * (Checked a moment later: React also calls this for a picture that stays.)
- */
-const stopWhenGone = (img: HTMLImageElement | null) => () =>
-  queueMicrotask(() => {
-    if (img && !img.isConnected) img.removeAttribute('src')
-  })
 
 /**
  * The file itself. The address needs the signed-in session and is never
@@ -25,52 +16,50 @@ export function DocumentPreview({ doc }: { doc: DocumentDetail }) {
   const type = meta?.content_type ?? doc.content_type ?? ''
   const isImage = type.startsWith('image/')
   const isPdf = type === 'application/pdf'
-  // Always ask for the version being shown, the current one included. Each version
-  // then has its own address, so a browser (Safari) cannot reuse the old file's
-  // decoded image when a new version replaces it.
-  const asked = version
-  const src = previewUrl(doc.id, asked)
   const name = `Preview of ${doc.filename}, version ${version}`
-  const [failed, setFailed] = useState(false)
-  // Counts "Try again": each one asks for the file anew.
+  // What is being shown: this version of this document, asked for this many times.
   const [round, setRound] = useState(0)
-  // Which picture has arrived, by its address and try.
-  const [arrived, setArrived] = useState('')
-  const picture = `${src}#${round}`
-  const tryAgain = () => {
-    setFailed(false)
-    setPdf(null)
-    setRound((n) => n + 1)
-  }
+  const wanted = `${doc.id}/${version}/${round}`
 
+  // The file is fetched with the session and shown from a local address, for three reasons: a download
+  // that got stuck is noticed and asked for again, leaving the document stops it, and Chromium does not
+  // draw a PDF whose own response says "sandbox". Every fetch has its own address, so a browser (Safari)
+  // cannot show the old picture when a new version replaces it.
   // The server sends the pages of a PDF as one light picture, or the PDF itself when it cannot draw it.
-  // Chromium will not draw a PDF whose own response says "sandbox". The same bytes,
-  // fetched with the session and shown from a local blob address, display normally.
-  const [pdf, setPdf] = useState<{ src: string; url: string | null; drawn: boolean; failed: boolean } | null>(null)
+  const [file, setFile] = useState<{ wanted: string; url: string | null; picture: boolean } | null>(null)
   useEffect(() => {
-    if (!isPdf) return
+    if (!isImage && !isPdf) return
     let url: string | null = null
     const ctl = new AbortController()
-    getBlob('/api/v1/documents/{document_id}/preview', { params: { document_id: doc.id }, query: { version: asked }, signal: ctl.signal })
+    getBlob('/api/v1/documents/{document_id}/preview', {
+      params: { document_id: doc.id },
+      query: { version },
+      signal: ctl.signal,
+      quietMs: patience.previewMs,
+    })
       .then((blob) => {
         if (ctl.signal.aborted) return
-        const drawn = blob.type.startsWith('image/')
-        url = URL.createObjectURL(drawn ? blob : new Blob([blob], { type: 'application/pdf' }))
-        setPdf({ src, url, drawn, failed: false })
+        const picture = isImage || blob.type.startsWith('image/')
+        url = URL.createObjectURL(picture ? blob : new Blob([blob], { type: 'application/pdf' }))
+        setFile({ wanted, url, picture })
       })
       .catch(() => {
-        if (!ctl.signal.aborted) setPdf({ src, url: null, drawn: false, failed: true })
+        if (!ctl.signal.aborted) setFile({ wanted, url: null, picture: false })
       })
     return () => {
       ctl.abort()
       if (url) URL.revokeObjectURL(url)
     }
-  }, [isPdf, doc.id, asked, src, round])
-  const pdfNow = pdf && pdf.src === src ? pdf : null
-  const slow = useSlow((isImage && !failed && arrived !== picture) || (isPdf && !pdfNow))
+  }, [isImage, isPdf, doc.id, version, wanted])
+  const now = file?.wanted === wanted ? file : null
+  const waiting = (isImage || isPdf) && !now
+  const slow = useSlow(waiting)
+  // Arrived, but the browser cannot draw it.
+  const [broken, setBroken] = useState('')
+  const failed = now !== null && (!now.url || broken === wanted)
 
   const [large, setLarge] = useState(false)
-  const isPicture = (isImage && !failed) || Boolean(pdfNow?.url && pdfNow.drawn)
+  const isPicture = now !== null && now.picture && !failed
 
   return (
     <section aria-label="Document preview" className="preview">
@@ -80,10 +69,7 @@ export function DocumentPreview({ doc }: { doc: DocumentDetail }) {
           <select
             id="version-select"
             value={version}
-            onChange={(e) => {
-              setChosen(Number(e.target.value))
-              setFailed(false)
-            }}
+            onChange={(e) => setChosen(Number(e.target.value))}
           >
             {[...doc.versions]
               .sort((a, b) => b.version - a.version)
@@ -103,24 +89,18 @@ export function DocumentPreview({ doc }: { doc: DocumentDetail }) {
         </p>
       )}
       <div className={large && isPicture ? 'preview-frame is-large' : 'preview-frame'}>
-        {isImage && !failed && (
-          <img key={picture} ref={stopWhenGone} src={src} alt={name} onLoad={() => setArrived(picture)} onError={() => setFailed(true)} />
-        )}
-        {isPdf && !pdfNow && !slow && <p role="status">Loading the preview...</p>}
-        {slow && <p role="status">Slow internet. The {isPdf ? 'document' : 'picture'} is still loading.</p>}
-        {isPdf && pdfNow?.url && pdfNow.drawn && <img src={pdfNow.url} alt={name} />}
-        {isPdf && pdfNow?.url && !pdfNow.drawn && (
-          <object key={pdfNow.url} data={pdfNow.url} type="application/pdf" aria-label={name}>
+        {waiting && <p role="status">{slow ? 'Slow internet. The document is still loading.' : 'Loading the preview...'}</p>}
+        {isPicture && <img src={now.url ?? ''} alt={name} onError={() => setBroken(wanted)} />}
+        {now?.url && !now.picture && (
+          <object key={now.url} data={now.url} type="application/pdf" aria-label={name}>
             <p>Your browser cannot show this PDF here.</p>
           </object>
         )}
-        {isPdf && pdfNow?.failed && <p role="alert">The preview could not be loaded. Use Download to open the file.</p>}
-        {(failed || (!isImage && !isPdf)) && (
-          <p className="hint">The preview could not be shown. Use Download to open the file.</p>
-        )}
-        {(slow || failed || pdfNow?.failed) && (
+        {failed && <p role="alert">The preview could not be loaded. Use Download to open the file.</p>}
+        {!isImage && !isPdf && <p className="hint">The preview could not be shown. Use Download to open the file.</p>}
+        {(slow || failed) && (
           <p>
-            <button type="button" className="btn" onClick={tryAgain}>
+            <button type="button" className="btn" onClick={() => setRound((n) => n + 1)}>
               Try again
             </button>
           </p>
@@ -132,7 +112,7 @@ export function DocumentPreview({ doc }: { doc: DocumentDetail }) {
         </button>
       )}
       <p className="hint">
-        <a href={downloadUrl(doc.id, asked)} download>
+        <a href={downloadUrl(doc.id, version)} download>
           Download this file<span className="visually-hidden"> ({doc.filename}, version {version})</span>
         </a>{' '}
         if it does not show above.

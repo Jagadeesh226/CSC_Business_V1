@@ -5,11 +5,15 @@
 {
 	# No admin API on the server; restart the container to load changes.
 	admin off
-	# HTTP/2 only, no HTTP/3 (it runs over UDP). On the shop's internet line
-	# HTTP/3 got stuck after the first file and pages kept loading, while
-	# HTTP/2 took half a second for each (measured 28 Dec 2026).
+	# HTTP/1.1 only. Between the shop and the server some connections lose a
+	# third of their data for as long as they live, while others at the same
+	# moment are fine (measured 30 Dec 2026). With HTTP/2 and HTTP/3 a browser
+	# uses one connection for everything, so a bad one stops the whole site,
+	# and asking again uses the same bad one. With HTTP/1.1 it uses several,
+	# and giving up on a request closes its connection: the next try goes over
+	# another one (frontend/src/lib/api.ts, `patience`).
 	servers {
-		protocols h1 h2
+		protocols h1
 	}
 }
 

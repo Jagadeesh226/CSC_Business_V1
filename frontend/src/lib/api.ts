@@ -71,6 +71,11 @@ export function asDuplicateConflict(err: unknown): CustomerDuplicateConflict | n
 export const patience = {
   /** Reading: nothing at all arrived for this long. A large file that keeps coming is never cut off. */
   quietMs: 10_000,
+  /**
+   * The same for a document on screen, which the server makes in less than a second. Some connections
+   * freeze and stay frozen; asking again uses another one, so it pays to give up early.
+   */
+  previewMs: 5_000,
   /** Reading changes nothing, so it is tried this many times. */
   tries: 3,
   /** Saving is asked once only: it may have worked although no answer came. */
@@ -105,9 +110,10 @@ async function send<T>(
   signal: AbortSignal | undefined,
   read: (res: Response, alive: () => void) => Promise<T>,
   isPublic = false,
+  quietMs = patience.quietMs,
 ): Promise<T> {
   const reading = (init.method ?? 'GET') === 'GET'
-  const limit = reading ? patience.quietMs : init.body instanceof FormData ? patience.uploadMs : patience.saveMs
+  const limit = reading ? quietMs : init.body instanceof FormData ? patience.uploadMs : patience.saveMs
   for (let left = reading ? patience.tries : 1; ; left--) {
     const ctl = new AbortController()
     let late = false
@@ -208,6 +214,8 @@ interface RequestOptions {
    */
   public?: boolean
   signal?: AbortSignal
+  /** For files: ask again when nothing arrived for this long (see `patience`). */
+  quietMs?: number
   /** Extra request headers (for example Idempotency-Key). Cannot replace the CSRF header. */
   headers?: Record<string, string>
 }
@@ -380,7 +388,7 @@ export async function getFile(path: string, opts: RequestOptions = {}): Promise<
       throw error
     }
     return { blob: await readBlob(res, alive), filename: filenameFrom(res) }
-  })
+  }, false, opts.quietMs)
 }
 
 /** A file (not JSON) from a GET path, sent with the session cookie. */
