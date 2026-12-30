@@ -60,7 +60,68 @@ describe('a document picture', () => {
   })
 })
 
+describe('leaving a document', () => {
+  it('stops a picture that did not arrive yet, so that the next one is not slowed down', async () => {
+    const { unmount, rerender } = render(<DocumentPreview doc={paper('image/jpeg')} />)
+    const img = screen.getByRole('img')
+    rerender(<DocumentPreview doc={paper('image/jpeg')} />)
+    await wait(0)
+    expect(img.getAttribute('src')).toContain('/documents/5/preview')
+    unmount()
+    await wait(0)
+    expect(img.getAttribute('src')).toBeNull()
+  })
+
+  it('stops a PDF that did not arrive yet, without a message', async () => {
+    let signal: AbortSignal | null | undefined
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((_: string, init: RequestInit) => {
+        signal = init.signal
+        return new Promise(() => {})
+      }),
+    )
+    const { unmount } = render(<DocumentPreview doc={paper('application/pdf')} />)
+    await wait(0)
+    expect(signal?.aborted).toBe(false)
+    unmount()
+    expect(signal?.aborted).toBe(true)
+  })
+})
+
 describe('a PDF', () => {
+  const urls = () => vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: () => 'blob:pdf', revokeObjectURL: () => {} }))
+
+  it('that the server drew is shown as a picture, which can be made larger', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('RIFF', { headers: { 'Content-Type': 'image/webp' } })))
+    urls()
+    render(<DocumentPreview doc={paper('application/pdf')} />)
+    expect(screen.queryByRole('button', { name: 'Zoom in' })).toBeNull()
+    await wait(0)
+    const img = screen.getByRole('img', { name: /Preview of card.jpg/ })
+    expect(img.getAttribute('src')).toBe('blob:pdf')
+    expect(document.querySelector('object')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Zoom in' }))
+    expect(document.querySelector('.preview-frame.is-large')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Zoom out' }))
+    expect(document.querySelector('.is-large')).toBeNull()
+  })
+
+  it('that takes long says so and can be asked for again', async () => {
+    const answers = [new Promise<Response>(() => {}), Promise.resolve(new Response('%PDF-1.4'))]
+    vi.stubGlobal('fetch', vi.fn(() => answers.shift()))
+    urls()
+    render(<DocumentPreview doc={paper('application/pdf')} />)
+    await wait(SLOW_AFTER_MS)
+    expect(screen.getByText('Slow internet. The document is still loading.')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
+    await wait(0)
+    expect(document.querySelector('object')?.getAttribute('data')).toBe('blob:pdf')
+    expect(screen.queryByText(/Slow internet/)).toBeNull()
+    // The PDF reader of the browser has its own zoom.
+    expect(screen.queryByRole('button', { name: 'Zoom in' })).toBeNull()
+  })
+
   it('that failed can be asked for again', async () => {
     const answers = [new Response('no', { status: 500 }), new Response('%PDF-1.4')]
     vi.stubGlobal('fetch', vi.fn(async () => answers.shift()))
