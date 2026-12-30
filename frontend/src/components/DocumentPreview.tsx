@@ -111,12 +111,15 @@ export function DocumentPreview({ doc }: { doc: DocumentDetail }) {
           <Icon name="search" /> {large ? 'Zoom out' : 'Zoom in'}
         </button>
       )}
-      <p className="hint">
-        <a href={downloadUrl(doc.id, version)} download>
-          Download this file<span className="visually-hidden"> ({doc.filename}, version {version})</span>
-        </a>{' '}
-        if it does not show above.
-      </p>
+      {/* The page's own Download is for the current version. */}
+      {version !== doc.current_version && (
+        <p>
+          <a href={downloadUrl(doc.id, version)} download>
+            Download version {version}
+            <span className="visually-hidden"> of {doc.filename}</span>
+          </a>
+        </p>
+      )}
     </section>
   )
 }

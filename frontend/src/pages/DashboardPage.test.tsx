@@ -201,7 +201,7 @@ describe('Home quick links', () => {
     expect(within(quick).getAllByRole('link')).toHaveLength(6)
   })
 
-  it('shows three numbers in the today strip for employees and four for admins (Unassigned open jobs)', async () => {
+  it('shows the same three numbers in the today strip for everyone: unassigned jobs are under Work to do', async () => {
     setup(employeeUser)
     const first = renderApp('/')
     await screen.findByText('Created today')
@@ -211,12 +211,12 @@ describe('Home quick links', () => {
     stubFetch({
       'GET /api/v1/auth/me': adminUser,
       'GET /api/v1/dashboard': { ...emptyDashboard, unassigned_open_jobs: 2 },
-      'GET /api/v1/work-queue': emptyQueue,
+      'GET /api/v1/work-queue': { ...emptyQueue, unassigned_jobs: 2 },
       'GET /api/v1/customers/birthdays': { items: [] },
     })
     renderApp('/')
-    await screen.findByText('Unassigned open jobs')
-    expect(document.querySelectorAll('.today-strip > li')).toHaveLength(4)
+    expect((await screen.findAllByText(/unassigned/i)).map((e) => e.closest('ul')?.className)).toEqual([expect.stringContaining('work-list')])
+    expect(document.querySelectorAll('.today-strip > li')).toHaveLength(3)
   })
 })
 

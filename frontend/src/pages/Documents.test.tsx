@@ -184,7 +184,8 @@ describe('review page', () => {
     const address = screen.getByLabelText('Address') as HTMLInputElement
     expect(address.value).toBe('')
     expect(document.getElementById(address.getAttribute('aria-describedby') as string)?.textContent).toMatch(/Not found on the document/)
-    expect(screen.getByRole('link', { name: /Download this file/ }).getAttribute('href')).toBe('/api/v1/documents/90/download?version=1')
+    // One Download on the page.
+    expect(screen.getAllByRole('link', { name: /Download/ }).map((a) => a.getAttribute('href'))).toEqual(['/api/v1/documents/90/download'])
   })
 
   it('shows Aadhaar and the text read in full, with no Reveal or Hide buttons, and never asks for a reveal', async () => {
@@ -612,7 +613,7 @@ describe('document actions', () => {
     expect(bodies).toEqual([{ reason: 'Duplicate' }])
   })
 
-  it('shows Preview, Download and Replace on Customer 360 document rows', async () => {
+  it('shows View, Download and Replace on Customer 360 document rows, and one way to open the document', async () => {
     stubFetch({
       'GET /api/v1/auth/me': employeeUser,
       'GET /api/v1/customers/7': customer,
@@ -621,7 +622,8 @@ describe('document actions', () => {
     })
     renderApp('/customers/7?tab=documents')
     const row = await screen.findByRole('row', { name: /aadhaar.png/ })
-    expect(within(row).getByRole('link', { name: /Preview/ }).getAttribute('href')).toBe('/documents/90')
+    const opens = within(row).getAllByRole('link').filter((a) => a.getAttribute('href') === '/documents/90')
+    expect(opens.map((a) => a.textContent)).toEqual(['View aadhaar.png'])
     expect(within(row).getByRole('link', { name: /Download/ }).getAttribute('href')).toBe('/api/v1/documents/90/download')
     expect(await within(row).findByRole('button', { name: /Replace/ })).toBeTruthy()
     expect(within(row).queryByRole('button', { name: /Archive/ })).toBeNull()
@@ -782,10 +784,12 @@ describe('review hardening', () => {
     renderApp('/documents/90')
     await screen.findByRole('img', { name: /version 2/ })
     expect(previews()).toEqual(['/api/v1/documents/90/preview?version=2'])
+    expect(screen.queryByRole('link', { name: /Download version/ })).toBeNull()
     await user.selectOptions(screen.getByLabelText('Version'), '1')
     await screen.findByRole('img', { name: /version 1/ })
     expect(screen.queryByRole('img', { name: /version 2/ })).toBeNull()
     expect(previews()[1]).toBe('/api/v1/documents/90/preview?version=1')
+    expect(screen.getByRole('link', { name: /Download version 1/ }).getAttribute('href')).toBe('/api/v1/documents/90/download?version=1')
   })
 
   it('looks at the new version straight away after replacing the file', async () => {
@@ -812,7 +816,7 @@ describe('review hardening', () => {
     expect(screen.queryByText(/A new version was uploaded/)).toBeNull()
   })
 
-  it('gives the new version its own preview and download address after replacing the file', async () => {
+  it('gives the new version its own preview address after replacing the file, and Download gives the current one', async () => {
     let version = 1
     const v = makeDoc().versions[0]
     const { previews } = setup({
@@ -835,7 +839,7 @@ describe('review hardening', () => {
     await user.click(within(dialog).getByRole('button', { name: 'Replace file' }))
     await screen.findByRole('img', { name: /version 2/ })
     expect(previews().at(-1)).toContain('version=2')
-    expect(screen.getByRole('link', { name: /Download this file/ }).getAttribute('href')).toContain('version=2')
+    expect(screen.getAllByRole('link', { name: /Download/ }).map((a) => a.getAttribute('href'))).toEqual(['/api/v1/documents/90/download'])
   })
 })
 
@@ -1038,7 +1042,7 @@ describe('PDF preview', () => {
     renderApp('/documents/90')
     expect((await screen.findByText(/preview could not be loaded/)).getAttribute('role')).toBe('alert')
     expect(document.querySelector('object')).toBeNull()
-    expect(screen.getByRole('link', { name: /Download this file/ })).toBeTruthy()
+    expect(screen.getByRole('link', { name: /Download/ })).toBeTruthy()
   })
 })
 

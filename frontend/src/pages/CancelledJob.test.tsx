@@ -298,12 +298,12 @@ describe('customer documents tab for a cancelled job', () => {
     ...extra,
   })
 
-  it('hides Replace and Archive when every job using the file was cancelled, keeps Download and Preview', async () => {
+  it('hides Replace and Archive when every job using the file was cancelled, keeps Download and View', async () => {
     const fn = stubFetch(tabRoutes(adminUser, [customerDoc()], { 'GET /api/v1/jobs/21': cancelledJob() }))
     renderApp('/customers/7?tab=documents')
     const row = await screen.findByRole('row', { name: /aadhaar\.png/ })
     expect(within(row).getByRole('link', { name: /Download\s?aadhaar.png/ })).toBeTruthy()
-    expect(within(row).getByRole('link', { name: /Preview/ })).toBeTruthy()
+    expect(within(row).getByRole('link', { name: /^View/ })).toBeTruthy()
     await waitFor(() => expect(fn.mock.calls.some(([u]) => String(u).endsWith('/jobs/21'))).toBe(true))
     await new Promise((r) => setTimeout(r, 50))
     expect(within(row).queryByRole('button', { name: /^Replace/ })).toBeNull()

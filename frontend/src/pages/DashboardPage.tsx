@@ -114,7 +114,6 @@ export function DashboardPage() {
 
 /** The four numbers that need someone (pending, overdue, follow-ups, due today), and today's numbers in a line under them. */
 function JobCounts({ data }: { data: DashboardData }) {
-  const unassigned = data.unassigned_open_jobs
   return (
     <>
       <Tiles
@@ -134,7 +133,6 @@ function JobCounts({ data }: { data: DashboardData }) {
           { label: 'Created today', value: data.jobs.created_today, icon: 'plus' },
           { label: 'Completed today', value: data.jobs.completed_today, icon: 'audit' },
           { label: 'Completed this month', value: data.jobs.completed_this_month, icon: 'audit', done: true },
-          ...(unassigned != null ? [{ label: 'Unassigned open jobs', value: unassigned, icon: 'user-x' as const, to: '/jobs?unassigned=1' }] : []),
         ]}
       />
     </>

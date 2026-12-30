@@ -572,6 +572,22 @@ describe('after the job is created', () => {
     await fillAndCreate()
     expect(screen.queryByText(/You are assigned so you can keep working on it/)).toBeNull()
   })
+
+  it('offers under "What next?" only what is not on the page already', async () => {
+    const { routes } = wizardRoutes()
+    stubFetch(routes)
+    renderApp('/jobs/new')
+    await fillAndCreate()
+    const next = within(screen.getByRole('region', { name: 'What next?' }))
+    expect([...next.getAllByRole('link'), ...next.getAllByRole('button')].map((e) => e.textContent)).toEqual([
+      'Open customer',
+      'Open job',
+      'Record payment',
+      'Create another job',
+    ])
+    // Documents are added in their own part of this page.
+    expect(screen.getByRole('region', { name: '4. Documents' })).toBeTruthy()
+  })
 })
 
 describe('new customer inside the wizard', () => {
