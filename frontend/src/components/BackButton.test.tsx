@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { screen, waitFor, within } from '@testing-library/react'
+import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { HANDHELD_QUERY } from '../lib/useMediaQuery'
 import { customer, customerSummary, page } from '../test/fixtures'
 import { emptyDashboard, emptyQueue, employeeUser, jsonResponse, renderApp, stubFetch, stubViewport } from '../test/utils'
 
@@ -50,15 +51,26 @@ describe('Back', () => {
     expect(back().disabled).toBe(true)
   })
 
-  it('is in the top bar on a phone, and not there on Home with nothing before it', async () => {
+  it('is not in the frame on a phone, which has its own Back', async () => {
     stubViewport(true)
     stubFetch(routes)
     const { router } = renderApp('/')
-    const bar = await screen.findByRole('banner')
-    expect(within(bar).queryByRole('button', { name: /^Back/ })).toBeNull()
-    await user.click(within(screen.getByRole('navigation', { name: 'Main' })).getByRole('link', { name: 'Customers' }))
-    await user.click(await within(bar).findByRole('button', { name: 'Back to Home' }))
+    await user.click(within(await screen.findByRole('navigation', { name: 'Main' })).getByRole('link', { name: 'Customers' }))
+    await screen.findByRole('link', { name: 'Ravi Kumar' })
+    expect(screen.queryByRole('button', { name: /^Back/ })).toBeNull()
+    // The phone's own Back still works.
+    await act(() => router.navigate(-1))
     await waitFor(() => expect(router.state.location.pathname).toBe('/'))
+  })
+
+  it('is not in the frame on a tablet, also when it is held sideways', async () => {
+    vi.stubGlobal('matchMedia', (query: string) => ({ matches: query === HANDHELD_QUERY, media: query, addEventListener: () => {}, removeEventListener: () => {} }))
+    stubFetch(routes)
+    renderApp('/customers')
+    await screen.findByRole('link', { name: 'Ravi Kumar' })
+    const nav = screen.getByRole('navigation', { name: 'Main' })
+    expect(within(nav).getByRole('link', { name: 'Customers' })).toBeTruthy()
+    expect(within(nav).queryByRole('button', { name: /^Back/ })).toBeNull()
   })
 
   it('signing out forgets the pages', async () => {

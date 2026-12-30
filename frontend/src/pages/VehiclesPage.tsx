@@ -265,8 +265,8 @@ function VehiclesView() {
                         : v.expiries
                             .filter((e) => e.valid_until)
                             .map((e) => (
-                              <div key={e.expiry_type} className="date">
-                                {expiryLabel(e.expiry_type)}: {formatDate(e.valid_until)}
+                              <div key={e.expiry_type} className="expiry-line">
+                                {expiryLabel(e.expiry_type)}: <span className="date">{formatDate(e.valid_until)}</span>
                                 {e.days_left !== null && e.days_left < 0 && <span className="status-cancelled"> Expired</span>}
                               </div>
                             ))}

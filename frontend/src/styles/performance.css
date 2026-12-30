@@ -198,7 +198,7 @@
 }
 .pay-cell { display: flex; align-items: center; gap: var(--space-3); white-space: nowrap; }
 .pay-cell .btn { min-height: 2.25rem; margin-left: auto; }
-@media screen and (max-width: 767.98px) { .pay-cell .btn { min-height: var(--target-size); margin-left: 0; } }
+@media screen and (max-width: 767.98px) { .pay-cell { flex-wrap: wrap; } .pay-cell .btn { min-height: var(--target-size); margin-left: 0; } }
 .pay-total { margin: var(--space-3) 0 0; text-align: right; }
 
 /* ---------- What to pay: a payslip on the left, the words on the right ---------- */
