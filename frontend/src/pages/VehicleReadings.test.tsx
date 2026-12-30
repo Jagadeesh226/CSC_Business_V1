@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { employeeUser, jsonResponse, renderApp, stubFetch } from '../test/utils'
+import { employeeUser, jsonResponse, previewPicture, renderApp, stubFetch } from '../test/utils'
 import { customer, makeNotification, makeVehicle, page } from '../test/fixtures'
 
 const user = userEvent.setup({ applyAccept: false })
@@ -122,6 +122,7 @@ function docSetup(intakeNow: () => object, extra: Record<string, unknown> = {}) 
   return stubFetch({
     'GET /api/v1/auth/me': employeeUser,
     'GET /api/v1/documents/90': uploaded,
+    'GET /api/v1/documents/90/preview': previewPicture,
     'GET /api/v1/documents/90/ocr': ocrDone,
     'GET /api/v1/customers/7': customer,
     'GET /api/v1/documents/90/vehicle-intake': () => jsonResponse(200, intakeNow()),
@@ -184,6 +185,7 @@ describe('clicking a row', () => {
       'GET /api/v1/auth/me': employeeUser,
       'GET /api/v1/review-queue': page([readingRow]),
       'GET /api/v1/documents/90': uploaded,
+      'GET /api/v1/documents/90/preview': previewPicture,
       'GET /api/v1/documents/90/ocr': ocrDone,
       'GET /api/v1/customers/7': customer,
       'GET /api/v1/documents/90/vehicle-intake': matched,
