@@ -28,6 +28,8 @@ because the same page has another control that does the same:
 | Job, after a payment | "Open receipt" | the receipt number in the table below |
 | Home | "unassigned open jobs" in the line of numbers | "Unassigned jobs" under Work to do |
 
+After a document was checked, the page now goes to its top. On a phone the link back was hidden under the bar otherwise.
+
 ## Not changed
 
 - The six shortcuts on Home. Some open the same page as a tab, but on a phone those tabs are behind More.
