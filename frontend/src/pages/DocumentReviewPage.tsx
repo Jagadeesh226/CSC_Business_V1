@@ -10,7 +10,7 @@ import { useJobsCancelled } from '../lib/useJobsCancelled'
 import type { CustomerField, DocumentDetail, OcrRead } from '../lib/types'
 import { takesMorePages } from '../lib/pages'
 import { AddPage } from '../components/AddPage'
-import { BackButton } from '../components/BackButton'
+import { BackButton, BackLink } from '../components/BackButton'
 import { DetailsToSave } from '../components/DetailsToSave'
 import { DocumentActions } from '../components/DocumentActions'
 import { DocumentPreview } from '../components/DocumentPreview'
@@ -134,7 +134,7 @@ export function DocumentReviewPage() {
   if (!valid) {
     return (
       <div role="alert" className="notice notice-error">
-        This document address is not valid. <Link to="/documents">Back to documents to review</Link>
+        This document address is not valid. <BackLink />
       </div>
     )
   }
@@ -147,7 +147,7 @@ export function DocumentReviewPage() {
           error={forbidden ? new ApiError('forbidden', 403, "You don't have access to this document.") : doc.error}
           onRetry={() => void doc.refetch()}
         />
-        <Link to="/documents">Back to documents to review</Link>
+        <BackLink />
       </div>
     )
   }
@@ -166,7 +166,7 @@ export function DocumentReviewPage() {
   return (
     <div>
       <p>
-        <Link to="/documents">Documents to review</Link>
+        <BackLink />
       </p>
       <header className="job-head">
         <h1>
@@ -223,7 +223,7 @@ export function DocumentReviewPage() {
       {/* The work here is done: straight back to the job (or wherever the person came from). */}
       {outcome && (
         <div className="actions">
-          <BackButton className="btn btn-primary" full />
+          <BackButton className="btn btn-primary" />
         </div>
       )}
       {d.rejection_reason && d.status === 'rejected' && (
