@@ -97,6 +97,8 @@ td input[aria-invalid='true'] { border-color: var(--color-danger); }
 }
 .preview-frame { border: 1px solid var(--color-border); border-radius: var(--radius-lg); background: var(--color-surface-muted); min-height: 12rem; overflow: auto; max-height: 75vh; }
 .preview-frame img { display: block; max-width: 100%; height: auto; margin: 0 auto; }
+.preview-frame.is-large img { max-width: none; width: 200%; }
+.btn-zoom { margin-top: var(--space-2); }
 .preview-frame object { display: block; width: 100%; height: 70vh; min-height: 20rem; }
 .preview-frame p { padding: var(--space-3); margin: 0; }
 .field-flagged input { border-color: var(--color-warning); border-width: 2px; background: var(--color-warning-bg); color: var(--color-text); }
