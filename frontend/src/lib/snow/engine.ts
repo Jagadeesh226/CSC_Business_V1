@@ -1,10 +1,12 @@
 /**
  * The winter snow: flakes fall, settle on the cards and the bottom of the window,
- * and answer the pointer. Three canvases, none of which takes a click:
- *  - sky:  fixed to the window, behind the whole page; flakes, loose snow, drops and the bottom drift.
+ * and answer the pointer. Nothing of it takes a click:
+ *  - sky:  a canvas fixed to the window, behind the whole page; flakes, loose snow, drops and the bottom drift.
  *          Every box hides them, and they keep clear of words that stand outside a box.
- *  - land: scrolls with the page; snow lying on the top edges of the cards, so it never slips off them.
- *  - air:  fixed to the window, in front; only the snowball in someone's hand and the snow on New Job.
+ *  - caps: the snow lying on a card or on New Job, a small canvas for each. It is fastened to the page beside
+ *          its block (or in the holder of a block that stays put while the page scrolls), so the browser moves
+ *          the two together and scrolling never has to move or redraw any snow.
+ *  - air:  a canvas fixed to the window, in front; only the snowball in someone's hand.
  * A ball set down on a deep bank stays there, and a second one on top makes a snowman; a dropped ball
  * bursts, and a third one breaks the snowman. All of it melts: drops run down beside the cards.
  */
@@ -16,13 +18,16 @@ import { paintBall, paintDrop, paintFigure } from './paint'
 export interface SnowCanvases {
   sky: HTMLCanvasElement
   air: HTMLCanvasElement
-  land: HTMLCanvasElement
+  /** As large as the page; the caps of the cards are put into it. */
+  land: HTMLElement
 }
 
 /** Blocks with a visible top edge that snow can lie on. */
 const LEDGES =
   '.card, .tile, .today-strip, .table-wrap, .facts, .dept-card, .notification-list > li, .apply-box, .preview-frame, .receipt-frame, .pick-row, .empty, tbody tr'
 const NEW_JOB = '.nav-new-job-link'
+/** An empty holder inside a block that does not scroll with the page: the snow on what is in there goes into it. */
+const HOLD = ':scope > .snow-hold'
 /** Where to look for words that stand on the page itself, outside every box. */
 const PAGE = '#main, main'
 /** Looking through a very long page stops here; it is repeated a few times a second. */
@@ -41,7 +46,11 @@ const DECORATION = '[aria-hidden="true"]'
 const COVERS = '.dialog-backdrop, .palette-backdrop'
 
 const GRAVITY = 1150
-const LAND_MARGIN = 240
+/** Blocks this far outside the window have their snow already, so it is there when they scroll in. */
+const AHEAD = 480
+/** Room round the snow for its soft edge, and above a bank for snowmen, one that is just falling into place included. */
+const CAP_EDGE = 6
+const CAP_YARD = { side: 44, up: 200 }
 const MAX_LOOSE = 320
 const BALL_MIN = 9
 const BALL_MAX = 27
@@ -138,10 +147,27 @@ interface Drop {
   life: number
 }
 
+/** The picture of the snow on one block. */
+interface Cap {
+  el: HTMLCanvasElement
+  c: CanvasRenderingContext2D
+  /** Where it is put, in its holder. */
+  left: number
+  top: number
+  /** From its own corner to the left end of the block's top edge. */
+  dx: number
+  dy: number
+  dirty: boolean
+  drawnAt: number
+}
+
 interface Ledge {
   /** A bank deep enough to build a snowman on. */
   yard: boolean
   el: Element | null
+  /** What its cap is fastened to, and the cap while the block is on or near the screen. */
+  home: Element | null
+  cap: Cap | null
   /** Page ledges are in page coordinates; the others are in window coordinates. */
   onPage: boolean
   x: number
@@ -311,24 +337,21 @@ export interface SnowHandle {
 export function startSnow({ sky, air, land }: SnowCanvases): SnowHandle {
   const skyCtx = sky.getContext('2d')
   const airCtx = air.getContext('2d')
-  const landCtx = land.getContext('2d')
-  if (!skyCtx || !airCtx || !landCtx) return { stop: () => {}, depth: () => 0, burst: () => {}, dust: () => {}, makeRoom: () => {} }
+  if (!skyCtx || !airCtx) return { stop: () => {}, depth: () => 0, burst: () => {}, dust: () => {}, makeRoom: () => {} }
   const root = document.documentElement
 
   let dark = root.dataset.theme === 'dark'
   let ink = makeInk(dark)
   let W = 0
   let H = 0
-  let landTop = 0
-  let landH = 0
   let scale = 1
   let quality = 1
-  let landDirty = true
-  let landDrawnAt = 0
   // The bottom drift is kept as a picture and only redrawn when it changes.
   const pile = document.createElement('canvas')
   const pileCtx = pile.getContext('2d')
   let pileDirty = true
+  let pileDrawnAt = 0
+  let airUsed = false
   /** While someone plays, lying snow is redrawn often; otherwise a few times a second is enough. */
   let livelyUntil = 0
   let barBottom = 0
@@ -345,6 +368,7 @@ export function startSnow({ sky, air, land }: SnowCanvases): SnowHandle {
 
   const pointer = { x: -999, y: -999, vx: 0, vy: 0, at: 0, inside: false }
   let scrollY = window.scrollY
+  let scannedY = scrollY
   let time = 0
   let agedAt = 0
 
@@ -387,46 +411,82 @@ export function startSnow({ sky, air, land }: SnowCanvases): SnowHandle {
       el.style.width = `${W}px`
       el.style.height = `${H}px`
     }
-    landH = H + LAND_MARGIN * 2
-    land.width = Math.round(W * scale)
-    land.height = Math.round(landH * scale)
-    land.style.width = `${W}px`
-    land.style.height = `${landH}px`
     fillFlakes()
-    placeLand()
     pileDirty = true
+    pileDrawnAt = 0
     scan()
     makeRoom()
   }
 
-  function placeLand() {
-    landDrawnAt = 0 // moved: it must be redrawn in this same frame
-    landTop = Math.max(0, Math.round(scrollY) - LAND_MARGIN)
-    land.style.transform = `translateY(${landTop}px)`
-    landDirty = true
+  // ---- ledges ---------------------------------------------------------------
+
+  /** The holder of a block that stays put (or moves by itself) while the page scrolls; otherwise the page. */
+  function homeOf(el: Element): Element {
+    for (let up = el.parentElement; up && up !== document.body; up = up.parentElement) {
+      const hold = up.querySelector(HOLD)
+      if (hold) return hold
+    }
+    return land
   }
 
-  // ---- ledges ---------------------------------------------------------------
+  /** Puts the cap of a block where the block is. Only a block that moved within the page, or changed its size, needs anything. */
+  function fasten(l: Ledge, block: DOMRect, rectOf: (el: Element) => DOMRect) {
+    if (!l.home) return
+    if (!l.cap) {
+      const el = document.createElement('canvas')
+      const c = el.getContext('2d')
+      if (!c) return
+      el.className = 'snow-cap'
+      l.cap = { el, c, left: NaN, top: NaN, dx: 0, dy: 0, dirty: true, drawnAt: 0 }
+      l.home.append(el)
+    }
+    const { cap } = l
+    const home = rectOf(l.home)
+    const side = l.yard ? CAP_YARD.side : CAP_EDGE
+    const up = l.yard ? CAP_YARD.up : Math.ceil(l.max) + CAP_EDGE + 2
+    const x = block.left - home.left
+    const y = block.top - home.top
+    const left = Math.floor(x) - side
+    const top = Math.floor(y) - up
+    if (cap.left !== left) cap.el.style.left = `${(cap.left = left)}px`
+    if (cap.top !== top) cap.el.style.top = `${(cap.top = top)}px`
+    const w = Math.ceil(l.w) + side * 2 + 1
+    const h = up + Math.ceil(l.radius) + CAP_EDGE + 1
+    const px = Math.round(w * scale)
+    const py = Math.round(h * scale)
+    const same = cap.el.width === px && cap.el.height === py && Math.abs(cap.dx - (x - left)) < 0.05 && Math.abs(cap.dy - (y - top)) < 0.05
+    if (same) return
+    cap.dx = x - left
+    cap.dy = y - top
+    if (cap.el.width !== px || cap.el.height !== py) {
+      cap.el.width = px
+      cap.el.height = py
+      cap.el.style.width = `${w}px`
+      cap.el.style.height = `${h}px`
+    }
+    cap.dirty = true
+    cap.drawnAt = 0 // in this same frame: a new size has wiped it
+  }
+
+  function dropCap(l: Ledge) {
+    l.cap?.el.remove()
+    l.cap = null
+  }
 
   function place(el: Element | null, onPage: boolean, x: number, y: number, w: number, tall: number, radius: number, max: () => number, fill: number): Ledge {
     let l = el ? known.get(el) : floor
     const taper = el ? radius + 6 : 0
     if (!l) {
       const m = max()
-      l = { yard: !!el?.matches(YARD), el, onPage, x, y, w, tall, radius, max: m, heap: makeHeap(w, m, taper, fill), grow: 0, round: Math.random() * 0.4 }
+      l = { yard: !!el?.matches(YARD), el, home: null, cap: null, onPage, x, y, w, tall, radius, max: m, heap: makeHeap(w, m, taper, fill), grow: 0, round: Math.random() * 0.4 }
       if (el) known.set(el, l)
-      landDirty = true
       return l
     }
     if (Math.abs(l.w - w) > 1) {
       l.max = max()
       l.heap = resized(l.heap, w, l.max, taper)
       for (const f of figures) if (f.l === l) f.x = f.goX = f.x * (w / l.w)
-      landDirty = true
-    }
-    if (l.onPage && (Math.abs(l.x - x) > 0.5 || Math.abs(l.y - y) > 0.5)) {
-      landDirty = true
-      landDrawnAt = 0 // at once: the snow of a card that moved would lie over its words
+      touched(l)
     }
     l.x = x
     l.y = y
@@ -443,11 +503,17 @@ export function startSnow({ sky, air, land }: SnowCanvases): SnowHandle {
     const header = document.querySelector('.header')?.getBoundingClientRect()
     barBottom = header ? header.bottom : 0
     const cardsForRows = W < 1024
+    scannedY = window.scrollY
+    const blocks: [Ledge, DOMRect][] = []
+    const add = (l: Ledge, b: DOMRect) => {
+      blocks.push([l, b])
+      next.push(l)
+    }
     for (const el of document.querySelectorAll(LEDGES)) {
       const row = el.tagName === 'TR'
       if (row && !cardsForRows) continue
       const b = el.getBoundingClientRect()
-      if (b.width < 56 || b.height < 24 || b.bottom < -LAND_MARGIN || b.top > H + LAND_MARGIN) continue
+      if (b.width < 56 || b.height < 24 || b.bottom < -AHEAD || b.top > H + AHEAD) continue
       // Only the outer block of a nest, and nothing inside a dialog.
       const outer = el.parentElement?.closest(row ? '.card, .dialog' : `.card, .dialog, .facts, .table-wrap, .today-strip, .dept-card`)
       if (outer) continue
@@ -456,27 +522,41 @@ export function startSnow({ sky, air, land }: SnowCanvases): SnowHandle {
       if (style.backgroundColor === 'rgba(0, 0, 0, 0)' || style.visibility === 'hidden') continue
       const radius = Math.min(parseFloat(style.borderTopLeftRadius) || 0, b.height / 2)
       const yard = el.matches(YARD)
-      next.push(
+      add(
         place(el, true, b.left + window.scrollX, b.top + window.scrollY, b.width, b.height, radius, () => (yard ? (W < 768 ? 16 : YARD_DEPTH) : clamp(headroom(el, b.top) * 0.7, 3, 11)), yard ? 0.9 : 0.62),
+        b,
       )
     }
     const pill = document.querySelector(NEW_JOB)
     const p = pill?.getBoundingClientRect()
-    if (pill && p && p.width > 40 && p.bottom > 0) next.push(place(pill, false, p.left, p.top, p.width, p.height, p.height / 2, () => 5, 0.8))
+    if (pill && p && p.width > 40 && p.bottom > 0) {
+      const radius = Math.min(parseFloat(getComputedStyle(pill).borderTopLeftRadius) || 0, p.height / 2)
+      add(place(pill, false, p.left, p.top, p.width, p.height, radius, () => 5, 0.8), p)
+    }
 
     const base = phoneBar && phoneBar.height > 0 ? phoneBar.top : H
     const deep = W < 768 ? 15 : clamp(H * 0.036, 20, 32)
     floor = place(null, false, 0, base, W, 0, 0, () => deep, 0.5)
     next.push(floor)
-    // A card that left the page takes its snow with it, at once: while the next page loads
-    // there may be no card to draw instead, and the old snow would lie over its words.
-    if (ledges.some((l) => l.onPage && !next.includes(l))) {
-      landDirty = true
-      landDrawnAt = 0
-    }
-    ledges = next
     const page = document.querySelector(PAGE)
-    words = page ? wordsIn(page).filter((w) => w.b > scrollY - LAND_MARGIN && w.y < scrollY + H + LAND_MARGIN) : []
+    words = page ? wordsIn(page).filter((w) => w.b > scannedY - AHEAD && w.y < scannedY + H + AHEAD) : []
+    // Everything has been measured: from here on the page is only written to.
+    const homes = new Map<Element, DOMRect>()
+    const rectOf = (home: Element) => {
+      let at = homes.get(home)
+      if (!at) homes.set(home, (at = home.getBoundingClientRect()))
+      return at
+    }
+    for (const [l] of blocks) {
+      if (l.el && !l.home?.isConnected) {
+        dropCap(l)
+        l.home = homeOf(l.el)
+      }
+      if (l.home) rectOf(l.home)
+    }
+    for (const l of ledges) if (!next.includes(l)) dropCap(l)
+    ledges = next
+    for (const [l, b] of blocks) fasten(l, b, rectOf)
   }
 
   /** The window position of a ledge's top edge at x, following its rounded corners. */
@@ -501,8 +581,8 @@ export function startSnow({ sky, air, land }: SnowCanvases): SnowHandle {
   }
 
   function touched(l: Ledge) {
-    if (l.onPage) landDirty = true
-    else if (l === floor) pileDirty = true
+    if (l === floor) pileDirty = true
+    else if (l.cap) l.cap.dirty = true
   }
 
   // ---- loose snow and the snowball ------------------------------------------
@@ -680,7 +760,6 @@ export function startSnow({ sky, air, land }: SnowCanvases): SnowHandle {
     burst(b.x, b.y, 18, 260)
     deposit(f.l.heap, f.x, f.r * f.r * 2, f.r * 1.3)
     touched(f.l)
-    if (f.l.onPage) landDirty = true
     ball = null
     tell(f.head ? 'break' : 'burst')
   }
@@ -726,10 +805,11 @@ export function startSnow({ sky, air, land }: SnowCanvases): SnowHandle {
       if (f.melted >= 1) {
         figures.splice(i, 1)
         deposit(f.l.heap, f.x, f.r * f.r * 0.6, f.r * 1.4)
+        touched(f.l)
         tell('melted')
       }
       if (f.l.onPage && (Math.abs(roll) > 0.02 || Math.abs(sink) > 0.02 || Math.abs(f.leanSpeed) > 0.02 || Math.abs(f.drop.y) > 0.2 || f.melted > 0 || (f.made > 0 && age < 4))) {
-        landDirty = true
+        touched(f.l)
         livelyUntil = Math.max(livelyUntil, last + 120)
       }
     }
@@ -759,7 +839,13 @@ export function startSnow({ sky, air, land }: SnowCanvases): SnowHandle {
     const nowY = window.scrollY
     const scrolled = nowY - scrollY
     scrollY = nowY
-    if (Math.abs(scrollY - LAND_MARGIN - landTop) > LAND_MARGIN * 0.55 && !(scrollY < LAND_MARGIN && landTop === 0)) placeLand()
+    // These do not scroll with the page: flakes and the pointer must know where they are now.
+    for (const l of ledges) {
+      if (!l.el || !l.home || l.home === land) continue
+      const b = l.el.getBoundingClientRect()
+      l.x = b.left + (l.onPage ? window.scrollX : 0)
+      l.y = b.top + (l.onPage ? scrollY : 0)
+    }
 
     for (const f of flakes) {
       f.sway += f.swaySpeed * dt
@@ -938,16 +1024,28 @@ export function startSnow({ sky, air, land }: SnowCanvases): SnowHandle {
     c.shadowColor = 'transparent'
   }
 
-  function drawLand(now: number) {
-    if (now - landDrawnAt < (now < livelyUntil ? 30 : 170)) return
-    landDrawnAt = now
-    if (pileDirty) drawPile()
-    if (!landDirty || !landCtx) return
-    landDirty = false
-    landCtx.setTransform(scale, 0, 0, scale, 0, 0)
-    landCtx.clearRect(0, 0, W, landH)
-    for (const f of figures) if (f.l.onPage && isShown(f)) drawFigure(landCtx, f, scrollY - landTop)
-    for (const l of ledges) if (l.onPage) drawLedge(landCtx, l, l.y - landTop)
+  /** Lying snow changes slowly: a few times a second is enough, unless someone plays with it. */
+  function drawLying(now: number) {
+    const due = (at: number) => now - at >= (now < livelyUntil ? 30 : 170)
+    if (pileDirty && due(pileDrawnAt)) {
+      pileDrawnAt = now
+      drawPile()
+    }
+    for (const l of ledges) {
+      const { cap } = l
+      if (!cap?.dirty || !due(cap.drawnAt)) continue
+      const y = l.y - (l.onPage ? scrollY : 0)
+      if (cap.drawnAt && (y < -AHEAD / 2 || y > H + AHEAD / 2)) continue // when it comes near the window
+      cap.dirty = false
+      cap.drawnAt = now
+      const { c } = cap
+      c.setTransform(scale, 0, 0, scale, 0, 0)
+      c.clearRect(0, 0, cap.el.width / scale, cap.el.height / scale)
+      // From here on in the block's own coordinates.
+      c.setTransform(scale, 0, 0, scale, (cap.dx - l.x) * scale, (cap.dy - l.y) * scale)
+      for (const f of figures) if (f.l === l) drawFigure(c, f, l.onPage ? scrollY : 0)
+      drawLedge(c, l, l.y)
+    }
   }
 
   const pileH = () => Math.ceil((floor?.max ?? 0) + 14)
@@ -1025,14 +1123,15 @@ export function startSnow({ sky, air, land }: SnowCanvases): SnowHandle {
     c.restore()
   }
 
-  /** In front of the page: the ball someone plays with, and the snow on the New Job button. */
+  /** In front of the page: the ball someone plays with. */
   function drawAir() {
     const c = airCtx
-    if (!c) return
+    if (!c || (!ball && !airUsed)) return
+    airUsed = !!ball
     c.setTransform(scale, 0, 0, scale, 0, 0)
     c.clearRect(0, 0, W, H)
-    for (const l of ledges) if (!l.onPage && l !== floor) drawLedge(c, l, l.y)
-    if (ball) paintBall(c, ball, scale)
+    if (!ball) return
+    paintBall(c, ball, scale)
     for (const menu of document.querySelectorAll(MENUS)) {
       const b = menu.getBoundingClientRect()
       c.clearRect(b.left, b.top, b.width, b.height)
@@ -1146,7 +1245,7 @@ export function startSnow({ sky, air, land }: SnowCanvases): SnowHandle {
     if (e.pointerType !== 'touch' && (f || under)) {
       if (f) {
         figures.splice(figures.indexOf(f), 1)
-        landDirty = true
+        touched(f.l)
       }
       ball = { x, y, vx: 0, vy: 0, r: f ? Math.max(BALL_START, f.r * sizeOf(f)) : under && canStand(under) ? BALL_START : BALL_MIN, turn: 0, held: true, soft: false }
       root.setAttribute('data-snow-grab', '')
@@ -1211,7 +1310,7 @@ export function startSnow({ sky, air, land }: SnowCanvases): SnowHandle {
     const gap = now - last
     if (gap < 12) return // 60 pictures a second are plenty on faster screens
     last = now
-    if (now - lastScan > (changed ? 30 : 160)) {
+    if (now - lastScan > (changed || Math.abs(window.scrollY - scannedY) > AHEAD / 2 ? 30 : 160)) {
       lastScan = now
       changed = false
       paused = document.querySelector(COVERS) !== null
@@ -1228,21 +1327,28 @@ export function startSnow({ sky, air, land }: SnowCanvases): SnowHandle {
     }
     step(Math.min(0.04, gap / 1000))
     drawSky()
-    drawLand(now)
+    drawLying(now)
     drawAir()
   }
 
   const themeWatch = new MutationObserver(() => {
     dark = root.dataset.theme === 'dark'
     ink = makeInk(dark)
-    landDirty = pileDirty = true
+    pileDirty = true
+    ledges.forEach(touched)
   })
   themeWatch.observe(root, { attributes: true, attributeFilter: ['data-theme'] })
 
   const pageWatch = new MutationObserver(() => {
     changed = true
+    // A card that left the page takes its snow with it before anything is shown: the next page has words there.
+    for (const l of ledges) if (l.cap && !l.el?.isConnected) dropCap(l)
   })
   pageWatch.observe(document.body, { childList: true, subtree: true })
+  // A picture or a table that arrives pushes the blocks below it down: their snow follows before that is shown.
+  const page = document.querySelector(PAGE)
+  const sizeWatch = page && typeof ResizeObserver !== 'undefined' ? new ResizeObserver(() => !paused && scan()) : null
+  if (page) sizeWatch?.observe(page)
 
   const passive = { passive: true } as const
   const early = { capture: true } as const
@@ -1261,10 +1367,12 @@ export function startSnow({ sky, air, land }: SnowCanvases): SnowHandle {
   raf = requestAnimationFrame(frame)
 
   const stop = () => {
+    ledges.forEach(dropCap)
     window.removeEventListener('click', onTap)
     cancelAnimationFrame(raf)
     themeWatch.disconnect()
     pageWatch.disconnect()
+    sizeWatch?.disconnect()
     window.removeEventListener('resize', resize)
     window.removeEventListener('pointermove', onPointerMove)
     window.removeEventListener('pointerdown', onPointerDown, early)

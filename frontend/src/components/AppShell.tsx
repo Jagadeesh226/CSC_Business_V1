@@ -11,6 +11,7 @@ import { Icon } from './Icon'
 import { CommandPalette } from './CommandPalette'
 import { NotificationBell } from './NotificationBell'
 import { PhoneNav } from './PhoneNav'
+import { SnowHold } from './Snow'
 import { SnowChoices, SnowToggle } from './SnowSwitch'
 import { ThemeChoices, ThemeToggle } from './ThemeSwitch'
 
@@ -234,7 +235,10 @@ export function AppShell() {
                 </ul>
               )}
             </li>
-            <li className="nav-new-job">{renderLink(NEW_JOB_ITEM, 'nav-new-job-link')}</li>
+            <li className="nav-new-job">
+              {renderLink(NEW_JOB_ITEM, 'nav-new-job-link')}
+              <SnowHold />
+            </li>
           </ul>
         </nav>
       )}

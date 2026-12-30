@@ -3,7 +3,7 @@ import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { SNOW_KEY, isWinter, resetSnowForTests, snowIsOn } from '../lib/snow/choice'
 import { adminUser, emptyDashboard, emptyQueue, renderApp, stubFetch, stubViewport } from '../test/utils'
-import { Snow } from './Snow'
+import { Snow, SnowHold } from './Snow'
 
 const december = new Date(2026, 11, 24)
 const june = new Date(2026, 5, 10)
@@ -68,12 +68,24 @@ describe('the snow switch', () => {
     localStorage.setItem(SNOW_KEY, 'on')
     const on = render(<Snow />)
     const canvases = [...on.container.querySelectorAll('canvas')]
-    expect(canvases).toHaveLength(3)
+    // The falling snow and the ball; the snow on each card is added by the engine to a hidden layer.
+    expect(canvases).toHaveLength(2)
+    expect(on.container.querySelector('.snow-land')?.getAttribute('aria-hidden')).toBe('true')
     expect(canvases.every((c) => c.closest('[aria-hidden="true"]'))).toBe(true)
     // The first one, for the falling snow, is the one that styles put behind the page.
     expect(canvases[0].className).toBe('snow-sky')
     on.unmount()
     localStorage.setItem(SNOW_KEY, 'off')
     expect(render(<Snow />).container.querySelector('canvas')).toBeNull()
+  })
+
+  it('keeps the snow on New Job in the tab row, which does not scroll with the page', async () => {
+    stubFetch(routes)
+    renderApp('/')
+    const link = await screen.findByRole('link', { name: 'New Job' })
+    const hold = link.parentElement?.querySelector(':scope > .snow-hold')
+    expect(hold?.getAttribute('aria-hidden')).toBe('true')
+    expect(hold?.closest('.nav')).not.toBeNull()
+    expect(render(<SnowHold />).container.textContent).toBe('')
   })
 })

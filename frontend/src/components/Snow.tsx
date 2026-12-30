@@ -11,7 +11,7 @@ export function Snow() {
 function SnowCanvases() {
   const sky = useRef<HTMLCanvasElement>(null)
   const air = useRef<HTMLCanvasElement>(null)
-  const land = useRef<HTMLCanvasElement>(null)
+  const land = useRef<HTMLDivElement>(null)
   useEffect(() => {
     if (typeof CanvasRenderingContext2D === 'undefined') return
     let stop: (() => void) | undefined
@@ -37,10 +37,17 @@ function SnowCanvases() {
   return (
     <>
       <canvas ref={sky} className="snow-sky" aria-hidden="true" />
-      <div className="snow-land" aria-hidden="true">
-        <canvas ref={land} />
-      </div>
+      {/* The snow on each card is put in here by the engine, and scrolls with the page like the card itself. */}
+      <div ref={land} className="snow-land" aria-hidden="true" />
       <canvas ref={air} className="snow-air" aria-hidden="true" />
     </>
   )
+}
+
+/**
+ * Goes into a block that stays put while the page scrolls (the tab row, the picture beside a form): the snow on
+ * what is in that block is fastened to this instead of to the page, so the two never part.
+ */
+export function SnowHold() {
+  return <div className="snow-hold" aria-hidden="true" />
 }
