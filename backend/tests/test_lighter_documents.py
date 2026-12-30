@@ -166,11 +166,12 @@ def test_a_see_through_picture_stays_see_through():
     ("data", "content_type"),
     [
         (photo(300, 260, quality=60), "image/jpeg"),  # small already
-        (loose_pdf(), "application/pdf"),
+        (loose_pdf(lines=20), "application/pdf"),  # small already
         (b"\xff\xd8\xff" + b"broken" * 20_000, "image/jpeg"),
         (photo(5200, 5000, quality=20), "image/jpeg"),  # more pixels than we open
+        (loose_pdf(), "text/plain"),  # a kind we do not know
     ],
-    ids=["small", "pdf", "broken", "huge"],
+    ids=["small", "small pdf", "broken", "huge", "another kind"],
 )
 def test_anything_else_is_shown_as_it_is(data, content_type):
     assert screen_copy(data, content_type) == (data, content_type)
@@ -223,5 +224,4 @@ def test_a_compressed_document_keeps_its_size_and_fingerprint(
     assert row.sha256 == hashlib.sha256(original).hexdigest()
     assert (document_storage / row.storage_key).stat().st_size < len(original) / 4
     assert get_storage().load(row.storage_key) == original
-    for way in ("download", "preview"):
-        assert client.get(f"{API}/documents/{doc['id']}/{way}").content == original
+    assert client.get(f"{API}/documents/{doc['id']}/download").content == original
