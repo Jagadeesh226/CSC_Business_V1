@@ -452,3 +452,4 @@ The preview of documents did not appear on the live site. These rules are new or
 
 - The app's frame has no Back button on any screen. The browser and the phone have their own.
 - The link at the top of a document returns to the page the document was opened from, as it was, and says which one that is. A document opened directly goes to Documents.
+- A page offers each action once. A message after an action has no button for something the page already offers.
