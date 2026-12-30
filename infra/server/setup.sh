@@ -50,9 +50,10 @@ ask() {
   printf -v "$name" '%s' "$value"
 }
 
-# On a weak internet line a few packets get lost in every burst. The usual way
-# of sending (cubic) then slows to a crawl, and larger files looked stuck
-# (30 Dec 2026). BBR sends evenly, at the speed the line really has.
+# BBR sends evenly instead of in bursts, which suits a line that loses a few
+# packets. Measured from the shop on 30 Dec 2026: as fast as the usual way
+# (cubic) on good connections, and no cure for a connection that loses a third
+# of its data (for that, see the protocols in infra/Caddyfile).
 # The web container takes this setting over when it is made anew.
 tune_network() {
   if ! modprobe tcp_bbr 2> /dev/null; then
