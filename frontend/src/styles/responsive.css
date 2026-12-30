@@ -445,6 +445,7 @@
   .table-wrap[data-layout='cards'] > table > tbody > tr > td[data-label='WhatsApp']::before { content: none; }
   .table-wrap[data-layout='cards'] td.num { text-align: left; }
   .table-wrap[data-layout='cards'] td > .btn { max-width: 100%; white-space: normal; }
+  .table-wrap[data-layout='cards'] .expiry-line { white-space: normal; }
   /* A full-width detail row (for example a customer's dues) under its card. */
   .table-wrap[data-layout='cards'] > table > tbody > tr > td:not([data-label]) { padding: var(--space-2) 0; }
 
