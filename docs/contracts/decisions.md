@@ -435,3 +435,13 @@ Reading again:
 - When the reader gets better, papers that still wait for their check are read again by themselves, one at a time, while nothing else waits to be read.
 - Never read again: what a person confirmed or rejected, archived papers, and papers used only by cancelled jobs.
 - Reading again never creates or changes a vehicle. What is offered for a vehicle, and has not been accepted, shows the new values. If the paper cannot be read again, the old reading stays.
+
+## 29. Documents on a Weak Internet Line (30 December 2026)
+
+The preview of documents did not appear on the live site. These rules are new or changed:
+
+- The preview of a PDF is one light picture of its pages, made when it is asked for and never stored. The download is always the original file.
+- A PDF is shown as it is when it is small already, locked with a password, broken, longer than 8 pages, or when the picture would not be lighter.
+- A PDF is opened for the preview in a process of its own, without settings or secrets, with limits for memory and time.
+- Leaving a document stops its download.
+- The live server sends with BBR (`infra/server/setup.sh`), which keeps its speed when a line loses packets.

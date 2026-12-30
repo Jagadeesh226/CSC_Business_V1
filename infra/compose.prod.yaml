@@ -127,6 +127,12 @@ services:
     volumes:
       - caddy_data:/data
       - caddy_config:/config
+    # For weak internet lines: a small answer does not queue behind a large
+    # file that is still being sent, and a pause does not slow the line down.
+    # (How packets are sent comes from the server itself: setup.sh, BBR.)
+    sysctls:
+      net.ipv4.tcp_notsent_lowat: 131072
+      net.ipv4.tcp_slow_start_after_idle: 0
     networks:
       edge:
         ipv4_address: 172.30.10.2

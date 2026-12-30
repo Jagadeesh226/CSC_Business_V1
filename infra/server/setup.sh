@@ -50,6 +50,20 @@ ask() {
   printf -v "$name" '%s' "$value"
 }
 
+# On a weak internet line a few packets get lost in every burst. The usual way
+# of sending (cubic) then slows to a crawl, and larger files looked stuck
+# (30 Dec 2026). BBR sends evenly, at the speed the line really has.
+# The web container takes this setting over when it is made anew.
+tune_network() {
+  if ! modprobe tcp_bbr 2> /dev/null; then
+    log "this server has no BBR: files are sent the usual way"
+    return 0
+  fi
+  echo tcp_bbr > /etc/modules-load.d/csc-crm.conf
+  echo 'net.ipv4.tcp_congestion_control = bbr' > /etc/sysctl.d/60-csc-crm.conf
+  sysctl -q -p /etc/sysctl.d/60-csc-crm.conf || log "WARNING: the network setting could not be made"
+}
+
 # ---------------------------------------------------------------- commands
 
 cmd_prepare() {
@@ -88,6 +102,9 @@ CONF
   ufw allow 80/tcp > /dev/null
   ufw allow 443 > /dev/null
   ufw --force enable
+
+  log "setting the network up for weak internet lines"
+  tune_network
 
   if [[ -z "$(swapon --show --noheadings)" ]]; then
     log "adding 2 GB of swap, so building a new version cannot run out of memory"
@@ -242,6 +259,7 @@ cmd_start() {
   check_address "$site"
   APP_VERSION="$(version)"
   export APP_VERSION
+  tune_network
   log "building and starting version $APP_VERSION (the first time takes several minutes)"
   compose up -d --build
 
