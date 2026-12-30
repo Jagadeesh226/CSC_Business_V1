@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { adminUser, employeeUser, jsonResponse, renderApp, stubFetch } from '../test/utils'
+import { adminUser, employeeUser, jsonResponse, previewPicture, renderApp, stubFetch } from '../test/utils'
 import { makeChecklist, makeJob, page } from '../test/fixtures'
 import type { Job } from '../lib/types'
 
@@ -173,6 +173,7 @@ function reviewRoutes(me: object, d: object, extra: Record<string, unknown> = {}
     'GET /api/v1/documents/90': d,
     'GET /api/v1/documents/90/ocr': ocr,
     'GET /api/v1/customers/7': { id: 7, name: 'Ravi Kumar', phone: '9876543210', email: null, address: null, notes: null, created_at: '2026-11-01T00:00:00Z' },
+    'GET /api/v1/documents/90/preview': previewPicture,
     'GET /api/v1/documents/90/vehicle-intake': jsonResponse(404, { detail: 'No reading' }),
     'GET /api/v1/jobs/21': makeJob(),
     ...extra,
@@ -190,7 +191,7 @@ describe('review page for a document type that needs no checking', () => {
       stubFetch(reviewRoutes(me, noCheckDoc()))
       renderApp('/documents/90')
       expect(await screen.findByText('This document does not need checking. You can view it or replace it.')).toBeTruthy()
-      expect(screen.getByRole('img', { name: /Preview of photo\.jpg/ })).toBeTruthy()
+      expect(await screen.findByRole('img', { name: /Preview of photo\.jpg/ })).toBeTruthy()
       expect(screen.getByRole('link', { name: /Download\s?photo\.jpg/ })).toBeTruthy()
       expect(screen.getByRole('button', { name: /^Replace/ })).toBeTruthy()
       if (who === 'admin') expect(screen.getByRole('button', { name: /^Archive/ })).toBeTruthy()

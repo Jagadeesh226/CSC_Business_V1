@@ -8,6 +8,9 @@ configure({ asyncUtilTimeout: 2000 })
 const consoleErrors: string[] = []
 beforeEach(() => {
   consoleErrors.length = 0
+  // jsdom has no local addresses for files.
+  URL.createObjectURL ??= () => 'blob:test'
+  URL.revokeObjectURL ??= () => {}
   vi.spyOn(console, 'error').mockImplementation((...args: unknown[]) => {
     consoleErrors.push(args.map(String).join(' '))
   })

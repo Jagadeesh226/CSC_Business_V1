@@ -57,11 +57,7 @@ export function reviewPath(documentId: number): string {
   return `/documents/${documentId}`
 }
 
-/** Same-origin file addresses. They need the signed-in session; they are not links to share. */
-export function previewUrl(documentId: number, version?: number): string {
-  const q = version ? `?version=${version}` : ''
-  return apiUrl(`/api/v1/documents/${documentId}/preview${q}`)
-}
+/** The same-origin address of the file. It needs the signed-in session; it is not a link to share. */
 export function downloadUrl(documentId: number, version?: number): string {
   const q = version ? `?version=${version}` : ''
   return apiUrl(`/api/v1/documents/${documentId}/download${q}`)

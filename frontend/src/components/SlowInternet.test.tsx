@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { DocumentDetail } from '../lib/types'
+import { patience } from '../lib/api'
 import { SLOW_AFTER_MS } from '../lib/useSlow'
 import { DocumentPreview } from './DocumentPreview'
 import { Loading } from './Status'
@@ -31,107 +32,118 @@ describe('while something loads', () => {
   })
 })
 
-describe('a document picture', () => {
-  it('is never waited for without a word: a slow one can be asked for again', async () => {
-    render(<DocumentPreview doc={paper('image/jpeg')} />)
-    const first = screen.getByRole('img')
+/** Answers for the preview, one for each time it is asked for. `never`: a connection that froze. */
+const never = () => new Promise<Response>(() => {})
+const answer = (body: string, type: string) => async () => new Response(body, { headers: { 'Content-Type': type } })
+const picture = answer('RIFF', 'image/webp')
+function asked(...answers: (() => Promise<Response>)[]) {
+  const signals: AbortSignal[] = []
+  vi.stubGlobal(
+    'fetch',
+    vi.fn((_: string, init: RequestInit) => {
+      signals.push(init.signal as AbortSignal)
+      return (answers.shift() ?? never)()
+    }),
+  )
+  return signals
+}
+/** The start of a picture arrives, and then nothing more. */
+const halfway = async () =>
+  new Response(new ReadableStream({ start: (body) => body.enqueue(new Uint8Array(9)) }), { headers: { 'Content-Type': 'image/webp' } })
+
+describe.each(['image/jpeg', 'application/pdf'])('a document on screen (%s)', (type) => {
+  it.each([
+    ['before the first byte', never],
+    ['half way', halfway],
+  ])('that froze %s is asked for again by itself, and the frozen one is given up', async (_, frozen) => {
+    const signals = asked(frozen, picture)
+    render(<DocumentPreview doc={paper(type)} />)
+    await wait(patience.previewMs - 1)
+    expect(signals.map((s) => s.aborted)).toEqual([false])
+    await wait(1)
+    expect(signals.map((s) => s.aborted)).toEqual([true, false])
+    expect(screen.getByRole('img', { name: /Preview of card.jpg/ })).toBeTruthy()
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  it('is never waited for without a word, and at the end says that it did not come', async () => {
+    const signals = asked()
+    render(<DocumentPreview doc={paper(type)} />)
+    await wait(0)
+    expect(screen.getByText('Loading the preview...')).toBeTruthy()
     expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull()
     await wait(SLOW_AFTER_MS)
-    expect(screen.getByText('Slow internet. The picture is still loading.')).toBeTruthy()
-    expect(screen.getByRole('img')).toBe(first) // still arriving
+    expect(screen.getByText('Slow internet. The document is still loading.')).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeTruthy()
+    await wait(patience.previewMs * patience.tries)
+    expect(signals).toHaveLength(patience.tries)
+    expect(signals.every((s) => s.aborted)).toBe(true)
+    expect(screen.getByRole('alert').textContent).toContain('could not be loaded')
+  })
 
+  it('can be asked for again by hand', async () => {
+    const signals = asked(never, never, picture)
+    render(<DocumentPreview doc={paper(type)} />)
+    await wait(SLOW_AFTER_MS)
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
-    const second = screen.getByRole('img')
-    expect(second).not.toBe(first)
-    expect(second.getAttribute('src')).toBe(first.getAttribute('src'))
-    fireEvent.load(second)
+    await wait(0)
+    expect(signals.map((s) => s.aborted)).toEqual([true, true, false])
+    expect(screen.getByRole('img')).toBeTruthy()
     await wait(SLOW_AFTER_MS * 2)
     expect(screen.queryByText(/Slow internet/)).toBeNull()
     expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull()
   })
 
-  it('that failed can be asked for again', () => {
-    render(<DocumentPreview doc={paper('image/jpeg')} />)
-    fireEvent.error(screen.getByRole('img'))
-    expect(screen.queryByRole('img')).toBeNull()
-    fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
-    expect(screen.getByRole('img')).toBeTruthy()
-    expect(screen.queryByText(/could not be shown/)).toBeNull()
-  })
-})
-
-describe('leaving a document', () => {
-  it('stops a picture that did not arrive yet, so that the next one is not slowed down', async () => {
-    const { unmount, rerender } = render(<DocumentPreview doc={paper('image/jpeg')} />)
-    const img = screen.getByRole('img')
-    rerender(<DocumentPreview doc={paper('image/jpeg')} />)
+  it('stops when it is left, so that the next one is not slowed down', async () => {
+    const signals = asked()
+    const { unmount, rerender } = render(<DocumentPreview doc={paper(type)} />)
     await wait(0)
-    expect(img.getAttribute('src')).toContain('/documents/5/preview')
+    rerender(<DocumentPreview doc={paper(type)} />)
+    await wait(0)
+    expect(signals.map((s) => s.aborted)).toEqual([false])
     unmount()
-    await wait(0)
-    expect(img.getAttribute('src')).toBeNull()
+    expect(signals.map((s) => s.aborted)).toEqual([true])
   })
 
-  it('stops a PDF that did not arrive yet, without a message', async () => {
-    let signal: AbortSignal | null | undefined
-    vi.stubGlobal(
-      'fetch',
-      vi.fn((_: string, init: RequestInit) => {
-        signal = init.signal
-        return new Promise(() => {})
-      }),
-    )
-    const { unmount } = render(<DocumentPreview doc={paper('application/pdf')} />)
-    await wait(0)
-    expect(signal?.aborted).toBe(false)
-    unmount()
-    expect(signal?.aborted).toBe(true)
-  })
-})
-
-describe('a PDF', () => {
-  const urls = () => vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: () => 'blob:pdf', revokeObjectURL: () => {} }))
-
-  it('that the server drew is shown as a picture, which can be made larger', async () => {
-    vi.stubGlobal('fetch', vi.fn(async () => new Response('RIFF', { headers: { 'Content-Type': 'image/webp' } })))
-    urls()
-    render(<DocumentPreview doc={paper('application/pdf')} />)
+  it('that arrived can be made larger', async () => {
+    asked(picture)
+    render(<DocumentPreview doc={paper(type)} />)
     expect(screen.queryByRole('button', { name: 'Zoom in' })).toBeNull()
     await wait(0)
-    const img = screen.getByRole('img', { name: /Preview of card.jpg/ })
-    expect(img.getAttribute('src')).toBe('blob:pdf')
     expect(document.querySelector('object')).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: 'Zoom in' }))
     expect(document.querySelector('.preview-frame.is-large')).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Zoom out' }))
     expect(document.querySelector('.is-large')).toBeNull()
   })
+})
 
-  it('that takes long says so and can be asked for again', async () => {
-    const answers = [new Promise<Response>(() => {}), Promise.resolve(new Response('%PDF-1.4'))]
-    vi.stubGlobal('fetch', vi.fn(() => answers.shift()))
-    urls()
-    render(<DocumentPreview doc={paper('application/pdf')} />)
-    await wait(SLOW_AFTER_MS)
-    expect(screen.getByText('Slow internet. The document is still loading.')).toBeTruthy()
+describe('a picture the browser cannot draw', () => {
+  it('says so and can be asked for again', async () => {
+    asked(picture, picture)
+    render(<DocumentPreview doc={paper('image/jpeg')} />)
+    await wait(0)
+    fireEvent.error(screen.getByRole('img'))
+    expect(screen.queryByRole('img')).toBeNull()
+    expect(screen.getByRole('alert')).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
     await wait(0)
-    expect(document.querySelector('object')?.getAttribute('data')).toBe('blob:pdf')
-    expect(screen.queryByText(/Slow internet/)).toBeNull()
-    // The PDF reader of the browser has its own zoom.
-    expect(screen.queryByRole('button', { name: 'Zoom in' })).toBeNull()
+    expect(screen.getByRole('img')).toBeTruthy()
+    expect(screen.queryByRole('alert')).toBeNull()
   })
+})
 
-  it('that failed can be asked for again', async () => {
-    const answers = [new Response('no', { status: 500 }), new Response('%PDF-1.4')]
-    vi.stubGlobal('fetch', vi.fn(async () => answers.shift()))
-    vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: () => 'blob:pdf', revokeObjectURL: () => {} }))
+describe('a PDF', () => {
+  it('that the server could not draw is shown by the browser, and one that failed can be asked for again', async () => {
+    asked(async () => new Response('no', { status: 500 }), answer('%PDF-1.4', 'application/pdf'))
     render(<DocumentPreview doc={paper('application/pdf')} />)
     await wait(0)
     expect(screen.getByRole('alert').textContent).toContain('could not be loaded')
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
     await wait(0)
-    expect(document.querySelector('object')?.getAttribute('data')).toBe('blob:pdf')
+    expect(document.querySelector('object')?.getAttribute('data')).toMatch(/^blob:/)
     expect(screen.queryByRole('alert')).toBeNull()
+    // The PDF reader of the browser has its own zoom.
+    expect(screen.queryByRole('button', { name: 'Zoom in' })).toBeNull()
   })
 })
