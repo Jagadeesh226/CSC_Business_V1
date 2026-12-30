@@ -6,7 +6,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { vi } from 'vitest'
 import { AppRoutes } from '../routes'
 import { setApiHandlers } from '../lib/api'
-import { CARDS_QUERY, PHONE_QUERY } from '../lib/useMediaQuery'
+import { CARDS_QUERY, HANDHELD_QUERY, PHONE_QUERY } from '../lib/useMediaQuery'
 
 export function jsonResponse(status: number, body: unknown): Response {
   return new Response(JSON.stringify(body), {
@@ -103,7 +103,7 @@ export function stubViewport(phone: boolean) {
   const listeners = new Set<() => void>()
   vi.stubGlobal('matchMedia', (query: string) => ({
     get matches() {
-      return query === PHONE_QUERY || query === CARDS_QUERY ? matches : false
+      return query === PHONE_QUERY || query === CARDS_QUERY || query === HANDHELD_QUERY ? matches : false
     },
     media: query,
     addEventListener: (_: string, fn: () => void) => listeners.add(fn),

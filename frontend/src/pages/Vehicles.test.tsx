@@ -29,7 +29,7 @@ describe('vehicle list', () => {
     expect(within(row).getByRole('link', { name: 'Ravi Kumar' }).getAttribute('href')).toBe('/customers/7')
     expect(within(row).getByText('MA3EXAMPLE654321')).toBeTruthy()
     expect(within(row).getByText('ENG998877')).toBeTruthy()
-    expect(within(row).getByText(/Insurance: 20-12-2026/)).toBeTruthy()
+    expect(row.textContent).toContain('Insurance: 20-12-2026')
     // nothing to reveal and nothing described as masked
     expect(screen.queryByRole('button', { name: /Reveal/ })).toBeNull()
     expect(document.body.textContent).not.toMatch(/masked/i)

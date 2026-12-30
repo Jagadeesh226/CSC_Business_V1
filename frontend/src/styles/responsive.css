@@ -92,7 +92,6 @@
     font-size: 0.75rem;
     line-height: 1.2;
   }
-  .nav-back { flex-direction: column; justify-content: center; gap: 2px; min-width: 2.75rem; padding: 0 var(--space-2); border-radius: var(--radius-md); font-size: 0.75rem; line-height: 1.2; }
 }
 @media screen and (min-width: 1024px) and (max-width: 1279.98px) {
   .tiles { grid-template-columns: repeat(4, minmax(0, 1fr)); }
@@ -121,9 +120,8 @@
     padding-left: max(var(--space-3), env(safe-area-inset-left));
     padding-right: max(var(--space-3), env(safe-area-inset-right));
   }
-  /* Stays at the top, so Back is always in reach. */
+  /* Stays at the top, so search and notifications are always in reach. */
   .header { position: sticky; top: 0; z-index: 5; }
-  .header .header-back { width: var(--target-size); padding: 0; justify-content: center; }
   .header .centre-name { font-size: var(--font-size-md); }
   .brand { gap: var(--space-2); }
   .brand-mark { width: 2rem; height: 2rem; }
@@ -135,6 +133,14 @@
     position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap;
   }
   .menu-list { right: 0; }
+
+  /* A box's title wraps on a phone: inside the box, not across its edge. */
+  .fill-box legend, .apply-box legend { float: left; width: 100%; margin-bottom: var(--space-2); padding: 0; }
+  .fill-box legend + *, .apply-box legend + * { clear: both; }
+
+  /* The narrowest phones: these wrap instead of leaving their card. */
+  .pending-pill { white-space: normal; }
+  .due-cell { flex-wrap: wrap; }
 
   /* Room under the page for the bottom bar. */
   .content {
@@ -438,9 +444,15 @@
   .table-wrap[data-layout='cards'] > table > tbody > tr > td[data-label='Actions']::before,
   .table-wrap[data-layout='cards'] > table > tbody > tr > td[data-label='WhatsApp']::before { content: none; }
   .table-wrap[data-layout='cards'] td.num { text-align: left; }
+  .table-wrap[data-layout='cards'] td > .btn { max-width: 100%; white-space: normal; }
   /* A full-width detail row (for example a customer's dues) under its card. */
   .table-wrap[data-layout='cards'] > table > tbody > tr > td:not([data-label]) { padding: var(--space-2) 0; }
 
+}
+
+/* The narrowest phones: a date with its time takes two lines in a card. */
+@media screen and (max-width: 359.98px) {
+  .table-wrap[data-layout='cards'] td.date { white-space: normal; }
 }
 
 /* Portrait tablets: the cards two a row (one a row when nested inside another card). */
