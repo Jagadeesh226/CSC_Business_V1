@@ -453,3 +453,8 @@ The preview of documents did not appear on the live site. These rules are new or
 - The app's frame has no Back button on any screen. The browser and the phone have their own.
 - The link at the top of a document returns to the page the document was opened from, as it was, and says which one that is. A document opened directly goes to Documents.
 - A page offers each action once. A message after an action has no button for something the page already offers.
+
+## 31. Snow Holds On (30 December 2026)
+
+- Snow that lies on a button, a card, a table or a picture moves with it. It is fastened to the page beside its block, or to the block that stays put while the page scrolls. Scrolling never moves or redraws it.
+- A new block that stays put while the page scrolls, and can have snow on it, needs a `SnowHold` inside.
