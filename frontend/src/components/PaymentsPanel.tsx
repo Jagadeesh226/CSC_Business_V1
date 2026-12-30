@@ -154,12 +154,7 @@ export function PaymentsPanel({ job, isAdmin, canRecord }: { job: Job; isAdmin: 
           </p>
           {recorded.status === 'voided' && <p>This payment has since been voided.</p>}
           {recorded.receipt && (
-            <>
-              <ReceiptPrint receiptId={recorded.receipt.id} receiptNumber={recorded.receipt.receipt_number} printCount={0} />
-              <p>
-                <Link to={`/receipts/${recorded.receipt.id}`}>Open receipt {recorded.receipt.receipt_number}</Link>
-              </p>
-            </>
+            <ReceiptPrint receiptId={recorded.receipt.id} receiptNumber={recorded.receipt.receipt_number} printCount={0} />
           )}
           {canRecord && !cancelled && due && (
             <button type="button" className="btn" onClick={() => {

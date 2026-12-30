@@ -3,7 +3,8 @@ import { NavigationType, useLocation, useNavigate, useNavigationType } from 'rea
 import { BOTTOM_TABS, MORE_ITEMS, PRIMARY_TABS } from '../nav'
 
 /**
- * Where the person came from, page by page, for the Back button on every page.
+ * Where the person came from, page by page, for the ways back inside a page (BackLink.tsx).
+ * The app's frame has no Back of its own (owner, 30 Dec 2026): the browser and the phone have one.
  *
  * Only page addresses are remembered (never the text after "?", which can hold a
  * search), and only for this browser tab. Going back uses the browser's own

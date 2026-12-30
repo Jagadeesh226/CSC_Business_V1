@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { adminUser, chooseService, employeeUser, jsonResponse, renderApp, serviceBox, stubFetch } from '../test/utils'
 import { category, customer, customerSummary, makeChecklist, makeJob, makeVehicle, noFees, page, requirements, service } from '../test/fixtures'
@@ -572,6 +572,22 @@ describe('after the job is created', () => {
     await fillAndCreate()
     expect(screen.queryByText(/You are assigned so you can keep working on it/)).toBeNull()
   })
+
+  it('offers under "What next?" only what is not on the page already', async () => {
+    const { routes } = wizardRoutes()
+    stubFetch(routes)
+    renderApp('/jobs/new')
+    await fillAndCreate()
+    const next = within(screen.getByRole('region', { name: 'What next?' }))
+    expect([...next.getAllByRole('link'), ...next.getAllByRole('button')].map((e) => e.textContent)).toEqual([
+      'Open customer',
+      'Open job',
+      'Record payment',
+      'Create another job',
+    ])
+    // Documents are added in their own part of this page.
+    expect(screen.getByRole('region', { name: '4. Documents' })).toBeTruthy()
+  })
 })
 
 describe('new customer inside the wizard', () => {
@@ -714,7 +730,7 @@ describe('unsaved-changes dialog', () => {
     expect(router.state.location.search).toBe('?job=21')
     await user.click(await screen.findByRole('link', { name: 'Open customer' }))
     await waitFor(() => expect(router.state.location.pathname).toBe('/customers/7'))
-    await user.click(await screen.findByRole('button', { name: 'Back to the job' }))
+    await act(() => router.navigate(-1))
     expect(await screen.findByRole('heading', { name: 'Job J-0021 created' })).toBeTruthy()
   })
 

@@ -10,7 +10,7 @@ import { useJobsCancelled } from '../lib/useJobsCancelled'
 import type { CustomerField, DocumentDetail, OcrRead } from '../lib/types'
 import { takesMorePages } from '../lib/pages'
 import { AddPage } from '../components/AddPage'
-import { BackButton } from '../components/BackButton'
+import { BackLink } from '../components/BackLink'
 import { DetailsToSave } from '../components/DetailsToSave'
 import { DocumentActions } from '../components/DocumentActions'
 import { DocumentPreview } from '../components/DocumentPreview'
@@ -45,7 +45,12 @@ export function DocumentReviewPage() {
   const [seenVersion, setSeenVersion] = useState<number | null>(null)
   const outcomeRef = useRef<HTMLParagraphElement>(null)
   useEffect(() => {
-    if (outcome) outcomeRef.current?.focus()
+    const message = outcomeRef.current
+    if (!outcome || !message) return
+    message.focus({ preventScroll: true })
+    // To the top, where the message is and the link back is above it.
+    document.documentElement.scrollTop = 0
+    if (message.getBoundingClientRect().bottom > window.innerHeight) message.scrollIntoView?.({ block: 'nearest' })
   }, [outcome])
 
   // The version the person is looking at; the server refuses actions on any other.
@@ -134,7 +139,7 @@ export function DocumentReviewPage() {
   if (!valid) {
     return (
       <div role="alert" className="notice notice-error">
-        This document address is not valid. <Link to="/documents">Back to documents to review</Link>
+        This document address is not valid. <BackLink />
       </div>
     )
   }
@@ -147,7 +152,7 @@ export function DocumentReviewPage() {
           error={forbidden ? new ApiError('forbidden', 403, "You don't have access to this document.") : doc.error}
           onRetry={() => void doc.refetch()}
         />
-        <Link to="/documents">Back to documents to review</Link>
+        <BackLink />
       </div>
     )
   }
@@ -166,7 +171,7 @@ export function DocumentReviewPage() {
   return (
     <div>
       <p>
-        <Link to="/documents">Documents to review</Link>
+        <BackLink />
       </p>
       <header className="job-head">
         <h1>
@@ -220,12 +225,6 @@ export function DocumentReviewPage() {
       <p role="status" ref={outcomeRef} tabIndex={-1} className={outcome ? 'notice' : undefined}>
         {outcome}
       </p>
-      {/* The work here is done: straight back to the job (or wherever the person came from). */}
-      {outcome && (
-        <div className="actions">
-          <BackButton className="btn btn-primary" full />
-        </div>
-      )}
       {d.rejection_reason && d.status === 'rejected' && (
         <div className="notice notice-warning">
           <strong>Rejected:</strong> {d.rejection_reason}

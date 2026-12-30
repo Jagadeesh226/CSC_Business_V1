@@ -127,11 +127,16 @@ describe('details the customer does not have', () => {
     renderApp('/documents/90')
     const box = (await screen.findByLabelText(/Update customer's address/)) as HTMLInputElement
     await waitFor(() => expect(box.checked).toBe(true))
+    document.documentElement.scrollTop = 900
     await user.click(screen.getByRole('button', { name: 'Verify document' }))
     await screen.findByText(/customer's address was updated/)
     expect(reviews[0].apply_to_customer).toEqual([{ customer_field: 'address', ocr_field: 'address', only_if_empty: true }])
-    // and there is a way back right there
-    expect(within(screen.getByRole('main')).getByRole('button', { name: /^Back to/ })).toBeTruthy()
+    // the page goes to its top, where the message is and the one way back: no second one appears under the message
+    expect(document.documentElement.scrollTop).toBe(0)
+    expect(document.activeElement?.textContent).toMatch(/customer's address was updated/)
+    const main = within(screen.getByRole('main'))
+    expect(main.getAllByText(/^Back to/).map((e) => e.tagName)).toEqual(['A'])
+    expect(main.queryByRole('button', { name: /^Back/ })).toBeNull()
   })
 
   it('never says a detail is missing in the moment after it was saved', async () => {

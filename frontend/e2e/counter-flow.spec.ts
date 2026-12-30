@@ -171,12 +171,12 @@ test('employee takes a job from customer to paid receipt, admin audits it, emplo
   })
 
   await test.step('Back returns to the job just created, and the profile has the address', async () => {
-    await page.getByRole('main').getByRole('button', { name: 'Back to the job' }).click()
+    await page.getByRole('main').getByRole('link', { name: 'Back to the job' }).click()
     await expect(page.getByRole('heading', { name: /^Job .+ created$/ })).toBeVisible()
     await expect(page.getByRole('button', { name: /^Add another page to / })).toBeVisible()
     await page.getByRole('link', { name: 'Open customer' }).click()
     await expect(page.getByText('12 Test Street')).toBeVisible()
-    await page.getByRole('navigation').getByRole('button', { name: 'Back to the job' }).click()
+    await page.goBack()
     await expect(page.getByRole('heading', { name: /^Job .+ created$/ })).toBeVisible()
   })
 

@@ -439,9 +439,6 @@ td .wa-cell a, td a.btn-whatsapp { white-space: nowrap; }
 .home .today-strip .value { font-size: 0.9375rem; font-weight: 700; letter-spacing: 0; }
 .home .today-strip [data-tone='green'] .value { color: var(--color-success); }
 .home .today-strip .tile-icon { display: none; }
-.home .today-strip > li.tile:has(a):hover { transform: none; box-shadow: none; }
-.home .today-strip > li.tile:has(a):hover .label a { text-decoration: underline; }
-.home .today-strip a::after { border-radius: var(--radius-sm); }
 
 /* The everyday pages in one row of buttons. */
 .home-quick { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-bottom: var(--space-5); }
