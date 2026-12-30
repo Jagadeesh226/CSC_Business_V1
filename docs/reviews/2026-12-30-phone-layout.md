@@ -10,7 +10,7 @@ Back button at the top on phones and tablets.
 ## Fixed
 
 - **Service box.** Its layout column had no upper limit, so the browser gave the text box the width it prefers. That depends on the
-  letters of the phone, so it was 5 px too wide on a computer's test view and about 20 px on the owner's Android phone. The same
+  letters of the phone, so it was 5 px too wide on a computer's test view and about 25 px on the owner's Android phone. The same
   limit is now on every form field and suggestion box.
 - **Back.** The app's own frame shows Back only on computers. Phones and tablets have their own. A tablet held sideways is as wide
   as a small computer, so a screen that is only touched counts as a tablet too. "Back to the job" on the page of a document stays.
