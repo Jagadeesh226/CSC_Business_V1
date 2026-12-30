@@ -5,6 +5,12 @@ export const PHONE_QUERY = '(max-width: 767.98px)'
 /** Phones and portrait tablets: record tables shown as cards (matches responsive.css). */
 export const CARDS_QUERY = '(max-width: 1023.98px)'
 
+/**
+ * Phones and tablets: a small screen, or one that is only touched (a tablet
+ * held sideways). They have their own Back, so the app's frame shows none.
+ */
+export const HANDHELD_QUERY = '(max-width: 1023.98px), (hover: none) and (pointer: coarse)'
+
 // One MediaQueryList per query (per matchMedia function, so a test's stub never sees another's lists).
 const lists = new WeakMap<typeof window.matchMedia, Map<string, MediaQueryList>>()
 
@@ -49,6 +55,11 @@ export function useMediaQuery(query: string): boolean {
     () => mediaList(query)?.matches ?? false,
     () => false,
   )
+}
+
+/** True on phones and tablets. */
+export function useIsHandheld(): boolean {
+  return useMediaQuery(HANDHELD_QUERY)
 }
 
 /** True on phone-sized screens. */
