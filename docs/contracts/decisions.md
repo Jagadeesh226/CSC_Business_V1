@@ -447,3 +447,8 @@ The preview of documents did not appear on the live site. These rules are new or
 - The live server sends with BBR (`infra/server/setup.sh`). It is as fast as before on good connections and did not cure the bad ones.
 - The real cause was found after the update: some connections between the shop and the server lose about a third of their data for as long as they live, on the part of the way that belongs to the internet provider. The site therefore offers HTTP/1.1 only, so that a browser uses several connections and leaves a bad one when it gives up on a request.
 - A preview, photo or PDF, that sends nothing for 5 seconds is asked for again by itself, three times in all. Then the page says that it did not come and offers "Try again".
+
+## 30. Ways Back (30 December 2026)
+
+- The app's frame has no Back button on any screen. The browser and the phone have their own.
+- The link at the top of a document returns to the page the document was opened from, as it was, and says which one that is. A document opened directly goes to Documents.
