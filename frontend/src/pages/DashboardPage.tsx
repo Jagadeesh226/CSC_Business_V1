@@ -11,8 +11,6 @@ import { StatusBadge } from '../components/StatusBadge'
 import { ClickableRow } from '../components/ClickableRow'
 import { jobStatusTone } from '../lib/statusTone'
 import { useCountUp } from '../lib/countUp'
-import { targetMotto, teamMotto } from '../lib/motto'
-import { useMyPerformance } from '../lib/performance'
 import { useMe } from '../auth/useAuth'
 import { TableWrap } from '../components/TableWrap'
 import { LeaderboardCard, MyTargetCard } from '../components/HomePerformance'
@@ -86,7 +84,7 @@ export function DashboardPage() {
 
   return (
     <div className="home">
-      {isEmployee ? <EmployeeScene /> : <HomeScene own={dashboard.data ? teamMotto(dashboard.data.jobs.completed_today) : null} />}
+      <HomeScene />
 
       {/* Santa and the snowmen stand on this card, so it comes right after the scene. */}
       <section className="card desk" data-snow-yard="" aria-labelledby="jobs-heading">
@@ -112,12 +110,6 @@ export function DashboardPage() {
       </div>
     </div>
   )
-}
-
-/** An employee's own line is about today's target (the same numbers as the target card). */
-function EmployeeScene() {
-  const mine = useMyPerformance().data
-  return <HomeScene own={mine ? targetMotto(mine.completed_today, mine.targets.daily_target) : null} />
 }
 
 /** The four numbers that need someone (pending, overdue, follow-ups, due today), and today's numbers in a line under them. */

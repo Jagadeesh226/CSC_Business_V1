@@ -43,27 +43,20 @@ afterEach(() => {
 })
 
 describe('the motivational line on Home', () => {
-  it('is there all year and changes every minute; an employee’s second line is about today’s target', async () => {
+  it.each([
+    ['an employee', employeeUser],
+    ['an admin', adminUser],
+  ])('is there all year, changes every minute and never counts jobs, for %s', async (_, me) => {
     winter(false)
-    home(employeeUser, { done: 13 })
+    home(me, { done: 13, team: 14 })
     renderApp('/')
-    await screen.findByRole('region', { name: 'My target today' })
-    expect(line()).toBe(mottoAt(0, DAY, null))
+    await screen.findByRole('region', { name: 'Jobs' })
     expect(MOTTOS).toContain(line())
     expect(santa()).toBeNull()
-    await minute()
-    expect(line()).toBe('7 more jobs and today’s target is done.')
-    await minute()
-    expect(line()).toBe(mottoAt(2, DAY, null))
-  })
-
-  it('tells an admin what the team finished today', async () => {
-    winter(false)
-    home(adminUser, { team: 14 })
-    renderApp('/')
-    await screen.findByText('Follow-ups due')
-    await minute()
-    expect(line()).toBe('The team finished 14 jobs today.')
+    for (let step = 0; step < 4; step++) {
+      expect(line()).toBe(mottoAt(step, DAY))
+      await minute()
+    }
   })
 
   it('makes the letters smaller when a line is too long for its place, never a second line', async () => {
@@ -95,7 +88,7 @@ describe('the motivational line on Home', () => {
     first.unmount()
     renderApp('/')
     await screen.findByText('Follow-ups due')
-    expect(line()).toBe(mottoAt(1, DAY, null))
+    expect(line()).toBe(mottoAt(1, DAY))
   })
 
   it('stays as it is while nobody looks: the tab is hidden or a dialog is open', async () => {
@@ -125,10 +118,10 @@ describe('Santa on Home', () => {
     home(adminUser)
     renderApp('/')
     await screen.findByText('Follow-ups due')
-    expect(line()).toBe(mottoAt(0, DAY, null))
+    expect(line()).toBe(mottoAt(0, DAY))
     // Someone who asks for less motion gets the line at once, without the flight.
     fireEvent.click(santa() as HTMLElement)
-    expect(line()).toBe(mottoAt(1, DAY, null))
+    expect(line()).toBe(mottoAt(1, DAY))
     expect(santa()?.hasAttribute('data-flying')).toBe(false)
     expect(santa()?.querySelector('svg')?.getAttribute('aria-hidden')).toBe('true')
   })
@@ -140,7 +133,7 @@ describe('Santa on Home', () => {
     await screen.findByText('Follow-ups due')
     fireEvent.click(screen.getByRole('button', { name: 'Snow' }))
     expect(santa()).toBeNull()
-    expect(line()).toBe(mottoAt(0, DAY, null))
+    expect(line()).toBe(mottoAt(0, DAY))
   })
 
   it('flies out with the old line and back with the next one', async () => {
@@ -153,11 +146,11 @@ describe('Santa on Home', () => {
     expect(santa()?.hasAttribute('data-flying')).toBe(false)
     fireEvent.click(santa() as HTMLElement)
     expect(santa()?.hasAttribute('data-flying')).toBe(true)
-    expect(line()).toBe(mottoAt(0, DAY, null))
+    expect(line()).toBe(mottoAt(0, DAY))
     // A second press during the flight does not skip a line.
     fireEvent.click(santa() as HTMLElement)
     await act(() => vi.advanceTimersByTimeAsync(5000))
-    expect(line()).toBe(mottoAt(1, DAY, null))
+    expect(line()).toBe(mottoAt(1, DAY))
     expect(santa()?.hasAttribute('data-flying')).toBe(false)
     expect((document.querySelector('.motto') as HTMLElement).style.clipPath).toBe('')
   })
@@ -173,7 +166,7 @@ describe('Santa on Home', () => {
     renderApp('/')
     await screen.findByText('Follow-ups due')
     expect(santa()?.hasAttribute('data-flying')).toBe(false)
-    expect(line()).toBe(mottoAt(0, DAY, null))
+    expect(line()).toBe(mottoAt(0, DAY))
   })
 
   it('has no caption about the snow, before, during or after a snowman; Santa waves when one is finished', async () => {
