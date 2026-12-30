@@ -188,6 +188,14 @@ describe('review page', () => {
     expect(screen.getAllByRole('link', { name: /Download/ }).map((a) => a.getAttribute('href'))).toEqual(['/api/v1/documents/90/download'])
   })
 
+  it('fastens the snow on the picture to its column, which stays beside the form while the page scrolls', async () => {
+    setup()
+    renderApp('/documents/90')
+    const column = (await screen.findByRole('img', { name: /Preview of aadhaar.png/ })).closest('.preview-side')
+    expect(column?.querySelector('.preview-frame')).toBeTruthy()
+    expect(column?.querySelector(':scope > .snow-hold')?.getAttribute('aria-hidden')).toBe('true')
+  })
+
   it('shows Aadhaar and the text read in full, with no Reveal or Hide buttons, and never asks for a reveal', async () => {
     const { revealCalls } = setup({ ocr: makeOcr({ raw_text: 'RAW AADHAAR TEXT' }) })
     renderApp('/documents/90')

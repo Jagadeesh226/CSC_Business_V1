@@ -626,13 +626,15 @@ tr.row-link:hover td, tr.row-link:hover th { background: var(--color-row-hover);
 :root[data-theme='dark'] .header { border-bottom: 1px solid var(--color-border); }
 
 /* ---------- Winter snow (components/Snow.tsx) ---------- */
-/* Three canvases that never take a click. Falling snow is behind the whole page, so no text or box ever has
-   snow in front of it; nothing round it may have a background of its own. Snow lying on cards scrolls with the
-   page, under the tab row (4) and every menu. The ball someone plays with is just above the top bar (5). */
+/* None of it ever takes a click. Falling snow is behind the whole page, so no text or box ever has snow in front
+   of it; nothing round it may have a background of its own. Snow lying on a card is a small canvas fastened to the
+   page (or to the .snow-hold of a block that stays put), so scrolling moves both as one; it is under the tab row (4)
+   and every menu. The ball someone plays with is just above the top bar (5). */
 #root { position: relative; }
 .snow-sky { position: fixed; top: 0; left: 0; z-index: -1; pointer-events: none; }
 .snow-land { position: absolute; inset: 0; z-index: 2; overflow: hidden; pointer-events: none; }
-.snow-land canvas { display: block; }
+.snow-hold { position: absolute; top: 0; left: 0; width: 0; height: 0; z-index: 1; pointer-events: none; }
+.snow-cap { position: absolute; display: block; }
 .snow-air { position: fixed; top: 0; left: 0; z-index: 6; pointer-events: none; }
 /* Room at the end of a page, so the last row is never under the drift. */
 @media (min-width: 768px) { :root[data-snow] .shell-body { padding-bottom: 2.75rem; } }
@@ -641,4 +643,4 @@ tr.row-link:hover td, tr.row-link:hover th { background: var(--color-row-hover);
 .snow-toggle .icon { transition: transform var(--dur-slow) var(--ease); }
 .snow-toggle:hover .icon { transform: rotate(60deg); }
 .header .snow-toggle[aria-pressed='true'] { background: rgba(255, 255, 255, 0.16); }
-@media print { .snow-sky, .snow-land, .snow-air { display: none; } }
+@media print { .snow-sky, .snow-land, .snow-hold, .snow-air { display: none; } }
