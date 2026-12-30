@@ -41,9 +41,8 @@ function fitOnOneLine(row: HTMLElement) {
 /**
  * The top of Home: the greeting, and a motivational line that changes every minute. In winter
  * (with the snow) Santa stands in the corner and brings the next line; otherwise it just changes.
- * `own` is the line about this person's day, if there is one.
  */
-export function HomeScene({ own }: { own: string | null }) {
+export function HomeScene() {
   const name = useMe().data?.name
   const { on: winter } = useSnow()
   const now = new Date()
@@ -55,7 +54,7 @@ export function HomeScene({ own }: { own: string | null }) {
   const slot = useRef<HTMLDivElement>(null)
   const ride = useRef<Ride | null>(null)
   const next = () => setAt(nextMottoStep())
-  const line = mottoAt(at, today, own)
+  const line = mottoAt(at, today)
 
   // Before the first picture, so an arriving sleigh never shows the line it is about to write.
   useLayoutEffect(() => {
