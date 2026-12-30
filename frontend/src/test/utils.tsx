@@ -32,6 +32,9 @@ export function stubFetch(routes: Record<string, Handler | Response | object>) {
   return fn
 }
 
+/** A document on screen, as the server sends it. */
+export const previewPicture = () => new Response('RIFF', { headers: { 'Content-Type': 'image/webp' } })
+
 export const adminUser = {
   id: 1,
   name: 'Asha Admin',

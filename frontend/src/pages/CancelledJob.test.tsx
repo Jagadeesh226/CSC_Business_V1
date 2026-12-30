@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { screen, waitFor, within } from '@testing-library/react'
-import { adminUser, employeeUser, jsonResponse, renderApp, stubFetch } from '../test/utils'
+import { adminUser, employeeUser, jsonResponse, previewPicture, renderApp, stubFetch } from '../test/utils'
 import { makeChecklist, makeJob, page } from '../test/fixtures'
 import type { Job } from '../lib/types'
 
@@ -229,6 +229,7 @@ function reviewRoutes(me: object, extra: Record<string, unknown>, d: object = do
     'GET /api/v1/documents/90': d,
     'GET /api/v1/documents/90/ocr': ocr,
     'GET /api/v1/customers/7': { id: 7, name: 'Ravi Kumar', phone: '9876543210', email: null, address: null, notes: null, created_at: '2026-11-01T00:00:00Z' },
+    'GET /api/v1/documents/90/preview': previewPicture,
     'GET /api/v1/documents/90/vehicle-intake': jsonResponse(404, { detail: 'No reading' }),
     ...extra,
   }
@@ -243,7 +244,7 @@ describe('document review page for a cancelled job', () => {
       stubFetch(reviewRoutes(me, { 'GET /api/v1/jobs/21': cancelledJob() }))
       renderApp('/documents/90')
       expect(await screen.findByText(/It is read-only: it cannot be verified, rejected, replaced or changed/)).toBeTruthy()
-      expect(screen.getByRole('img', { name: /Preview of aadhaar.png/ })).toBeTruthy()
+      expect(await screen.findByRole('img', { name: /Preview of aadhaar.png/ })).toBeTruthy()
       expect(screen.getByRole('link', { name: /Download\s?aadhaar.png/ })).toBeTruthy()
       expect(screen.queryByRole('button', { name: 'Verify document' })).toBeNull()
       expect(screen.queryByRole('button', { name: /^Reject/ })).toBeNull()

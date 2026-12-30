@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { adminUser, employeeUser, jsonResponse, renderApp, stubFetch } from '../test/utils'
+import { adminUser, employeeUser, jsonResponse, renderApp, stubFetch, previewPicture } from '../test/utils'
 import { customer, page } from '../test/fixtures'
 
 const user = userEvent.setup({ applyAccept: false })
@@ -156,6 +156,7 @@ function setup({ me = employeeUser, doc = makeDoc(), ocr = makeOcr(), extra = {}
       if (url.searchParams.has('reveal')) revealCalls.push('reveal')
       return jsonResponse(200, ocr)
     },
+    'GET /api/v1/documents/90/preview': previewPicture,
     'GET /api/v1/customers/7': customer,
     'GET /api/v1/documents/90/vehicle-intake': jsonResponse(404, { detail: 'No reading' }),
     'POST /api/v1/documents/90/ocr/review': (_url: URL, init: RequestInit) => {
@@ -164,15 +165,18 @@ function setup({ me = employeeUser, doc = makeDoc(), ocr = makeOcr(), extra = {}
     },
     ...extra,
   })
-  return { reviewBodies, revealCalls, fetchMock }
+  /** The versions whose preview was asked for, in order. */
+  const previews = () => fetchMock.mock.calls.map(([url]) => String(url)).filter((url) => url.includes('/preview'))
+  return { reviewBodies, revealCalls, fetchMock, previews }
 }
 
 describe('review page', () => {
   it('shows the preview with a name and prefills fields, highlighting low-confidence and missing values as text', async () => {
-    setup()
+    const { previews } = setup()
     renderApp('/documents/90')
     const img = await screen.findByRole('img', { name: /Preview of aadhaar.png/ })
-    expect(img.getAttribute('src')).toBe('/api/v1/documents/90/preview?version=1')
+    expect(img.getAttribute('src')).toMatch(/^blob:/)
+    expect(previews()).toEqual(['/api/v1/documents/90/preview?version=1'])
     const name = await screen.findByLabelText('Name')
     expect((name as HTMLInputElement).value).toBe('Ravi K')
     expect(name.getAttribute('aria-describedby')).toBeTruthy()
@@ -774,11 +778,14 @@ describe('review hardening', () => {
 
   it('previews an older version with ?version=', async () => {
     const v = makeDoc().versions[0]
-    setup({ doc: makeDoc({ current_version: 2, versions: [v, { ...v, version: 2 }] }), ocr: makeOcr({ document_version: 2 }) })
+    const { previews } = setup({ doc: makeDoc({ current_version: 2, versions: [v, { ...v, version: 2 }] }), ocr: makeOcr({ document_version: 2 }) })
     renderApp('/documents/90')
-    expect((await screen.findByRole('img', { name: /version 2/ })).getAttribute('src')).toBe('/api/v1/documents/90/preview?version=2')
+    await screen.findByRole('img', { name: /version 2/ })
+    expect(previews()).toEqual(['/api/v1/documents/90/preview?version=2'])
     await user.selectOptions(screen.getByLabelText('Version'), '1')
-    expect(screen.getByRole('img', { name: /version 1/ }).getAttribute('src')).toBe('/api/v1/documents/90/preview?version=1')
+    await screen.findByRole('img', { name: /version 1/ })
+    expect(screen.queryByRole('img', { name: /version 2/ })).toBeNull()
+    expect(previews()[1]).toBe('/api/v1/documents/90/preview?version=1')
   })
 
   it('looks at the new version straight away after replacing the file', async () => {
@@ -808,7 +815,7 @@ describe('review hardening', () => {
   it('gives the new version its own preview and download address after replacing the file', async () => {
     let version = 1
     const v = makeDoc().versions[0]
-    setup({
+    const { previews } = setup({
       extra: {
         'GET /api/v1/documents/90': () => jsonResponse(200, makeDoc({ current_version: version, versions: version > 1 ? [v, { ...v, version }] : [v] })),
         'GET /api/v1/documents/90/ocr': () => jsonResponse(200, makeOcr({ document_version: version })),
@@ -819,16 +826,15 @@ describe('review hardening', () => {
       },
     })
     renderApp('/documents/90')
-    const first = (await screen.findByRole('img', { name: /version 1/ })).getAttribute('src')
-    expect(first).toContain('version=1')
+    await screen.findByRole('img', { name: /version 1/ })
+    expect(previews().at(-1)).toContain('version=1')
     await user.click(screen.getByRole('button', { name: /^Replace/ }))
     const dialog = await screen.findByRole('alertdialog')
     await user.upload(within(dialog).getByLabelText('New file'), new File(['abc'], 'new.png', { type: 'image/png' }))
     await user.type(within(dialog).getByLabelText('Why is the file being replaced?'), 'Sharper')
     await user.click(within(dialog).getByRole('button', { name: 'Replace file' }))
-    const second = (await screen.findByRole('img', { name: /version 2/ })).getAttribute('src')
-    expect(second).toContain('version=2')
-    expect(second).not.toBe(first)
+    await screen.findByRole('img', { name: /version 2/ })
+    expect(previews().at(-1)).toContain('version=2')
     expect(screen.getByRole('link', { name: /Download this file/ }).getAttribute('href')).toContain('version=2')
   })
 })
